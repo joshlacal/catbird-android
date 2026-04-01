@@ -1,0 +1,106 @@
+package blue.catbird.domain.model
+
+/**
+ * Domain models for the feed/timeline system.
+ *
+ * These models decouple the UI layer from the Petrel-generated AT Protocol
+ * types, making the feed easier to test and reason about.
+ */
+
+/** A single post in a feed, including interaction state. */
+data class FeedPost(
+  val uri: String,
+  val cid: String,
+  val author: FeedAuthor,
+  val text: String,
+  val indexedAt: String,
+  val replyCount: Int,
+  val repostCount: Int,
+  val likeCount: Int,
+  val quoteCount: Int,
+  val isLiked: Boolean,
+  val isReposted: Boolean,
+  val isBookmarked: Boolean,
+  val likeUri: String?,
+  val repostUri: String?,
+  val embed: FeedEmbed?,
+  val labels: List<String>,
+  val reason: FeedReason?,
+  val reply: FeedReplyRef?,
+)
+
+/** Author information for a post. */
+data class FeedAuthor(
+  val did: String,
+  val handle: String,
+  val displayName: String?,
+  val avatarUrl: String?,
+)
+
+/** Reference to the parent/root of a reply, including URIs for thread grouping. */
+data class FeedReplyRef(
+  val parentAuthor: FeedAuthor?,
+  val rootAuthor: FeedAuthor?,
+  val parentUri: String? = null,
+  val rootUri: String? = null,
+)
+
+/** Why a post appeared in the feed (repost, pin). */
+sealed class FeedReason {
+  data class Repost(val by: FeedAuthor, val indexedAt: String) : FeedReason()
+  data object Pin : FeedReason()
+}
+
+// ---------------------------------------------------------------------------
+// Embed types
+// ---------------------------------------------------------------------------
+
+/** Sealed hierarchy for post embeds. */
+sealed class FeedEmbed {
+  data class Images(val images: List<FeedImage>) : FeedEmbed()
+  data class External(val link: ExternalLink) : FeedEmbed()
+  data class Record(val post: QuotePost) : FeedEmbed()
+  data class RecordWithMedia(val post: QuotePost, val media: FeedEmbed) : FeedEmbed()
+  data class Video(val thumbnail: String?, val playlist: String, val alt: String?) : FeedEmbed()
+  data class Unknown(val type: String) : FeedEmbed()
+}
+
+data class FeedImage(
+  val thumb: String,
+  val fullsize: String,
+  val alt: String,
+  val aspectRatio: Pair<Int, Int>?,
+)
+
+data class ExternalLink(
+  val uri: String,
+  val title: String,
+  val description: String,
+  val thumb: String?,
+)
+
+data class QuotePost(
+  val uri: String,
+  val cid: String,
+  val author: FeedAuthor,
+  val text: String,
+  val indexedAt: String,
+  val embed: FeedEmbed?,
+  val isNotFound: Boolean = false,
+  val isBlocked: Boolean = false,
+)
+
+// ---------------------------------------------------------------------------
+// Feed state
+// ---------------------------------------------------------------------------
+
+/** Represents the current state of a feed data fetch. */
+sealed class FeedState {
+  data object Loading : FeedState()
+  data class Success(
+    val posts: List<FeedPost>,
+    val cursor: String?,
+    val hasMore: Boolean,
+  ) : FeedState()
+  data class Error(val message: String) : FeedState()
+}

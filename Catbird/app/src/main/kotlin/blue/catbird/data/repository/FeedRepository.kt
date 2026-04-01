@@ -1,0 +1,479 @@
+package blue.catbird.data.repository
+
+import blue.catbird.domain.model.*
+import com.atproto.client.ATProtoClient
+import com.atproto.core.types.*
+import com.atproto.generated.*
+// Import aliases to disambiguate standalone types from self-referencing union wrappers.
+// The generated union wrappers (e.g. AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedImagesView)
+// have a `value` property whose type resolves to the wrapper itself (name collision), so we
+// cast through these aliases to reach the actual data-carrying standalone types.
+import com.atproto.generated.AppBskyEmbedImagesView as StandaloneImagesView
+import com.atproto.generated.AppBskyEmbedExternalView as StandaloneExternalView
+import com.atproto.generated.AppBskyEmbedVideoView as StandaloneVideoView
+import com.atproto.generated.AppBskyEmbedRecordView as StandaloneRecordView
+import com.atproto.generated.AppBskyEmbedRecordWithMediaView as StandaloneRecordWithMediaView
+import com.atproto.generated.AppBskyFeedDefsReasonRepost as StandaloneReasonRepost
+import com.atproto.generated.AppBskyEmbedRecordViewRecord as StandaloneRecordViewRecord
+import com.atproto.generated.AppBskyEmbedRecordViewNotFound as StandaloneRecordViewNotFound
+import com.atproto.generated.AppBskyEmbedRecordViewBlocked as StandaloneRecordViewBlocked
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.*
+import timber.log.Timber
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Repository providing access to AT Protocol feed data.
+ *
+ * All API calls go through the Petrel Kotlin [ATProtoClient]. Results are
+ * mapped from generated Petrel types to app-level [FeedPost] domain models.
+ */
+interface FeedRepository {
+  fun getTimeline(cursor: String? = null, limit: Int = 50): Flow<FeedState>
+  fun getCustomFeed(feedUri: String, cursor: String? = null, limit: Int = 50): Flow<FeedState>
+  fun getAuthorFeed(actor: String, cursor: String? = null, limit: Int = 50): Flow<FeedState>
+  suspend fun likePost(uri: String, cid: String): Result<String>
+  suspend fun unlikePost(likeUri: String): Result<Unit>
+  suspend fun repost(uri: String, cid: String): Result<String>
+  suspend fun deleteRepost(repostUri: String): Result<Unit>
+  suspend fun deletePost(uri: String): Result<Unit>
+}
+
+@Singleton
+class FeedRepositoryImpl @Inject constructor(
+  private val atProtoClient: ATProtoClient,
+) : FeedRepository {
+
+  companion object {
+    private const val TAG = "FeedRepository"
+  }
+
+  // ── Timeline ──────────────────────────────────────────────────────────
+
+  override fun getTimeline(cursor: String?, limit: Int): Flow<FeedState> = flow {
+    emit(FeedState.Loading)
+    try {
+      val response = atProtoClient.app.bsky.feed.getTimeline(
+        AppBskyFeedGetTimelineParameters(limit = limit, cursor = cursor)
+      )
+      val data = response.data
+      if (data == null) {
+        emit(FeedState.Error("Failed to load timeline (code ${response.responseCode})"))
+        return@flow
+      }
+      emit(
+        FeedState.Success(
+          posts = data.feed.mapNotNull { it.toDomainModel() },
+          cursor = data.cursor,
+          hasMore = data.cursor != null,
+        )
+      )
+    } catch (e: Exception) {
+      Timber.e(e, "getTimeline failed")
+      emit(FeedState.Error(e.message ?: "Unknown error"))
+    }
+  }
+
+  // ── Custom feed ───────────────────────────────────────────────────────
+
+  override fun getCustomFeed(feedUri: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
+    emit(FeedState.Loading)
+    try {
+      val response = atProtoClient.app.bsky.feed.getFeed(
+        AppBskyFeedGetFeedParameters(
+          feed = ATProtocolURI(feedUri),
+          limit = limit,
+          cursor = cursor,
+        )
+      )
+      val data = response.data
+      if (data == null) {
+        emit(FeedState.Error("Failed to load feed (code ${response.responseCode})"))
+        return@flow
+      }
+      emit(
+        FeedState.Success(
+          posts = data.feed.mapNotNull { it.toDomainModel() },
+          cursor = data.cursor,
+          hasMore = data.cursor != null,
+        )
+      )
+    } catch (e: Exception) {
+      Timber.e(e, "getCustomFeed failed")
+      emit(FeedState.Error(e.message ?: "Unknown error"))
+    }
+  }
+
+  // ── Author feed ───────────────────────────────────────────────────────
+
+  override fun getAuthorFeed(actor: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
+    emit(FeedState.Loading)
+    try {
+      val response = atProtoClient.app.bsky.feed.getAuthorFeed(
+        AppBskyFeedGetAuthorFeedParameters(
+          actor = ATIdentifier.parse(actor),
+          limit = limit,
+          cursor = cursor,
+        )
+      )
+      val data = response.data
+      if (data == null) {
+        emit(FeedState.Error("Failed to load author feed (code ${response.responseCode})"))
+        return@flow
+      }
+      emit(
+        FeedState.Success(
+          posts = data.feed.mapNotNull { it.toDomainModel() },
+          cursor = data.cursor,
+          hasMore = data.cursor != null,
+        )
+      )
+    } catch (e: Exception) {
+      Timber.e(e, "getAuthorFeed failed")
+      emit(FeedState.Error(e.message ?: "Unknown error"))
+    }
+  }
+
+  // ── Like / Unlike ─────────────────────────────────────────────────────
+
+  override suspend fun likePost(uri: String, cid: String): Result<String> = runCatching {
+    val repo = currentUserDid()
+    val record = buildJsonObject {
+      put("\$type", "app.bsky.feed.like")
+      putJsonObject("subject") {
+        put("uri", uri)
+        put("cid", cid)
+      }
+      put("createdAt", nowIso8601())
+    }
+    val response = atProtoClient.com.atproto.repo.createRecord(
+      ComAtprotoRepoCreateRecordInput(
+        repo = ATIdentifier.parse(repo),
+        collection = NSID("app.bsky.feed", "like"),
+        record = record,
+      )
+    )
+    response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
+  }.onFailure { Timber.e(it, "likePost failed") }
+
+  override suspend fun unlikePost(likeUri: String): Result<Unit> = runCatching {
+    deleteRecord(likeUri, "app.bsky.feed.like")
+  }.onFailure { Timber.e(it, "unlikePost failed") }
+
+  // ── Repost / Delete repost ────────────────────────────────────────────
+
+  override suspend fun repost(uri: String, cid: String): Result<String> = runCatching {
+    val repo = currentUserDid()
+    val record = buildJsonObject {
+      put("\$type", "app.bsky.feed.repost")
+      putJsonObject("subject") {
+        put("uri", uri)
+        put("cid", cid)
+      }
+      put("createdAt", nowIso8601())
+    }
+    val response = atProtoClient.com.atproto.repo.createRecord(
+      ComAtprotoRepoCreateRecordInput(
+        repo = ATIdentifier.parse(repo),
+        collection = NSID("app.bsky.feed", "repost"),
+        record = record,
+      )
+    )
+    response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
+  }.onFailure { Timber.e(it, "repost failed") }
+
+  override suspend fun deleteRepost(repostUri: String): Result<Unit> = runCatching {
+    deleteRecord(repostUri, "app.bsky.feed.repost")
+  }.onFailure { Timber.e(it, "deleteRepost failed") }
+
+  // ── Delete post ───────────────────────────────────────────────────────
+
+  override suspend fun deletePost(uri: String): Result<Unit> = runCatching {
+    deleteRecord(uri, "app.bsky.feed.post")
+  }.onFailure { Timber.e(it, "deletePost failed") }
+
+  // ── Private helpers ───────────────────────────────────────────────────
+
+  private suspend fun deleteRecord(recordUri: String, collection: String) {
+    val atUri = ATProtocolURI(recordUri)
+    val rkey = atUri.value.substringAfterLast("/")
+    val repo = atUri.value.removePrefix("at://").substringBefore("/")
+    atProtoClient.com.atproto.repo.deleteRecord(
+      ComAtprotoRepoDeleteRecordInput(
+        repo = ATIdentifier.parse(repo),
+        collection = NSID.parse(collection),
+        rkey = rkey,
+      )
+    )
+  }
+
+  private fun currentUserDid(): String {
+    return atProtoClient.getDid()
+      ?: throw IllegalStateException("Not authenticated – no DID available")
+  }
+
+  private fun nowIso8601(): String {
+    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+    sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
+    return sdf.format(java.util.Date())
+  }
+}
+
+// ==========================================================================
+// Petrel → Domain mapping extensions
+// ==========================================================================
+
+internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
+  return try {
+    val pv = post
+    val record = pv.record
+    val text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+
+    FeedPost(
+      uri = pv.uri.value,
+      cid = pv.cid.value,
+      author = pv.author.toDomainModel(),
+      text = text,
+      indexedAt = pv.indexedAt.value,
+      replyCount = pv.replyCount ?: 0,
+      repostCount = pv.repostCount ?: 0,
+      likeCount = pv.likeCount ?: 0,
+      quoteCount = pv.quoteCount ?: 0,
+      isLiked = pv.viewer?.like != null,
+      isReposted = pv.viewer?.repost != null,
+      isBookmarked = pv.viewer?.bookmarked == true,
+      likeUri = pv.viewer?.like?.value,
+      repostUri = pv.viewer?.repost?.value,
+      embed = pv.embed?.toDomainModel(),
+      labels = pv.labels?.map { it.`val` } ?: emptyList(),
+      reason = reason?.toDomainModel(),
+      reply = reply?.toDomainModel(),
+    )
+  } catch (e: Exception) {
+    Timber.e(e, "Failed to map FeedViewPost")
+    null
+  }
+}
+
+internal fun AppBskyActorDefsProfileViewBasic.toDomainModel(): FeedAuthor = FeedAuthor(
+  did = did.toString(),
+  handle = handle.toString(),
+  displayName = displayName,
+  avatarUrl = avatar?.toString(),
+)
+
+@Suppress("UNCHECKED_CAST")
+internal fun AppBskyFeedDefsFeedViewPostReasonUnion.toDomainModel(): FeedReason? = when (this) {
+  is AppBskyFeedDefsFeedViewPostReasonUnion.ReasonRepost -> {
+    val reason = value as StandaloneReasonRepost
+    FeedReason.Repost(
+      by = reason.`by`.toDomainModel(),
+      indexedAt = reason.indexedAt.value,
+    )
+  }
+  is AppBskyFeedDefsFeedViewPostReasonUnion.ReasonPin ->
+    FeedReason.Pin
+  is AppBskyFeedDefsFeedViewPostReasonUnion.Unexpected -> null
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun AppBskyFeedDefsReplyRef.toDomainModel(): FeedReplyRef {
+  val parentUnion = parent
+  var parentAuthor: FeedAuthor? = null
+  var parentUri: String? = null
+  when (parentUnion) {
+    is AppBskyFeedDefsReplyRefParentUnion.PostView -> {
+      val pv = parentUnion.value
+      parentAuthor = pv.author.toDomainModel()
+      parentUri = pv.uri.value
+    }
+    else -> {}
+  }
+  val rootUnion = root
+  var rootAuthor: FeedAuthor? = null
+  var rootUri: String? = null
+  when (rootUnion) {
+    is AppBskyFeedDefsReplyRefRootUnion.PostView -> {
+      val pv = rootUnion.value
+      rootAuthor = pv.author.toDomainModel()
+      rootUri = pv.uri.value
+    }
+    else -> {}
+  }
+  return FeedReplyRef(
+    parentAuthor = parentAuthor,
+    rootAuthor = rootAuthor,
+    parentUri = parentUri,
+    rootUri = rootUri,
+  )
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? = when (this) {
+  is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedImagesView -> {
+    val iv = value as StandaloneImagesView
+    FeedEmbed.Images(
+      images = iv.images.map { img ->
+        FeedImage(
+          thumb = img.thumb.toString(),
+          fullsize = img.fullsize.toString(),
+          alt = img.alt,
+          aspectRatio = img.aspectRatio?.let { ar -> ar.width to ar.height },
+        )
+      }
+    )
+  }
+
+  is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedExternalView -> {
+    val ev = value as StandaloneExternalView
+    FeedEmbed.External(
+      link = ExternalLink(
+        uri = ev.external.uri.toString(),
+        title = ev.external.title,
+        description = ev.external.description,
+        thumb = ev.external.thumb?.toString(),
+      )
+    )
+  }
+
+  is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedRecordView -> {
+    val rv = value as StandaloneRecordView
+    rv.record.toQuoteEmbed()
+  }
+
+  is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedRecordWithMediaView -> {
+    val rwm = value as StandaloneRecordWithMediaView
+    val quoteEmbed = rwm.record.record.toQuoteEmbed()
+    val mediaEmbed = rwm.media.toMediaEmbed()
+    if (quoteEmbed is FeedEmbed.Record && mediaEmbed != null) {
+      FeedEmbed.RecordWithMedia(post = quoteEmbed.post, media = mediaEmbed)
+    } else {
+      quoteEmbed ?: mediaEmbed
+    }
+  }
+
+  is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedVideoView -> {
+    val vv = value as StandaloneVideoView
+    FeedEmbed.Video(
+      thumbnail = vv.thumbnail?.toString(),
+      playlist = vv.playlist.toString(),
+      alt = vv.alt,
+    )
+  }
+
+  is AppBskyFeedDefsPostViewEmbedUnion.Unexpected ->
+    FeedEmbed.Unknown("unexpected")
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? = when (this) {
+  is AppBskyEmbedRecordViewRecordUnion.ViewRecord -> {
+    val rec = value as StandaloneRecordViewRecord
+    val text = rec.value.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+    FeedEmbed.Record(
+      post = QuotePost(
+        uri = rec.uri.value,
+        cid = rec.cid.value,
+        author = rec.author.toDomainModel(),
+        text = text,
+        indexedAt = rec.indexedAt.value,
+        embed = rec.embeds?.firstOrNull()?.toNestedEmbed(),
+      )
+    )
+  }
+  is AppBskyEmbedRecordViewRecordUnion.ViewNotFound -> {
+    val nf = value as StandaloneRecordViewNotFound
+    FeedEmbed.Record(
+      post = QuotePost(
+        uri = nf.uri.value, cid = "", author = FeedAuthor("", "", null, null),
+        text = "", indexedAt = "", embed = null, isNotFound = true,
+      )
+    )
+  }
+  is AppBskyEmbedRecordViewRecordUnion.ViewBlocked -> {
+    val bl = value as StandaloneRecordViewBlocked
+    FeedEmbed.Record(
+      post = QuotePost(
+        uri = bl.uri.value, cid = "", author = FeedAuthor("", "", null, null),
+        text = "", indexedAt = "", embed = null, isBlocked = true,
+      )
+    )
+  }
+  else -> null
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? = when (this) {
+  is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedImagesView -> {
+    val iv = value as StandaloneImagesView
+    FeedEmbed.Images(
+      images = iv.images.map { img ->
+        FeedImage(
+          thumb = img.thumb.toString(),
+          fullsize = img.fullsize.toString(),
+          alt = img.alt,
+          aspectRatio = img.aspectRatio?.let { ar -> ar.width to ar.height },
+        )
+      }
+    )
+  }
+  is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedExternalView -> {
+    val ev = value as StandaloneExternalView
+    FeedEmbed.External(
+      link = ExternalLink(
+        uri = ev.external.uri.toString(),
+        title = ev.external.title,
+        description = ev.external.description,
+        thumb = ev.external.thumb?.toString(),
+      )
+    )
+  }
+  is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedVideoView -> {
+    val vv = value as StandaloneVideoView
+    FeedEmbed.Video(
+      thumbnail = vv.thumbnail?.toString(),
+      playlist = vv.playlist.toString(),
+      alt = vv.alt,
+    )
+  }
+  else -> null
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun AppBskyEmbedRecordWithMediaViewMediaUnion.toMediaEmbed(): FeedEmbed? = when (this) {
+  is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedImagesView -> {
+    val iv = value as StandaloneImagesView
+    FeedEmbed.Images(
+      images = iv.images.map { img ->
+        FeedImage(
+          thumb = img.thumb.toString(),
+          fullsize = img.fullsize.toString(),
+          alt = img.alt,
+          aspectRatio = img.aspectRatio?.let { ar -> ar.width to ar.height },
+        )
+      }
+    )
+  }
+  is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedExternalView -> {
+    val ev = value as StandaloneExternalView
+    FeedEmbed.External(
+      link = ExternalLink(
+        uri = ev.external.uri.toString(),
+        title = ev.external.title,
+        description = ev.external.description,
+        thumb = ev.external.thumb?.toString(),
+      )
+    )
+  }
+  is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedVideoView -> {
+    val vv = value as StandaloneVideoView
+    FeedEmbed.Video(
+      thumbnail = vv.thumbnail?.toString(),
+      playlist = vv.playlist.toString(),
+      alt = vv.alt,
+    )
+  }
+  else -> null
+}
