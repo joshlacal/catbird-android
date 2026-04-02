@@ -1,19 +1,14 @@
 package blue.catbird.ui.feed.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.services.feed.FeedTuner
 import blue.catbird.ui.feed.FeedPostViewModel
-import blue.catbird.ui.theme.CatbirdTheme
 
 @Composable
 fun ThreadSliceCard(
@@ -27,12 +22,7 @@ fun ThreadSliceCard(
   onShare: (FeedPost) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val spacing = CatbirdTheme.spacing
-
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(spacing.small),
-  ) {
+  Column(modifier = modifier.fillMaxWidth()) {
     when (slice.displayMode) {
       FeedTuner.ThreadDisplayMode.STANDARD -> {
         StandardContent(slice, getViewModel, onNavigateToPost, onNavigateToProfile, onReply, onLike, onRepost, onShare)
@@ -48,9 +38,11 @@ fun ThreadSliceCard(
 }
 
 @Composable
-private fun PostFromViewModel(
-  vm: FeedPostViewModel,
+private fun RenderPost(
   post: FeedPost,
+  vm: FeedPostViewModel,
+  isParentPost: Boolean,
+  hasVisibleThreadContext: Boolean,
   onNavigateToPost: (String) -> Unit,
   onNavigateToProfile: (String) -> Unit,
   onReply: (FeedPost) -> Unit,
@@ -58,7 +50,7 @@ private fun PostFromViewModel(
   onRepost: (FeedPost) -> Unit,
   onShare: (FeedPost) -> Unit,
 ) {
-  FeedPostCard(
+  ThreadPostCard(
     post = post.copy(
       isLiked = vm.isLiked,
       isReposted = vm.isReposted,
@@ -66,12 +58,14 @@ private fun PostFromViewModel(
       repostCount = vm.repostCount,
       replyCount = vm.replyCount,
     ),
+    isParentPost = isParentPost,
     onPostClick = { onNavigateToPost(post.uri) },
     onAuthorClick = { onNavigateToProfile(post.author.did) },
     onReply = { onReply(post) },
     onRepost = { onRepost(post) },
     onLike = { onLike(post) },
     onShare = { onShare(post) },
+    hasVisibleThreadContext = hasVisibleThreadContext,
   )
 }
 
@@ -86,9 +80,24 @@ private fun StandardContent(
   onRepost: (FeedPost) -> Unit,
   onShare: (FeedPost) -> Unit,
 ) {
-  for (item in slice.items) {
+  // For 2-post slices (parent+reply), show connector on parent
+  val showThreadConnectors = slice.items.size == 2 && slice.items[1].post.reply != null
+
+  slice.items.forEachIndexed { index, item ->
+    val isLast = index == slice.items.lastIndex
     val vm = getViewModel(item.post)
-    PostFromViewModel(vm, item.post, onNavigateToPost, onNavigateToProfile, onReply, onLike, onRepost, onShare)
+    RenderPost(
+      post = item.post,
+      vm = vm,
+      isParentPost = showThreadConnectors && !isLast,
+      hasVisibleThreadContext = showThreadConnectors,
+      onNavigateToPost = onNavigateToPost,
+      onNavigateToProfile = onNavigateToProfile,
+      onReply = onReply,
+      onLike = onLike,
+      onRepost = onRepost,
+      onShare = onShare,
+    )
   }
 }
 
@@ -103,22 +112,21 @@ private fun ExpandedContent(
   onRepost: (FeedPost) -> Unit,
   onShare: (FeedPost) -> Unit,
 ) {
-  val spacing = CatbirdTheme.spacing
-
   slice.items.forEachIndexed { index, item ->
     val isLast = index == slice.items.lastIndex
     val vm = getViewModel(item.post)
-
-    if (!isLast) {
-      Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-        ThreadConnectorLine(modifier = Modifier.padding(start = spacing.large))
-        Box(modifier = Modifier.weight(1f)) {
-          PostFromViewModel(vm, item.post, onNavigateToPost, onNavigateToProfile, onReply, onLike, onRepost, onShare)
-        }
-      }
-    } else {
-      PostFromViewModel(vm, item.post, onNavigateToPost, onNavigateToProfile, onReply, onLike, onRepost, onShare)
-    }
+    RenderPost(
+      post = item.post,
+      vm = vm,
+      isParentPost = !isLast,
+      hasVisibleThreadContext = true,
+      onNavigateToPost = onNavigateToPost,
+      onNavigateToProfile = onNavigateToProfile,
+      onReply = onReply,
+      onLike = onLike,
+      onRepost = onRepost,
+      onShare = onShare,
+    )
   }
 }
 
@@ -139,41 +147,47 @@ private fun CollapsedContent(
     return
   }
 
-  val spacing = CatbirdTheme.spacing
   val rootItem = items.first()
   val lastTwo = items.takeLast(2)
   val hiddenCount = items.size - 3
 
   // Root post with connector
-  Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-    ThreadConnectorLine(modifier = Modifier.padding(start = spacing.large))
-    Box(modifier = Modifier.weight(1f)) {
-      val vm = getViewModel(rootItem.post)
-      PostFromViewModel(vm, rootItem.post, onNavigateToPost, onNavigateToProfile, onReply, onLike, onRepost, onShare)
-    }
-  }
+  val rootVm = getViewModel(rootItem.post)
+  RenderPost(
+    post = rootItem.post,
+    vm = rootVm,
+    isParentPost = true,
+    hasVisibleThreadContext = true,
+    onNavigateToPost = onNavigateToPost,
+    onNavigateToProfile = onNavigateToProfile,
+    onReply = onReply,
+    onLike = onLike,
+    onRepost = onRepost,
+    onShare = onShare,
+  )
 
   // "Show N more replies" separator
   ThreadSeparator(
     hiddenCount = hiddenCount,
     onClick = { slice.rootUri?.let { onNavigateToPost(it) } },
-    modifier = Modifier.padding(horizontal = spacing.medium),
+    modifier = Modifier.padding(start = 54.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
   )
 
   // Last 2 posts
   lastTwo.forEachIndexed { index, item ->
     val isLast = index == lastTwo.lastIndex
     val vm = getViewModel(item.post)
-
-    if (!isLast) {
-      Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-        ThreadConnectorLine(modifier = Modifier.padding(start = spacing.large))
-        Box(modifier = Modifier.weight(1f)) {
-          PostFromViewModel(vm, item.post, onNavigateToPost, onNavigateToProfile, onReply, onLike, onRepost, onShare)
-        }
-      }
-    } else {
-      PostFromViewModel(vm, item.post, onNavigateToPost, onNavigateToProfile, onReply, onLike, onRepost, onShare)
-    }
+    RenderPost(
+      post = item.post,
+      vm = vm,
+      isParentPost = !isLast,
+      hasVisibleThreadContext = true,
+      onNavigateToPost = onNavigateToPost,
+      onNavigateToProfile = onNavigateToProfile,
+      onReply = onReply,
+      onLike = onLike,
+      onRepost = onRepost,
+      onShare = onShare,
+    )
   }
 }
