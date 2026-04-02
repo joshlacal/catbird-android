@@ -229,6 +229,14 @@ object RepositoryModule {
 
     @Provides
     @Singleton
+    fun provideFeedRepository(
+        atProtoClient: com.atproto.client.ATProtoClient
+    ): blue.catbird.data.repository.FeedRepository {
+        return blue.catbird.data.repository.FeedRepositoryImpl(atProtoClient)
+    }
+
+    @Provides
+    @Singleton
     fun provideListRepository(
         atProtoClient: com.atproto.client.ATProtoClient,
         sessionManager: blue.catbird.data.auth.SessionManager
@@ -264,5 +272,13 @@ object RepositoryModule {
             sessionManager = sessionManager,
             databaseProvider = databaseProvider
         )
+    }
+
+    @Provides
+    @Singleton
+    fun provideSettingsRepository(
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
+    ): blue.catbird.data.settings.SettingsRepository {
+        return blue.catbird.data.settings.SettingsRepository(context)
     }
 }

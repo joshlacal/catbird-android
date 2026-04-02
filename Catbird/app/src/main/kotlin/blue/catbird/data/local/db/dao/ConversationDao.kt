@@ -1,0 +1,182 @@
+package blue.catbird.data.local.db.dao
+
+import androidx.room.*
+import blue.catbird.data.local.db.entity.ConversationEntity
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * DAO for conversation database operations
+ *
+ * Provides reactive Flow-based queries for UI observation
+ * and standard suspend functions for CRUD operations
+ */
+@Dao
+interface ConversationDao {
+
+    @androidx.room.Transaction
+    @Query("SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversationID = c.conversationID AND m.isRead = 0) as unreadCount FROM conversations c WHERE c.currentUserDID = :userDID ORDER BY c.lastMessageAt DESC")
+    fun getConversationsWithDetails(userDID: String): kotlinx.coroutines.flow.Flow<List<blue.catbird.data.local.db.model.ConversationWithUnreadCount>>
+
+
+    /**
+     * Get all conversations for a user as a Flow
+     * Automatically updates when data changes
+     */
+    @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID ORDER BY lastMessageAt DESC")
+    fun getAllConversations(userDID: String): Flow<List<ConversationEntity>>
+
+    /**
+     * Get all conversations for a user as a List (suspend)
+     */
+    @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID ORDER BY lastMessageAt DESC")
+    suspend fun getAllConversationsList(userDID: String): List<ConversationEntity>
+
+    /**
+     * Get all active conversations for a user
+     */
+    @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID AND isActive = 1 ORDER BY lastMessageAt DESC")
+    fun getActiveConversations(userDID: String): Flow<List<ConversationEntity>>
+
+    /**
+     * Get a specific conversation by ID
+     */
+    @Query("SELECT * FROM conversations WHERE conversationID = :conversationID LIMIT 1")
+    suspend fun getConversation(conversationID: String): ConversationEntity?
+
+    /**
+     * Get conversation by group ID
+     */
+    @Query("SELECT * FROM conversations WHERE groupId = :groupId LIMIT 1")
+    suspend fun getConversationByGroupId(groupId: ByteArray): ConversationEntity?
+
+    /**
+     * Get conversation by ID as Flow
+     */
+    @Query("SELECT * FROM conversations WHERE conversationID = :conversationID")
+    fun observeConversation(conversationID: String): Flow<ConversationEntity?>
+
+    /**
+     * Insert a new conversation
+     */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertConversation(conversation: ConversationEntity)
+
+    /**
+     * Insert multiple conversations
+     */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertConversations(conversations: List<ConversationEntity>)
+
+    /**
+     * Update an existing conversation
+     */
+    @Update
+    suspend fun updateConversation(conversation: ConversationEntity)
+
+    /**
+     * Update only server-managed fields for an existing conversation.
+     *
+     * This intentionally preserves local recovery and client-only state such as
+     * needsRejoin, rejoinRequestedAt, mutedUntil, and lastSyncedSeq.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET groupId = :groupId,
+            epoch = :epoch,
+            title = :title,
+            avatarURL = :avatarURL,
+            updatedAt = :updatedAt,
+            lastMessageAt = :lastMessageAt,
+            description = :description
+        WHERE conversationID = :conversationID
+        """
+    )
+    suspend fun updateConversationServerFields(
+        conversationID: String,
+        groupId: ByteArray,
+        epoch: Long,
+        title: String?,
+        avatarURL: String?,
+        updatedAt: java.util.Date,
+        lastMessageAt: java.util.Date?,
+        description: String?
+    )
+
+    /**
+     * Delete a conversation
+     */
+    @Delete
+    suspend fun deleteConversation(conversation: ConversationEntity)
+
+    /**
+     * Delete conversation by ID
+     */
+    @Query("DELETE FROM conversations WHERE conversationID = :conversationID")
+    suspend fun deleteConversationById(conversationID: String)
+
+    /**
+     * Update conversation epoch
+     */
+    @Query("UPDATE conversations SET epoch = :epoch, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateEpoch(conversationID: String, epoch: Long, updatedAt: java.util.Date)
+
+    @Query("UPDATE conversations SET lastSyncedSeq = :lastSyncedSeq, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateLastSyncedSeq(
+        conversationID: String,
+        lastSyncedSeq: Long,
+        updatedAt: java.util.Date
+    )
+
+    /**
+     * Update last message timestamp
+     */
+    @Query("UPDATE conversations SET lastMessageAt = :timestamp, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateLastMessageAt(conversationID: String, timestamp: java.util.Date, updatedAt: java.util.Date)
+
+    /**
+     * Mark conversation as needing rejoin
+     */
+    @Query("UPDATE conversations SET needsRejoin = :needsRejoin, rejoinRequestedAt = :requestedAt, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateRejoinState(
+        conversationID: String,
+        needsRejoin: Boolean,
+        requestedAt: java.util.Date?,
+        updatedAt: java.util.Date
+    )
+
+    /**
+     * Update conversation active status
+     */
+    @Query("UPDATE conversations SET isActive = :isActive, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateActiveStatus(conversationID: String, isActive: Boolean, updatedAt: java.util.Date)
+
+    /**
+     * Delete all conversations for a user
+     */
+    @Query("DELETE FROM conversations WHERE currentUserDID = :userDID")
+    suspend fun deleteAllConversationsForUser(userDID: String)
+
+    /**
+     * Get conversation count for a user
+     */
+    @Query("SELECT COUNT(*) FROM conversations WHERE currentUserDID = :userDID")
+    suspend fun getConversationCount(userDID: String): Int
+
+    /**
+     * Get active conversation count for a user
+     */
+    @Query("SELECT COUNT(*) FROM conversations WHERE currentUserDID = :userDID AND isActive = 1")
+    suspend fun getActiveConversationCount(userDID: String): Int
+    @Query("UPDATE conversations SET title = :title, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateTitle(conversationID: String, title: String, updatedAt: java.util.Date)
+
+    @Query("UPDATE conversations SET description = :description, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateDescription(conversationID: String, description: String, updatedAt: java.util.Date)
+
+    @Query("UPDATE conversations SET mutedUntil = :mutedUntil WHERE conversationID = :conversationID")
+    suspend fun updateMutedUntil(conversationID: String, mutedUntil: Long?)
+
+    @Query("SELECT mutedUntil FROM conversations WHERE conversationID = :conversationID")
+    suspend fun getMutedUntil(conversationID: String): Long?
+}

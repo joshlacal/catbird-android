@@ -1,24 +1,27 @@
 package blue.catbird.ui.notifications.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -29,14 +32,9 @@ import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationGroup
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.theme.CatbirdTheme
 import blue.catbird.util.DateTimeUtils
 
-/**
- * A composable that renders a single grouped notification row.
- *
- * Shows stacked avatars (up to 3), a reason icon, a rich-text description,
- * an optional subject-post preview, and a relative timestamp.
- */
 @Composable
 fun NotificationGroupItem(
   group: NotificationGroup,
@@ -44,113 +42,164 @@ fun NotificationGroupItem(
   onNavigateToPost: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val unreadBackground = if (!group.isRead) {
-    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.08f)
+  val spacing = CatbirdTheme.spacing
+  val containerColor = if (group.isRead) {
+    MaterialTheme.colorScheme.surfaceContainerLow
   } else {
-    MaterialTheme.colorScheme.surface
+    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+  }
+  val border = if (group.isRead) {
+    null
+  } else {
+    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
   }
 
-  Row(
+  Card(
     modifier = modifier
       .fillMaxWidth()
-      .background(unreadBackground)
       .clickable {
         when (group.reason) {
           NotificationReason.FOLLOW -> {
-            group.authors
-              .firstOrNull()
-              ?.let { onNavigateToProfile(it.did) }
+            group.authors.firstOrNull()?.let { onNavigateToProfile(it.did) }
           }
           else -> {
-            group.subjectUri?.let { onNavigateToPost(it) }
-              ?: group.authors
-                .firstOrNull()
-                ?.let { onNavigateToProfile(it.did) }
+            group.subjectUri?.let(onNavigateToPost)
+              ?: group.authors.firstOrNull()?.let { onNavigateToProfile(it.did) }
+          }
+        }
+      },
+    shape = MaterialTheme.shapes.large,
+    colors = CardDefaults.cardColors(containerColor = containerColor),
+    border = border,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(spacing.large),
+      verticalArrangement = Arrangement.spacedBy(spacing.medium),
+    ) {
+      Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(spacing.medium),
+      ) {
+        NotificationIconBadge(reason = group.reason)
+
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(spacing.small),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.small),
+          ) {
+            NotificationReasonPill(reason = group.reason)
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+              text = formatNotificationTime(group.indexedAt),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
+          StackedAvatars(
+            authors = group.authors,
+            onAuthorClick = onNavigateToProfile,
+          )
+
+          Text(
+            text = buildDescriptionText(group),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+          )
+
+          group.subjectText?.takeIf { it.isNotBlank() }?.let { subjectText ->
+            Surface(
+              shape = MaterialTheme.shapes.medium,
+              color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+            ) {
+              Text(
+                text = subjectText,
+                modifier = Modifier.padding(spacing.medium),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
       }
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalAlignment = Alignment.Top,
+    }
+  }
+}
+
+@Composable
+private fun NotificationIconBadge(reason: NotificationReason) {
+  Surface(
+    shape = MaterialTheme.shapes.extraLarge,
+    color = MaterialTheme.colorScheme.surfaceContainerHighest,
   ) {
-    // Reason icon
-    NotificationIcon(
-      reason = group.reason,
-      modifier = Modifier
-        .size(24.dp)
-        .padding(top = 2.dp),
-    )
-
-    Spacer(modifier = Modifier.width(12.dp))
-
-    Column(modifier = Modifier.weight(1f)) {
-      // Stacked avatars
-      StackedAvatars(
-        authors = group.authors,
-        onAuthorClick = onNavigateToProfile,
-      )
-
-      Spacer(modifier = Modifier.height(4.dp))
-
-      // Description text
-      Text(
-        text = buildDescriptionText(group),
-        style = MaterialTheme.typography.bodyMedium,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-
-      // Subject post preview
-      if (group.subjectText != null) {
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = group.subjectText,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      // Timestamp
-      Spacer(modifier = Modifier.height(4.dp))
-      Text(
-        text = formatNotificationTime(group.indexedAt),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Box(
+      modifier = Modifier.size(40.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      NotificationIcon(
+        reason = reason,
+        modifier = Modifier.size(20.dp),
       )
     }
   }
 }
 
-/**
- * Overlapping row of up to 3 author avatars.
- */
+@Composable
+private fun NotificationReasonPill(reason: NotificationReason) {
+  val spacing = CatbirdTheme.spacing
+
+  Surface(
+    shape = MaterialTheme.shapes.large,
+    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+  ) {
+    Text(
+      text = reasonLabel(reason),
+      modifier = Modifier.padding(horizontal = spacing.medium, vertical = spacing.xSmall),
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
 @Composable
 private fun StackedAvatars(
   authors: List<NotificationAuthor>,
   onAuthorClick: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val visible = authors.take(3)
-  val avatarSize = 28.dp
-  val overlap = 10.dp
+  val visibleAuthors = authors.take(3)
+  val avatarSize = 32.dp
+  val overlap = 12.dp
+  val containerWidth = avatarSize + (avatarSize - overlap) * (visibleAuthors.size - 1).coerceAtLeast(0)
 
-  Box(modifier = modifier.height(avatarSize)) {
-    visible.forEachIndexed { index, author ->
+  Box(
+    modifier = modifier
+      .height(avatarSize)
+      .width(containerWidth),
+  ) {
+    visibleAuthors.forEachIndexed { index, author ->
       AvatarImage(
         avatarUrl = author.avatarUrl,
         displayName = author.displayName ?: author.handle,
         size = avatarSize,
         modifier = Modifier
-          .offset(x = (avatarSize - overlap) * index)
-          .clip(CircleShape)
+          .padding(start = (avatarSize - overlap) * index)
+          .clip(MaterialTheme.shapes.extraLarge)
           .clickable { onAuthorClick(author.did) },
       )
     }
   }
 }
 
-@Composable
 private fun buildDescriptionText(group: NotificationGroup) = buildAnnotatedString {
   val first = group.authors.firstOrNull() ?: return@buildAnnotatedString
   withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
@@ -160,8 +209,7 @@ private fun buildDescriptionText(group: NotificationGroup) = buildAnnotatedStrin
   val othersCount = group.count - 1
   if (othersCount == 1) {
     append(" and ")
-    val second = group.authors.getOrNull(1)
-    if (second != null) {
+    group.authors.getOrNull(1)?.let { second ->
       withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
         append(second.displayName ?: second.handle)
       }
@@ -180,8 +228,18 @@ private fun buildDescriptionText(group: NotificationGroup) = buildAnnotatedStrin
       NotificationReason.REPLY -> "replied to your post"
       NotificationReason.QUOTE -> "quoted your post"
       NotificationReason.STARTERPACK_JOINED -> "joined your starter pack"
-    }
+    },
   )
+}
+
+private fun reasonLabel(reason: NotificationReason): String = when (reason) {
+  NotificationReason.LIKE -> "Likes"
+  NotificationReason.REPOST -> "Reposts"
+  NotificationReason.FOLLOW -> "Follows"
+  NotificationReason.MENTION -> "Mentions"
+  NotificationReason.REPLY -> "Replies"
+  NotificationReason.QUOTE -> "Quotes"
+  NotificationReason.STARTERPACK_JOINED -> "Starter pack"
 }
 
 private fun formatNotificationTime(indexedAt: String): String {

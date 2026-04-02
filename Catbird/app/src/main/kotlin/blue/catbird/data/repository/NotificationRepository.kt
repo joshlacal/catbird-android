@@ -49,10 +49,10 @@ class NotificationRepositoryImpl @Inject constructor(
           uri = n.uri.value,
           cid = n.cid.value,
           author = NotificationAuthor(
-            did = n.author.did.value,
+            did = n.author.did.toString(),
             handle = n.author.handle.value,
             displayName = n.author.displayName,
-            avatarUrl = n.author.avatar?.value,
+            avatarUrl = n.author.avatar?.toString(),
           ),
           reason = NotificationReason.fromString(n.reason),
           reasonSubject = n.reasonSubject?.value,

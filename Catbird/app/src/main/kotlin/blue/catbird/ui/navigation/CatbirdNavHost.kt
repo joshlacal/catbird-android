@@ -37,13 +37,22 @@ import blue.catbird.ui.chat.BlueskyConversationListScreen
 import blue.catbird.ui.chat.BlueskyConversationScreen
 import blue.catbird.ui.chat.BlueskyNewMessageScreen
 import blue.catbird.ui.settings.SettingsScreen
+import blue.catbird.ui.settings.AppearanceSettingsScreen
+import blue.catbird.ui.settings.ContentPreferencesScreen
+import blue.catbird.ui.settings.NotificationPreferencesScreen
+import blue.catbird.ui.settings.AccountSettingsScreen
 import blue.catbird.ui.lists.CreateListScreen
 import blue.catbird.ui.lists.ListDetailScreen
 import blue.catbird.ui.lists.ListsScreen
 import blue.catbird.ui.thread.ThreadScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.ui.feed.FeedScreen
 import blue.catbird.ui.media.FullscreenImageViewer
 import blue.catbird.ui.media.VideoPlayerScreen
+import blue.catbird.ui.post.PostComposerScreen
+import blue.catbird.domain.model.ReplyRef
+import blue.catbird.domain.model.QuoteRef
+import blue.catbird.domain.model.FeedPost
 
 /**
  * Main navigation host for the Catbird app.
@@ -95,6 +104,18 @@ fun CatbirdNavHost(
             },
             onNavigateToHashtag = { tag ->
                 navController.navigate(CatbirdNavigation.HashtagView.createRoute(tag))
+            },
+            onReplyToPost = { post ->
+                navController.navigate(
+                    CatbirdNavigation.PostComposer.createReplyRoute(
+                        parentUri = post.uri,
+                        parentCid = post.cid,
+                        rootUri = post.uri,
+                        rootCid = post.cid,
+                        authorHandle = post.author.handle,
+                        parentText = post.text.take(200),
+                    )
+                )
             },
         )
 
@@ -148,6 +169,7 @@ fun CatbirdNavHost(
         // MLS conversation routes (existing)
         // -----------------------------------------------------------------
         conversationListScreen(
+            appState = appState,
             onNavigateToConversation = { conversationId ->
                 navController.navigate(CatbirdNavigation.ConversationDetail.createRoute(conversationId))
             },
@@ -360,12 +382,42 @@ fun CatbirdNavHost(
 
         settingsScreen(
             onNavigateBack = { navController.popBackStack() },
+            onNavigateToAppearance = {
+                navController.navigate(CatbirdNavigation.AppearanceSettings.route)
+            },
+            onNavigateToContent = {
+                navController.navigate(CatbirdNavigation.ContentPreferences.route)
+            },
+            onNavigateToNotifications = {
+                navController.navigate(CatbirdNavigation.NotificationPreferences.route)
+            },
+            onNavigateToAccount = {
+                navController.navigate(CatbirdNavigation.AccountSettings.route)
+            },
+            onNavigateToMutedAccounts = {
+                navController.navigate(CatbirdNavigation.MutedAccounts.route)
+            },
+            onNavigateToBlockedAccounts = {
+                navController.navigate(CatbirdNavigation.BlockedAccounts.route)
+            },
             onNavigateToAuth = {
                 navController.navigate(CatbirdNavigation.Authentication.route) {
                     popUpTo(0) { inclusive = true }
                     launchSingleTop = true
                 }
             },
+        )
+
+        appearanceSettingsScreen(onNavigateBack = { navController.popBackStack() })
+        contentPreferencesScreen(onNavigateBack = { navController.popBackStack() })
+        notificationPreferencesScreen(onNavigateBack = { navController.popBackStack() })
+        accountSettingsScreen(onNavigateBack = { navController.popBackStack() })
+
+        // -----------------------------------------------------------------
+        // Post composer
+        // -----------------------------------------------------------------
+        postComposerScreen(
+            onNavigateBack = { navController.popBackStack() },
         )
     }
 }
@@ -402,6 +454,7 @@ private fun NavGraphBuilder.homeFeedScreen(
     onNavigateToPostDetail: (String) -> Unit,
     onNavigateToProfile: (String) -> Unit,
     onNavigateToHashtag: (String) -> Unit,
+    onReplyToPost: (FeedPost) -> Unit,
 ) {
     composable(
         route = CatbirdNavigation.HomeFeed.route,
@@ -410,7 +463,11 @@ private fun NavGraphBuilder.homeFeedScreen(
         popEnterTransition = { fadeIn(tween(200)) },
         popExitTransition = { fadeOut(tween(200)) },
     ) {
-        PlaceholderScreen("Home Feed")
+        FeedScreen(
+            onNavigateToPostDetail = onNavigateToPostDetail,
+            onNavigateToProfile = onNavigateToProfile,
+            onReplyToPost = onReplyToPost,
+        )
     }
 }
 
@@ -488,6 +545,7 @@ private fun NavGraphBuilder.myProfileScreen(
 // ── MLS conversation routes ──────────────────────────────────────────────
 
 private fun NavGraphBuilder.conversationListScreen(
+    appState: CatbirdAppState,
     onNavigateToConversation: (String) -> Unit,
     onNavigateToNewConversation: () -> Unit,
     onNavigateToProfile: (String?) -> Unit,
@@ -510,6 +568,7 @@ private fun NavGraphBuilder.conversationListScreen(
             onChatRequestsClick = onNavigateToChatRequests,
             onBlueskyConversationClick = onNavigateToBlueskyConversation,
             onNewBlueskyMessageClick = onNavigateToBlueskyNewMessage,
+            onUnreadCountChanged = { count -> appState.setUnreadMessageCount(count) },
         )
     }
 }
@@ -883,10 +942,49 @@ private fun NavGraphBuilder.legacyProfileScreen(
 
 private fun NavGraphBuilder.settingsScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToAppearance: () -> Unit,
+    onNavigateToContent: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
+    onNavigateToAccount: () -> Unit,
+    onNavigateToMutedAccounts: () -> Unit,
+    onNavigateToBlockedAccounts: () -> Unit,
     onNavigateToAuth: () -> Unit,
 ) {
     composable(route = CatbirdNavigation.Settings.route) {
-        SettingsScreen(onNavigateBack = onNavigateBack)
+        SettingsScreen(
+            onNavigateBack = onNavigateBack,
+            onNavigateToAppearance = onNavigateToAppearance,
+            onNavigateToContent = onNavigateToContent,
+            onNavigateToNotifications = onNavigateToNotifications,
+            onNavigateToAccount = onNavigateToAccount,
+            onNavigateToMutedAccounts = onNavigateToMutedAccounts,
+            onNavigateToBlockedAccounts = onNavigateToBlockedAccounts,
+            onNavigateToAuth = onNavigateToAuth,
+        )
+    }
+}
+
+private fun NavGraphBuilder.appearanceSettingsScreen(onNavigateBack: () -> Unit) {
+    composable(route = CatbirdNavigation.AppearanceSettings.route) {
+        AppearanceSettingsScreen(onNavigateBack = onNavigateBack)
+    }
+}
+
+private fun NavGraphBuilder.contentPreferencesScreen(onNavigateBack: () -> Unit) {
+    composable(route = CatbirdNavigation.ContentPreferences.route) {
+        ContentPreferencesScreen(onNavigateBack = onNavigateBack)
+    }
+}
+
+private fun NavGraphBuilder.notificationPreferencesScreen(onNavigateBack: () -> Unit) {
+    composable(route = CatbirdNavigation.NotificationPreferences.route) {
+        NotificationPreferencesScreen(onNavigateBack = onNavigateBack)
+    }
+}
+
+private fun NavGraphBuilder.accountSettingsScreen(onNavigateBack: () -> Unit) {
+    composable(route = CatbirdNavigation.AccountSettings.route) {
+        AccountSettingsScreen(onNavigateBack = onNavigateBack)
     }
 }
 
@@ -929,3 +1027,56 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.bottomSheetExitTra
         towards = AnimatedContentTransitionScope.SlideDirection.Down,
         animationSpec = tween(400),
     ) + fadeOut(animationSpec = tween(400))
+
+// ── Post composer ─────────────────────────────────────────────────────────
+
+private fun NavGraphBuilder.postComposerScreen(
+    onNavigateBack: () -> Unit,
+) {
+    composable(
+        route = CatbirdNavigation.PostComposer.route,
+        arguments = CatbirdNavigation.PostComposer.arguments,
+        enterTransition = { bottomSheetEnterTransition() },
+        exitTransition = { bottomSheetExitTransition() },
+        popEnterTransition = { bottomSheetEnterTransition() },
+        popExitTransition = { bottomSheetExitTransition() },
+    ) { entry ->
+        val replyUri = entry.arguments?.getString("replyUri")
+        val replyCid = entry.arguments?.getString("replyCid")
+        val replyRootUri = entry.arguments?.getString("replyRootUri")
+        val replyRootCid = entry.arguments?.getString("replyRootCid")
+        val replyAuthor = entry.arguments?.getString("replyAuthor")?.decodeRouteParam()
+        val replyText = entry.arguments?.getString("replyText")?.decodeRouteParam()
+
+        val quoteUri = entry.arguments?.getString("quoteUri")
+        val quoteCid = entry.arguments?.getString("quoteCid")
+        val quoteAuthor = entry.arguments?.getString("quoteAuthor")?.decodeRouteParam()
+        val quoteText = entry.arguments?.getString("quoteText")?.decodeRouteParam()
+
+        val replyRef = if (replyUri != null && replyCid != null) {
+            ReplyRef(
+                parentUri = replyUri.decodeRouteParam(),
+                parentCid = replyCid.decodeRouteParam(),
+                rootUri = (replyRootUri ?: replyUri).decodeRouteParam(),
+                rootCid = (replyRootCid ?: replyCid).decodeRouteParam(),
+                parentAuthorHandle = replyAuthor ?: "",
+                parentText = replyText ?: "",
+            )
+        } else null
+
+        val quoteRef = if (quoteUri != null && quoteCid != null) {
+            QuoteRef(
+                uri = quoteUri.decodeRouteParam(),
+                cid = quoteCid.decodeRouteParam(),
+                authorHandle = quoteAuthor ?: "",
+                text = quoteText ?: "",
+            )
+        } else null
+
+        PostComposerScreen(
+            onDismiss = onNavigateBack,
+            replyTo = replyRef,
+            quoteTo = quoteRef,
+        )
+    }
+}

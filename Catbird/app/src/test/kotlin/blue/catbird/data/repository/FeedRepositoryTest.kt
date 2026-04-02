@@ -1,0 +1,137 @@
+package blue.catbird.data.repository
+
+import blue.catbird.domain.model.*
+import blue.catbird.ui.feed.components.formatRelativeTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Tests for domain-model construction helpers and utility functions
+ * used by the Feed system. Repository API calls are not tested here
+ * since they require a live ATProtoClient; those are covered by
+ * integration/E2E tests.
+ */
+class FeedRepositoryTest {
+
+  // ── Domain model construction ──────────────────────────────────────
+
+  @Test
+  fun `FeedPost domain model holds all fields`() {
+    val author = FeedAuthor(
+      did = "did:plc:abc123",
+      handle = "alice.bsky.social",
+      displayName = "Alice",
+      avatarUrl = "https://cdn.example.com/avatar.jpg",
+    )
+    val post = FeedPost(
+      uri = "at://did:plc:abc123/app.bsky.feed.post/tid1",
+      cid = "bafyreig...",
+      author = author,
+      text = "Hello world!",
+      indexedAt = "2024-06-15T12:00:00.000Z",
+      replyCount = 3,
+      repostCount = 5,
+      likeCount = 10,
+      quoteCount = 1,
+      isLiked = true,
+      isReposted = false,
+      isBookmarked = false,
+      likeUri = "at://did:plc:abc123/app.bsky.feed.like/tid2",
+      repostUri = null,
+      embed = null,
+      labels = listOf("nudity"),
+      reason = null,
+      reply = null,
+    )
+
+    assertEquals("Hello world!", post.text)
+    assertEquals(10, post.likeCount)
+    assertTrue(post.isLiked)
+    assertEquals(listOf("nudity"), post.labels)
+  }
+
+  @Test
+  fun `FeedEmbed Images holds image list`() {
+    val images = listOf(
+      FeedImage("thumb1", "full1", "alt1", 16 to 9),
+      FeedImage("thumb2", "full2", "alt2", null),
+    )
+    val embed = FeedEmbed.Images(images)
+    assertEquals(2, embed.images.size)
+    assertEquals(16 to 9, embed.images[0].aspectRatio)
+    assertNull(embed.images[1].aspectRatio)
+  }
+
+  @Test
+  fun `FeedEmbed External holds link fields`() {
+    val link = ExternalLink(
+      uri = "https://example.com/article",
+      title = "Article",
+      description = "A great article",
+      thumb = "https://example.com/thumb.jpg",
+    )
+    val embed = FeedEmbed.External(link)
+    assertEquals("https://example.com/article", embed.link.uri)
+    assertEquals("Article", embed.link.title)
+  }
+
+  @Test
+  fun `QuotePost can be marked as not found`() {
+    val post = QuotePost(
+      uri = "at://x",
+      cid = "",
+      author = FeedAuthor("", "", null, null),
+      text = "",
+      indexedAt = "",
+      embed = null,
+      isNotFound = true,
+    )
+    assertTrue(post.isNotFound)
+  }
+
+  @Test
+  fun `FeedReason Repost carries author`() {
+    val by = FeedAuthor("did:plc:bob", "bob.bsky.social", "Bob", null)
+    val reason = FeedReason.Repost(by = by, indexedAt = "2024-06-15T12:00:00Z")
+    assertTrue(reason is FeedReason.Repost)
+    assertEquals("Bob", (reason as FeedReason.Repost).by.displayName)
+  }
+
+  @Test
+  fun `FeedReplyRef holds parent and root`() {
+    val parent = FeedAuthor("did:plc:p", "parent.bsky.social", "Parent", null)
+    val root = FeedAuthor("did:plc:r", "root.bsky.social", "Root", null)
+    val ref = FeedReplyRef(parentAuthor = parent, rootAuthor = root)
+    assertEquals("Parent", ref.parentAuthor?.displayName)
+    assertEquals("Root", ref.rootAuthor?.displayName)
+  }
+
+  // ── Relative time formatting ────────────────────────────────────────
+
+  @Test
+  fun `formatRelativeTime handles invalid input gracefully`() {
+    assertEquals("garbage", formatRelativeTime("garbage"))
+  }
+
+  @Test
+  fun `formatRelativeTime handles empty string`() {
+    assertEquals("", formatRelativeTime(""))
+  }
+
+  // ── FeedState sealed class ──────────────────────────────────────────
+
+  @Test
+  fun `FeedState Success provides cursor and hasMore`() {
+    val state = FeedState.Success(posts = emptyList(), cursor = "abc", hasMore = true)
+    assertEquals("abc", state.cursor)
+    assertTrue(state.hasMore)
+  }
+
+  @Test
+  fun `FeedState Error provides message`() {
+    val state = FeedState.Error("timeout")
+    assertEquals("timeout", state.message)
+  }
+}

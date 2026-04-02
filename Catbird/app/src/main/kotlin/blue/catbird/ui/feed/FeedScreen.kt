@@ -142,18 +142,8 @@ private fun FeedContent(
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(
-        start = spacing.medium,
-        top = spacing.large,
-        end = spacing.medium,
-        bottom = spacing.large,
-      ),
-      verticalArrangement = Arrangement.spacedBy(spacing.medium),
+      contentPadding = PaddingValues(bottom = 80.dp),
     ) {
-      item(key = "feed_header") {
-        FeedHeroHeader(postCount = posts.size)
-      }
-
       if (slices.isNotEmpty()) {
         items(
           items = slices,
@@ -207,27 +197,17 @@ private fun FeedContent(
 
       if (isLoadingMore) {
         item(key = "loading_more") {
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = CatbirdTheme.elevation.level1,
-            shape = MaterialTheme.shapes.extraLarge,
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(vertical = 16.dp),
+            contentAlignment = Alignment.Center,
           ) {
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(spacing.large),
-              contentAlignment = Alignment.Center,
-            ) {
-              CircularProgressIndicator()
-            }
+            CircularProgressIndicator()
           }
         }
       }
 
-      item(key = "bottom_spacer") {
-        Spacer(modifier = Modifier.height(80.dp))
-      }
     }
   }
 }

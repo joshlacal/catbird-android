@@ -1,0 +1,292 @@
+/*
+ * Copyright 2020 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.parcelize)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.ksp)
+}
+
+fun buildConfigString(value: String): String =
+    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+fun localBuildSetting(
+    name: String,
+    providers: org.gradle.api.provider.ProviderFactory
+): String =
+    providers.gradleProperty(name).orNull
+        ?: providers.environmentVariable(name).orNull
+        ?: ""
+
+android {
+    namespace = "blue.catbird"
+    compileSdk = libs.versions.compileSdk.get().toInt()
+
+    defaultConfig {
+        applicationId = "blue.catbird"
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
+        versionCode = 1
+        versionName = "1.0.0"
+        buildConfigField("String", "CATBIRD_GATEWAY_URL", "\"https://api.catbird.blue\"")
+        buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", "\"https://dev-api.catbird.blue\"")
+        buildConfigField("String", "CATBIRD_OAUTH_CLIENT_ID", "\"https://catbird.blue/oauth-client-metadata.json\"")
+        buildConfigField("String", "CATBIRD_OAUTH_CALLBACK_URL", "\"https://catbird.blue/oauth/callback\"")
+        // Optional local Firebase configuration for FCM without checked-in google-services.json.
+        // Provide via ~/.gradle/gradle.properties or environment variables if needed.
+        buildConfigField(
+            "String",
+            "CATBIRD_FIREBASE_APPLICATION_ID",
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_APPLICATION_ID", providers))
+        )
+        buildConfigField(
+            "String",
+            "CATBIRD_FIREBASE_API_KEY",
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_API_KEY", providers))
+        )
+        buildConfigField(
+            "String",
+            "CATBIRD_FIREBASE_PROJECT_ID",
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_PROJECT_ID", providers))
+        )
+        buildConfigField(
+            "String",
+            "CATBIRD_FIREBASE_GCM_SENDER_ID",
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_GCM_SENDER_ID", providers))
+        )
+        buildConfigField(
+            "String",
+            "CATBIRD_FIREBASE_STORAGE_BUCKET",
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_STORAGE_BUCKET", providers))
+        )
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+
+        // NDK configuration for native libraries (MLSFFI Rust bindings)
+        // For emulator testing on Apple Silicon, restrict to arm64-v8a to keep APK small
+        // For release, use: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            // TODO: Configure release signing
+            // For now, use debug keystore
+            val userKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
+            if (userKeystore.exists()) {
+                storeFile = userKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            isDebuggable = true
+            isMinifyEnabled = false
+            applicationIdSuffix = ".debug"
+        }
+
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        // Enable desugaring for Java 8+ APIs on older Android versions
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+
+        // Enable explicit API mode for better code quality
+        freeCompilerArgs += listOf(
+            "-opt-in=kotlin.RequiresOptIn",
+            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "-opt-in=kotlinx.coroutines.FlowPreview"
+        )
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/LICENSE*"
+            excludes += "/META-INF/NOTICE*"
+        }
+    }
+}
+
+dependencies {
+    // Desugaring for Java 8+ APIs
+    coreLibraryDesugaring(libs.core.jdk.desugaring)
+
+    // Module dependencies
+    implementation(project(":mlsffi"))
+    implementation(project(":petrel-kotlin"))
+
+    // Kotlin
+    implementation(libs.kotlin.stdlib)
+
+    // AndroidX Core
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
+
+    // Compose BOM
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
+
+    // Compose UI
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // Compose Material3
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material3.adaptive)
+    implementation(libs.androidx.compose.material3.adaptive.layout)
+    implementation(libs.androidx.compose.material3.adaptive.navigation)
+    implementation(libs.androidx.compose.material3.adaptive.navigationSuite)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.composables.icons.lucide.android) {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+    }
+
+    // Compose Foundation
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.runtime)
+
+    // Activity & Lifecycle
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+
+    // Navigation
+    implementation(libs.androidx.navigation.compose)
+
+    // Hilt (Dependency Injection)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.hilt.navigation.compose)
+
+    // Room (Database)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+
+    // WorkManager
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
+
+    // Ktor (HTTP Client - used by Petrel)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.android)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.client.logging)
+    implementation(libs.ktor.client.websockets)
+    implementation(libs.ktor.serialization.kotlinx.json)
+
+    // Coroutines
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.kotlinx.coroutines.test)
+
+    // Kotlinx Serialization
+    implementation(libs.kotlinx.serialization.json)
+
+    // SQLCipher (Encrypted Database for MLS)
+    implementation(libs.sqlcipher.android)
+
+    // Timber (Logging)
+    implementation(libs.timber)
+
+    // Coil (Image Loading)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
+
+    // Media3 (ExoPlayer for video playback)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.ui)
+    implementation(libs.media3.session)
+
+    // Security
+    implementation(libs.androidx.security.crypto)
+
+    // Browser (Chrome Custom Tabs for OAuth)
+    implementation("androidx.browser:browser:1.8.0")
+
+    // Firebase Cloud Messaging (configured manually; no Google Services plugin required)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging-ktx")
+
+    // Google Fonts
+    implementation("androidx.compose.ui:ui-text-google-fonts")
+
+    // Testing
+    testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.espresso.core)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+}
+
+// Workaround for KSP with Hilt
+// https://github.com/google/dagger/issues/3965
+ksp {
+    arg("dagger.hilt.internal.useAggregatingRootProcessor", "false")
+}

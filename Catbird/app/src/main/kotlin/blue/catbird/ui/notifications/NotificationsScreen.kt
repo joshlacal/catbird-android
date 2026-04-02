@@ -1,42 +1,40 @@
 package blue.catbird.ui.notifications
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.ui.components.CatbirdScreenScaffold
 import blue.catbird.ui.components.EmptyStateView
 import blue.catbird.ui.components.ErrorStateView
 import blue.catbird.ui.components.LoadingView
 import blue.catbird.ui.components.PullToRefreshContainer
 import blue.catbird.ui.notifications.components.NotificationGroupItem
+import blue.catbird.ui.theme.CatbirdTheme
 
-/**
- * Full-screen notification center.
- *
- * Grouped notifications are displayed in a pull-to-refresh LazyColumn
- * with infinite scroll and filter tabs.
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
   onNavigateToPostDetail: (String) -> Unit,
@@ -45,14 +43,11 @@ fun NotificationsScreen(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-  // Mark notifications as seen when this screen is entered
   LaunchedEffect(Unit) {
     viewModel.markSeen()
   }
 
-  Column(modifier = Modifier.fillMaxSize()) {
-    TopAppBar(title = { Text("Notifications") })
-
+  CatbirdScreenScaffold(title = "Notifications") {
     when (val state = uiState) {
       is NotificationsUiState.Loading -> {
         LoadingView(message = "Loading notifications…")
@@ -61,16 +56,16 @@ fun NotificationsScreen(
       is NotificationsUiState.Error -> {
         ErrorStateView(
           message = state.message,
-          onRetry = { viewModel.loadNotifications() },
+          onRetry = viewModel::loadNotifications,
         )
       }
 
       is NotificationsUiState.Success -> {
         NotificationsContent(
           state = state,
-          onRefresh = { viewModel.refresh() },
-          onLoadMore = { viewModel.loadMore() },
-          onFilterSelected = { viewModel.setFilter(it) },
+          onRefresh = viewModel::refresh,
+          onLoadMore = viewModel::loadMore,
+          onFilterSelected = viewModel::setFilter,
           onNavigateToPostDetail = onNavigateToPostDetail,
           onNavigateToProfile = onNavigateToProfile,
         )
@@ -88,9 +83,8 @@ private fun NotificationsContent(
   onNavigateToPostDetail: (String) -> Unit,
   onNavigateToProfile: (String) -> Unit,
 ) {
+  val spacing = CatbirdTheme.spacing
   val listState = rememberLazyListState()
-
-  // Trigger loadMore when near the bottom
   val shouldLoadMore by remember {
     derivedStateOf {
       val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -98,6 +92,7 @@ private fun NotificationsContent(
       lastVisible >= totalItems - 3 && state.hasMore && !state.isLoadingMore
     }
   }
+
   LaunchedEffect(shouldLoadMore) {
     if (shouldLoadMore) onLoadMore()
   }
@@ -109,15 +104,13 @@ private fun NotificationsContent(
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(horizontal = spacing.large, vertical = spacing.medium),
+      verticalArrangement = Arrangement.spacedBy(spacing.medium),
     ) {
-      // Filter chips
-      item(key = "filters") {
-        NotificationFilterRow(
+      item(key = "header") {
+        NotificationsHeaderCard(
           selectedFilter = state.selectedFilter,
           onFilterSelected = onFilterSelected,
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
         )
       }
 
@@ -126,6 +119,7 @@ private fun NotificationsContent(
           EmptyStateView(
             title = "No notifications",
             subtitle = "When people interact with your posts, you'll see it here.",
+            modifier = Modifier.padding(top = spacing.xxLarge),
           )
         }
       } else {
@@ -138,20 +132,56 @@ private fun NotificationsContent(
             onNavigateToProfile = onNavigateToProfile,
             onNavigateToPost = onNavigateToPostDetail,
           )
-          HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-          )
         }
 
-        // Loading-more indicator
         if (state.isLoadingMore) {
           item(key = "loading_more") {
-            LoadingView(
-              modifier = Modifier.padding(vertical = 16.dp),
-            )
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              CircularProgressIndicator()
+            }
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun NotificationsHeaderCard(
+  selectedFilter: NotificationFilter,
+  onFilterSelected: (NotificationFilter) -> Unit,
+) {
+  val spacing = CatbirdTheme.spacing
+
+  Surface(
+    shape = MaterialTheme.shapes.extraLarge,
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(spacing.large),
+      verticalArrangement = Arrangement.spacedBy(spacing.medium),
+    ) {
+      Text(
+        text = "Activity",
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        text = "Mentions, follows, replies, and other account activity are grouped here so you can scan quickly.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      NotificationFilterRow(
+        selectedFilter = selectedFilter,
+        onFilterSelected = onFilterSelected,
+      )
     }
   }
 }
@@ -162,17 +192,19 @@ private fun NotificationFilterRow(
   onFilterSelected: (NotificationFilter) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  ScrollableTabRow(
-    selectedTabIndex = NotificationFilter.entries.indexOf(selectedFilter),
-    modifier = modifier,
-    edgePadding = 0.dp,
-    divider = {},
+  val spacing = CatbirdTheme.spacing
+
+  androidx.compose.foundation.layout.Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(spacing.small),
   ) {
     NotificationFilter.entries.forEach { filter ->
-      Tab(
+      FilterChip(
         selected = filter == selectedFilter,
         onClick = { onFilterSelected(filter) },
-        text = { Text(filter.label) },
+        label = { Text(filter.label) },
       )
     }
   }
