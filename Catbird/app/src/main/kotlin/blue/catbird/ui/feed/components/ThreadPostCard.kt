@@ -62,20 +62,20 @@ fun ThreadPostCard(
     color = MaterialTheme.colorScheme.surface,
   ) {
     Column {
-      // Reason header (repost/pin) - above the avatar row
+      // Reason header (repost/pin) — aligned with content column
       post.reason?.let { reason ->
         ReasonHeader(
           reason = reason,
-          modifier = Modifier.padding(start = 54.dp, top = 6.dp, bottom = 2.dp),
+          modifier = Modifier.padding(start = 70.dp, top = 4.dp, bottom = 2.dp),
         )
       }
 
-      // Reply indicator for posts with visible thread context
+      // Reply indicator when not in visible thread context
       if (!hasVisibleThreadContext) {
         post.reply?.parentAuthor?.let { parentAuthor ->
           ReplyIndicator(
             parentDisplayName = parentAuthor.displayName ?: parentAuthor.handle,
-            modifier = Modifier.padding(start = 54.dp, bottom = 2.dp),
+            modifier = Modifier.padding(start = 70.dp, bottom = 2.dp),
           )
         }
       }
@@ -86,35 +86,37 @@ fun ThreadPostCard(
           .fillMaxWidth()
           .height(IntrinsicSize.Min)
           .clickable(onClick = onPostClick)
-          .padding(start = 3.dp, end = 12.dp, top = 3.dp, bottom = if (isParentPost) 0.dp else 8.dp),
+          .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (isParentPost) 0.dp else 12.dp),
       ) {
-        // Avatar column (54dp wide)
+        // Avatar column — fixed width, thread line runs full height behind avatar
         Box(
           modifier = Modifier
-            .width(54.dp)
+            .width(48.dp)
             .fillMaxHeight(),
-          contentAlignment = Alignment.TopCenter,
         ) {
-          // Thread connector line (behind avatar, runs full height)
+          // Thread connector line — runs from avatar center down to bottom
           if (isParentPost) {
             Box(
               modifier = Modifier
+                .align(Alignment.TopCenter)
                 .width(2.dp)
                 .fillMaxHeight()
-                .padding(top = 54.dp)  // start below avatar
+                .padding(top = 48.dp)
                 .background(MaterialTheme.colorScheme.outlineVariant),
             )
           }
-          // Avatar
+          // Avatar — sits on top of the line
           AvatarImage(
             avatarUrl = post.author.avatarUrl,
             displayName = post.author.displayName ?: post.author.handle,
             size = 48.dp,
-            modifier = Modifier.clickable(onClick = onAuthorClick),
+            modifier = Modifier
+              .align(Alignment.TopCenter)
+              .clickable(onClick = onAuthorClick),
           )
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
         // Content column
         Column(

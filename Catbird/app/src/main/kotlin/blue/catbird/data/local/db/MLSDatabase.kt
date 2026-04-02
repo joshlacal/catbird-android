@@ -1,0 +1,224 @@
+package blue.catbird.data.local.db
+
+import android.content.Context
+import android.util.Base64
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import blue.catbird.crypto.KeyStoreManager
+import blue.catbird.data.local.db.dao.*
+import blue.catbird.data.local.db.entity.*
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import java.security.KeyStore
+
+/**
+ * Room database for MLS storage with SQLCipher encryption
+ *
+ * Kotlin equivalent of iOS GRDB-based MLS storage
+ * Uses SQLCipher for at-rest encryption with Android Keystore for key management
+ *
+ * Features:
+ * - SQLCipher encryption for all data at rest
+ * - Android Keystore integration for secure key storage
+ * - Automatic database migrations
+ * - Per-user database isolation
+ * - Type converters for Date and ByteArray
+ *
+ * @version 6
+ */
+@Database(
+    entities = [
+        ConversationEntity::class,
+        MessageEntity::class,
+        MemberEntity::class,
+        EpochKeyEntity::class,
+        ReactionEntity::class
+    ],
+    version = 6,
+    exportSchema = false
+)
+@TypeConverters(DatabaseConverters::class)
+abstract class MLSDatabase : RoomDatabase() {
+
+    abstract fun conversationDao(): ConversationDao
+    abstract fun messageDao(): MessageDao
+    abstract fun memberDao(): MemberDao
+    abstract fun epochKeyDao(): EpochKeyDao
+    abstract fun reactionDao(): ReactionDao
+
+    companion object {
+        private const val DATABASE_NAME = "mls_database"
+        private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `lastSyncedSeq` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `readByCount` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `mutedUntil` INTEGER DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Create reactions table
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `reactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `messageId` TEXT NOT NULL,
+                        `conversationId` TEXT NOT NULL,
+                        `senderDid` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL,
+                        `action` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reactions_messageId` ON `reactions` (`messageId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reactions_conversationId` ON `reactions` (`conversationId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_reactions_messageId_senderDid_emoji` ON `reactions` (`messageId`, `senderDid`, `emoji`)")
+
+                // Add system message columns to messages table
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `systemMessageType` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `actorDid` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `targetDid` TEXT DEFAULT NULL")
+
+                // Add description column to conversations table
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `description` TEXT DEFAULT NULL")
+            }
+        }
+
+        @Volatile
+        private var INSTANCE: MLSDatabase? = null
+
+        /**
+         * Create or retrieve the singleton MLSDatabase instance
+         *
+         * Features:
+         * - SQLCipher encryption enabled by default
+         * - Database key stored in Android Keystore
+         * - Automatic key generation on first run
+         * - Thread-safe singleton pattern
+         *
+         * @param context Application context
+         * @param userDID User identifier for per-user database isolation
+         * @return MLSDatabase instance
+         */
+        fun create(context: Context, userDID: String): MLSDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: buildDatabase(context, userDID).also { INSTANCE = it }
+            }
+        }
+
+        /**
+         * Build the database with SQLCipher encryption
+         */
+        private fun buildDatabase(context: Context, userDID: String): MLSDatabase {
+            // Generate or retrieve encryption key from Android Keystore
+            val passphrase = getOrCreateDatabaseKey(context)
+
+            // Create SupportOpenHelperFactory for SQLCipher
+            System.loadLibrary("sqlcipher")
+            val factory = SupportOpenHelperFactory(passphrase)
+
+            // Hash userDID to create a safe database name
+            val userHash = Base64.encodeToString(
+                userDID.toByteArray(),
+                Base64.URL_SAFE or Base64.NO_WRAP
+            ).replace("/", "_").replace("+", "-").replace("=", "").take(64)
+
+            val dbName = "${DATABASE_NAME}_${userHash}.db"
+
+            return Room.databaseBuilder(
+                context.applicationContext,
+                MLSDatabase::class.java,
+                dbName
+            )
+                .openHelperFactory(factory)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .build()
+        }
+
+        /**
+         * Get or create database encryption key bytes.
+         */
+        private fun getOrCreateDatabaseKey(context: Context): ByteArray {
+            return KeyStoreManager(context.applicationContext).getOrCreateDatabaseKey()
+        }
+
+        /**
+         * Clear the database instance (for testing or user logout)
+         */
+        fun clearInstance() {
+            synchronized(this) {
+                INSTANCE?.close()
+                INSTANCE = null
+            }
+        }
+
+        /**
+         * Delete the database file (for user data cleanup)
+         */
+        fun deleteDatabase(context: Context, userDID: String) {
+            clearInstance()
+
+            val userHash = Base64.encodeToString(
+                userDID.toByteArray(),
+                Base64.URL_SAFE or Base64.NO_WRAP
+            ).replace("/", "_").replace("+", "-").replace("=", "").take(64)
+
+            val dbName = "${DATABASE_NAME}_${userHash}.db"
+            context.applicationContext.deleteDatabase(dbName)
+        }
+
+        /**
+         * Delete the encryption key from Android Keystore
+         * WARNING: This will make all encrypted databases unreadable
+         */
+        fun deleteEncryptionKey() {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
+                load(null)
+            }
+
+            if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
+                keyStore.deleteEntry(KEYSTORE_ALIAS)
+            }
+        }
+    }
+}
+
+/**
+ * Type converters for Room database
+ *
+ * Handles conversion between database types and Kotlin types
+ */
+object DatabaseConverters {
+
+    /**
+     * Convert timestamp to Date
+     */
+    @androidx.room.TypeConverter
+    fun fromTimestamp(value: Long?): java.util.Date? {
+        return value?.let { java.util.Date(it) }
+    }
+
+    /**
+     * Convert Date to timestamp
+     */
+    @androidx.room.TypeConverter
+    fun dateToTimestamp(date: java.util.Date?): Long? {
+        return date?.time
+    }
+}

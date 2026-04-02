@@ -1,22 +1,20 @@
 package blue.catbird.ui.notifications.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.AlternateEmail
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import blue.catbird.domain.model.NotificationReason
+import blue.catbird.ui.icons.CatbirdIcons
 
 /**
- * Renders a Material icon for the given notification reason.
+ * Renders an icon for the given notification reason.
  */
 @Composable
 fun NotificationIcon(
@@ -25,12 +23,12 @@ fun NotificationIcon(
 ) {
   val (icon, tint, description) = when (reason) {
     NotificationReason.LIKE -> Triple(
-      Icons.Default.Favorite,
+      CatbirdIcons.heart,
       Color(0xFFE0245E),
       "Liked",
     )
     NotificationReason.REPOST -> Triple(
-      Icons.Default.Repeat,
+      CatbirdIcons.repeat2,
       Color(0xFF17BF63),
       "Reposted",
     )
@@ -45,7 +43,7 @@ fun NotificationIcon(
       "Mentioned",
     )
     NotificationReason.REPLY -> Triple(
-      Icons.AutoMirrored.Filled.Reply,
+      CatbirdIcons.messageSquare,
       MaterialTheme.colorScheme.primary,
       "Replied",
     )

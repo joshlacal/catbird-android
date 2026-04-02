@@ -1,0 +1,129 @@
+package blue.catbird.data.local.db.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import androidx.room.Index
+import androidx.room.ForeignKey
+import java.util.Date
+
+/**
+ * Room entity for MLS message storage with plaintext caching
+ *
+ * Kotlin equivalent of iOS MLSMessageModel
+ * Critical for plaintext caching to avoid re-decryption
+ */
+@Entity(
+    tableName = "messages",
+    indices = [
+        Index(value = ["conversationID"]),
+        Index(value = ["currentUserDID"]),
+        Index(value = ["senderDID"]),
+        Index(value = ["epoch"]),
+        Index(value = ["sequenceNumber"]),
+        Index(value = ["sentAt"])
+    ],
+    foreignKeys = [
+        ForeignKey(
+            entity = ConversationEntity::class,
+            parentColumns = ["conversationID"],
+            childColumns = ["conversationID"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+data class MessageEntity(
+    @PrimaryKey
+    val messageID: String,
+
+    val currentUserDID: String,
+
+    val conversationID: String,
+
+    val senderDID: String,
+
+    val plaintext: String? = null,
+
+    val embedDataJSON: ByteArray? = null,
+
+    val ciphertext: ByteArray? = null,
+
+    val contentType: String = "text",
+
+    val sentAt: Date,
+
+    val epoch: Long,
+
+    val sequenceNumber: Long,
+
+    val authenticatedData: ByteArray? = null,
+
+    val signature: ByteArray? = null,
+
+    val isDelivered: Boolean = false,
+
+    val isRead: Boolean = false,
+
+    val isSent: Boolean = false,
+
+    val sendAttempts: Int = 0,
+
+    val error: String? = null,
+
+    val processingState: String = "delivered",
+
+    val gapBefore: Boolean = false,
+
+    val plaintextExpired: Boolean = false,
+
+    val systemMessageType: String? = null,
+
+    val actorDid: String? = null,
+
+    val targetDid: String? = null,
+
+    val readByCount: Int = 0
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+
+        other as MessageEntity
+
+        if (messageID != other.messageID) return false
+        if (currentUserDID != other.currentUserDID) return false
+        if (conversationID != other.conversationID) return false
+        if (senderDID != other.senderDID) return false
+
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = messageID.hashCode()
+        result = 31 * result + currentUserDID.hashCode()
+        result = 31 * result + conversationID.hashCode()
+        result = 31 * result + senderDID.hashCode()
+        return result
+    }
+
+    /**
+     * Check if message has plaintext available
+     */
+    val hasPlaintext: Boolean
+        get() = plaintext != null && !plaintextExpired
+
+    /**
+     * Check if message can be retried
+     */
+    val canRetry: Boolean
+        get() = !isSent && sendAttempts < 3
+
+    /**
+     * Display text (handles expired messages)
+     */
+    val displayText: String
+        get() = when {
+            plaintextExpired -> "🔒 Message expired (forward secrecy)"
+            plaintext != null -> plaintext
+            else -> "[Encrypted]"
+        }
+}
