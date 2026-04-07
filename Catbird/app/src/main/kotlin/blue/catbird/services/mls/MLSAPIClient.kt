@@ -73,7 +73,8 @@ private data class SendMessageRequest(
     @SerialName("epoch") val epoch: Int,
     @SerialName("paddedSize") val paddedSize: Int,
     @SerialName("delivery") val delivery: String? = null,
-    @SerialName("action") val action: String? = null
+    @SerialName("action") val action: String? = null,
+    @SerialName("confirmationTag") val confirmationTag: String? = null
 )
 
 @Serializable
@@ -731,7 +732,8 @@ class MLSAPIClient(
         epoch: Int,
         paddedSize: Int,
         senderDid: String,
-        idempotencyKey: String? = null
+        idempotencyKey: String? = null,
+        confirmationTag: String? = null
     ): SendMessageResult {
         val startTime = System.currentTimeMillis()
         // Generate idempotency key if not provided
@@ -744,11 +746,21 @@ class MLSAPIClient(
             ciphertext = Bytes(data = ciphertext),
             epoch = epoch,
             paddedSize = paddedSize,
-            delivery = "persistent"
+            delivery = "persistent",
+            confirmationTag = confirmationTag
         )
 
         Log.d(TAG, "📍 [sendMessage] Calling API...")
         val (responseCode, output) = performSendMessageRequest(request)
+
+        if (responseCode == 409) {
+            val ms = System.currentTimeMillis() - startTime
+            Log.w(TAG, "⚠️ [sendMessage] TreeStateDiverged (409) after ${ms}ms")
+            throw MLSAPIError.TreeStateDiverged(
+                serverEpoch = 0,
+                serverConfirmationTag = null
+            )
+        }
 
         if (responseCode != 200 || output == null) {
             val ms = System.currentTimeMillis() - startTime
@@ -764,6 +776,31 @@ class MLSAPIClient(
             seq = output.seq,
             epoch = output.epoch
         )
+    }
+
+    /**
+     * Report a recovery failure to the server (spec §8.6).
+     * Best-effort — does not throw on failure.
+     */
+    suspend fun reportRecoveryFailure(
+        convoId: String,
+        failureType: String = "external_commit_exhausted"
+    ) {
+        Log.i(TAG, "[reportRecoveryFailure] convoId=$convoId, type=$failureType")
+        try {
+            val body = kotlinx.serialization.json.buildJsonObject {
+                put("convoId", kotlinx.serialization.json.JsonPrimitive(convoId))
+                put("failureType", kotlinx.serialization.json.JsonPrimitive(failureType))
+            }
+            client.networkService.performRequest<JsonElement>(
+                method = "POST",
+                endpoint = "blue.catbird.mlsChat.reportRecoveryFailure",
+                body = kotlinx.serialization.json.Json.encodeToString(body),
+                headers = mapOf("Content-Type" to "application/json")
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to report recovery failure for $convoId: ${e.message}")
+        }
     }
 
     /**
@@ -1491,6 +1528,7 @@ class MLSAPIClient(
     suspend fun sendCommit(
         convoId: String,
         commit: String,
+        confirmationTag: String? = null,
         idempotencyKey: String? = null
     ): Long {
         val idemKey = idempotencyKey ?: UUID.randomUUID().toString().lowercase()
@@ -1503,7 +1541,8 @@ class MLSAPIClient(
             memberDids = null,
             commit = commit,
             welcome = null,
-            keyPackageHashes = null
+            keyPackageHashes = null,
+            confirmationTag = confirmationTag
         )
 
         val (responseCode, output) = client.blue.catbird.mlschat.commitGroupChange(input)
@@ -1522,6 +1561,7 @@ class MLSAPIClient(
     suspend fun processExternalCommit(
         convoId: String,
         commit: ByteArray,
+        confirmationTag: String? = null,
         idempotencyKey: String? = null
     ): Long {
         val commitBase64 = android.util.Base64.encodeToString(
@@ -1531,6 +1571,7 @@ class MLSAPIClient(
         return sendCommit(
             convoId = convoId,
             commit = commitBase64,
+            confirmationTag = confirmationTag,
             idempotencyKey = idempotencyKey
         )
     }
