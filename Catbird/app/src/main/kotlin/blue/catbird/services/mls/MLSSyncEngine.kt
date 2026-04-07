@@ -31,6 +31,10 @@ class MLSSyncEngine @Inject constructor(
         private const val TAG = "MLSSyncEngine"
         private const val LOCAL_GROUP_RECOVERY_RETRY_COOLDOWN_MS = 5000L
         private const val MAX_GROUPINFO_FAILURES = 3
+        private const val SYNC_INTERVAL_MS = 5_000L
+        private const val SYNC_CIRCUIT_BREAKER_THRESHOLD = 5
+        private const val SYNC_CIRCUIT_BREAKER_BASE_MS = 30_000L
+        private const val SYNC_CIRCUIT_BREAKER_MAX_MS = 300_000L
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -41,6 +45,9 @@ class MLSSyncEngine @Inject constructor(
 
     // Circuit breaker: conversations that consistently fail GroupInfo (404)
     private val groupInfoFailureCounts = ConcurrentHashMap<String, Int>()
+
+    // Sync loop circuit breaker state
+    private var consecutiveFailures = 0
 
     private sealed class LocalGroupRecoveryResult {
         data class Recovered(val epoch: Long) : LocalGroupRecoveryResult()
@@ -61,19 +68,34 @@ class MLSSyncEngine @Inject constructor(
             return
         }
 
-        Log.i(TAG, "Starting MLSSyncEngine for $currentUserDID (initial sync only — WebSocket handles live events)")
+        Log.i(TAG, "Starting MLSSyncEngine periodic loop for $currentUserDID")
 
         pollJob = scope.launch {
-            // Delay initial sync to let core UI (feed, profile, notifications)
-            // load first without competing for the rate limit budget
+            // Initial delay to let core UI load
             delay(5000L)
-            try {
-                syncAllConversations(currentUserDID)
-                Log.i(TAG, "Initial sync complete")
-            } catch (e: Exception) {
-                Log.e(TAG, "Initial sync failed: ${e.message}")
+
+            while (isActive) {
+                // Circuit breaker check
+                if (consecutiveFailures >= SYNC_CIRCUIT_BREAKER_THRESHOLD) {
+                    val cooldown = (SYNC_CIRCUIT_BREAKER_BASE_MS *
+                        (1L shl (consecutiveFailures - SYNC_CIRCUIT_BREAKER_THRESHOLD)
+                            .coerceAtMost(4)))
+                        .coerceAtMost(SYNC_CIRCUIT_BREAKER_MAX_MS)
+                    Log.w(TAG, "Circuit breaker active ($consecutiveFailures failures), cooldown ${cooldown}ms")
+                    delay(cooldown)
+                    consecutiveFailures = 0
+                }
+
+                try {
+                    syncAllConversations(currentUserDID)
+                    consecutiveFailures = 0
+                } catch (e: Exception) {
+                    Log.e(TAG, "Sync cycle failed: ${e.message}")
+                    consecutiveFailures++
+                }
+
+                delay(SYNC_INTERVAL_MS)
             }
-            isRunning.set(false)
         }
     }
 
@@ -195,6 +217,41 @@ class MLSSyncEngine @Inject constructor(
                 delay(backoffMs)
                 return
             }
+        }
+
+        // Step 4: Deferred recovery (spec §8.5)
+        runDeferredRecovery(userDID, database)
+    }
+
+    private suspend fun runDeferredRecovery(userDID: String, database: blue.catbird.data.local.db.MLSDatabase) {
+        // Phase 1: RESET_PENDING conversations (highest priority)
+        val resetPending = database.conversationDao().getResetPendingConversations(userDID)
+        for (convo in resetPending) {
+            try {
+                Log.i(TAG, "[DeferredRecovery] Processing RESET_PENDING: ${convo.conversationID}")
+                performExternalCommitRejoinLocked(
+                    userDID = userDID,
+                    conversation = convo,
+                    existingGroupId = convo.groupId
+                )
+                database.conversationDao().clearResetPending(convo.conversationID)
+            } catch (e: Exception) {
+                Log.e(TAG, "[DeferredRecovery] Reset recovery failed for ${convo.conversationID}: ${e.message}")
+            }
+            delay(200) // Avoid thundering herd
+        }
+
+        // Phase 2: NEEDS_REJOIN conversations
+        val needsRejoin = database.conversationDao().getNeedsRejoinConversations(userDID)
+        for (convo in needsRejoin) {
+            if (!recoveryManager.shouldAutoRecover(convo.conversationID)) continue
+            try {
+                Log.i(TAG, "[DeferredRecovery] Processing NEEDS_REJOIN: ${convo.conversationID}")
+                triggerAutoRecovery(userDID, convo)
+            } catch (e: Exception) {
+                Log.e(TAG, "[DeferredRecovery] Rejoin failed for ${convo.conversationID}: ${e.message}")
+            }
+            delay(200)
         }
     }
 
