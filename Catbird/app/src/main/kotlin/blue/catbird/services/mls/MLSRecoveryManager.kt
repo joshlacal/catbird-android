@@ -1,6 +1,7 @@
 package blue.catbird.services.mls
 
 import android.util.Log
+import blue.catbird.data.local.db.MLSDatabase
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
@@ -135,11 +136,18 @@ class MLSRecoveryManager @Inject constructor() {
 
     /**
      * Mark recovery as failed. Increments attempt counter for backoff.
+     * When max attempts reached, persists UNRECOVERABLE_LOCAL state (spec §8.1).
      */
-    suspend fun markRecoveryFailed(convoId: String, error: Exception) = stateMutex.withLock {
+    suspend fun markRecoveryFailed(convoId: String, error: Exception, database: MLSDatabase? = null) = stateMutex.withLock {
         val tracking = recoveryTracking[convoId] ?: RecoveryTracking()
         val newAttempts = tracking.failedAttempts + 1
         Log.e(TAG, "Auto-recovery failed for $convoId (attempt $newAttempts/$MAX_AUTO_RECOVER_ATTEMPTS): ${error.message}")
+
+        if (newAttempts >= MAX_AUTO_RECOVER_ATTEMPTS) {
+            Log.e(TAG, "Max recovery attempts reached for $convoId -- marking UNRECOVERABLE_LOCAL")
+            database?.conversationDao()?.setUnrecoverableLocal(convoId, true)
+            database?.conversationDao()?.markNeedsRejoin(convoId, false)
+        }
 
         recoveryTracking[convoId] = RecoveryTracking(
             failedAttempts = newAttempts,

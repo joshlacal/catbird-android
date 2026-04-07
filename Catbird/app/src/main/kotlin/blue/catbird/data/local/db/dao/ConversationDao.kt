@@ -179,4 +179,30 @@ interface ConversationDao {
 
     @Query("SELECT mutedUntil FROM conversations WHERE conversationID = :conversationID")
     suspend fun getMutedUntil(conversationID: String): Long?
+
+    // Recovery state queries (spec §8.1)
+
+    @Query("UPDATE conversations SET needsRejoin = :needsRejoin, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun markNeedsRejoin(conversationID: String, needsRejoin: Boolean, updatedAt: java.util.Date = java.util.Date())
+
+    @Query("UPDATE conversations SET resetPending = :resetPending, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun setResetPending(conversationID: String, resetPending: Boolean, updatedAt: java.util.Date = java.util.Date())
+
+    @Query("UPDATE conversations SET unrecoverableLocal = :unrecoverable, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun setUnrecoverableLocal(conversationID: String, unrecoverable: Boolean, updatedAt: java.util.Date = java.util.Date())
+
+    @Query("UPDATE conversations SET rejoinAttempts = :attempts, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun setRejoinAttempts(conversationID: String, attempts: Int, updatedAt: java.util.Date = java.util.Date())
+
+    @Query("UPDATE conversations SET needsRejoin = 0, resetPending = 0, unrecoverableLocal = 0, rejoinAttempts = 0, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun markHealthy(conversationID: String, updatedAt: java.util.Date = java.util.Date())
+
+    @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID AND resetPending = 1")
+    suspend fun getResetPendingConversations(userDID: String): List<ConversationEntity>
+
+    @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID AND needsRejoin = 1 AND unrecoverableLocal = 0")
+    suspend fun getNeedsRejoinConversations(userDID: String): List<ConversationEntity>
+
+    @Query("UPDATE conversations SET resetPending = 0, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun clearResetPending(conversationID: String, updatedAt: java.util.Date = java.util.Date())
 }
