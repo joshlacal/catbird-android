@@ -12,6 +12,7 @@ import blue.catbird.services.mls.MLSClient
 import blue.catbird.services.mls.MLSMessageValidator
 import blue.catbird.services.mls.MLSRecoveryManager
 import blue.catbird.services.mls.MLSSyncValidator
+import blue.catbird.services.mls.OwnCommitCache
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import javax.inject.Singleton
@@ -120,6 +121,12 @@ object MLSModule {
      */
     @Provides
     @Singleton
+    fun provideOwnCommitCache(): OwnCommitCache {
+        return OwnCommitCache()
+    }
+
+    @Provides
+    @Singleton
     fun provideMLSRecoveryManager(): MLSRecoveryManager {
         return MLSRecoveryManager()
     }
@@ -150,6 +157,7 @@ object MLSModule {
         databaseProvider: DatabaseProvider,
         sessionManager: SessionManager,
         recoveryManager: MLSRecoveryManager,
+        ownCommitCache: OwnCommitCache,
         @ApplicationScope applicationScope: CoroutineScope
     ): blue.catbird.services.mls.MLSConversationManager {
         val userDID = sessionManager.getSession()?.did ?: "anonymous"
@@ -162,7 +170,8 @@ object MLSModule {
             mlsAPIClient = apiClient,
             mlsDatabase = roomDb,
             userDID = userDID,
-            recoveryManager = recoveryManager
+            recoveryManager = recoveryManager,
+            ownCommitCache = ownCommitCache
         )
     }
 

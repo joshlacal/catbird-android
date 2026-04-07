@@ -24,7 +24,8 @@ class MLSSyncEngine @Inject constructor(
     private val apiClient: MLSAPIClient,
     private val databaseProvider: DatabaseProvider,
     private val authRepository: AuthRepository,
-    private val recoveryManager: MLSRecoveryManager
+    private val recoveryManager: MLSRecoveryManager,
+    val ownCommitCache: OwnCommitCache
 ) {
     companion object {
         private const val TAG = "MLSSyncEngine"
@@ -360,6 +361,13 @@ class MLSSyncEngine @Inject constructor(
 
                 for (msg in sortedMessages) {
                     if (msg.messageType == "commit") {
+                        // Skip own commits echoed back via sync (spec §5.4)
+                        if (ownCommitCache.isOwnCommit(msg.ciphertext.data)) {
+                            Log.d(TAG, "[Sync] Skipping own commit echo: ${msg.id}")
+                            trackHandled(msg.seq)
+                            continue
+                        }
+
                         if (msg.epoch.toLong() <= currentEpoch) {
                             trackHandled(msg.seq)
                             continue
