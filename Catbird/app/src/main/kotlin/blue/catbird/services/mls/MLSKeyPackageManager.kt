@@ -20,7 +20,7 @@ class MLSKeyPackageManager(
     companion object {
         private const val TAG = "MLSKeyPackageManager"
         private const val DEFAULT_CIPHER_SUITE = MLSAPIClient.DEFAULT_CIPHER_SUITE
-        private const val KEY_PACKAGE_REFRESH_INTERVAL_MS = 14400 * 1000L // 4 hours
+        private const val KEY_PACKAGE_REFRESH_INTERVAL_MS = 300 * 1000L // 300 seconds per spec §10
         private const val MIN_REFRESH_INTERVAL_MS = 300 * 1000L // 5 minutes
     }
 
@@ -100,18 +100,18 @@ class MLSKeyPackageManager(
             }
         }
 
-        // Check inventory levels
-        val threshold = 20
+        // Check inventory levels (spec §10: threshold=10, target=50)
+        val threshold = 10
         if (availableForDevice >= threshold) {
-            Log.d(TAG, "✅ Key packages are sufficient for device ${deviceInfo.deviceId}: $availableForDevice >= $threshold")
+            Log.d(TAG, "Key packages are sufficient for device ${deviceInfo.deviceId}: $availableForDevice >= $threshold")
             lastKeyPackageRefresh = now
             return
         }
 
-        Log.w(TAG, "⚠️ Key package count for device ${deviceInfo.deviceId} ($availableForDevice) below threshold ($threshold) - replenishing...")
-        
-        // Calculate needed amount (target 100)
-        val count = 100 - availableForDevice
+        Log.w(TAG, "Key package count for device ${deviceInfo.deviceId} ($availableForDevice) below threshold ($threshold) - replenishing...")
+
+        // Calculate needed amount (target 50 per spec §10)
+        val count = 50 - availableForDevice
         try {
             uploadKeyPackageBatchSmart(userDID, count)
             lastKeyPackageRefresh = System.currentTimeMillis()

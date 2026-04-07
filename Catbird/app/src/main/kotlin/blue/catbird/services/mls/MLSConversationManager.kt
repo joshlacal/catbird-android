@@ -30,7 +30,7 @@ class MLSConversationManager(
     companion object {
         private const val TAG = "MLSConversationManager"
         private const val MAX_RETRIES = 3
-        private const val KEY_PACKAGE_REFRESH_INTERVAL_MS = 14400000L
+        private const val KEY_PACKAGE_REFRESH_INTERVAL_MS = 300_000L // 300s per spec §10
         private const val DEDUPLICATION_WINDOW_MS = 60000L
         private const val PENDING_MESSAGE_TIMEOUT_MS = 300000L
         private const val RECENT_SENT_TTL_MS = 300000L // 5 minutes
@@ -454,7 +454,7 @@ class MLSConversationManager(
 
         try {
             val keyPackages = mutableListOf<MLSKeyPackageUploadData>()
-            repeat(10) {
+            repeat(50) { // spec §10: target 50 key packages
                 val kp = mlsClient.createKeyPackage(userDID, userDID)
                 val kpStr = Base64.encodeToString(kp, Base64.NO_WRAP)
                 keyPackages.add(MLSKeyPackageUploadData(
