@@ -37,7 +37,7 @@ import java.security.KeyStore
         EpochKeyEntity::class,
         ReactionEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -53,6 +53,14 @@ abstract class MLSDatabase : RoomDatabase() {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `resetPending` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `unrecoverableLocal` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `rejoinAttempts` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -147,7 +155,7 @@ abstract class MLSDatabase : RoomDatabase() {
                 dbName
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
         }
 

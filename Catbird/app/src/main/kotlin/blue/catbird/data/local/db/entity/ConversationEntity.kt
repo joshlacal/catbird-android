@@ -49,7 +49,13 @@ data class ConversationEntity(
 
     val mutedUntil: Long? = null,
 
-    val lastSyncedSeq: Long = 0L
+    val lastSyncedSeq: Long = 0L,
+
+    val resetPending: Boolean = false,
+
+    val unrecoverableLocal: Boolean = false,
+
+    val rejoinAttempts: Int = 0
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
