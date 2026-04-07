@@ -24,7 +24,8 @@ class MLSConversationManager(
     private val mlsAPIClient: MLSAPIClient,
     private val mlsDatabase: MLSDatabase,
     private val userDID: String,
-    private val recoveryManager: MLSRecoveryManager? = null
+    private val recoveryManager: MLSRecoveryManager? = null,
+    private val ownCommitCache: OwnCommitCache? = null
 ) {
     companion object {
         private const val TAG = "MLSConversationManager"
@@ -116,9 +117,7 @@ class MLSConversationManager(
 
                 val keyPackageData = keyPackagesResult.first.map { Base64.decode(it.keyPackage, Base64.NO_WRAP) }
                 val addResult = mlsClient.addMembers(userDID, groupId, keyPackageData)
-                
-                // TODO: Map keyPackageHashes correctly if needed by API
-                // val keyPackageHashes = ...
+                ownCommitCache?.track(addResult.commitData)
 
                 val convoView = mlsAPIClient.createConversation(
                     groupId = groupIdHex,
@@ -226,6 +225,7 @@ class MLSConversationManager(
 
                 val keyPackageData = keyPackagesResult.first.map { Base64.decode(it.keyPackage, Base64.NO_WRAP) }
                 val addResult = mlsClient.addMembers(userDID, groupIdData, keyPackageData)
+                ownCommitCache?.track(addResult.commitData)
 
                 val result = mlsAPIClient.addMembers(
                     convoId = convoId,

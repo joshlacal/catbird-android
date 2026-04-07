@@ -135,7 +135,8 @@ data class ConvoView(
     val title: String,
     val description: String?,
     val epoch: Long,
-    val members: List<MemberView>
+    val members: List<MemberView>,
+    val confirmationTag: String? = null
 )
 
 data class MemberView(
@@ -274,6 +275,41 @@ data class ReactionSummary(
     val reactors: List<String>, // DIDs
     val didCurrentUserReact: Boolean
 )
+
+/**
+ * Cache of SHA-256 hashes of outgoing commits (spec §5.4).
+ * Used to detect our own commits echoed back via sync.
+ * Entries expire after 5 minutes.
+ */
+class OwnCommitCache {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun track(commitBytes: ByteArray) {
+        cleanup()
+        val hash = sha256Hex(commitBytes)
+        cache[hash] = System.currentTimeMillis()
+    }
+
+    fun isOwnCommit(ciphertextBytes: ByteArray): Boolean {
+        cleanup()
+        val hash = sha256Hex(ciphertextBytes)
+        return cache.remove(hash) != null
+    }
+
+    private fun cleanup() {
+        val cutoff = System.currentTimeMillis() - TTL_MS
+        cache.entries.removeAll { it.value < cutoff }
+    }
+
+    private fun sha256Hex(data: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        return digest.digest(data).joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private const val TTL_MS = 300_000L // 5 minutes
+    }
+}
 
 /**
  * Helper extension for Date to ISO 8601 string conversion
