@@ -53,6 +53,8 @@ class MessagingRepository @Inject constructor(
 ) {
     companion object {
         private const val TAG = "MessagingRepository"
+        private const val SEND_SYNC_BATCH_SIZE = 50
+        private const val SEND_SYNC_MAX_ROUNDS = 3
 
         /**
          * Parse a decrypted plaintext (which may be structured JSON or raw text)
@@ -720,14 +722,28 @@ class MessagingRepository @Inject constructor(
             // API usually returns the confirmed ID.
             val tempMsgId = java.util.UUID.randomUUID().toString()
 
-            val sendResult = apiClient.sendMessage(
-                convoId = conversationId,
-                msgId = tempMsgId,
-                ciphertext = encryptionResult.ciphertext,
-                epoch = epoch.toInt(),
-                paddedSize = encryptionResult.ciphertext.size, // Pass actual size as padded for now
-                senderDid = userDID
-            )
+            val sendResult = try {
+                apiClient.sendMessage(
+                    convoId = conversationId,
+                    msgId = tempMsgId,
+                    ciphertext = encryptionResult.ciphertext,
+                    epoch = epoch.toInt(),
+                    paddedSize = encryptionResult.ciphertext.size,
+                    senderDid = userDID
+                )
+            } catch (e: MLSAPIError.TreeStateDiverged) {
+                Log.w(TAG, "409 TreeStateDiverged on send for $conversationId, attempting recovery")
+                return attemptSendRecovery(
+                    userDID = userDID,
+                    conversationId = conversationId,
+                    groupIdBytes = groupIdBytes,
+                    payloadBytes = payloadBytes,
+                    text = text,
+                    imageEmbed = imageEmbed,
+                    postEmbed = postEmbed,
+                    db = db
+                )
+            }
 
             // 3. Persist to Room (Optimistic/Confirmed)
             val now = Date()
@@ -743,7 +759,7 @@ class MessagingRepository @Inject constructor(
                 currentUserDID = userDID,
                 conversationID = conversationId,
                 senderDID = userDID,
-                plaintext = text, // Store plaintext for local display
+                plaintext = text,
                 embedDataJSON = embedDataJSON,
                 ciphertext = encryptionResult.ciphertext,
                 contentType = if (imageEmbed != null) "image" else "text/plain",
@@ -752,7 +768,7 @@ class MessagingRepository @Inject constructor(
                 sequenceNumber = sendResult.seq.toLong(),
                 authenticatedData = null,
                 signature = null,
-                isDelivered = true, // Server confirmed receipt
+                isDelivered = true,
                 isRead = true,
                 isSent = true,
                 sendAttempts = 1,
@@ -761,25 +777,152 @@ class MessagingRepository @Inject constructor(
                 gapBefore = false,
                 plaintextExpired = false
             )
-            
-            db.messageDao().insertMessage(entity)
-            Log.i(TAG, "✅ Message sent and persisted: ${sendResult.messageId}")
 
-            // Update conversation last message time
+            db.messageDao().insertMessage(entity)
+            Log.i(TAG, "Message sent and persisted: ${sendResult.messageId}")
+
             db.conversationDao().updateEpoch(
                 conversationID = conversationId,
                 epoch = sendResult.epoch.toLong(),
                 updatedAt = now
             )
-            
+
             return Result.success(sendResult.messageId)
 
         } catch (e: Exception) {
-            Log.e(TAG, "❌ Failed to send message: ${e.message}")
+            Log.e(TAG, "Failed to send message: ${e.message}")
             return Result.failure(e)
         }
     }
     
+    /**
+     * Send recovery: on 409 TreeStateDiverged, fetch pending commits,
+     * re-encrypt, and retry once. No External Commit in send path (spec §5.3).
+     */
+    private suspend fun attemptSendRecovery(
+        userDID: String,
+        conversationId: String,
+        groupIdBytes: ByteArray,
+        payloadBytes: ByteArray,
+        text: String,
+        imageEmbed: blue.catbird.services.mls.MLSImageEmbed?,
+        postEmbed: blue.catbird.services.mls.PostEmbed?,
+        db: MLSDatabase
+    ): Result<String> {
+        Log.i(TAG, "[SendRecovery] Starting lightweight sync for $conversationId")
+
+        // Phase 1: Fetch and process pending commits
+        var syncFailed = false
+        for (round in 1..SEND_SYNC_MAX_ROUNDS) {
+            val (messages, _, _) = try {
+                apiClient.getMessages(
+                    convoId = conversationId,
+                    sinceSeq = null,
+                    limit = SEND_SYNC_BATCH_SIZE,
+                    type = "commit"
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "[SendRecovery] Failed to fetch commits: ${e.message}")
+                syncFailed = true
+                break
+            }
+
+            if (messages.isEmpty()) break
+
+            var roundFailed = true
+            for (msg in messages) {
+                try {
+                    mlsClient.processCommit(
+                        userDID = userDID,
+                        groupId = groupIdBytes,
+                        commitData = msg.ciphertext.data
+                    )
+                    roundFailed = false
+                } catch (e: Exception) {
+                    Log.w(TAG, "[SendRecovery] Commit process failed: ${e.message}")
+                }
+            }
+
+            if (roundFailed) {
+                syncFailed = true
+                break
+            }
+
+            if (messages.size < SEND_SYNC_BATCH_SIZE) break
+        }
+
+        // Phase 2: If caught up, re-encrypt and retry once
+        if (!syncFailed) {
+            try {
+                val newEncrypt = mlsClient.encryptMessage(userDID, groupIdBytes, payloadBytes)
+                val newEpoch = mlsClient.getEpoch(userDID, groupIdBytes)
+                val retryMsgId = java.util.UUID.randomUUID().toString()
+
+                val sendResult = apiClient.sendMessage(
+                    convoId = conversationId,
+                    msgId = retryMsgId,
+                    ciphertext = newEncrypt.ciphertext,
+                    epoch = newEpoch.toInt(),
+                    paddedSize = newEncrypt.ciphertext.size,
+                    senderDid = userDID
+                )
+
+                val now = Date()
+                val embedDataJSON: ByteArray? = when {
+                    imageEmbed != null -> buildImageEmbedJSON(imageEmbed)
+                    postEmbed != null -> buildPostEmbedJSON(postEmbed)
+                    else -> null
+                }
+
+                val entity = MessageEntity(
+                    messageID = sendResult.messageId,
+                    currentUserDID = userDID,
+                    conversationID = conversationId,
+                    senderDID = userDID,
+                    plaintext = text,
+                    embedDataJSON = embedDataJSON,
+                    ciphertext = newEncrypt.ciphertext,
+                    contentType = if (imageEmbed != null) "image" else "text/plain",
+                    sentAt = now,
+                    epoch = sendResult.epoch.toLong(),
+                    sequenceNumber = sendResult.seq.toLong(),
+                    authenticatedData = null,
+                    signature = null,
+                    isDelivered = true,
+                    isRead = true,
+                    isSent = true,
+                    sendAttempts = 2,
+                    error = null,
+                    processingState = "processed",
+                    gapBefore = false,
+                    plaintextExpired = false
+                )
+                db.messageDao().insertMessage(entity)
+                db.conversationDao().updateEpoch(conversationId, sendResult.epoch.toLong(), now)
+
+                Log.i(TAG, "[SendRecovery] Retry succeeded: ${sendResult.messageId}")
+                return Result.success(sendResult.messageId)
+            } catch (e: MLSAPIError.TreeStateDiverged) {
+                Log.e(TAG, "[SendRecovery] Retry also got 409 -- flagging NEEDS_REJOIN")
+                db.conversationDao().markNeedsRejoin(conversationId, true)
+                return Result.failure(
+                    MLSConversationError.MessageSendFailed(
+                        "Message will send when connection recovers", e
+                    )
+                )
+            }
+        }
+
+        // Phase 3: Commits failed to process -- flag NEEDS_REJOIN
+        Log.e(TAG, "[SendRecovery] Could not catch up on commits -- flagging NEEDS_REJOIN")
+        db.conversationDao().markNeedsRejoin(conversationId, true)
+        return Result.failure(
+            MLSConversationError.MessageSendFailed(
+                "Message will send when connection recovers", null
+            )
+        )
+    }
+
     /**
      * Insert a system message into the local database.
      */
