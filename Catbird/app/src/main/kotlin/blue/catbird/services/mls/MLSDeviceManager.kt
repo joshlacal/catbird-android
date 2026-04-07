@@ -51,8 +51,8 @@ public class MLSDeviceManager(
         private const val ED25519_PUBLIC_KEY_LENGTH = 32
 
         private const val MIN_KEY_PACKAGES = 10
-        private const val TARGET_KEY_PACKAGES = 25
-        private const val INITIAL_KEY_PACKAGE_COUNT = 25
+        private const val TARGET_KEY_PACKAGES = 50
+        private const val INITIAL_KEY_PACKAGE_COUNT = 50
         private const val BATCH_SIZE = 5
         private const val KEY_PACKAGE_EXPIRY_DAYS = 90
     }
