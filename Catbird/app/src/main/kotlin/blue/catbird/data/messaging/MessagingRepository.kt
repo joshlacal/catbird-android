@@ -708,6 +708,33 @@ class MessagingRepository @Inject constructor(
             // Build structured JSON payload matching iOS MLSMessagePayload format
             val payloadBytes = buildMessagePayload(text, imageEmbed, postEmbed)
 
+            // Pre-send sync: fetch and process pending commits (spec §5.1)
+            for (round in 1..SEND_SYNC_MAX_ROUNDS) {
+                val (commits, _, _) = try {
+                    apiClient.getMessages(
+                        convoId = conversationId,
+                        sinceSeq = conversation.lastSyncedSeq.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        limit = SEND_SYNC_BATCH_SIZE,
+                        type = "commit"
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "Pre-send sync fetch failed: ${e.message}")
+                    break
+                }
+
+                if (commits.isEmpty()) break
+
+                for (commit in commits) {
+                    try {
+                        mlsClient.processCommit(userDID, groupIdBytes, commit.ciphertext.data)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Pre-send commit processing failed: ${e.message}")
+                    }
+                }
+
+                if (commits.size < SEND_SYNC_BATCH_SIZE) break
+            }
+
             val encryptionResult = mlsClient.encryptMessage(
                 userDID = userDID,
                 groupId = groupIdBytes,
