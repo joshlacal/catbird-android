@@ -27,6 +27,8 @@ class MLSClient private constructor(
     companion object {
         private const val TAG = "MLSClient"
         private val EXTERNAL_COMMIT_GROUP_INFO_RETRY_DELAYS_MS = longArrayOf(1_000L, 2_000L, 4_000L)
+        private const val KEY_PACKAGE_TARGET = 50
+        private const val KEY_PACKAGE_LOW_THRESHOLD = 10
 
         @Volatile
         private var instance: MLSClient? = null
@@ -689,26 +691,36 @@ class MLSClient private constructor(
      * @throws MLSError.ConfigurationError if device is not registered
      */
     suspend fun syncKeyPackageHashes(userDID: String): SyncKeyPackagesResult {
-        val normalized = normalizeUserDID(userDID)
         val apiClient = this.apiClient ?: throw MLSError.ConfigurationError
 
-        Log.i(TAG, "🔄 [SyncKeyPackages] START - user: ${userDID.take(20)}...")
-
-        // Step 0: Get device ID (REQUIRED for multi-device support)
         val deviceInfo = deviceManager?.getDeviceInfo(userDID)
-            ?: throw MLSError.ConfigurationError.also {
-                Log.e(TAG, "❌ [SyncKeyPackages] Device not registered - cannot sync without device ID")
-            }
-        val deviceId = deviceInfo.deviceId
-        Log.i(TAG, "📱 [SyncKeyPackages] Device ID: $deviceId")
+            ?: throw MLSError.ConfigurationError
 
-        // Step 1: Get all local key package hashes
         val context = getContext(userDID)
-        
-        // NOTE: debugListKeyPackageHashes is not available in current UniFFI bindings.
-        // We skip server-side sync for now until the UniFFI API is updated.
-        Log.w(TAG, "⚠️ [SyncKeyPackages] Skipping server sync - UniFFI debugListKeyPackageHashes missing")
-        return SyncKeyPackagesResult(0, 0, 0)
+        val localCount = try {
+            context.getKeyPackageBundleCount().toInt()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to get local bundle count: ${e.message}")
+            return SyncKeyPackagesResult(0, 0, 0)
+        }
+
+        val serverCount = try {
+            apiClient.getDeviceKeyPackageCount(deviceInfo.deviceId) ?: 0
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to get server key package count: ${e.message}")
+            return SyncKeyPackagesResult(0, 0, 0)
+        }
+
+        Log.i(TAG, "[SyncKeyPackages] local=$localCount, server=$serverCount")
+
+        if (serverCount < KEY_PACKAGE_LOW_THRESHOLD) {
+            val needed = KEY_PACKAGE_TARGET - serverCount
+            Log.i(TAG, "[SyncKeyPackages] Below threshold, uploading $needed packages")
+            val keyPackageManager = MLSKeyPackageManager(this, apiClient)
+            keyPackageManager.uploadKeyPackageBatchSmart(userDID, needed)
+        }
+
+        return SyncKeyPackagesResult(0, 0, serverCount)
     }
 }
 
