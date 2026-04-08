@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.data.auth.AuthRepository
 
@@ -96,9 +97,14 @@ object MLSCoreManager {
             }
 
             // 6. Initialize Sync Engine
-            syncEngine = MLSSyncEngine(client!!, apiClient!!, databaseProvider, authRepository, recoveryManager)
+            syncEngine = MLSSyncEngine(client!!, apiClient!!, databaseProvider, authRepository, recoveryManager, OwnCommitCache())
             syncEngine?.start(userDID)
             Log.i(TAG, "✅ Sync Engine initialized and started")
+
+            // Wait for initial sync to complete (with timeout)
+            withTimeoutOrNull(15_000) {
+                syncEngine?.initialSyncComplete?.await()
+            } ?: Log.w(TAG, "Initial sync timed out after 15s, proceeding anyway")
 
             // 7. Perform Initial Checks (Async)
             scope.launch {

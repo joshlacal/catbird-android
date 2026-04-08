@@ -205,4 +205,16 @@ interface ConversationDao {
 
     @Query("UPDATE conversations SET resetPending = 0, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun clearResetPending(conversationID: String, updatedAt: java.util.Date = java.util.Date())
+
+    /**
+     * Get all conversation IDs (for orphan detection during sync reconciliation).
+     */
+    @Query("SELECT conversationID FROM conversations WHERE isActive = 1")
+    suspend fun getAllActiveConversationIds(): List<String>
+
+    /**
+     * Soft-delete: mark a conversation as inactive (stale local conversation not on server).
+     */
+    @Query("UPDATE conversations SET isActive = 0, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun markInactive(conversationID: String, updatedAt: java.util.Date = java.util.Date())
 }

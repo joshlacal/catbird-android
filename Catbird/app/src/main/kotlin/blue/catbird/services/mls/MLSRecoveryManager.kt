@@ -32,6 +32,7 @@ class MLSRecoveryManager @Inject constructor() {
         private const val TAG = "MLSRecoveryManager"
         private const val MAX_AUTO_RECOVER_ATTEMPTS = 3
         private const val PERSISTENT_FAILURE_THRESHOLD = 3
+        private const val EPOCH_DIVERGENCE_THRESHOLD = 5
 
         /** Spec-required global minimum interval between ANY rejoin attempt (all conversations). */
         private const val MIN_REJOIN_INTERVAL_MS = 30_000L
@@ -46,6 +47,9 @@ class MLSRecoveryManager @Inject constructor() {
 
     // Per-message decryption failure counts (convoId -> (messageId -> count))
     private val decryptionFailures = ConcurrentHashMap<String, ConcurrentHashMap<String, Int>>()
+
+    // Per-conversation consecutive commit failure counts (convoId -> count)
+    private val commitFailureCounts = ConcurrentHashMap<String, Int>()
 
     // Per-conversation recovery tracking
     private val recoveryTracking = ConcurrentHashMap<String, RecoveryTracking>()
@@ -89,6 +93,26 @@ class MLSRecoveryManager @Inject constructor() {
      */
     fun clearFailures(convoId: String) {
         decryptionFailures.remove(convoId)
+    }
+
+    // MARK: - Commit Failure Tracking
+
+    /**
+     * Record a consecutive commit processing failure (e.g. WrongEpoch / EpochMismatch).
+     * Returns true if the epoch divergence threshold has been reached and the
+     * conversation should be flagged for rejoin.
+     */
+    fun recordCommitFailure(conversationId: String): Boolean {
+        val count = commitFailureCounts.merge(conversationId, 1) { old, _ -> old + 1 } ?: 1
+        Log.w(TAG, "Commit failure #$count for $conversationId (threshold=$EPOCH_DIVERGENCE_THRESHOLD)")
+        return count >= EPOCH_DIVERGENCE_THRESHOLD
+    }
+
+    /**
+     * Clear consecutive commit failure count (after a successful commit process).
+     */
+    fun clearCommitFailures(conversationId: String) {
+        commitFailureCounts.remove(conversationId)
     }
 
     // MARK: - Recovery Gating
@@ -196,7 +220,8 @@ class MLSRecoveryManager @Inject constructor() {
     fun markHealthy(convoId: String) {
         val hadTracking = recoveryTracking.remove(convoId) != null
         val hadFailures = decryptionFailures.remove(convoId) != null
-        if (hadTracking || hadFailures) {
+        val hadCommitFailures = commitFailureCounts.remove(convoId) != null
+        if (hadTracking || hadFailures || hadCommitFailures) {
             Log.i(TAG, "Marked $convoId as healthy (cleared recovery state)")
         }
     }
