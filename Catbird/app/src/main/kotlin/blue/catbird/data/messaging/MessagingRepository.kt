@@ -200,7 +200,7 @@ class MessagingRepository @Inject constructor(
                 }
 
                 val keyPackageBytesList = keyPackagesRefs.map { ref ->
-                    android.util.Base64.decode(ref.keyPackage, android.util.Base64.NO_WRAP)
+                    ref.keyPackage.data
                 }
 
                 mlsClient.addMembers(
@@ -261,7 +261,7 @@ class MessagingRepository @Inject constructor(
                             displayName = null,
                             avatar = null,
                             leafIndex = memberView.leafIndex ?: 0,
-                            credentialData = memberView.credential,
+                            credentialData = memberView.credential?.data,
                             signaturePublicKey = null,
                             addedAt = now,
                             updatedAt = now,
@@ -310,7 +310,7 @@ class MessagingRepository @Inject constructor(
             }
 
             val keyPackageBytesList = keyPackagesRefs.map { ref ->
-                android.util.Base64.decode(ref.keyPackage, android.util.Base64.NO_WRAP)
+                ref.keyPackage.data
             }
 
             // 2. FFI Add Members
@@ -770,6 +770,18 @@ class MessagingRepository @Inject constructor(
                     postEmbed = postEmbed,
                     db = db
                 )
+            } catch (e: MLSAPIError.EpochMismatch) {
+                Log.w(TAG, "409 EpochMismatch on send for $conversationId, attempting recovery")
+                return attemptSendRecovery(
+                    userDID = userDID,
+                    conversationId = conversationId,
+                    groupIdBytes = groupIdBytes,
+                    payloadBytes = payloadBytes,
+                    text = text,
+                    imageEmbed = imageEmbed,
+                    postEmbed = postEmbed,
+                    db = db
+                )
             }
 
             // 3. Persist to Room (Optimistic/Confirmed)
@@ -930,7 +942,15 @@ class MessagingRepository @Inject constructor(
                 Log.i(TAG, "[SendRecovery] Retry succeeded: ${sendResult.messageId}")
                 return Result.success(sendResult.messageId)
             } catch (e: MLSAPIError.TreeStateDiverged) {
-                Log.e(TAG, "[SendRecovery] Retry also got 409 -- flagging NEEDS_REJOIN")
+                Log.e(TAG, "[SendRecovery] Retry also got 409 TreeStateDiverged -- flagging NEEDS_REJOIN")
+                db.conversationDao().markNeedsRejoin(conversationId, true)
+                return Result.failure(
+                    MLSConversationError.MessageSendFailed(
+                        "Message will send when connection recovers", e
+                    )
+                )
+            } catch (e: MLSAPIError.EpochMismatch) {
+                Log.e(TAG, "[SendRecovery] Retry also got 409 EpochMismatch -- flagging NEEDS_REJOIN")
                 db.conversationDao().markNeedsRejoin(conversationId, true)
                 return Result.failure(
                     MLSConversationError.MessageSendFailed(

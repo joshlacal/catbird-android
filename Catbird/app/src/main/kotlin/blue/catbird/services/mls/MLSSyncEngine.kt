@@ -3,6 +3,7 @@ package blue.catbird.services.mls
 import android.util.Log
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MemberEntity
+import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
@@ -186,7 +187,7 @@ class MLSSyncEngine @Inject constructor(
                             leafIndex = memberView.leafIndex ?: 0,
                             role = if (memberView.isAdmin) "admin" else "member",
                             isActive = true,
-                            credentialData = memberView.credential,
+                            credentialData = memberView.credential?.data,
                             signaturePublicKey = null,
                             addedAt = now,
                             updatedAt = now,
@@ -569,6 +570,13 @@ class MLSSyncEngine @Inject constructor(
                     }
 
                     if (recoveredEpoch != null) {
+                        // Insert history boundary marker (spec: §4.2 step 3)
+                        insertHistoryBoundary(
+                            userDID = userDID,
+                            conversationId = conversationId,
+                            type = "join_boundary",
+                            text = "You joined this conversation"
+                        )
                         Log.i(TAG, "[Recovery] Welcome restore succeeded for $conversationId at epoch $recoveredEpoch")
                         return LocalGroupRecoveryResult.Recovered(recoveredEpoch)
                     }
@@ -655,8 +663,52 @@ class MLSSyncEngine @Inject constructor(
             .updateEpoch(conversationId, mergedEpoch, Date())
 
         recoveryManager.markHealthy(conversationId)
+
+        // Insert history boundary marker (spec: §8.4 step 7)
+        insertHistoryBoundary(
+            userDID = userDID,
+            conversationId = conversationId,
+            type = "rejoin_boundary",
+            text = "Encryption was reset for this conversation"
+        )
+
         Log.i(TAG, "[Recovery] External Commit recovery succeeded for $conversationId at epoch $mergedEpoch")
         return mergedEpoch
+    }
+
+    /**
+     * Insert a history boundary system message after joining or rejoining a conversation.
+     * Spec §4.2 step 3 (Welcome join) and §8.4 step 7 (External Commit rejoin).
+     */
+    private suspend fun insertHistoryBoundary(
+        userDID: String,
+        conversationId: String,
+        type: String,
+        text: String
+    ) {
+        try {
+            val now = Date()
+            val entity = MessageEntity(
+                messageID = "sys_${java.util.UUID.randomUUID()}",
+                currentUserDID = userDID,
+                conversationID = conversationId,
+                senderDID = "system",
+                plaintext = text,
+                contentType = "system",
+                sentAt = now,
+                epoch = 0L,
+                sequenceNumber = 0L,
+                isDelivered = true,
+                isRead = true,
+                isSent = true,
+                processingState = "processed",
+                systemMessageType = type
+            )
+            databaseProvider.getDatabase(userDID).messageDao().insertMessage(entity)
+            Log.d(TAG, "Inserted history boundary ($type) for $conversationId")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to insert history boundary for $conversationId: ${e.message}")
+        }
     }
 
     /**

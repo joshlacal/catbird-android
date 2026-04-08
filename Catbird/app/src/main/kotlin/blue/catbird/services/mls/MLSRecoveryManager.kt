@@ -32,6 +32,9 @@ class MLSRecoveryManager @Inject constructor() {
         private const val TAG = "MLSRecoveryManager"
         private const val MAX_AUTO_RECOVER_ATTEMPTS = 3
         private const val PERSISTENT_FAILURE_THRESHOLD = 3
+
+        /** Spec-required global minimum interval between ANY rejoin attempt (all conversations). */
+        private const val MIN_REJOIN_INTERVAL_MS = 30_000L
     }
 
     // Per-conversation recovery tracking
@@ -50,6 +53,10 @@ class MLSRecoveryManager @Inject constructor() {
     // In-flight recovery deduplication (like iOS inFlightExternalCommits)
     private val inFlightRecoveries = ConcurrentHashMap<String, Boolean>()
     private val stateMutex = Mutex()
+
+    // Global rejoin throttle: timestamp of the last rejoin attempt across ALL conversations
+    @Volatile
+    private var lastGlobalRejoinAt: Long = 0L
 
     // MARK: - Failure Tracking
 
@@ -91,6 +98,14 @@ class MLSRecoveryManager @Inject constructor() {
      * Enforces rate limiting and max attempts.
      */
     suspend fun shouldAutoRecover(convoId: String): Boolean = stateMutex.withLock {
+        // Global throttle: spec requires 30s minimum between ANY rejoin across ALL conversations
+        val timeSinceLastGlobalRejoin = System.currentTimeMillis() - lastGlobalRejoinAt
+        if (timeSinceLastGlobalRejoin < MIN_REJOIN_INTERVAL_MS) {
+            val remaining = MIN_REJOIN_INTERVAL_MS - timeSinceLastGlobalRejoin
+            Log.d(TAG, "Global rejoin cooldown active (${remaining}ms remaining) — skipping $convoId")
+            return false
+        }
+
         val tracking = recoveryTracking[convoId] ?: RecoveryTracking()
 
         if (tracking.isRecovering) {
@@ -124,6 +139,7 @@ class MLSRecoveryManager @Inject constructor() {
 
         val tracking = recoveryTracking[convoId] ?: RecoveryTracking()
         recoveryTracking[convoId] = tracking.copy(isRecovering = true)
+        lastGlobalRejoinAt = System.currentTimeMillis()
         Log.i(TAG, "Auto-recovery started for $convoId (attempt ${tracking.failedAttempts + 1})")
         return true
     }
@@ -164,9 +180,11 @@ class MLSRecoveryManager @Inject constructor() {
             }
         }
 
+        val now = System.currentTimeMillis()
+        lastGlobalRejoinAt = now
         recoveryTracking[convoId] = RecoveryTracking(
             failedAttempts = newAttempts,
-            lastAttemptTimestamp = System.currentTimeMillis(),
+            lastAttemptTimestamp = now,
             isRecovering = false
         )
         inFlightRecoveries.remove(convoId)

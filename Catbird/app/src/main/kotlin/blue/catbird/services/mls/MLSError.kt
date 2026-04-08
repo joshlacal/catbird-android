@@ -209,6 +209,21 @@ sealed class MLSAPIError : Exception() {
         }
     }
 
+    data class TreeStateDiverged(
+        val serverEpoch: Long,
+        val serverConfirmationTag: ByteArray? = null
+    ) : MLSAPIError() {
+        override val message: String = "Tree state diverged at epoch $serverEpoch"
+    }
+
+    data class EpochMismatch(
+        val serverEpoch: Long,
+        val clientEpoch: Long? = null
+    ) : MLSAPIError() {
+        override val message: String = "Epoch mismatch: server at $serverEpoch" +
+            (clientEpoch?.let { ", client at $it" } ?: "")
+    }
+
     val isRetryable: Boolean
         get() = when (this) {
             is ServerUnavailable -> true
