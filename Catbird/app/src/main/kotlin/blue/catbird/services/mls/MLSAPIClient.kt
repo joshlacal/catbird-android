@@ -98,8 +98,8 @@ sealed class MLSEnvironment {
      * Production MLS service at mls.catbird.blue
      */
     object Production : MLSEnvironment() {
-        override val serviceDID: String = "did:web:mls.catbird.blue#atproto_mls"
-        override val description: String = "Production (mls.catbird.blue)"
+        override val serviceDID: String = "did:web:mlschat.catbird.blue#atproto_mls"
+        override val description: String = "Production (mlschat.catbird.blue)"
     }
 
     /**

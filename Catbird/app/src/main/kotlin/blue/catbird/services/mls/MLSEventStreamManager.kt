@@ -12,6 +12,9 @@ import com.atproto.client.MlsChatNewDeviceEvent
 import com.atproto.client.MlsChatMembershipChangeEvent
 import com.atproto.client.MlsChatGroupInfoRefreshRequestedEvent
 import com.atproto.client.MlsChatReadditionRequestedEvent
+import com.atproto.client.MlsChatGroupResetEvent
+import blue.catbird.data.local.db.dao.ConversationDao
+import android.content.SharedPreferences
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -34,6 +37,19 @@ class MLSEventStreamManager(
     private val apiClient: MLSAPIClient,
     private val httpClient: HttpClient
 ) {
+    // Optional DAO for handling group reset events (set after DI wiring)
+    var conversationDao: ConversationDao? = null
+
+    // Optional callback to trigger a sync cycle (set by sync engine)
+    var onSyncRequested: (suspend () -> Unit)? = null
+
+    // Optional recovery manager to reset rejoin attempts on group reset
+    var recoveryManager: MLSRecoveryManager? = null
+
+    // SharedPreferences for persisting WebSocket cursor across restarts
+    var cursorPrefs: SharedPreferences? = null
+    var userDid: String? = null
+
     companion object {
         private const val TAG = "MLSEventStream"
         private const val MAX_RECONNECT_ATTEMPTS = 10
@@ -66,8 +82,16 @@ class MLSEventStreamManager(
     private val _lastCursor = MutableStateFlow<Map<String, String>>(emptyMap())
     val lastCursor: StateFlow<Map<String, String>> = _lastCursor.asStateFlow()
 
-    // Global seq for WebSocket resume
+    // Global seq for WebSocket resume (persisted to SharedPreferences)
     private var lastGlobalSeq: Long? = null
+        set(value) {
+            field = value
+            // Persist cursor to SharedPreferences for cross-restart resumption
+            if (value != null) {
+                val did = userDid ?: return
+                cursorPrefs?.edit()?.putLong("ws_cursor_$did", value)?.apply()
+            }
+        }
 
     // MARK: - Types
 
@@ -93,6 +117,7 @@ class MLSEventStreamManager(
         val onTyping: (suspend (MlsChatTypingEvent) -> Unit)? = null,
         val onInfo: (suspend (MlsChatInfoEvent) -> Unit)? = null,
         val onReadReceipt: (suspend (MlsChatReadEvent) -> Unit)? = null,
+        val onGroupReset: (suspend (MlsChatGroupResetEvent) -> Unit)? = null,
         val onError: (suspend (Throwable) -> Unit)? = null,
         val onReconnected: (suspend () -> Unit)? = null
     )
@@ -124,6 +149,17 @@ class MLSEventStreamManager(
 
         // Start global WebSocket if not running
         if (globalSubscriptionJob == null || globalSubscriptionJob?.isActive != true) {
+            // Restore persisted cursor on first connection
+            if (lastGlobalSeq == null) {
+                val did = userDid
+                if (did != null) {
+                    val persisted = cursorPrefs?.getLong("ws_cursor_$did", -1L) ?: -1L
+                    if (persisted >= 0) {
+                        lastGlobalSeq = persisted
+                        Log.i(TAG, "Restored persisted WebSocket cursor: $persisted for $did")
+                    }
+                }
+            }
             globalScope = scope
             globalSubscriptionJob = scope.launch {
                 runGlobalSubscription()
@@ -442,6 +478,32 @@ class MLSEventStreamManager(
                         convoId = event.convoId
                     )
                 )
+            }
+
+            is MlsChatGroupResetEvent -> {
+                Log.i(TAG, "Group reset event for ${event.convoId} (reason: ${event.reason})")
+                updateLastCursor(event.convoId, event.cursor)
+
+                // 1. Set resetPending in Room DB
+                try {
+                    conversationDao?.setResetPending(event.convoId, true)
+                    Log.i(TAG, "Marked conversation ${event.convoId} as resetPending")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to set resetPending for ${event.convoId}: ${e.message}")
+                }
+
+                // 2. Reset rejoin attempt counter for this conversation
+                recoveryManager?.markHealthy(event.convoId)
+
+                // 3. Notify handler
+                eventHandlers[event.convoId]?.onGroupReset?.invoke(event)
+
+                // 4. Trigger a sync cycle
+                try {
+                    onSyncRequested?.invoke()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to trigger sync after group reset: ${e.message}")
+                }
             }
         }
     }
