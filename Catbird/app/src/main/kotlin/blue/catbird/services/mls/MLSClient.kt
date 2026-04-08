@@ -152,8 +152,8 @@ class MLSClient private constructor(
                 Log.i(TAG, "Created MlsContext with SQLite storage")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to create context with storage, using memory", e)
-            MlsContext(":memory:", encryptionKey, keychainBridge)
+            Log.e(TAG, "FATAL: Failed to create MLS context with encrypted storage", e)
+            throw MLSError.StorageInitFailed("Cannot create encrypted MLS storage: ${e.message}", e)
         }
     }
 

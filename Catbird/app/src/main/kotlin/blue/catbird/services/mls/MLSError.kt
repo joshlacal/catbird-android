@@ -71,6 +71,14 @@ sealed class MLSError : Exception() {
      * Unauthorized operation
      */
     data class Unauthorized(override val message: String) : MLSError()
+
+    /**
+     * Storage initialization failed — no silent fallback to :memory:
+     */
+    data class StorageInitFailed(
+        override val message: String,
+        override val cause: Throwable? = null
+    ) : MLSError()
 }
 
 /**

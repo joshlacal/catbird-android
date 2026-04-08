@@ -195,12 +195,15 @@ object MLSModule {
     @Singleton
     fun provideMLSEventStreamManager(
         apiClient: blue.catbird.services.mls.MLSAPIClient,
-        httpClient: HttpClient
+        httpClient: HttpClient,
+        ownCommitCache: blue.catbird.services.mls.OwnCommitCache
     ): blue.catbird.services.mls.MLSEventStreamManager {
         return blue.catbird.services.mls.MLSEventStreamManager(
             apiClient = apiClient,
             httpClient = httpClient
-        )
+        ).also {
+            it.ownCommitCache = ownCommitCache
+        }
     }
 
     /**

@@ -50,6 +50,10 @@ class MLSSyncEngine @Inject constructor(
     // Sync loop circuit breaker state
     private var consecutiveFailures = 0
 
+    // Initial sync gate: completes after the first successful sync cycle
+    private val _initialSyncComplete = CompletableDeferred<Unit>()
+    val initialSyncComplete: Deferred<Unit> = _initialSyncComplete
+
     private sealed class LocalGroupRecoveryResult {
         data class Recovered(val epoch: Long) : LocalGroupRecoveryResult()
         data class RetryLater(val reason: String) : LocalGroupRecoveryResult()
@@ -90,6 +94,8 @@ class MLSSyncEngine @Inject constructor(
                 try {
                     syncAllConversations(currentUserDID)
                     consecutiveFailures = 0
+                    // Signal initial sync gate on first successful cycle
+                    _initialSyncComplete.complete(Unit)
                 } catch (e: Exception) {
                     Log.e(TAG, "Sync cycle failed: ${e.message}")
                     consecutiveFailures++
@@ -196,6 +202,17 @@ class MLSSyncEngine @Inject constructor(
                     }
                     database.memberDao().insertMembers(memberEntities)
                 }
+            }
+            // 2b. Soft-delete stale local conversations not present on server
+            val serverConvoIds = fetchedConvos.map { it.groupId }.toSet()
+            val localConvoIds = database.conversationDao().getAllActiveConversationIds()
+            val orphanedIds = localConvoIds.toSet() - serverConvoIds
+            for (orphanId in orphanedIds) {
+                Log.i(TAG, "[Sync] Marking orphaned conversation as inactive: $orphanId")
+                database.conversationDao().markInactive(orphanId)
+            }
+            if (orphanedIds.isNotEmpty()) {
+                Log.i(TAG, "[Sync] Soft-deleted ${orphanedIds.size} stale local conversations")
             }
         } catch (e: MLSAPIError.RateLimited) {
             val backoffMs = (e.retryAfterSeconds ?: 30) * 1000L
@@ -439,6 +456,7 @@ class MLSSyncEngine @Inject constructor(
                             )
                             currentEpoch = maxOf(currentEpoch, processResult.newEpoch.toLong())
                             database.conversationDao().updateEpoch(conversationId, currentEpoch, Date())
+                            recoveryManager.clearCommitFailures(conversationId)
                             trackHandled(msg.seq)
                         } catch (e: MLSError.GroupNotFound) {
                             Log.w(TAG, "Missing local group state while processing commit ${msg.id} for $conversationId")
@@ -457,6 +475,7 @@ class MLSSyncEngine @Inject constructor(
                                 )
                                 currentEpoch = maxOf(currentEpoch, processResult.newEpoch.toLong())
                                 database.conversationDao().updateEpoch(conversationId, currentEpoch, Date())
+                                recoveryManager.clearCommitFailures(conversationId)
                                 trackHandled(msg.seq)
                             } catch (retryError: MLSError.GroupNotFound) {
                                 Log.e(TAG, "Local MLS group state still missing after recovery for $conversationId")
@@ -464,9 +483,19 @@ class MLSSyncEngine @Inject constructor(
                                 return
                             } catch (retryError: Exception) {
                                 Log.e(TAG, "Failed to process commit ${msg.id} after recovery: ${retryError.message}")
+                                if (recoveryManager.recordCommitFailure(conversationId)) {
+                                    Log.e(TAG, "Epoch divergence threshold reached for $conversationId — flagging needsRejoin")
+                                    database.conversationDao().markNeedsRejoin(conversationId, true)
+                                    break
+                                }
                             }
                         } catch (e: Exception) {
                             Log.e(TAG, "Failed to process commit ${msg.id}: ${e.message}")
+                            if (recoveryManager.recordCommitFailure(conversationId)) {
+                                Log.e(TAG, "Epoch divergence threshold reached for $conversationId — flagging needsRejoin")
+                                database.conversationDao().markNeedsRejoin(conversationId, true)
+                                break
+                            }
                         }
                         continue
                     }
@@ -504,6 +533,10 @@ class MLSSyncEngine @Inject constructor(
                         } catch (retryError: Exception) {
                             Log.e(TAG, "Failed to decrypt message ${msg.id} after recovery: ${retryError.message}")
                         }
+                    } catch (e: MLSAPIError.RateLimited) {
+                        // Transient — don't count as failure, propagate for backoff
+                        Log.w(TAG, "Rate limited during decrypt for $conversationId, will retry")
+                        throw e
                     } catch (e: MLSError) {
                         if (handleDecryptFailure(userDID, activeConversation, msg.id, e)) return
                     } catch (e: Exception) {

@@ -46,6 +46,9 @@ class MLSEventStreamManager(
     // Optional recovery manager to reset rejoin attempts on group reset
     var recoveryManager: MLSRecoveryManager? = null
 
+    // Optional own-commit cache for dedup in WebSocket path (set after DI wiring)
+    var ownCommitCache: OwnCommitCache? = null
+
     // SharedPreferences for persisting WebSocket cursor across restarts
     var cursorPrefs: SharedPreferences? = null
     var userDid: String? = null
@@ -399,6 +402,17 @@ class MLSEventStreamManager(
             is MlsChatMessageEvent -> {
                 val convoId = event.message.convoId
                 Log.d(TAG, "Message event: ${event.message.id} for $convoId")
+
+                // Skip own commits echoed back via WebSocket (spec §5.4)
+                if (event.message.messageType == "commit") {
+                    val ciphertext = event.message.ciphertext?.data
+                    if (ciphertext != null && ownCommitCache?.isOwnCommit(ciphertext) == true) {
+                        Log.d(TAG, "Skipping own commit from WebSocket: ${event.message.id}")
+                        updateLastCursor(convoId, event.cursor)
+                        return
+                    }
+                }
+
                 updateLastCursor(convoId, event.cursor)
                 eventHandlers[convoId]?.onMessage?.invoke(event)
             }
