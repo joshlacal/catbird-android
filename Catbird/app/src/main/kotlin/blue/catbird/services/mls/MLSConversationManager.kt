@@ -115,7 +115,7 @@ class MLSConversationManager(
                     return@async Result.failure(MLSConversationError.MemberOperationFailed("Missing key packages for: $missing", null))
                 }
 
-                val keyPackageData = keyPackagesResult.first.map { Base64.decode(it.keyPackage, Base64.NO_WRAP) }
+                val keyPackageData = keyPackagesResult.first.map { it.keyPackage.data }
                 val addResult = mlsClient.addMembers(userDID, groupId, keyPackageData)
                 ownCommitCache?.track(addResult.commitData)
 
@@ -131,7 +131,7 @@ class MLSConversationManager(
                 
                 // Map API ConvoView to local ConvoView
                 val localConvoView = ConvoView(
-                    convoId = convoView.groupId, // Assuming groupId is used as convoId
+                    convoId = convoView.conversationId,
                     groupId = convoView.groupId,
                     title = title,
                     description = description,
@@ -170,7 +170,7 @@ class MLSConversationManager(
                 )
                 
                 val localConvoView = ConvoView(
-                    convoId = convoView.groupId,
+                    convoId = convoView.conversationId,
                     groupId = convoView.groupId,
                     title = title,
                     description = description,
@@ -223,7 +223,7 @@ class MLSConversationManager(
                     throw MLSConversationError.MemberOperationFailed("Missing key packages for: $missing", null)
                 }
 
-                val keyPackageData = keyPackagesResult.first.map { Base64.decode(it.keyPackage, Base64.NO_WRAP) }
+                val keyPackageData = keyPackagesResult.first.map { it.keyPackage.data }
                 val addResult = mlsClient.addMembers(userDID, groupIdData, keyPackageData)
                 ownCommitCache?.track(addResult.commitData)
 
@@ -408,7 +408,7 @@ class MLSConversationManager(
             for (convo in serverConvos) {
                 // Map to local ConvoView
                 val localConvo = ConvoView(
-                    convoId = convo.groupId,
+                    convoId = convo.conversationId,
                     groupId = convo.groupId,
                     title = "Conversation", // TODO: Get title from metadata
                     description = null,
