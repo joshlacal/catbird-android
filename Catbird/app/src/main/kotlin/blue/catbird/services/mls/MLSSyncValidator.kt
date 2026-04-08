@@ -126,7 +126,7 @@ class MLSSyncValidator @Inject constructor(
             val (serverConvos, _) = mlsAPIClient.getConversations(limit = 100)
             val serverViews = serverConvos.map { sc ->
                 ConvoView(
-                    convoId = sc.groupId,
+                    convoId = sc.conversationId,
                     groupId = sc.groupId,
                     title = "Conversation",
                     description = null,

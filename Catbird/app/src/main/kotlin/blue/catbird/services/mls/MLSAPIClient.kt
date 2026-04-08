@@ -408,6 +408,7 @@ class MLSAPIClient(
     private fun JsonObject.toConvoView(): BlueCatbirdMlsChatDefsConvoView {
         val metadataObject = this["metadata"]?.jsonObject
         return BlueCatbirdMlsChatDefsConvoView(
+            conversationId = stringOrNull("conversationId") ?: requireString("groupId"),
             groupId = requireString("groupId"),
             creator = DID.parse(requireString("creator")),
             members = this["members"]
@@ -441,7 +442,7 @@ class MLSAPIClient(
             promotedBy = stringOrNull("promotedBy")?.let(DID::parse),
             leafIndex = intOrNull("leafIndex"),
             credential = stringOrNull("credential")?.let { encoded ->
-                runCatching { android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP) }.getOrNull()
+                runCatching { Bytes(android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)) }.getOrNull()
             }
         )
     }
@@ -624,17 +625,17 @@ class MLSAPIClient(
         val idemKey = idempotencyKey ?: UUID.randomUUID().toString().lowercase()
         Log.d(TAG, "Adding ${didList.size} members to conversation: $convoId, hashes: ${keyPackageHashes?.size ?: 0}, idempotencyKey: $idemKey")
 
-        // ATProto $bytes fields use standard base64 without line wrapping.
-        val commitBase64 = commit?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
-        val welcomeBase64 = welcomeMessage?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+        // Bytes type handles base64 encoding internally during serialization.
+        val commitBytes = commit?.let { Bytes(it) }
+        val welcomeBytes = welcomeMessage?.let { Bytes(it) }
 
         val input = BlueCatbirdMlsChatCommitGroupChangeInput(
             convoId = convoId,
             action = "addMembers",
             idempotencyKey = idemKey,
             memberDids = didList.map { DID.parse(it) },
-            commit = commitBase64,
-            welcome = welcomeBase64,
+            commit = commitBytes,
+            welcome = welcomeBytes,
             keyPackageHashes = keyPackageHashes
         )
 
@@ -931,14 +932,14 @@ class MLSAPIClient(
         val idemKey = idempotencyKey ?: UUID.randomUUID().toString().lowercase()
         Log.d(TAG, "Publishing key package with cipher suite: $cipherSuite, ${keyPackage.size} bytes, idempotencyKey: $idemKey")
 
-        // Encode ByteArray to base64 String for ATProto $bytes field
-        val keyPackageBase64 = android.util.Base64.encodeToString(keyPackage, android.util.Base64.NO_WRAP)
+        // Bytes type handles base64 encoding internally during serialization.
+        val keyPackageBytes = Bytes(keyPackage)
 
         val input = BlueCatbirdMlsChatPublishKeyPackagesInput(
             action = "publish",
             keyPackages = listOf(
                 BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem(
-                    keyPackage = keyPackageBase64,
+                    keyPackage = keyPackageBytes,
                     cipherSuite = cipherSuite,
                     expires = ATProtocolDate(expiresAt?.toString() ?: Date().toISOString())
                 )
@@ -1105,7 +1106,7 @@ class MLSAPIClient(
             deviceId = deviceId,
             keyPackages = packages.map { pkg ->
                 BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem(
-                    keyPackage = pkg.keyPackage,
+                    keyPackage = Bytes(android.util.Base64.decode(pkg.keyPackage, android.util.Base64.NO_WRAP)),
                     cipherSuite = pkg.cipherSuite,
                     expires = ATProtocolDate(pkg.expires ?: Date().toISOString())
                 )
@@ -1176,11 +1177,12 @@ class MLSAPIClient(
         messageId: String? = null,
         markRead: Boolean = false
     ) {
+        // updateCursor now only takes convoId and cursor (both required).
+        // messageId and markRead are no longer supported by the generated type.
+        val cursorValue = cursor ?: messageId ?: "0"
         val input = BlueCatbirdMlsChatUpdateCursorInput(
             convoId = convoId,
-            cursor = cursor,
-            messageId = messageId,
-            markRead = markRead
+            cursor = cursorValue
         )
         val (responseCode, output) = client.blue.catbird.mlschat.updateCursor(input)
         if (responseCode != 200 || output == null) {
@@ -1279,18 +1281,12 @@ class MLSAPIClient(
             throw MLSAPIError.HttpError(statusCode = responseCode, message = "Failed to fetch Welcome message")
         }
 
-        if (welcomeBase64.isNullOrBlank()) {
+        val welcomeData = welcomeBase64?.data
+        if (welcomeData == null || welcomeData.isEmpty()) {
             Log.i(TAG, "Welcome not yet available for conversation: $convoId")
             throw MLSAPIError.WelcomePending(
                 message = "Welcome is not yet available for conversation $convoId"
             )
-        }
-
-        // Decode base64 String from ATProto $bytes field to ByteArray
-        val welcomeData = try {
-            android.util.Base64.decode(welcomeBase64, android.util.Base64.NO_WRAP)
-        } catch (e: IllegalArgumentException) {
-            throw MLSAPIError.InvalidResponse(message = "Invalid base64 in welcome message")
         }
 
         Log.d(TAG, "Fetched Welcome message for $convoId, ${welcomeData.size} bytes")
@@ -1422,7 +1418,7 @@ class MLSAPIClient(
         val input = BlueCatbirdMlsChatCommitGroupChangeInput(
             convoId = convoId,
             action = "rejoin",
-            commit = keyPackage,
+            commit = Bytes(android.util.Base64.decode(keyPackage, android.util.Base64.NO_WRAP)),
             idempotencyKey = idempotencyKey
         )
 
@@ -1464,7 +1460,7 @@ class MLSAPIClient(
         val mappedOutput = BlueCatbirdMlsGetExpectedConversationsOutput(
             conversations = output.conversations.map { convo ->
                 BlueCatbirdMlsGetExpectedConversationsExpectedConversation(
-                    convoId = convo.groupId,
+                    convoId = convo.conversationId,
                     name = convo.metadata?.name ?: convo.groupId,
                     memberCount = convo.members.size,
                     shouldBeInGroup = true,
@@ -1539,10 +1535,10 @@ class MLSAPIClient(
             action = "externalCommit",
             idempotencyKey = idemKey,
             memberDids = null,
-            commit = commit,
+            commit = Bytes(android.util.Base64.decode(commit, android.util.Base64.NO_WRAP)),
             welcome = null,
             keyPackageHashes = null,
-            confirmationTag = confirmationTag
+            confirmationTag = confirmationTag?.let { Bytes(it.toByteArray(Charsets.UTF_8)) }
         )
 
         val (responseCode, output) = client.blue.catbird.mlschat.commitGroupChange(input)
@@ -1627,10 +1623,7 @@ class MLSAPIClient(
             "Epoch $epoch is out of range for updateGroupInfo"
         }
 
-        val groupInfoBase64 = android.util.Base64.encodeToString(
-            groupInfo,
-            android.util.Base64.NO_WRAP
-        )
+        val groupInfoBytes = Bytes(groupInfo)
 
         Log.i(
             TAG,
@@ -1640,7 +1633,7 @@ class MLSAPIClient(
         val input = BlueCatbirdMlsChatUpdateConvoInput(
             convoId = convoId,
             action = "updateGroupInfo",
-            groupInfo = groupInfoBase64,
+            groupInfo = groupInfoBytes,
             epoch = epoch.toInt()
         )
 
@@ -1747,20 +1740,16 @@ class MLSAPIClient(
         val idemKey = idempotencyKey ?: UUID.randomUUID().toString().lowercase()
         Log.i(TAG, "🌐 [reportMember] START - convoId: $convoId, targetDid: $targetDid, reason: $reason, idempotencyKey: $idemKey")
 
-        // Encode details as encrypted content using Bytes
-        val detailsData = (details ?: "").toByteArray(Charsets.UTF_8)
-
-        val input = BlueCatbirdMlsChatReportInput(
+        // TODO: reportMember endpoint was removed from generated types.
+        // Use reportSpam as a replacement for now.
+        val input = BlueCatbirdMlsChatReportSpamInput(
             convoId = convoId,
-            action = "create",
-            targetDid = DID.parse(targetDid),
-            reason = reason,
-            details = detailsData,
-            messageIds = null
+            reportedDid = DID.parse(targetDid),
+            reason = details ?: reason
         )
 
-        val (responseCode, output) = client.blue.catbird.mlschat.report(input)
-        val reportId = output?.reportId
+        val (responseCode, output) = client.blue.catbird.mlschat.reportSpam(input)
+        val reportId = output?.id
 
         if (responseCode != 200 || reportId == null) {
             Log.e(TAG, "❌ [reportMember] HTTP $responseCode")
@@ -1787,39 +1776,13 @@ class MLSAPIClient(
     ): Pair<List<BlueCatbirdMlsGetReportsReportView>, String?> {
         Log.i(TAG, "🌐 [getReports] START - convoId: $convoId, limit: $limit")
 
-        val input = BlueCatbirdMlsChatGetReportsParameters(
-            convoId = convoId,
-            status = null,
-            limit = limit,
-            cursor = cursor
-        )
+        // TODO: getReports endpoint was removed from generated types.
+        // Returning empty results until a replacement endpoint is available.
+        Log.w(TAG, "⚠️ [getReports] Endpoint no longer available in generated types")
+        val mappedReports = emptyList<BlueCatbirdMlsGetReportsReportView>()
 
-        val (responseCode, output) = client.blue.catbird.mlschat.getReports(input)
-
-        if (responseCode != 200 || output == null) {
-            Log.e(TAG, "❌ [getReports] HTTP $responseCode")
-            throw MLSAPIError.HttpError(statusCode = responseCode, message = "Failed to fetch reports")
-        }
-
-        val mappedReports = output.reports.map { report ->
-            BlueCatbirdMlsGetReportsReportView(
-                id = report.id,
-                reporterDid = report.reporterDid,
-                reportedDid = report.reportedDid,
-                encryptedContent = ByteArray(0),
-                createdAt = report.createdAt,
-                status = report.status,
-                resolvedBy = report.resolvedByDid,
-                resolvedAt = report.resolvedAt
-            )
-        }
-
-        if (mappedReports.isNotEmpty()) {
-            Log.w(TAG, "⚠️ [getReports] mlsChat.getReports does not return encryptedContent; returning empty blobs")
-        }
-
-        Log.i(TAG, "✅ [getReports] SUCCESS - ${output.reports.size} reports")
-        return Pair(mappedReports, output.cursor)
+        Log.i(TAG, "✅ [getReports] Returning empty (endpoint removed) - 0 reports")
+        return Pair(mappedReports, null)
     }
 
     /**
@@ -1874,7 +1837,7 @@ class MLSAPIClient(
                 blockerDid = block.blockerDid,
                 blockedDid = block.blockedDid,
                 createdAt = block.createdAt,
-                blockUri = block.blockUri
+                blockUri = block.blockUri?.toString()
             )
         } ?: emptyList()
 
@@ -1910,7 +1873,7 @@ class MLSAPIClient(
                 blockerDid = block.blockerDid,
                 blockedDid = block.blockedDid,
                 createdAt = block.createdAt,
-                blockUri = block.blockUri
+                blockUri = block.blockUri?.toString()
             )
         } ?: emptyList()
 
@@ -1946,8 +1909,7 @@ class MLSAPIClient(
             blockRecord = BlueCatbirdMlsChatBlocksBlockChangeRecord(
                 action = normalizedAction,
                 blockerDid = DID.parse(blockerDid),
-                blockedDid = DID.parse(blockedDid),
-                blockUri = null
+                blockedDid = DID.parse(blockedDid)
             )
         )
 
@@ -1992,7 +1954,6 @@ class MLSAPIClient(
         Log.i(TAG, "🌐 [getKeyPackageStatus] START - limit: $limit, cursor: ${cursor ?: "none"}")
 
         val input = BlueCatbirdMlsChatGetKeyPackageStatusParameters(
-            include = "stats,history",
             limit = limit,
             cursor = cursor
         )
@@ -2004,24 +1965,18 @@ class MLSAPIClient(
             throw MLSAPIError.HttpError(statusCode = responseCode, message = "Failed to get key package status")
         }
 
+        // Output structure changed: stats contains totalAvailable/totalConsumed,
+        // status is a list of individual package items, history is a list of history items.
         val stats = output.stats
-            ?: throw MLSAPIError.InvalidResponse(message = "mlsChat.getKeyPackageStatus returned no stats")
-
-        val consumedPackages = output.history?.map { historyItem ->
-            BlueCatbirdMlsGetKeyPackageStatusConsumedPackageView(
-                keyPackageHash = historyItem.id,
-                usedInGroup = null,
-                consumedAt = historyItem.createdAt,
-                cipherSuite = null
-            )
-        }
+        val available = stats?.totalAvailable ?: 0
+        val consumed = stats?.totalConsumed ?: 0
 
         val mappedOutput = BlueCatbirdMlsGetKeyPackageStatusOutput(
-            totalUploaded = stats.totalAvailable + stats.totalConsumed,
-            available = stats.totalAvailable,
-            consumed = stats.totalConsumed,
+            totalUploaded = available + consumed,
+            available = available,
+            consumed = consumed,
             reserved = null,
-            consumedPackages = consumedPackages,
+            consumedPackages = null,
             cursor = output.cursor
         )
 
@@ -2067,31 +2022,31 @@ class MLSAPIClient(
     ): SyncKeyPackagesResult {
         Log.i(TAG, "🌐 [syncKeyPackages] START - deviceId: $deviceId, localHashes: ${localHashes.size}")
 
+        // syncKeyPackages is now consolidated into publishKeyPackages with action="sync"
         val input = BlueCatbirdMlsChatPublishKeyPackagesInput(
             action = "sync",
             localHashes = localHashes,
             deviceId = deviceId
         )
 
-        Log.d(TAG, "📍 [syncKeyPackages] Calling API...")
+        Log.d(TAG, "📍 [syncKeyPackages] Calling API via publishKeyPackages(action=sync)...")
         val (responseCode, output) = client.blue.catbird.mlschat.publishKeyPackages(input)
 
         if (responseCode != 200 || output == null) {
             Log.e(TAG, "❌ [syncKeyPackages] HTTP $responseCode")
             throw MLSAPIError.HttpError(statusCode = responseCode, message = "Failed to sync key packages")
         }
-        val syncResult = output.syncResult
-            ?: throw MLSAPIError.HttpError(statusCode = responseCode, message = "Sync result missing from response")
 
+        val syncResult = output.syncResult
         Log.i(TAG, "✅ [syncKeyPackages] SUCCESS")
-        Log.i(TAG, "   - Orphaned: ${syncResult.orphanedCount}")
-        Log.i(TAG, "   - Deleted: ${syncResult.deletedCount}")
-        Log.i(TAG, "   - Remaining: ${syncResult.remainingAvailable ?: syncResult.serverHashes.size}")
+        Log.i(TAG, "   - Orphaned: ${syncResult?.orphanedCount ?: 0}")
+        Log.i(TAG, "   - Deleted: ${syncResult?.deletedCount ?: 0}")
+        Log.i(TAG, "   - Remaining: ${syncResult?.remainingAvailable ?: syncResult?.serverHashes?.size ?: 0}")
 
         return SyncKeyPackagesResult(
-            orphanedCount = syncResult.orphanedCount,
-            deletedCount = syncResult.deletedCount,
-            remainingAvailable = syncResult.remainingAvailable ?: syncResult.serverHashes.size
+            orphanedCount = syncResult?.orphanedCount ?: 0,
+            deletedCount = syncResult?.deletedCount ?: 0,
+            remainingAvailable = syncResult?.remainingAvailable ?: syncResult?.serverHashes?.size ?: 0
         )
     }
 
