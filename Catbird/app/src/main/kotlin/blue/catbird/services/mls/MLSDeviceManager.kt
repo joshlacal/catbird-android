@@ -10,6 +10,7 @@ import androidx.security.crypto.MasterKey
 import com.atproto.client.ATProtoClient
 import com.atproto.generated.*
 import com.atproto.core.types.ATProtocolDate
+import com.atproto.core.types.Bytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -153,7 +154,7 @@ public class MLSDeviceManager(
             val expirationDate = Date(System.currentTimeMillis() + KEY_PACKAGE_EXPIRY_DAYS * 24 * 60 * 60 * 1000L)
 
             val keyPackageItem = BlueCatbirdMlsChatRegisterDeviceKeyPackageItem(
-                keyPackage = Base64.encodeToString(keyPackageData, Base64.NO_WRAP),
+                keyPackage = Bytes(keyPackageData),
                 cipherSuite = MLSAPIClient.DEFAULT_CIPHER_SUITE,
                 expires = ATProtocolDate(expirationDate.toISOString())
             )
@@ -386,7 +387,12 @@ public class MLSDeviceManager(
             throw MLSError.NetworkError("Failed to query server", e)
         }
 
-        val localBundles = 0 
+        val localBundles = try {
+            mlsClient.getKeyPackageBundleCount(userDid)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to get local key package count", e)
+            0
+        }
         val serverAvailable = serverStats.available
 
         val desyncDetected = when {
@@ -404,7 +410,7 @@ public class MLSDeviceManager(
         val deviceInfo = getDeviceInfo(normalizedUserDid) ?: return 0
 
         val (responseCode, _) = apiClient.blue.catbird.mlschat.listDevices(
-            BlueCatbirdMlsChatListDevicesParameters(deviceId = deviceInfo.deviceId)
+            BlueCatbirdMlsChatListDevicesParameters()
         )
         if (responseCode != 200) {
             Log.w(TAG, "Device cleanup request failed for ${deviceInfo.deviceId}: HTTP $responseCode")

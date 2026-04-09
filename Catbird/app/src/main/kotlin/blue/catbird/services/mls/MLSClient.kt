@@ -670,6 +670,20 @@ class MLSClient private constructor(
         Log.i(TAG, "MLS storage cleared for $normalized")
     }
 
+    /**
+     * Get the local key package bundle count for a user.
+     * Exposed for use by MLSDeviceManager reconciliation.
+     */
+    suspend fun getKeyPackageBundleCount(userDID: String): Int {
+        val context = getContext(userDID)
+        return try {
+            context.getKeyPackageBundleCount().toInt()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to get local key package count", e)
+            0
+        }
+    }
+
     // MARK: - Key Package Hash Synchronization (NoMatchingKeyPackage Prevention)
 
     /**
@@ -713,11 +727,31 @@ class MLSClient private constructor(
 
         Log.i(TAG, "[SyncKeyPackages] local=$localCount, server=$serverCount")
 
-        if (serverCount < KEY_PACKAGE_LOW_THRESHOLD) {
-            val needed = KEY_PACKAGE_TARGET - serverCount
-            Log.i(TAG, "[SyncKeyPackages] Below threshold, uploading $needed packages")
-            val keyPackageManager = MLSKeyPackageManager(this, apiClient)
-            keyPackageManager.uploadKeyPackageBatchSmart(userDID, needed)
+        val keyPackageManager = MLSKeyPackageManager(this, apiClient)
+
+        when {
+            // SEVERE: Both local and server are empty — device may need re-registration
+            localCount == 0 && serverCount == 0 -> {
+                Log.e(TAG, "[SyncKeyPackages] SEVERE: No key packages locally or on server. Triggering full replenishment.")
+                keyPackageManager.uploadKeyPackageBatchSmart(userDID, KEY_PACKAGE_TARGET)
+            }
+            // SEVERE: Large desync with low local count — likely storage loss
+            serverCount > 0 && Math.abs(localCount - serverCount) > (serverCount * 0.2).toInt() && localCount < KEY_PACKAGE_LOW_THRESHOLD -> {
+                Log.e(TAG, "[SyncKeyPackages] SEVERE: Large desync (local=$localCount, server=$serverCount) with low local count. Replenishing.")
+                val needed = KEY_PACKAGE_TARGET - localCount
+                if (needed > 0) {
+                    keyPackageManager.uploadKeyPackageBatchSmart(userDID, needed)
+                }
+            }
+            // Below threshold — routine replenishment
+            localCount < KEY_PACKAGE_LOW_THRESHOLD -> {
+                val needed = KEY_PACKAGE_TARGET - localCount
+                Log.i(TAG, "[SyncKeyPackages] Below threshold (local=$localCount), uploading $needed packages")
+                keyPackageManager.uploadKeyPackageBatchSmart(userDID, needed)
+            }
+            else -> {
+                Log.d(TAG, "[SyncKeyPackages] Key packages healthy (local=$localCount, server=$serverCount)")
+            }
         }
 
         return SyncKeyPackagesResult(0, 0, serverCount)
