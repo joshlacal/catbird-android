@@ -482,6 +482,41 @@ class MLSAPIClient(
         return this[key]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
     }
 
+    private fun JsonObject.longOrNull(key: String): Long? {
+        return this[key]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+    }
+
+    /**
+     * Parse a 409 response body to distinguish EpochMismatch from TreeStateDiverged.
+     *
+     * Server 409 responses contain an `error` field:
+     * - `"EpochMismatch"` — minor epoch gap, lightweight sync needed
+     * - `"TreeStateDiverged"` — major divergence, rejoin needed
+     *
+     * @param errorBody Raw response body string from the 409 response
+     * @return Typed MLSAPIError (EpochMismatch, TreeStateDiverged, or HttpError fallback)
+     */
+    private fun parse409Error(errorBody: String?): MLSAPIError {
+        if (errorBody == null) {
+            return MLSAPIError.HttpError(409, "Conflict (no response body)")
+        }
+        val errorJson = try {
+            kotlinx.serialization.json.Json.parseToJsonElement(errorBody).jsonObject
+        } catch (_: Exception) {
+            return MLSAPIError.HttpError(409, errorBody)
+        }
+        return when (errorJson.stringOrNull("error")) {
+            "EpochMismatch" -> MLSAPIError.EpochMismatch(
+                serverEpoch = errorJson.longOrNull("serverEpoch") ?: 0L
+            )
+            "TreeStateDiverged" -> MLSAPIError.TreeStateDiverged(
+                serverEpoch = errorJson.longOrNull("serverEpoch") ?: 0L,
+                serverConfirmationTag = errorJson.bytesOrNull("confirmationTag")
+            )
+            else -> MLSAPIError.HttpError(409, errorBody)
+        }
+    }
+
     private fun JsonObject.booleanOrNull(key: String): Boolean? {
         return this[key]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
     }
@@ -639,7 +674,13 @@ class MLSAPIClient(
             keyPackageHashes = keyPackageHashes
         )
 
-        val (responseCode, output) = client.blue.catbird.mlschat.commitGroupChange(input)
+        val response = client.blue.catbird.mlschat.commitGroupChange(input)
+        val (responseCode, output, errorBody) = response
+
+        if (responseCode == 409) {
+            Log.w(TAG, "⚠️ [addMembers] 409 for $convoId — $errorBody")
+            throw parse409Error(errorBody)
+        }
 
         if (responseCode != 200 || output == null) {
             throw MLSAPIError.HttpError(statusCode = responseCode, message = "Failed to add members")
@@ -752,15 +793,13 @@ class MLSAPIClient(
         )
 
         Log.d(TAG, "📍 [sendMessage] Calling API...")
-        val (responseCode, output) = performSendMessageRequest(request)
+        val (responseCode, output, errorBody) = performSendMessageRequest(request)
 
         if (responseCode == 409) {
             val ms = System.currentTimeMillis() - startTime
-            Log.w(TAG, "⚠️ [sendMessage] TreeStateDiverged (409) after ${ms}ms")
-            throw MLSAPIError.TreeStateDiverged(
-                serverEpoch = 0,
-                serverConfirmationTag = null
-            )
+            val error = parse409Error(errorBody)
+            Log.w(TAG, "⚠️ [sendMessage] 409 ${error::class.simpleName} after ${ms}ms — $errorBody")
+            throw error
         }
 
         if (responseCode != 200 || output == null) {
@@ -836,7 +875,7 @@ class MLSAPIClient(
             action = action
         )
 
-        val (responseCode, output) = performSendMessageRequest(request)
+        val (responseCode, output, _) = performSendMessageRequest(request)
         if (responseCode != 200 || output == null) {
             throw MLSAPIError.HttpError(
                 statusCode = responseCode,
@@ -882,7 +921,7 @@ class MLSAPIClient(
             action = reactionAction
         )
 
-        val (responseCode, output) = performSendMessageRequest(request)
+        val (responseCode, output, _) = performSendMessageRequest(request)
         if (responseCode != 200 || output == null) {
             throw MLSAPIError.HttpError(
                 statusCode = responseCode,
@@ -897,7 +936,7 @@ class MLSAPIClient(
      */
     private suspend fun performSendMessageRequest(
         request: SendMessageRequest
-    ): Pair<Int, BlueCatbirdMlsChatSendMessageOutput?> {
+    ): Triple<Int, BlueCatbirdMlsChatSendMessageOutput?, String?> {
         val response = client.networkService.performRequest<BlueCatbirdMlsChatSendMessageOutput>(
             method = "POST",
             endpoint = "blue.catbird.mlsChat.sendMessage",
@@ -908,7 +947,7 @@ class MLSAPIClient(
             body = kotlinx.serialization.json.Json.encodeToString(request)
         )
 
-        return response.responseCode to response.data
+        return Triple(response.responseCode, response.data, response.errorBody)
     }
 
     // MARK: Key Packages
@@ -1422,7 +1461,13 @@ class MLSAPIClient(
             idempotencyKey = idempotencyKey
         )
 
-        val (responseCode, output) = client.blue.catbird.mlschat.commitGroupChange(input)
+        val response = client.blue.catbird.mlschat.commitGroupChange(input)
+        val (responseCode, output, errorBody) = response
+
+        if (responseCode == 409) {
+            Log.w(TAG, "⚠️ [rejoin] 409 for $convoId — $errorBody")
+            throw parse409Error(errorBody)
+        }
 
         if (responseCode != 200 || output == null || !output.success) {
             Log.e(TAG, "❌ [rejoin] Failed with HTTP $responseCode")
@@ -1541,7 +1586,13 @@ class MLSAPIClient(
             confirmationTag = confirmationTag?.let { Bytes(it.toByteArray(Charsets.UTF_8)) }
         )
 
-        val (responseCode, output) = client.blue.catbird.mlschat.commitGroupChange(input)
+        val response = client.blue.catbird.mlschat.commitGroupChange(input)
+        val (responseCode, output, errorBody) = response
+
+        if (responseCode == 409) {
+            Log.w(TAG, "⚠️ [sendCommit] 409 for $convoId — $errorBody")
+            throw parse409Error(errorBody)
+        }
 
         if (responseCode != 200 || output == null) {
             throw MLSAPIError.HttpError(statusCode = responseCode, message = "Failed to send commit")

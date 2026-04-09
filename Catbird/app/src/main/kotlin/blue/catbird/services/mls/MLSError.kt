@@ -244,6 +244,19 @@ sealed class MLSAPIError : Exception() {
 
 
 /**
+ * Detect remote data errors — malformed GroupInfo, deserialization failures from server data.
+ *
+ * These errors indicate the server-side data is corrupt or incompatible and should NOT be
+ * retried (retrying will produce the same failure). The caller should mark the conversation
+ * as unrecoverable and report the failure.
+ */
+fun isRemoteDataError(error: Throwable): Boolean {
+    val message = error.message?.lowercase() ?: return false
+    return listOf("invalidvectorlength", "endofstream", "truncated", "malformed", "deseriali")
+        .any { message.contains(it) }
+}
+
+/**
  * Extension function to convert UniFFI MlsError to MLSError
  */
 fun blue.catbird.mls.MlsException.toMLSError(): MLSError {
