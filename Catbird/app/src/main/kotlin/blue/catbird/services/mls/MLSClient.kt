@@ -259,6 +259,11 @@ class MLSClient private constructor(
             context.createExternalCommit(groupState.groupInfo, identityBytes)
         } catch (e: MlsException) {
             Log.e(TAG, "createExternalCommit FAILED: ${e.message}")
+            if (isRemoteDataError(e)) {
+                Log.e(TAG, "Remote data error (corrupt server GroupInfo) for $convoId — not retryable")
+                apiClient.reportRecoveryFailure(convoId, "remote_data_error")
+                throw MLSError.OperationFailed
+            }
             throw MLSError.OperationFailed
         }
 
