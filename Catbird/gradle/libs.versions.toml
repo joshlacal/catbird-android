@@ -31,7 +31,7 @@ ktor = "3.0.2"
 coroutines = "1.9.0"
 
 # Kotlinx Serialization
-kotlinx-serialization-json = "1.7.3"
+kotlinxSerialization = "1.7.3"
 
 # SQLCipher (Encrypted Database for MLS)
 sqlcipher = "4.14.0"
@@ -147,7 +147,8 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 
 # Kotlinx Serialization
-kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization-json" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+kotlinx-serialization-cbor = { module = "org.jetbrains.kotlinx:kotlinx-serialization-cbor", version.ref = "kotlinxSerialization" }
 
 # SQLCipher (Encrypted SQLite)
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }

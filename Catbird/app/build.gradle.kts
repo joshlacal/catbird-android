@@ -245,6 +245,7 @@ dependencies {
 
     // Kotlinx Serialization
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.cbor)
 
     // SQLCipher (Encrypted Database for MLS)
     implementation(libs.sqlcipher.android)
