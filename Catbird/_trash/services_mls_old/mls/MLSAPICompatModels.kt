@@ -38,7 +38,7 @@ data class BlueCatbirdMlsCheckBlocksBlockRelationship(
   val blockerDid: DID,
   val blockedDid: DID,
   val createdAt: ATProtocolDate,
-  val blockUri: ATProtocolURI?,
+  val blockUri: String?,
 )
 
 data class BlueCatbirdMlsCheckBlocksOutput(
