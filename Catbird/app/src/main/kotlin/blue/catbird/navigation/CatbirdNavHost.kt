@@ -18,6 +18,8 @@ import blue.catbird.feature.chat.ConversationListScreen
 import blue.catbird.feature.chat.GroupDetailScreen
 import blue.catbird.feature.chat.NewConversationScreen
 import blue.catbird.feature.home.FeedScreen
+import blue.catbird.feature.profile.ProfileScreen
+import blue.catbird.feature.thread.ThreadScreen
 
 @Composable
 fun CatbirdNavHost(
@@ -66,12 +68,24 @@ fun CatbirdNavHost(
         composable(
             route = Routes.THREAD,
             arguments = listOf(navArgument("postUri") { type = NavType.StringType }),
-        ) { PlaceholderScreen("Thread") }
+        ) {
+            ThreadScreen(
+                onBack = { navController.popBackStack() },
+                onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
+            )
+        }
 
         composable(
             route = Routes.PROFILE,
             arguments = listOf(navArgument("did") { type = NavType.StringType }),
-        ) { PlaceholderScreen("Profile") }
+        ) {
+            ProfileScreen(
+                onBack = { navController.popBackStack() },
+                onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
+            )
+        }
 
         composable(
             route = Routes.CONVERSATION_DETAIL,
