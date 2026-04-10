@@ -12,6 +12,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import blue.catbird.feature.auth.LoginScreen
 
 @Composable
 fun CatbirdNavHost(
@@ -31,7 +32,13 @@ fun CatbirdNavHost(
         composable(Routes.CHATS) { PlaceholderScreen("Chats") }
 
         // Detail screens
-        composable(Routes.LOGIN) { PlaceholderScreen("Login") }
+        composable(Routes.LOGIN) {
+            LoginScreen(onLoginSuccess = {
+                navController.navigate(Routes.HOME) {
+                    popUpTo(Routes.LOGIN) { inclusive = true }
+                }
+            })
+        }
 
         composable(
             route = Routes.THREAD,
