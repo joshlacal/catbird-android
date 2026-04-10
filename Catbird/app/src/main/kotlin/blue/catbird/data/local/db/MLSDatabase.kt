@@ -35,9 +35,11 @@ import java.security.KeyStore
         MessageEntity::class,
         MemberEntity::class,
         EpochKeyEntity::class,
-        ReactionEntity::class
+        ReactionEntity::class,
+        PendingMessageEntity::class,
+        OwnCommitEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -48,11 +50,32 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun memberDao(): MemberDao
     abstract fun epochKeyDao(): EpochKeyDao
     abstract fun reactionDao(): ReactionDao
+    abstract fun pendingMessageDao(): PendingMessageDao
+    abstract fun ownCommitDao(): OwnCommitDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS pending_messages (
+                        messageId TEXT NOT NULL PRIMARY KEY,
+                        conversationId TEXT NOT NULL,
+                        plaintextHash TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                """)
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS own_commits (
+                        commitHash TEXT NOT NULL PRIMARY KEY,
+                        createdAt INTEGER NOT NULL
+                    )
+                """)
+            }
+        }
 
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -155,7 +178,7 @@ abstract class MLSDatabase : RoomDatabase() {
                 dbName
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
         }
 
