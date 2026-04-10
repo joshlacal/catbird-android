@@ -69,23 +69,8 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider {
     }
 
     private fun scheduleBackgroundSync() {
-        val constraints = androidx.work.Constraints.Builder()
-            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-            .build()
-
-        val syncRequest = androidx.work.PeriodicWorkRequestBuilder<blue.catbird.workers.MLSSyncWorker>(
-            15, java.util.concurrent.TimeUnit.MINUTES // Minimum interval
-        )
-            .setConstraints(constraints)
-            .build()
-        
-        // Enqueue unique work to keep it idempotent
-        androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "MLSSyncWork",
-            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-            syncRequest
-        )
-        Timber.i("Scheduled background sync work")
+        // TODO: reconnect MLS background sync worker
+        Timber.i("Background sync scheduling skipped during rebuild")
     }
 
     /**

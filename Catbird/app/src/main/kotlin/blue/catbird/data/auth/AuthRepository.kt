@@ -4,11 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
-import blue.catbird.services.mls.MLSAPIClient
-import blue.catbird.services.mls.MLSClient
-import blue.catbird.services.mls.MLSCoreManager
-import blue.catbird.services.mls.MLSRecoveryManager
-import blue.catbird.workers.MLSPushTokenSyncWorker
+// TODO: reconnect MLS imports
 import com.atproto.auth.OAuthConfig
 import com.atproto.auth.oauth.SessionState
 import com.atproto.auth.token.TokenRefreshResult
@@ -41,9 +37,6 @@ private class GatewaySessionLookupFailed(
 class AuthRepository(
     private val context: Context,
     private val atProtoClient: ATProtoClient,
-    private val mlsApiClient: MLSAPIClient,
-    private val mlsClient: MLSClient,
-    private val recoveryManager: MLSRecoveryManager,
     private val sessionManager: SessionManager,
     private val databaseProvider: blue.catbird.di.DatabaseProvider
 ) {
@@ -68,19 +61,12 @@ class AuthRepository(
     }
 
     private suspend fun initializeMLSCore(userDid: String) {
-        MLSCoreManager.initialize(
-            context = context,
-            atProtoClient = atProtoClient,
-            mlsApiClient = mlsApiClient,
-            userDID = userDid,
-            databaseProvider = databaseProvider,
-            authRepository = this@AuthRepository,
-            recoveryManager = recoveryManager
-        )
+        // TODO: reconnect MLS initialization
+        Log.d(TAG, "MLS initialization skipped during rebuild for $userDid")
     }
 
     private fun schedulePushTokenSync() {
-        MLSPushTokenSyncWorker.enqueueSync(context)
+        // TODO: reconnect push token sync
     }
 
     private suspend fun lookupGatewaySession(storedSession: GatewaySessionData): com.atproto.client.GatewaySessionInfo {
@@ -355,14 +341,7 @@ class AuthRepository(
                     )
                 }
 
-                didForLogout?.let { userDid ->
-                    runCatching {
-                        mlsClient.configure(mlsApiClient, atProtoClient)
-                        mlsClient.removePushToken(userDid)
-                    }.onFailure { error ->
-                        Log.w(TAG, "Failed to unregister MLS push token during logout: ${error.message}")
-                    }
-                }
+                // TODO: reconnect MLS push token unregistration
 
                 runCatching { atProtoClient.gatewayLogout() }
                     .onFailure { error ->
@@ -370,9 +349,9 @@ class AuthRepository(
                     }
             }
 
-            // Clear MLS Data
+            // Clear local data
             didForLogout?.let {
-                MLSCoreManager.clearAllData(it)
+                // TODO: reconnect MLSCoreManager.clearAllData(it)
                 databaseProvider.clearDatabase(it)
             }
         } catch (e: Exception) {

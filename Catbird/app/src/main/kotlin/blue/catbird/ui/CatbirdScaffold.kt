@@ -1,0 +1,90 @@
+package blue.catbird.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import blue.catbird.navigation.CatbirdNavHost
+import blue.catbird.navigation.TopLevelDestination
+import blue.catbird.theme.TitleMediumEmphasized
+
+@Composable
+fun CatbirdScaffold(
+    navController: NavHostController = rememberNavController(),
+    unreadChatCount: Int = 0,
+    unreadNotificationCount: Int = 0,
+) {
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                TopLevelDestination.entries.forEach { destination ->
+                    val selected = navBackStackEntry?.destination?.hierarchy
+                        ?.any { it.route == destination.route } == true
+
+                    val badgeCount = when (destination) {
+                        TopLevelDestination.Chats -> unreadChatCount
+                        TopLevelDestination.Notifications -> unreadNotificationCount
+                        else -> 0
+                    }
+
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            if (currentRoute != destination.route) {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.startDestinationId) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        },
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    if (badgeCount > 0) {
+                                        Badge { Text("$badgeCount") }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) destination.selectedIcon
+                                        else destination.unselectedIcon,
+                                    contentDescription = destination.label,
+                                )
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = destination.label,
+                                style = if (selected) TitleMediumEmphasized
+                                    else MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        CatbirdNavHost(
+            navController = navController,
+            modifier = Modifier.padding(innerPadding),
+        )
+    }
+}
