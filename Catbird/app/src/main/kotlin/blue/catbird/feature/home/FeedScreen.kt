@@ -1,0 +1,133 @@
+package blue.catbird.feature.home
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.PostCardData
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedScreen(
+    onPostClick: (String) -> Unit,
+    onAuthorClick: (String) -> Unit,
+    viewModel: FeedViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val listState = rememberLazyListState()
+    var showFeedPicker by remember { mutableStateOf(false) }
+
+    // Load more when near the end
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = listState.layoutInfo.totalItemsCount
+            lastVisible >= total - 5
+        }.collect { nearEnd ->
+            if (nearEnd && !uiState.isLoadingMore && uiState.cursor != null) {
+                viewModel.loadMore()
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = uiState.feedName,
+                        style = MaterialTheme.typography.headlineLarge,
+                        modifier = Modifier.clickable { showFeedPicker = true },
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (uiState.error != null && uiState.posts.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(uiState.error ?: "Error", color = MaterialTheme.colorScheme.error)
+                }
+            } else {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                    items(uiState.posts, key = { it.uri }) { post ->
+                        PostCard(
+                            post = PostCardData(
+                                authorName = post.author.displayName ?: post.author.handle,
+                                authorHandle = post.author.handle,
+                                authorAvatarUrl = post.author.avatarUrl,
+                                authorDid = post.author.did,
+                                text = post.text,
+                                likeCount = post.likeCount,
+                                repostCount = post.repostCount,
+                                replyCount = post.replyCount,
+                                timeAgo = post.indexedAt,
+                                postUri = post.uri,
+                            ),
+                            onPostClick = { onPostClick(post.uri) },
+                            onAuthorClick = { onAuthorClick(post.author.did) },
+                        )
+                    }
+
+                    if (uiState.isLoadingMore) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFeedPicker) {
+        FeedPickerSheet(
+            savedFeeds = uiState.savedFeeds,
+            onFeedSelected = { feed ->
+                showFeedPicker = false
+                if (feed == null) {
+                    viewModel.loadFeed(null, "Following")
+                } else {
+                    viewModel.loadFeed(feed.value, feed.id)
+                }
+            },
+            onDismiss = { showFeedPicker = false },
+        )
+    }
+}

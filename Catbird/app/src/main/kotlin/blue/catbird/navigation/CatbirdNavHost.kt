@@ -13,6 +13,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import blue.catbird.feature.auth.LoginScreen
+import blue.catbird.feature.home.FeedScreen
 
 @Composable
 fun CatbirdNavHost(
@@ -26,7 +27,16 @@ fun CatbirdNavHost(
         modifier = modifier,
     ) {
         // Tab roots — placeholder screens, replaced in Phase 4
-        composable(Routes.HOME) { PlaceholderScreen("Home") }
+        composable(Routes.HOME) {
+            FeedScreen(
+                onPostClick = { uri ->
+                    navController.navigate(Routes.thread(uri))
+                },
+                onAuthorClick = { did ->
+                    navController.navigate(Routes.profile(did))
+                },
+            )
+        }
         composable(Routes.SEARCH) { PlaceholderScreen("Search") }
         composable(Routes.NOTIFICATIONS) { PlaceholderScreen("Notifications") }
         composable(Routes.CHATS) { PlaceholderScreen("Chats") }
