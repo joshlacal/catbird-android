@@ -1,18 +1,20 @@
 package blue.catbird.feature.thread
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,6 +34,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.domain.model.ThreadItemV2
@@ -40,6 +46,17 @@ import com.atproto.generated.AppBskyFeedDefsPostView
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val AVATAR_SIZE_NORMAL = 40.dp
+private val AVATAR_SIZE_ROOT = 48.dp
+private val CONNECTING_LINE_WIDTH = 2.dp
+private val AVATAR_COLUMN_WIDTH = 52.dp
+
+private val rootTimestampFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("h:mm a · MMM d, yyyy", Locale.getDefault())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,17 +69,23 @@ fun ThreadScreen(
     val uiState by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
 
-    // Scroll to anchor post on load
-    LaunchedEffect(uiState.anchorIndex, uiState.isLoading) {
-        if (!uiState.isLoading && uiState.items.isNotEmpty()) {
-            listState.scrollToItem(uiState.anchorIndex)
+    // Scroll to root post on load
+    LaunchedEffect(uiState.root, uiState.isLoading) {
+        if (!uiState.isLoading && uiState.root != null) {
+            val rootIndex = uiState.parents.size // parents come first, then root
+            if (rootIndex > 0) listState.scrollToItem(rootIndex)
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Thread") },
+                title = {
+                    Text(
+                        "Thread",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -91,44 +114,56 @@ fun ThreadScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize().padding(padding),
                 ) {
-                    itemsIndexed(uiState.items, key = { _, item -> item.uri }) { index, item ->
-                        val isAnchor = index == uiState.anchorIndex
-                        val isAboveAnchor = index < uiState.anchorIndex
-                        val nextIsConnected = index < uiState.items.lastIndex &&
-                            uiState.items[index + 1].depth <= item.depth + 1 &&
-                            index + 1 <= uiState.anchorIndex
+                    // === Parent chain ===
+                    val parents = uiState.parents
+                    items(parents.size, key = { parents[it].uri }) { index ->
+                        val item = parents[index]
+                        val showLineBelow = true // always connect to next parent or root
+                        val showLineAbove = index > 0
 
                         if (item.post != null) {
-                            ThreadPostItem(
+                            ParentPostItem(
                                 post = item.post,
-                                isAnchor = isAnchor,
-                                showConnectingLine = isAboveAnchor && nextIsConnected,
-                                depth = item.depth,
+                                showLineAbove = showLineAbove,
+                                showLineBelow = showLineBelow,
                                 onPostClick = { onPostClick(item.uri) },
                                 onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
                             )
                         } else {
-                            // Blocked / not found
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                            ) {
-                                Text(
-                                    when {
-                                        item.isBlocked -> "Blocked post"
-                                        item.isNotFound -> "Post not found"
-                                        else -> "Unavailable post"
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            UnavailablePostItem(item)
                         }
+                    }
 
-                        if (isAnchor) {
+                    // === Root post ===
+                    uiState.root?.let { root ->
+                        item(key = root.uri) {
+                            val hasParents = parents.isNotEmpty()
+                            if (hasParents) {
+                                HorizontalDivider()
+                            }
+                            if (root.post != null) {
+                                RootPostItem(
+                                    post = root.post,
+                                    showLineAbove = hasParents,
+                                    onAuthorClick = { onAuthorClick(root.post.author.did.toString()) },
+                                )
+                            } else {
+                                UnavailablePostItem(root)
+                            }
                             HorizontalDivider()
                         }
+                    }
+
+                    // === Reply slices ===
+                    val slices = uiState.replySlices
+                    items(slices.size, key = { slices[it].replies.first().uri }) { sliceIndex ->
+                        val slice = slices[sliceIndex]
+                        ReplySliceItem(
+                            slice = slice,
+                            onPostClick = onPostClick,
+                            onAuthorClick = onAuthorClick,
+                        )
+                        HorizontalDivider()
                     }
 
                     // "Show more replies" button
@@ -150,45 +185,67 @@ fun ThreadScreen(
     }
 }
 
+// =============================================================================
+// Parent chain item — compact post with connecting vertical line
+// =============================================================================
+
 @Composable
-private fun ThreadPostItem(
+private fun ParentPostItem(
     post: AppBskyFeedDefsPostView,
-    isAnchor: Boolean,
-    showConnectingLine: Boolean,
-    depth: Int,
+    showLineAbove: Boolean,
+    showLineBelow: Boolean,
     onPostClick: () -> Unit,
     onAuthorClick: () -> Unit,
 ) {
-    val text = post.record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+    val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
     val authorHandle = post.author.handle.value
     val avatarUrl = post.author.avatar?.toString()
-
-    val startPadding = (depth.coerceAtMost(4) * 16).dp
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val lineWidthPx = with(LocalDensity.current) { CONNECTING_LINE_WIDTH.toPx() }
+    val avatarSizePx = with(LocalDensity.current) { AVATAR_SIZE_NORMAL.toPx() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPostClick)
-            .padding(start = 16.dp + startPadding, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Avatar + connecting line
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Avatar column with connecting line
+        Box(
+            modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val centerX = size.width / 2
+                val avatarTop = 0f
+                val avatarBottom = avatarSizePx
+                val avatarCenterY = avatarSizePx / 2
+
+                if (showLineAbove) {
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(centerX, 0f),
+                        end = Offset(centerX, avatarTop),
+                        strokeWidth = lineWidthPx,
+                    )
+                }
+                if (showLineBelow) {
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(centerX, avatarBottom),
+                        end = Offset(centerX, size.height),
+                        strokeWidth = lineWidthPx,
+                    )
+                }
+            }
             AvatarImage(
                 avatarUrl = avatarUrl,
                 displayName = authorName,
-                size = if (isAnchor) 48.dp else 40.dp,
+                size = AVATAR_SIZE_NORMAL,
                 onClick = onAuthorClick,
             )
-            if (showConnectingLine) {
-                Box(
-                    Modifier
-                        .width(2.dp)
-                        .weight(1f)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-            }
         }
 
         // Content
@@ -196,8 +253,7 @@ private fun ThreadPostItem(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     authorName,
-                    style = if (isAnchor) MaterialTheme.typography.titleMedium
-                    else MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                 )
                 Text(
@@ -207,64 +263,326 @@ private fun ThreadPostItem(
                     maxLines = 1,
                 )
             }
-
             Text(
                 text = text,
-                style = if (isAnchor) MaterialTheme.typography.bodyLarge
-                else MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
+        }
+    }
+}
 
-            // Stats for anchor post
-            if (isAnchor) {
-                Row(
-                    modifier = Modifier.padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    post.replyCount?.let { count ->
-                        Text(
-                            "$count replies",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    post.repostCount?.let { count ->
-                        Text(
-                            "$count reposts",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    post.likeCount?.let { count ->
-                        Text(
-                            "$count likes",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+// =============================================================================
+// Root post — the focal post with enlarged treatment
+// =============================================================================
+
+@Composable
+private fun RootPostItem(
+    post: AppBskyFeedDefsPostView,
+    showLineAbove: Boolean,
+    onAuthorClick: () -> Unit,
+) {
+    val text = extractText(post)
+    val authorName = post.author.displayName ?: post.author.handle.value
+    val authorHandle = post.author.handle.value
+    val avatarUrl = post.author.avatar?.toString()
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val lineWidthPx = with(LocalDensity.current) { CONNECTING_LINE_WIDTH.toPx() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+    ) {
+        // Author row
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                if (showLineAbove) {
+                    val avatarSizePx = with(LocalDensity.current) { AVATAR_SIZE_ROOT.toPx() }
+                    Canvas(
+                        modifier = Modifier
+                            .width(AVATAR_COLUMN_WIDTH)
+                            .height(AVATAR_SIZE_ROOT),
+                    ) {
+                        val centerX = size.width / 2
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(centerX, 0f),
+                            end = Offset(centerX, (avatarSizePx - avatarSizePx) / 2),
+                            strokeWidth = lineWidthPx,
                         )
                     }
                 }
-            } else {
-                Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                ) {
-                    Text(
-                        "${post.replyCount ?: 0}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "${post.repostCount ?: 0}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "${post.likeCount ?: 0}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                AvatarImage(
+                    avatarUrl = avatarUrl,
+                    displayName = authorName,
+                    size = AVATAR_SIZE_ROOT,
+                    onClick = onAuthorClick,
+                )
+            }
+
+            Column {
+                Text(
+                    authorName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                Text(
+                    "@$authorHandle",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // Post body
+        if (text.isNotEmpty()) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+
+        // Full timestamp
+        val timestamp = formatRootTimestamp(post)
+        if (timestamp != null) {
+            Text(
+                text = timestamp,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+
+        // Engagement stats bar
+        val hasStats = (post.replyCount ?: 0) > 0 ||
+            (post.repostCount ?: 0) > 0 ||
+            (post.likeCount ?: 0) > 0
+        if (hasStats) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                post.replyCount?.takeIf { it > 0 }?.let { count ->
+                    EngagementStat(count = count, label = if (count == 1) "Reply" else "Replies")
+                }
+                post.repostCount?.takeIf { it > 0 }?.let { count ->
+                    EngagementStat(count = count, label = if (count == 1) "Repost" else "Reposts")
+                }
+                post.likeCount?.takeIf { it > 0 }?.let { count ->
+                    EngagementStat(count = count, label = if (count == 1) "Like" else "Likes")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EngagementStat(count: Int, label: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "$count",
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+}
+
+// =============================================================================
+// Reply slice — flat replies with optional connecting lines for sub-threads
+// =============================================================================
+
+@Composable
+private fun ReplySliceItem(
+    slice: ReplySlice,
+    onPostClick: (String) -> Unit,
+    onAuthorClick: (String) -> Unit,
+) {
+    Column {
+        slice.replies.forEachIndexed { index, item ->
+            val isConnected = index > 0
+            val connectsToNext = index < slice.replies.lastIndex
+
+            if (item.post != null) {
+                ReplyPostItem(
+                    post = item.post,
+                    uri = item.uri,
+                    showLineAbove = isConnected,
+                    showLineBelow = connectsToNext,
+                    onPostClick = { onPostClick(item.uri) },
+                    onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
+                )
+            } else {
+                UnavailablePostItem(item)
+            }
+        }
+
+        if (slice.hasMoreReplies && slice.continueThreadUri != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPostClick(slice.continueThreadUri) }
+                    .padding(start = 16.dp + AVATAR_COLUMN_WIDTH + 12.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            ) {
+                Text(
+                    "Continue thread \u203A",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyPostItem(
+    post: AppBskyFeedDefsPostView,
+    uri: String,
+    showLineAbove: Boolean,
+    showLineBelow: Boolean,
+    onPostClick: () -> Unit,
+    onAuthorClick: () -> Unit,
+) {
+    val text = extractText(post)
+    val authorName = post.author.displayName ?: post.author.handle.value
+    val authorHandle = post.author.handle.value
+    val avatarUrl = post.author.avatar?.toString()
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val lineWidthPx = with(LocalDensity.current) { CONNECTING_LINE_WIDTH.toPx() }
+    val avatarSizePx = with(LocalDensity.current) { AVATAR_SIZE_NORMAL.toPx() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPostClick)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Avatar column with connecting line for sub-thread replies
+        Box(
+            modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (showLineAbove || showLineBelow) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val centerX = size.width / 2
+                    if (showLineAbove) {
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(centerX, 0f),
+                            end = Offset(centerX, avatarSizePx / 2),
+                            strokeWidth = lineWidthPx,
+                        )
+                    }
+                    if (showLineBelow) {
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(centerX, avatarSizePx),
+                            end = Offset(centerX, size.height),
+                            strokeWidth = lineWidthPx,
+                        )
+                    }
+                }
+            }
+            AvatarImage(
+                avatarUrl = avatarUrl,
+                displayName = authorName,
+                size = AVATAR_SIZE_NORMAL,
+                onClick = onAuthorClick,
+            )
+        }
+
+        // Content — NO indentation, flat
+        Column(modifier = Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    authorName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                )
+                Text(
+                    "@$authorHandle",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Text(
+                    "${post.replyCount ?: 0}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "${post.repostCount ?: 0}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "${post.likeCount ?: 0}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+// =============================================================================
+// Shared helpers
+// =============================================================================
+
+@Composable
+private fun UnavailablePostItem(item: ThreadItemV2) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+    ) {
+        Text(
+            when {
+                item.isBlocked -> "Blocked post"
+                item.isNotFound -> "Post not found"
+                else -> "Unavailable post"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun extractText(post: AppBskyFeedDefsPostView): String =
+    post.record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+
+private fun formatRootTimestamp(post: AppBskyFeedDefsPostView): String? {
+    val createdAt = post.record.jsonObject["createdAt"]?.jsonPrimitive?.contentOrNull
+        ?: return null
+    return try {
+        val dt = OffsetDateTime.parse(createdAt)
+        rootTimestampFormatter.format(dt)
+    } catch (_: Exception) {
+        createdAt
     }
 }
