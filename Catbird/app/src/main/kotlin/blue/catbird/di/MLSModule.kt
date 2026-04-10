@@ -1,21 +1,25 @@
 package blue.catbird.di
 
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
 /**
- * MLS Dependency Injection Module — Phase 3
+ * MLS Dependency Injection Module.
  *
- * This module will provide all MLS-related dependencies once the new
- * MLS layer is implemented (Tasks 6–11). Providers to add:
+ * All MLS layer components use @Singleton @Inject constructor and are
+ * auto-discovered by Hilt. This module serves as the central registry
+ * documentation for the MLS dependency graph:
  *
- * - MLSClient (wraps catbird-mls UniFFI bindings)
- * - MLSPlatformLayer (Android-specific crypto/storage bridge)
- * - MLSDeviceManager
- * - MLSKeyPackageManager
- * - MLSMessageProcessor
- * - MLSSyncEngine
- * - MLSEventStream
- * - MLSRecoveryManager
- * - MLSAPIClient (network layer for mls-ds)
- *
- * TODO: Phase 3 — implement and wire up MLS providers
+ * - MLSClient (wraps catbird-mls UniFFI bindings, manages MlsContext lifecycle)
+ * - MLSPlatformLayer (Room DAO bridge for OrchestratorStorageCallback/ApiCallback/CredentialCallback)
+ * - MLSDeviceManager (spec §3.1: device registration)
+ * - MLSKeyPackageManager (spec §3.2: key package lifecycle)
+ * - MLSMessageProcessor (spec §5: send/receive, own-commit tracking)
+ * - MLSSyncEngine (spec §6: sync loop, circuit breaker)
+ * - MLSEventStream (spec §7: WebSocket real-time events)
+ * - MLSRecoveryManager (spec §8: recovery state machine)
  */
-object MLSClientConfiguration
+@Module
+@InstallIn(SingletonComponent::class)
+object MLSModule
