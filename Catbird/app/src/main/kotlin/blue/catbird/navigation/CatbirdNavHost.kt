@@ -13,6 +13,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import blue.catbird.feature.auth.LoginScreen
+import blue.catbird.feature.chat.ConversationListScreen
 import blue.catbird.feature.home.FeedScreen
 
 @Composable
@@ -39,7 +40,16 @@ fun CatbirdNavHost(
         }
         composable(Routes.SEARCH) { PlaceholderScreen("Search") }
         composable(Routes.NOTIFICATIONS) { PlaceholderScreen("Notifications") }
-        composable(Routes.CHATS) { PlaceholderScreen("Chats") }
+        composable(Routes.CHATS) {
+            ConversationListScreen(
+                onConversationClick = { id ->
+                    navController.navigate(Routes.conversationDetail(id))
+                },
+                onNewConversation = {
+                    navController.navigate(Routes.NEW_CONVERSATION)
+                },
+            )
+        }
 
         // Detail screens
         composable(Routes.LOGIN) {
