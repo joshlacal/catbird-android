@@ -76,3 +76,27 @@ data class QuotesList(
   val posts: List<AppBskyFeedDefsPostView>,
   val cursor: String?,
 )
+
+// ---------------------------------------------------------------------------
+// V2 Thread models (flat list from getPostThreadV2 / getPostThreadOtherV2)
+// ---------------------------------------------------------------------------
+
+/**
+ * A single item from the V2 flat thread response.
+ */
+data class ThreadItemV2(
+  val uri: String,
+  val depth: Int,
+  val post: AppBskyFeedDefsPostView?,
+  val isBlocked: Boolean = false,
+  val isNotFound: Boolean = false,
+  val isNoUnauthenticated: Boolean = false,
+)
+
+/**
+ * Result of getPostThreadV2 — a flat list plus metadata.
+ */
+data class ThreadV2(
+  val items: List<ThreadItemV2>,
+  val hasOtherReplies: Boolean,
+)

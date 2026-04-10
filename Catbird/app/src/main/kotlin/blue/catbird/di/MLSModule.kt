@@ -1,31 +1,21 @@
 package blue.catbird.di
 
-// TODO: reconnect — entire MLSModule commented out during UI rebuild.
-// Will be replaced by new MLS layer in Phase 3.
-
-/*
-import android.content.Context
-import blue.catbird.data.auth.SessionManager
-import com.atproto.client.ATProtoClient
-import dagger.Module
-import dagger.Provides
-import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
-import blue.catbird.services.mls.MLSClient
-import blue.catbird.services.mls.MLSMessageValidator
-import blue.catbird.services.mls.MLSRecoveryManager
-import blue.catbird.services.mls.MLSSyncValidator
-import blue.catbird.services.mls.OwnCommitCache
-import io.ktor.client.HttpClient
-import kotlinx.coroutines.CoroutineScope
-import javax.inject.Singleton
-
-@Module
-@InstallIn(SingletonComponent::class)
-object MLSModule {
-    // ... all providers commented out during rebuild
-}
-*/
-
+/**
+ * MLS Dependency Injection Module — Phase 3
+ *
+ * This module will provide all MLS-related dependencies once the new
+ * MLS layer is implemented (Tasks 6–11). Providers to add:
+ *
+ * - MLSClient (wraps catbird-mls UniFFI bindings)
+ * - MLSPlatformLayer (Android-specific crypto/storage bridge)
+ * - MLSDeviceManager
+ * - MLSKeyPackageManager
+ * - MLSMessageProcessor
+ * - MLSSyncEngine
+ * - MLSEventStream
+ * - MLSRecoveryManager
+ * - MLSAPIClient (network layer for mls-ds)
+ *
+ * TODO: Phase 3 — implement and wire up MLS providers
+ */
 object MLSClientConfiguration

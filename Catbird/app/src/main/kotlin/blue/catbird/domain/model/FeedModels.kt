@@ -104,3 +104,15 @@ sealed class FeedState {
   ) : FeedState()
   data class Error(val message: String) : FeedState()
 }
+
+// ---------------------------------------------------------------------------
+// Saved feeds (feed picker)
+// ---------------------------------------------------------------------------
+
+/** A single saved feed entry from the user's preferences. */
+data class SavedFeed(
+  val id: String,
+  val type: String,
+  val value: String,
+  val pinned: Boolean,
+)
