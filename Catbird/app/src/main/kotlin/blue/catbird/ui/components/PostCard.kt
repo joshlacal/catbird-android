@@ -4,13 +4,35 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.domain.model.FeedEmbed
+import blue.catbird.domain.model.FeedImage
+import coil.compose.AsyncImage
+import java.time.Duration
+import java.time.Instant
 
 data class PostCardData(
     val authorName: String,
@@ -23,6 +45,7 @@ data class PostCardData(
     val replyCount: Int = 0,
     val timeAgo: String = "",
     val postUri: String = "",
+    val embed: FeedEmbed? = null,
 )
 
 @Composable
@@ -32,65 +55,195 @@ fun PostCard(
     onAuthorClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onPostClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        AvatarImage(
-            avatarUrl = post.authorAvatarUrl,
-            displayName = post.authorName,
-            onClick = onAuthorClick,
-        )
-
-        Column(modifier = Modifier.weight(1f)) {
-            // Author line
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = post.authorName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "@${post.authorHandle}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Text(
-                    text = post.timeAgo,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // Post body
-            Text(
-                text = post.text,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 4.dp),
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onPostClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AvatarImage(
+                avatarUrl = post.authorAvatarUrl,
+                displayName = post.authorName,
+                size = 40.dp,
+                onClick = onAuthorClick,
             )
 
-            // Action row
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                Text(
-                    "${post.replyCount}", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "${post.repostCount}", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "${post.likeCount}", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                // Author line: name · handle · time
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = post.authorName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = " @${post.authorHandle}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = " · ${formatRelativeTime(post.timeAgo)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+
+                // Post body
+                if (post.text.isNotBlank()) {
+                    Text(
+                        text = post.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+
+                // Image embeds
+                val images = (post.embed as? FeedEmbed.Images)?.images
+                if (!images.isNullOrEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    ImageEmbed(images = images)
+                }
+
+                // Action row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ActionButton(
+                        icon = Icons.Outlined.ChatBubbleOutline,
+                        count = post.replyCount,
+                        contentDescription = "Reply",
+                    )
+                    ActionButton(
+                        icon = Icons.Outlined.Repeat,
+                        count = post.repostCount,
+                        contentDescription = "Repost",
+                    )
+                    ActionButton(
+                        icon = Icons.Outlined.FavoriteBorder,
+                        count = post.likeCount,
+                        contentDescription = "Like",
+                    )
+                    ActionButton(
+                        icon = Icons.Outlined.BookmarkBorder,
+                        count = 0,
+                        contentDescription = "Bookmark",
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            thickness = 0.5.dp,
+        )
+    }
+}
+
+@Composable
+private fun ActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    count: Int,
+    contentDescription: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (count > 0) {
+            Text(
+                text = formatCount(count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImageEmbed(images: List<FeedImage>) {
+    val shape = RoundedCornerShape(12.dp)
+    when (images.size) {
+        1 -> {
+            val img = images[0]
+            val ratio = img.aspectRatio?.let { (w, h) -> w.toFloat() / h.toFloat() } ?: (16f / 9f)
+            AsyncImage(
+                model = img.thumb,
+                contentDescription = img.alt.ifBlank { null },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(ratio.coerceIn(0.5f, 3f))
+                    .clip(shape),
+            )
+        }
+        else -> {
+            // 2-4 images in a 2-column grid
+            val rows = images.chunked(2)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (row in rows) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (img in row) {
+                            AsyncImage(
+                                model = img.thumb,
+                                contentDescription = img.alt.ifBlank { null },
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(shape),
+                            )
+                        }
+                        // Fill remaining space if odd count
+                        if (row.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+private fun formatRelativeTime(isoTimestamp: String): String {
+    if (isoTimestamp.isBlank()) return ""
+    return try {
+        val instant = Instant.parse(isoTimestamp)
+        val duration = Duration.between(instant, Instant.now())
+        val seconds = duration.seconds
+        when {
+            seconds < 60 -> "${seconds}s"
+            seconds < 3600 -> "${seconds / 60}m"
+            seconds < 86400 -> "${seconds / 3600}h"
+            seconds < 604800 -> "${seconds / 86400}d"
+            else -> "${seconds / 604800}w"
+        }
+    } catch (_: Exception) {
+        isoTimestamp
+    }
+}
+
+private fun formatCount(count: Int): String = when {
+    count < 1000 -> count.toString()
+    count < 10_000 -> String.format("%.1fK", count / 1000.0).replace(".0K", "K")
+    count < 1_000_000 -> "${count / 1000}K"
+    else -> String.format("%.1fM", count / 1_000_000.0).replace(".0M", "M")
 }
