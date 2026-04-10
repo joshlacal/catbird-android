@@ -1,0 +1,142 @@
+package blue.catbird.mls
+
+import android.app.Application
+import blue.catbird.crypto.KeyStoreManager
+import timber.log.Timber
+import java.io.File
+import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class MLSClient @Inject constructor(
+    private val appContext: Application,
+    private val keyStoreManager: KeyStoreManager,
+    private val platformLayer: MLSPlatformLayer,
+) {
+    private var currentUserDid: String? = null
+    private var mlsContext: MlsContext? = null
+    private var clientBridge: CatbirdClientBridge? = null
+
+    val isInitialized: Boolean get() = clientBridge != null
+
+    /**
+     * Create or retrieve the CatbirdClientBridge for a user.
+     * Lazy — only called on first MLS operation after authentication.
+     */
+    @Synchronized
+    fun ensureContext(userDid: String): CatbirdClientBridge {
+        if (currentUserDid == userDid && clientBridge != null) {
+            return clientBridge!!
+        }
+
+        shutdown()
+
+        val didHash = sha256Hex(userDid)
+        val dbDir = File(appContext.filesDir, "mls-state").apply { mkdirs() }
+        val dbPath = File(dbDir, "$didHash.db").absolutePath
+
+        val encryptionKey = keyStoreManager.getOrCreateDatabaseKey()
+            .joinToString("") { "%02x".format(it) }
+
+        val keychainImpl = AndroidKeychainAccess(appContext, userDid)
+        val context = MlsContext(dbPath, encryptionKey, keychainImpl)
+
+        val config = FfiOrchestratorConfig(
+            maxDevices = 5u,
+            targetKeyPackageCount = 50u,
+            keyPackageReplenishThreshold = 10u,
+            syncCooldownSeconds = 5uL,
+            maxConsecutiveSyncFailures = 5u,
+            syncPauseDurationSeconds = 60uL,
+            rejoinCooldownSeconds = 30uL,
+            maxRejoinAttempts = 3u,
+        )
+
+        val bridge = CatbirdClientBridge(
+            userDid = userDid,
+            mlsContext = context,
+            storage = platformLayer,
+            apiClient = platformLayer,
+            credentials = platformLayer,
+            config = config,
+        )
+
+        this.mlsContext = context
+        this.clientBridge = bridge
+        this.currentUserDid = userDid
+
+        Timber.i("MLS context created for user ${didHash.take(8)}...")
+        return bridge
+    }
+
+    fun getClientBridge(): CatbirdClientBridge =
+        clientBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+
+    fun getContext(): MlsContext =
+        mlsContext ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+
+    @Synchronized
+    fun shutdown() {
+        clientBridge?.shutdown()
+        mlsContext?.close()
+        clientBridge = null
+        mlsContext = null
+        currentUserDid = null
+        Timber.i("MLS context shut down")
+    }
+
+    private fun sha256Hex(input: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Android Keychain implementation for MlsContext.
+ * Routes to EncryptedSharedPreferences via KeyStoreManager.
+ */
+private class AndroidKeychainAccess(
+    private val context: android.content.Context,
+    private val userDid: String,
+) : KeychainAccess {
+
+    private val prefs by lazy {
+        val masterKey = androidx.security.crypto.MasterKey.Builder(context)
+            .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        androidx.security.crypto.EncryptedSharedPreferences.create(
+            context,
+            "catbird_mls_keychain_$userDid",
+            masterKey,
+            androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+
+    override suspend fun read(key: String): ByteArray? {
+        val hex = prefs.getString("mls_${userDid}_$key", null) ?: return null
+        return hexToBytes(hex)
+    }
+
+    override suspend fun write(key: String, value: ByteArray) {
+        prefs.edit().putString("mls_${userDid}_$key", value.toHex()).apply()
+    }
+
+    override suspend fun delete(key: String) {
+        prefs.edit().remove("mls_${userDid}_$key").apply()
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+    private fun hexToBytes(hex: String): ByteArray {
+        val len = hex.length
+        val data = ByteArray(len / 2)
+        var i = 0
+        while (i < len) {
+            data[i / 2] = ((Character.digit(hex[i], 16) shl 4) + Character.digit(hex[i + 1], 16)).toByte()
+            i += 2
+        }
+        return data
+    }
+}
