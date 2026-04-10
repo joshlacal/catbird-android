@@ -13,6 +13,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import blue.catbird.feature.auth.LoginScreen
+import blue.catbird.feature.chat.ConversationDetailScreen
 import blue.catbird.feature.chat.ConversationListScreen
 import blue.catbird.feature.home.FeedScreen
 
@@ -73,7 +74,14 @@ fun CatbirdNavHost(
         composable(
             route = Routes.CONVERSATION_DETAIL,
             arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
-        ) { PlaceholderScreen("Conversation") }
+        ) {
+            ConversationDetailScreen(
+                onBack = { navController.popBackStack() },
+                onGroupDetailClick = { id ->
+                    navController.navigate(Routes.groupDetail(id))
+                },
+            )
+        }
 
         composable(Routes.NEW_CONVERSATION) { PlaceholderScreen("New Conversation") }
 
