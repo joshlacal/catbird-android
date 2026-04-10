@@ -1,20 +1,26 @@
 package blue.catbird
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.mls.MLSInitializer
+import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.CatbirdScaffold
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -32,6 +38,9 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var mlsInitializer: MLSInitializer
 
+    private var navController: NavHostController? = null
+    private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -39,9 +48,29 @@ class MainActivity : ComponentActivity() {
 
         lifecycle.addObserver(mlsInitializer)
 
+        // Handle initial intent
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        }
+
         setContent {
             CatbirdTheme {
-                CatbirdScaffold()
+                val controller = rememberNavController()
+
+                DisposableEffect(controller) {
+                    navController = controller
+                    onDispose { navController = null }
+                }
+
+                CatbirdScaffold(navController = controller)
+
+                // Process pending deep link once navController is ready
+                pendingDeepLink?.let { result ->
+                    result.route?.let { route ->
+                        DeepLinkHandler.navigate(controller, route)
+                    }
+                    pendingDeepLink = null
+                }
             }
         }
     }
@@ -49,19 +78,32 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // TODO: reconnect deep link handling
+        handleIntent(intent)
     }
 
-    // -----------------------------------------------------------------------
-    // Private helpers — TODO: reconnect after rebuild
-    // -----------------------------------------------------------------------
+    private fun handleIntent(intent: Intent?) {
+        val result = DeepLinkHandler.parse(intent)
 
-    private fun handleOAuthCallback(uri: Uri) {
-        lifecycleScope.launch {
-            try {
-                authRepository.completeGatewayLogin(uri.toString())
-            } catch (e: Exception) {
-                Log.e(TAG, "OAuth callback failed", e)
+        // OAuth callback — handle immediately
+        result.oauthCallbackUrl?.let { callbackUrl ->
+            lifecycleScope.launch {
+                try {
+                    authRepository.completeGatewayLogin(callbackUrl)
+                } catch (e: Exception) {
+                    Timber.e(e, "OAuth callback failed")
+                }
+            }
+            return
+        }
+
+        // Navigation deep link — route via navController
+        if (result.route != null) {
+            val controller = navController
+            if (controller != null) {
+                DeepLinkHandler.navigate(controller, result.route)
+            } else {
+                // NavController not yet ready — defer
+                pendingDeepLink = result
             }
         }
     }
