@@ -13,15 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -55,7 +57,7 @@ fun NewConversationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("New Conversation") },
+                title = { Text("New Conversation", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -78,9 +80,17 @@ fun NewConversationScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     uiState.selectedParticipants.forEach { participant ->
-                        AssistChip(
+                        InputChip(
+                            selected = true,
                             onClick = { viewModel.removeParticipant(participant.did) },
                             label = { Text(participant.displayName ?: "@${participant.handle}") },
+                            avatar = {
+                                AvatarImage(
+                                    avatarUrl = participant.avatarUrl,
+                                    displayName = participant.displayName,
+                                    size = 24.dp,
+                                )
+                            },
                             trailingIcon = {
                                 Icon(
                                     Icons.Default.Close,
@@ -88,6 +98,9 @@ fun NewConversationScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
+                            colors = InputChipDefaults.inputChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            ),
                         )
                     }
                 }
@@ -100,6 +113,7 @@ fun NewConversationScreen(
                 label = { Text("Search people") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
             )
 
             // Group name (show when 2+ participants selected)
@@ -110,6 +124,7 @@ fun NewConversationScreen(
                     label = { Text("Group name (optional)") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                 )
             }
 
@@ -119,15 +134,17 @@ fun NewConversationScreen(
                     error,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
 
             // Create button
             if (uiState.selectedParticipants.isNotEmpty()) {
-                Button(
+                FilledTonalButton(
                     onClick = viewModel::createConversation,
                     enabled = !uiState.isCreating,
                     modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     if (uiState.isCreating) {
                         CircularProgressIndicator(
@@ -138,6 +155,7 @@ fun NewConversationScreen(
                         Text(
                             if (uiState.selectedParticipants.size == 1) "Start Chat"
                             else "Create Group",
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }
