@@ -34,6 +34,7 @@ interface FeedRepository {
   fun getTimeline(cursor: String? = null, limit: Int = 50): Flow<FeedState>
   fun getCustomFeed(feedUri: String, cursor: String? = null, limit: Int = 50): Flow<FeedState>
   fun getAuthorFeed(actor: String, cursor: String? = null, limit: Int = 50): Flow<FeedState>
+  suspend fun getSavedFeeds(): Result<List<SavedFeed>>
   suspend fun likePost(uri: String, cid: String): Result<String>
   suspend fun unlikePost(likeUri: String): Result<Unit>
   suspend fun repost(uri: String, cid: String): Result<String>
@@ -135,6 +136,28 @@ class FeedRepositoryImpl @Inject constructor(
       emit(FeedState.Error(e.message ?: "Unknown error"))
     }
   }
+
+  // ── Saved feeds (feed picker) ──────────────────────────────────────────
+
+  override suspend fun getSavedFeeds(): Result<List<SavedFeed>> = runCatching {
+    val response = atProtoClient.app.bsky.actor.getPreferences(
+      AppBskyActorGetPreferencesParameters()
+    )
+    val data = response.data
+      ?: throw IllegalStateException("No data in getPreferences response (code ${response.responseCode})")
+
+    data.preferences
+      .filterIsInstance<AppBskyActorDefsPreferencesPreferencesUnion.SavedFeedsPrefV2>()
+      .flatMap { pref -> pref.value.items }
+      .map { feed ->
+        SavedFeed(
+          id = feed.id,
+          type = feed.type,
+          value = feed.value,
+          pinned = feed.pinned,
+        )
+      }
+  }.onFailure { Timber.e(it, "getSavedFeeds failed") }
 
   // ── Like / Unlike ─────────────────────────────────────────────────────
 
@@ -312,7 +335,7 @@ internal fun AppBskyFeedDefsReplyRef.toDomainModel(): FeedReplyRef {
 
 @Suppress("UNCHECKED_CAST")
 internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? = when (this) {
-  is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedImagesView -> {
+  is AppBskyFeedDefsPostViewEmbedUnion.View -> {
     val iv = value as StandaloneImagesView
     FeedEmbed.Images(
       images = iv.images.map { img ->
@@ -406,7 +429,7 @@ private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? = when 
 
 @Suppress("UNCHECKED_CAST")
 private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? = when (this) {
-  is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedImagesView -> {
+  is AppBskyEmbedRecordViewRecordEmbedsUnion.View -> {
     val iv = value as StandaloneImagesView
     FeedEmbed.Images(
       images = iv.images.map { img ->
@@ -443,7 +466,7 @@ private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? 
 
 @Suppress("UNCHECKED_CAST")
 private fun AppBskyEmbedRecordWithMediaViewMediaUnion.toMediaEmbed(): FeedEmbed? = when (this) {
-  is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedImagesView -> {
+  is AppBskyEmbedRecordWithMediaViewMediaUnion.View -> {
     val iv = value as StandaloneImagesView
     FeedEmbed.Images(
       images = iv.images.map { img ->

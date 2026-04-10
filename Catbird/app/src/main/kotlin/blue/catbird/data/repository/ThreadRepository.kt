@@ -18,6 +18,8 @@ import javax.inject.Singleton
  */
 interface ThreadRepository {
   suspend fun getThread(uri: String, depth: Int = 6, parentHeight: Int = 80): Result<ThreadTree>
+  suspend fun getThreadV2(anchor: String, above: Boolean = true, below: Int = 10, sort: String? = null): Result<ThreadV2>
+  suspend fun getThreadOtherV2(anchor: String): Result<List<ThreadItemV2>>
   suspend fun getPostLikes(uri: String, cursor: String? = null, limit: Int = 50): Result<LikesList>
   suspend fun getPostReposts(uri: String, cursor: String? = null, limit: Int = 50): Result<RepostsList>
   suspend fun getPostQuotes(uri: String, cursor: String? = null, limit: Int = 50): Result<QuotesList>
@@ -42,13 +44,13 @@ class ThreadRepositoryImpl @Inject constructor(
         ?: throw IllegalStateException("No data in getPostThread response (code ${response.responseCode})")
 
       when (val thread = data.thread) {
-        is AppBskyFeedGetPostThreadOutputThreadUnion.AppBskyFeedDefsThreadViewPost -> {
+        is AppBskyFeedGetPostThreadOutputThreadUnion.ThreadViewPost -> {
           flattenThread(thread.value as StandaloneThreadViewPost)
         }
-        is AppBskyFeedGetPostThreadOutputThreadUnion.AppBskyFeedDefsNotFoundPost -> {
+        is AppBskyFeedGetPostThreadOutputThreadUnion.NotFoundPost -> {
           throw ThreadNotFoundException(uri)
         }
-        is AppBskyFeedGetPostThreadOutputThreadUnion.AppBskyFeedDefsBlockedPost -> {
+        is AppBskyFeedGetPostThreadOutputThreadUnion.BlockedPost -> {
           throw ThreadBlockedException(uri)
         }
         is AppBskyFeedGetPostThreadOutputThreadUnion.Unexpected -> {
@@ -56,6 +58,49 @@ class ThreadRepositoryImpl @Inject constructor(
         }
       }
     }.onFailure { Timber.e(it, "Failed to load thread: $uri") }
+
+  override suspend fun getThreadV2(anchor: String, above: Boolean, below: Int, sort: String?): Result<ThreadV2> =
+    runCatching {
+      val response = atProtoClient.app.bsky.unspecced.getPostThreadV2(
+        AppBskyUnspeccedGetPostThreadV2Parameters(
+          anchor = ATProtocolURI(anchor),
+          above = above,
+          below = below,
+          sort = sort,
+        )
+      )
+      val data = response.data
+        ?: throw IllegalStateException("No data in getPostThreadV2 response (code ${response.responseCode})")
+
+      ThreadV2(
+        items = data.thread.map { it.toThreadItemV2() },
+        hasOtherReplies = data.hasOtherReplies,
+      )
+    }.onFailure { Timber.e(it, "Failed to load V2 thread: $anchor") }
+
+  override suspend fun getThreadOtherV2(anchor: String): Result<List<ThreadItemV2>> =
+    runCatching {
+      val response = atProtoClient.app.bsky.unspecced.getPostThreadOtherV2(
+        AppBskyUnspeccedGetPostThreadOtherV2Parameters(
+          anchor = ATProtocolURI(anchor),
+        )
+      )
+      val data = response.data
+        ?: throw IllegalStateException("No data in getPostThreadOtherV2 response (code ${response.responseCode})")
+
+      data.thread.map { item ->
+        when (val v = item.value) {
+          is AppBskyUnspeccedGetPostThreadOtherV2ThreadItemValueUnion.ThreadItemPost ->
+            ThreadItemV2(
+              uri = item.uri.value,
+              depth = item.depth,
+              post = v.value.post,
+            )
+          is AppBskyUnspeccedGetPostThreadOtherV2ThreadItemValueUnion.Unexpected ->
+            ThreadItemV2(uri = item.uri.value, depth = item.depth, post = null)
+        }
+      }
+    }.onFailure { Timber.e(it, "Failed to load V2 other thread: $anchor") }
 
   override suspend fun getPostLikes(uri: String, cursor: String?, limit: Int): Result<LikesList> =
     runCatching {
@@ -204,6 +249,20 @@ class ThreadRepositoryImpl @Inject constructor(
     }
   }
 }
+
+private fun AppBskyUnspeccedGetPostThreadV2ThreadItem.toThreadItemV2(): ThreadItemV2 =
+  when (val v = value) {
+    is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemPost ->
+      ThreadItemV2(uri = uri.value, depth = depth, post = v.value.post)
+    is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemBlocked ->
+      ThreadItemV2(uri = uri.value, depth = depth, post = null, isBlocked = true)
+    is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemNotFound ->
+      ThreadItemV2(uri = uri.value, depth = depth, post = null, isNotFound = true)
+    is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemNoUnauthenticated ->
+      ThreadItemV2(uri = uri.value, depth = depth, post = null, isNoUnauthenticated = true)
+    is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.Unexpected ->
+      ThreadItemV2(uri = uri.value, depth = depth, post = null)
+  }
 
 class ThreadNotFoundException(uri: String) : Exception("Thread not found: $uri")
 class ThreadBlockedException(uri: String) : Exception("Thread blocked: $uri")
