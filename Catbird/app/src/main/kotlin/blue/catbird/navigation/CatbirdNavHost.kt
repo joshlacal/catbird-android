@@ -17,8 +17,11 @@ import blue.catbird.feature.chat.ConversationDetailScreen
 import blue.catbird.feature.chat.ConversationListScreen
 import blue.catbird.feature.chat.GroupDetailScreen
 import blue.catbird.feature.chat.NewConversationScreen
+import blue.catbird.feature.composer.PostComposerScreen
 import blue.catbird.feature.home.FeedScreen
+import blue.catbird.feature.notifications.NotificationsScreen
 import blue.catbird.feature.profile.ProfileScreen
+import blue.catbird.feature.search.SearchScreen
 import blue.catbird.feature.thread.ThreadScreen
 
 @Composable
@@ -43,8 +46,18 @@ fun CatbirdNavHost(
                 },
             )
         }
-        composable(Routes.SEARCH) { PlaceholderScreen("Search") }
-        composable(Routes.NOTIFICATIONS) { PlaceholderScreen("Notifications") }
+        composable(Routes.SEARCH) {
+            SearchScreen(
+                onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
+            )
+        }
+        composable(Routes.NOTIFICATIONS) {
+            NotificationsScreen(
+                onNotificationClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
+            )
+        }
         composable(Routes.CHATS) {
             ConversationListScreen(
                 onConversationClick = { id ->
@@ -122,7 +135,14 @@ fun CatbirdNavHost(
             )
         }
 
-        composable(Routes.POST_COMPOSER) { PlaceholderScreen("Composer") }
+        composable(Routes.POST_COMPOSER) {
+            PostComposerScreen(
+                onClose = { navController.popBackStack() },
+                onPosted = { uri ->
+                    navController.popBackStack()
+                },
+            )
+        }
     }
 }
 
