@@ -203,7 +203,7 @@ class PostingService @Inject constructor(
 
     // Build labels
     val labels = if (draft.labels.isNotEmpty()) {
-      AppBskyFeedPostLabelsUnion.ComAtprotoLabelDefsSelfLabels(
+      AppBskyFeedPostLabelsUnion.SelfLabels(
         ComAtprotoLabelDefsSelfLabels(
           values = draft.labels.map { ComAtprotoLabelDefsSelfLabel(`val` = it) }
         )
@@ -233,7 +233,7 @@ class PostingService @Inject constructor(
     return when {
       hasImages && hasQuote -> {
         // Record with media embed
-        AppBskyFeedPostEmbedUnion.AppBskyEmbedRecordWithMedia(
+        AppBskyFeedPostEmbedUnion.RecordWithMedia(
           AppBskyEmbedRecordWithMedia(
             record = AppBskyEmbedRecord(
               record = ComAtprotoRepoStrongRef(
@@ -241,19 +241,19 @@ class PostingService @Inject constructor(
                 cid = CID(draft.quoteTo!!.cid),
               )
             ),
-            media = AppBskyEmbedRecordWithMediaMediaUnion.AppBskyEmbedImages(
+            media = AppBskyEmbedRecordWithMediaMediaUnion.Images(
               buildImageEmbed(draft, imageBlobs)
             ),
           )
         )
       }
       hasImages -> {
-        AppBskyFeedPostEmbedUnion.AppBskyEmbedImages(
+        AppBskyFeedPostEmbedUnion.Images(
           buildImageEmbed(draft, imageBlobs)
         )
       }
       hasQuote -> {
-        AppBskyFeedPostEmbedUnion.AppBskyEmbedRecord(
+        AppBskyFeedPostEmbedUnion.Record(
           AppBskyEmbedRecord(
             record = ComAtprotoRepoStrongRef(
               uri = com.atproto.core.types.ATProtocolURI(draft.quoteTo!!.uri),
