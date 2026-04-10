@@ -244,10 +244,10 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
   private fun ChatBskyConvoGetMessagesOutputMessagesUnion.toDomain(
     myDid: String?,
   ): BlueskyMessage? = when (this) {
-    is ChatBskyConvoGetMessagesOutputMessagesUnion.ChatBskyConvoDefsMessageView ->
+    is ChatBskyConvoGetMessagesOutputMessagesUnion.MessageView ->
       mapMessageView(value, myDid)
 
-    is ChatBskyConvoGetMessagesOutputMessagesUnion.ChatBskyConvoDefsDeletedMessageView ->
+    is ChatBskyConvoGetMessagesOutputMessagesUnion.DeletedMessageView ->
       mapDeletedMessageView(
         value,
         myDid,

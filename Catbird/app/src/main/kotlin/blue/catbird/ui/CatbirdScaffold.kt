@@ -23,14 +23,19 @@ import blue.catbird.theme.TitleMediumEmphasized
 @Composable
 fun CatbirdScaffold(
     navController: NavHostController = rememberNavController(),
+    isAuthenticated: Boolean = false,
     unreadChatCount: Int = 0,
     unreadNotificationCount: Int = 0,
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
+    // Hide bottom bar on login screen
+    val showBottomBar = currentRoute != "login" && isAuthenticated
+
     Scaffold(
         bottomBar = {
+            if (showBottomBar) {
             NavigationBar {
                 TopLevelDestination.entries.forEach { destination ->
                     val selected = navBackStackEntry?.destination?.hierarchy
@@ -80,10 +85,12 @@ fun CatbirdScaffold(
                     )
                 }
             }
+            }
         },
     ) { innerPadding ->
         CatbirdNavHost(
             navController = navController,
+            isAuthenticated = isAuthenticated,
             modifier = Modifier.padding(innerPadding),
         )
     }

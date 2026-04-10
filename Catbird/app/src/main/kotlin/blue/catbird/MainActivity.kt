@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
 import blue.catbird.mls.MLSInitializer
 import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.theme.CatbirdTheme
@@ -56,13 +58,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             CatbirdTheme {
                 val controller = rememberNavController()
+                val authState by authRepository.authState.collectAsState()
+                val isAuthenticated = authState is AuthState.Authenticated
 
                 DisposableEffect(controller) {
                     navController = controller
                     onDispose { navController = null }
                 }
 
-                CatbirdScaffold(navController = controller)
+                CatbirdScaffold(
+                    navController = controller,
+                    isAuthenticated = isAuthenticated,
+                )
 
                 // Process pending deep link once navController is ready
                 pendingDeepLink?.let { result ->

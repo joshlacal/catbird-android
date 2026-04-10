@@ -27,7 +27,8 @@ import blue.catbird.feature.thread.ThreadScreen
 @Composable
 fun CatbirdNavHost(
     navController: NavHostController,
-    startDestination: String = Routes.HOME,
+    isAuthenticated: Boolean = false,
+    startDestination: String = if (isAuthenticated) Routes.HOME else Routes.LOGIN,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
