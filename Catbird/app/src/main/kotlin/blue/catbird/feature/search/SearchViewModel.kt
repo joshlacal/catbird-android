@@ -3,6 +3,7 @@ package blue.catbird.feature.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,14 +14,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class SearchTab { TOP, LATEST, PEOPLE }
+enum class SearchTab { TOP, POSTS, PEOPLE, FEEDS }
+
+data class TrendingTopic(
+    val topic: String,
+    val displayName: String,
+    val postCount: Int,
+    val category: String?,
+)
 
 data class SearchUiState(
     val query: String = "",
     val selectedTab: SearchTab = SearchTab.TOP,
     val posts: List<FeedPost> = emptyList(),
     val people: List<ProfileView> = emptyList(),
+    val feeds: List<FeedGenerator> = emptyList(),
     val suggestions: List<ProfileView> = emptyList(),
+    val suggestedFeeds: List<FeedGenerator> = emptyList(),
+    val trendingTopics: List<TrendingTopic> = emptyList(),
     val isSearching: Boolean = false,
     val isLoadingMore: Boolean = false,
     val cursor: String? = null,
@@ -39,14 +50,26 @@ class SearchViewModel @Inject constructor(
     private var searchJob: Job? = null
 
     init {
-        loadSuggestions()
+        loadDiscovery()
     }
 
-    private fun loadSuggestions() {
+    private fun loadDiscovery() {
         viewModelScope.launch {
             searchRepository.getSuggestions()
                 .onSuccess { suggestions ->
                     _uiState.value = _uiState.value.copy(suggestions = suggestions)
+                }
+        }
+        viewModelScope.launch {
+            searchRepository.getTrendingTopics()
+                .onSuccess { topics ->
+                    _uiState.value = _uiState.value.copy(trendingTopics = topics)
+                }
+        }
+        viewModelScope.launch {
+            searchRepository.getSuggestedFeeds()
+                .onSuccess { results ->
+                    _uiState.value = _uiState.value.copy(suggestedFeeds = results.items.take(6))
                 }
         }
     }
@@ -58,6 +81,7 @@ class SearchViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(
                 posts = emptyList(),
                 people = emptyList(),
+                feeds = emptyList(),
                 isSearching = false,
             )
             return
@@ -74,6 +98,7 @@ class SearchViewModel @Inject constructor(
             selectedTab = tab,
             posts = emptyList(),
             people = emptyList(),
+            feeds = emptyList(),
             cursor = null,
             hasMore = false,
         )
@@ -86,6 +111,12 @@ class SearchViewModel @Inject constructor(
         val state = _uiState.value
         if (state.isLoadingMore || !state.hasMore) return
         viewModelScope.launch { search(reset = false) }
+    }
+
+    fun searchTrend(topic: String) {
+        _uiState.value = _uiState.value.copy(query = topic, selectedTab = SearchTab.TOP)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { search(reset = true) }
     }
 
     private suspend fun search(reset: Boolean) {
@@ -117,7 +148,7 @@ class SearchViewModel @Inject constructor(
                         )
                     }
             }
-            SearchTab.LATEST -> {
+            SearchTab.POSTS -> {
                 searchRepository.searchPosts(state.query, cursor, sort = "latest")
                     .onSuccess { results ->
                         _uiState.value = _uiState.value.copy(
@@ -141,6 +172,25 @@ class SearchViewModel @Inject constructor(
                     .onSuccess { results ->
                         _uiState.value = _uiState.value.copy(
                             people = if (reset) results.items else _uiState.value.people + results.items,
+                            cursor = results.cursor,
+                            hasMore = results.hasMore,
+                            isSearching = false,
+                            isLoadingMore = false,
+                        )
+                    }
+                    .onFailure { e ->
+                        _uiState.value = _uiState.value.copy(
+                            isSearching = false,
+                            isLoadingMore = false,
+                            error = e.message,
+                        )
+                    }
+            }
+            SearchTab.FEEDS -> {
+                searchRepository.getSuggestedFeeds(cursor)
+                    .onSuccess { results ->
+                        _uiState.value = _uiState.value.copy(
+                            feeds = if (reset) results.items else _uiState.value.feeds + results.items,
                             cursor = results.cursor,
                             hasMore = results.hasMore,
                             isSearching = false,
