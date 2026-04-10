@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
 
@@ -67,6 +68,15 @@ fun FeedScreen(
                         modifier = Modifier.clickable { showFeedPicker = true },
                     )
                 },
+                navigationIcon = {
+                    AvatarImage(
+                        avatarUrl = uiState.userAvatarUrl,
+                        displayName = null,
+                        size = 32.dp,
+                        modifier = Modifier.padding(start = 16.dp),
+                        onClick = { /* TODO: open profile/drawer */ },
+                    )
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -98,6 +108,7 @@ fun FeedScreen(
                                 replyCount = post.replyCount,
                                 timeAgo = post.indexedAt,
                                 postUri = post.uri,
+                                embed = post.embed,
                             ),
                             onPostClick = { onPostClick(post.uri) },
                             onAuthorClick = { onAuthorClick(post.author.did) },
@@ -119,12 +130,13 @@ fun FeedScreen(
     if (showFeedPicker) {
         FeedPickerSheet(
             savedFeeds = uiState.savedFeeds,
+            currentFeedUri = uiState.feedUri,
             onFeedSelected = { feed ->
                 showFeedPicker = false
                 if (feed == null) {
                     viewModel.loadFeed(null, "Following")
                 } else {
-                    viewModel.loadFeed(feed.value, feed.id)
+                    viewModel.loadFeed(feed.value, feed.displayName ?: feed.id)
                 }
             },
             onDismiss = { showFeedPicker = false },

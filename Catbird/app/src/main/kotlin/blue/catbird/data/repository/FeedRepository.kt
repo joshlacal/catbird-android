@@ -146,17 +146,40 @@ class FeedRepositoryImpl @Inject constructor(
     val data = response.data
       ?: throw IllegalStateException("No data in getPreferences response (code ${response.responseCode})")
 
-    data.preferences
+    val items = data.preferences
       .filterIsInstance<AppBskyActorDefsPreferencesPreferencesUnion.SavedFeedsPrefV2>()
       .flatMap { pref -> pref.value.items }
-      .map { feed ->
-        SavedFeed(
-          id = feed.id,
-          type = feed.type,
-          value = feed.value,
-          pinned = feed.pinned,
+
+    // Hydrate feed generator metadata (displayName, avatar)
+    val feedUris = items
+      .filter { it.type == "feed" }
+      .map { ATProtocolURI(it.value) }
+
+    val generatorMap = if (feedUris.isNotEmpty()) {
+      try {
+        val genResponse = atProtoClient.app.bsky.feed.getFeedGenerators(
+          AppBskyFeedGetFeedGeneratorsParameters(feeds = feedUris)
         )
+        genResponse.data?.feeds?.associateBy { it.uri.toString() } ?: emptyMap()
+      } catch (e: Exception) {
+        Timber.w(e, "Failed to hydrate feed generators")
+        emptyMap()
       }
+    } else {
+      emptyMap()
+    }
+
+    items.map { feed ->
+      val gen = generatorMap[feed.value]
+      SavedFeed(
+        id = feed.id,
+        type = feed.type,
+        value = feed.value,
+        pinned = feed.pinned,
+        displayName = gen?.displayName,
+        avatarUrl = gen?.avatar?.toString(),
+      )
+    }
   }.onFailure { Timber.e(it, "getSavedFeeds failed") }
 
   // ── Like / Unlike ─────────────────────────────────────────────────────

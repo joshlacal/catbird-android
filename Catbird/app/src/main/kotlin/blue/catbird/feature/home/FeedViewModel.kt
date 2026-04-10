@@ -3,6 +3,7 @@ package blue.catbird.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedState
 import blue.catbird.domain.model.SavedFeed
@@ -21,11 +22,13 @@ data class FeedUiState(
     val error: String? = null,
     val cursor: String? = null,
     val savedFeeds: List<SavedFeed> = emptyList(),
+    val userAvatarUrl: String? = null,
 )
 
 @HiltViewModel
 class FeedViewModel @Inject constructor(
     private val feedRepository: FeedRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedUiState())
@@ -34,6 +37,7 @@ class FeedViewModel @Inject constructor(
     init {
         loadFeed(null)
         loadSavedFeeds()
+        loadUserAvatar()
     }
 
     fun loadFeed(feedUri: String?, feedName: String = "Following") {
@@ -102,6 +106,15 @@ class FeedViewModel @Inject constructor(
             feedRepository.getSavedFeeds()
                 .onSuccess { feeds ->
                     _uiState.value = _uiState.value.copy(savedFeeds = feeds)
+                }
+        }
+    }
+
+    private fun loadUserAvatar() {
+        viewModelScope.launch {
+            profileRepository.getProfile("self")
+                .onSuccess { profile ->
+                    _uiState.value = _uiState.value.copy(userAvatarUrl = profile.avatarUrl)
                 }
         }
     }

@@ -115,4 +115,6 @@ data class SavedFeed(
   val type: String,
   val value: String,
   val pinned: Boolean,
+  val displayName: String? = null,
+  val avatarUrl: String? = null,
 )
