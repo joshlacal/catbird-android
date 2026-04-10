@@ -15,6 +15,8 @@ import androidx.navigation.navArgument
 import blue.catbird.feature.auth.LoginScreen
 import blue.catbird.feature.chat.ConversationDetailScreen
 import blue.catbird.feature.chat.ConversationListScreen
+import blue.catbird.feature.chat.GroupDetailScreen
+import blue.catbird.feature.chat.NewConversationScreen
 import blue.catbird.feature.home.FeedScreen
 
 @Composable
@@ -83,12 +85,28 @@ fun CatbirdNavHost(
             )
         }
 
-        composable(Routes.NEW_CONVERSATION) { PlaceholderScreen("New Conversation") }
+        composable(Routes.NEW_CONVERSATION) {
+            NewConversationScreen(
+                onBack = { navController.popBackStack() },
+                onConversationCreated = { id ->
+                    navController.navigate(Routes.conversationDetail(id)) {
+                        popUpTo(Routes.CHATS)
+                    }
+                },
+            )
+        }
 
         composable(
             route = Routes.GROUP_DETAIL,
             arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
-        ) { PlaceholderScreen("Group Detail") }
+        ) {
+            GroupDetailScreen(
+                onBack = { navController.popBackStack() },
+                onLeft = {
+                    navController.popBackStack(Routes.CHATS, inclusive = false)
+                },
+            )
+        }
 
         composable(Routes.POST_COMPOSER) { PlaceholderScreen("Composer") }
     }
