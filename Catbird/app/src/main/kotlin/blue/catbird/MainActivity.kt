@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.mls.MLSInitializer
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.CatbirdScaffold
 import dagger.hilt.android.AndroidEntryPoint
@@ -28,15 +29,15 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    // TODO: reconnect — @Inject lateinit var mlsService: MLSService
     @Inject lateinit var authRepository: AuthRepository
+    @Inject lateinit var mlsInitializer: MLSInitializer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        // TODO: reconnect — initializeMLS()
+        lifecycle.addObserver(mlsInitializer)
 
         setContent {
             CatbirdTheme {

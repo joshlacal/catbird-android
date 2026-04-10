@@ -1,0 +1,115 @@
+package blue.catbird.mls
+
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Spec §2: MLS Initialization Flow.
+ *
+ * Observes authentication state and drives the MLS startup sequence:
+ * 1. Create MLS context + register device (ensureDeviceRegistered)
+ * 2. Replenish key packages if needed
+ * 3. Start the periodic sync loop
+ * 4. Run an initial full sync
+ *
+ * Lifecycle-aware: starts on activity resume, stops on activity stop.
+ * On logout (auth → Unauthenticated), shuts down MLS and cleans up.
+ */
+@Singleton
+class MLSInitializer @Inject constructor(
+    private val authRepository: AuthRepository,
+    private val deviceManager: MLSDeviceManager,
+    private val keyPackageManager: MLSKeyPackageManager,
+    private val syncEngine: MLSSyncEngine,
+    private val eventStream: MLSEventStream,
+    private val mlsClient: MLSClient,
+) : DefaultLifecycleObserver {
+
+    private var scope: CoroutineScope? = null
+    private var authObserverJob: Job? = null
+    private var isRunning = false
+
+    override fun onStart(owner: LifecycleOwner) {
+        if (isRunning) return
+        isRunning = true
+
+        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope = newScope
+
+        authObserverJob = newScope.launch {
+            authRepository.authState.collect { state ->
+                when (state) {
+                    is AuthState.Authenticated -> initializeMLS(state.did, newScope)
+                    is AuthState.Unauthenticated -> shutdownMLS()
+                    else -> { /* Loading, OAuth, Failed — no action */ }
+                }
+            }
+        }
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        if (!isRunning) return
+        isRunning = false
+
+        syncEngine.stop()
+        eventStream.stop()
+        authObserverJob?.cancel()
+        authObserverJob = null
+        scope?.cancel()
+        scope = null
+    }
+
+    private fun initializeMLS(userDid: String, scope: CoroutineScope) {
+        if (mlsClient.isInitialized) {
+            // Already initialized — just ensure sync is running
+            syncEngine.start(scope)
+            return
+        }
+
+        scope.launch {
+            try {
+                Timber.i("MLS init: starting for ${userDid.take(16)}...")
+
+                // Step 1: Create context + register device
+                deviceManager.ensureDeviceRegistered(userDid)
+                Timber.i("MLS init: device registered")
+
+                // Step 2: Replenish key packages
+                keyPackageManager.replenishIfNeeded()
+                Timber.i("MLS init: key packages checked")
+
+                // Step 3: Start sync loop
+                syncEngine.start(scope)
+                Timber.i("MLS init: sync loop started")
+
+                // Step 4: Initial full sync
+                syncEngine.syncWithServer(fullSync = true)
+                Timber.i("MLS init: initial full sync complete")
+            } catch (e: DeviceLimitReachedException) {
+                Timber.e(e, "MLS init failed: device limit reached")
+                // UI will show error via conversation state
+            } catch (e: Exception) {
+                Timber.e(e, "MLS init failed")
+                // Non-fatal — sync loop will retry
+            }
+        }
+    }
+
+    private fun shutdownMLS() {
+        syncEngine.stop()
+        eventStream.stop()
+        mlsClient.shutdown()
+        Timber.i("MLS shutdown complete (user logged out)")
+    }
+}
