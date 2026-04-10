@@ -1,6 +1,7 @@
 package blue.catbird.di
 
 import android.content.Context
+import blue.catbird.crypto.KeyStoreManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -44,6 +45,12 @@ object AppModule {
     fun provideApplicationContext(
         @ApplicationContext context: Context
     ): Context = context
+
+    @Provides
+    @Singleton
+    fun provideKeyStoreManager(
+        @ApplicationContext context: Context
+    ): KeyStoreManager = KeyStoreManager(context)
 
     /**
      * Provides application-scoped CoroutineScope
