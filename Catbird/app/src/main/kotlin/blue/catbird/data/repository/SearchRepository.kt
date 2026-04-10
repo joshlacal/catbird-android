@@ -5,6 +5,7 @@ import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.SearchResults
+import blue.catbird.feature.search.TrendingTopic
 import com.atproto.client.ATProtoClient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -34,6 +35,7 @@ interface SearchRepository {
     suspend fun searchPosts(query: String, cursor: String? = null, sort: String? = null): Result<SearchResults<FeedPost>>
     suspend fun getSuggestions(cursor: String? = null): Result<List<ProfileView>>
     suspend fun getSuggestedFeeds(cursor: String? = null): Result<SearchResults<FeedGenerator>>
+    suspend fun getTrendingTopics(limit: Int = 10): Result<List<TrendingTopic>>
 }
 
 @Singleton
@@ -157,6 +159,31 @@ class SearchRepositoryImpl @Inject constructor(
         val feeds = json["feeds"]?.jsonArray.orEmpty()
             .mapNotNull { it.jsonObject.toFeedGenerator() }
         SearchResults(items = feeds, cursor = pageCursor, hasMore = pageCursor != null)
+    }
+
+    // -- Trending topics --------------------------------------------------
+
+    override suspend fun getTrendingTopics(limit: Int): Result<List<TrendingTopic>> = runCatching {
+        val response = atProtoClient.networkService.performRequest<JsonElement>(
+            method = "GET",
+            endpoint = "app.bsky.unspecced.getTrends",
+            queryParams = mapOf("limit" to limit.toString()),
+            headers = mapOf("Accept" to "application/json"),
+        )
+        requireSuccess(response.responseCode, "getTrends")
+        response.data?.jsonObject
+            ?.get("trends")?.jsonArray.orEmpty()
+            .mapNotNull { element ->
+                val obj = element.jsonObject
+                val topic = obj.stringOrNull("topic") ?: return@mapNotNull null
+                val displayName = obj.stringOrNull("displayName") ?: topic
+                TrendingTopic(
+                    topic = topic,
+                    displayName = displayName,
+                    postCount = obj.intOrNull("postCount") ?: 0,
+                    category = obj.stringOrNull("category"),
+                )
+            }
     }
 
     // ── JSON mapping helpers ─────────────────────────────────────────────
