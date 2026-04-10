@@ -168,6 +168,18 @@ object DatabaseModule {
     fun provideEpochKeyDao(database: MLSDatabase): EpochKeyDao {
         return database.epochKeyDao()
     }
+
+    @Provides
+    @Singleton
+    fun providePendingMessageDao(database: MLSDatabase): PendingMessageDao {
+        return database.pendingMessageDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideOwnCommitDao(database: MLSDatabase): OwnCommitDao {
+        return database.ownCommitDao()
+    }
 }
 
 /**
