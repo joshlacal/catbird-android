@@ -1,0 +1,67 @@
+package blue.catbird.navigation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+
+@Composable
+fun CatbirdNavHost(
+    navController: NavHostController,
+    startDestination: String = Routes.HOME,
+    modifier: Modifier = Modifier,
+) {
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        modifier = modifier,
+    ) {
+        // Tab roots — placeholder screens, replaced in Phase 4
+        composable(Routes.HOME) { PlaceholderScreen("Home") }
+        composable(Routes.SEARCH) { PlaceholderScreen("Search") }
+        composable(Routes.NOTIFICATIONS) { PlaceholderScreen("Notifications") }
+        composable(Routes.CHATS) { PlaceholderScreen("Chats") }
+
+        // Detail screens
+        composable(Routes.LOGIN) { PlaceholderScreen("Login") }
+
+        composable(
+            route = Routes.THREAD,
+            arguments = listOf(navArgument("postUri") { type = NavType.StringType }),
+        ) { PlaceholderScreen("Thread") }
+
+        composable(
+            route = Routes.PROFILE,
+            arguments = listOf(navArgument("did") { type = NavType.StringType }),
+        ) { PlaceholderScreen("Profile") }
+
+        composable(
+            route = Routes.CONVERSATION_DETAIL,
+            arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
+        ) { PlaceholderScreen("Conversation") }
+
+        composable(Routes.NEW_CONVERSATION) { PlaceholderScreen("New Conversation") }
+
+        composable(
+            route = Routes.GROUP_DETAIL,
+            arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
+        ) { PlaceholderScreen("Group Detail") }
+
+        composable(Routes.POST_COMPOSER) { PlaceholderScreen("Composer") }
+    }
+}
+
+@Composable
+private fun PlaceholderScreen(name: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(name, style = MaterialTheme.typography.headlineLarge)
+    }
+}
