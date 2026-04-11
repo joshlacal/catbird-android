@@ -23,6 +23,7 @@ import com.atproto.generated.BlueCatbirdMlsChatDefsConvoView
 import com.atproto.generated.BlueCatbirdMlsChatGetConvosParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetGroupStateParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
+import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackageStatusParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetMessagesParameters
 import com.atproto.generated.BlueCatbirdMlsChatLeaveConvoInput
 import com.atproto.generated.BlueCatbirdMlsChatListDevicesParameters
@@ -35,6 +36,7 @@ import com.atproto.generated.BlueCatbirdMlsChatSendMessageInput
 import com.atproto.generated.getConvos
 import com.atproto.generated.getGroupState
 import com.atproto.generated.getKeyPackages
+import com.atproto.generated.getKeyPackageStatus
 import com.atproto.generated.getMessages
 import com.atproto.generated.getProfiles
 import com.atproto.generated.commitGroupChange
@@ -434,23 +436,26 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getKeyPackageStats(): FfiKeyPackageStats = runBlocking {
-        // Use publishKeyPackages sync action to get current stats
-        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
-            BlueCatbirdMlsChatPublishKeyPackagesInput(
-                action = "sync",
-                keyPackages = null,
-                localHashes = emptyList(),
-                deviceId = currentDeviceId(),
+        // Read-only query: use getKeyPackageStatus to avoid the side
+        // effects of publishKeyPackages(sync), which would delete any
+        // key packages missing from a caller-supplied localHashes list.
+        val response = atProtoClient.blue.catbird.mlschat.getKeyPackageStatus(
+            BlueCatbirdMlsChatGetKeyPackageStatusParameters(
+                did = null,
+                cipherSuite = null,
+                include = "stats",
+                limit = null,
+                cursor = null,
             )
         )
-        val output = response.data
-        if (output == null) {
-            Timber.w("publishKeyPackages(sync) failed: HTTP ${response.responseCode}")
+        val stats = response.data?.stats
+        if (stats == null) {
+            Timber.w("getKeyPackageStatus failed: HTTP ${response.responseCode}")
             return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
         }
         FfiKeyPackageStats(
-            available = output.stats.available.toUInt(),
-            total = output.stats.published.toUInt(),
+            available = stats.totalAvailable.toUInt(),
+            total = (stats.totalAvailable + stats.totalConsumed).toUInt(),
         )
     }
 
