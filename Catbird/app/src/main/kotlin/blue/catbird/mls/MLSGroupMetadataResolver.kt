@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import android.content.Context
+import android.net.Uri
 import com.atproto.client.ATProtoClient
 import com.atproto.generated.BlueCatbirdMlsChatGetGroupMetadataBlobParameters
 import com.atproto.generated.getGroupMetadataBlob
@@ -260,7 +261,12 @@ class MLSGroupMetadataResolver @Inject constructor(
             Timber.i(
                 "v2 avatar: cached ${plaintext.size} bytes for ${groupIdHex.take(16)}… at ${file.name}"
             )
-            file.toURI().toString()
+            // Use Android's Uri.fromFile (triple-slash `file:///…`)
+            // so Coil / AsyncImage resolves the local file
+            // consistently across Android versions. java.io.File's
+            // .toURI() returns a single-slash form that some
+            // consumers mis-parse.
+            Uri.fromFile(file).toString()
         } catch (e: Exception) {
             Timber.w(e, "v2 avatar: failed to persist decrypted bytes for ${groupIdHex.take(16)}…")
             null
