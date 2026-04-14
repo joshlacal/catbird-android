@@ -635,6 +635,63 @@ class MLSPlatformLayer @Inject constructor(
         response.data?.groupInfo?.data ?: ByteArray(0)
     }
 
+    /**
+     * Fetch a pending Welcome message for a conversation we've been added to
+     * by a peer. Called by the orchestrator sync loop (sync.rs) whenever a
+     * conversation appears on the server but the MLS group doesn't yet exist
+     * locally.
+     *
+     * Uses the consolidated `getGroupState` lexicon with `include="welcome"`
+     * — same endpoint iOS uses (CatbirdMLSCore's MLSAPIClient.getWelcome).
+     *
+     * Error contract with Rust:
+     *   - HTTP 404: Welcome was never issued or was deleted → throw
+     *     `OrchestratorBridgeException.ServerException(404, ...)`. The
+     *     orchestrator treats this as a device-sync scenario and falls
+     *     back to External Commit.
+     *   - HTTP 410: Welcome was expired/consumed → status 410 (same
+     *     handling as 404).
+     *   - Any other non-2xx: throw `ServerException` with the real status
+     *     so the recovery loop logs it as a transport failure.
+     *   - 200 but no welcome bytes: also surface as 404 — the server
+     *     returned the group state but has no pending Welcome for us.
+     */
+    override fun getWelcome(convoId: String): ByteArray = runBlocking {
+        val response = atProtoClient.blue.catbird.mlschat.getGroupState(
+            BlueCatbirdMlsChatGetGroupStateParameters(
+                convoId = convoId,
+                include = "welcome",
+            )
+        )
+
+        val code = response.responseCode
+        if (code != 200) {
+            Timber.w(
+                "getWelcome($convoId): HTTP $code — signalling ServerException to orchestrator",
+            )
+            throw OrchestratorBridgeException.ServerException(
+                code.toUShort(),
+                response.errorBody ?: "",
+            )
+        }
+
+        val welcomeBytes = response.data?.welcome?.data
+        if (welcomeBytes == null || welcomeBytes.isEmpty()) {
+            Timber.i(
+                "getWelcome($convoId): no pending Welcome (server returned empty) — treating as 404",
+            )
+            throw OrchestratorBridgeException.ServerException(
+                404u,
+                "No welcome available for convo $convoId",
+            )
+        }
+
+        Timber.i(
+            "getWelcome($convoId): fetched ${welcomeBytes.size} byte Welcome from server",
+        )
+        welcomeBytes
+    }
+
     // ── OrchestratorCredentialCallback ──────────────────────────────────
 
     override fun storeSigningKey(userDid: String, keyData: ByteArray) =
