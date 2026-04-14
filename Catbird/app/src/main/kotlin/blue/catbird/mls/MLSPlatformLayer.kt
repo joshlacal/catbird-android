@@ -24,7 +24,7 @@ import com.atproto.generated.BlueCatbirdMlsChatCreateConvoMetadataInput
 import com.atproto.generated.BlueCatbirdMlsChatDefsConvoView
 import com.atproto.generated.BlueCatbirdMlsChatGetConvosParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetGroupStateParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
+import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
 import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackageStatusParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetMessagesParameters
 import com.atproto.generated.BlueCatbirdMlsChatLeaveConvoInput
@@ -37,7 +37,6 @@ import com.atproto.generated.BlueCatbirdMlsChatRemoveDeviceInput
 import com.atproto.generated.BlueCatbirdMlsChatSendMessageInput
 import com.atproto.generated.getConvos
 import com.atproto.generated.getGroupState
-import com.atproto.generated.getKeyPackages
 import com.atproto.generated.getKeyPackageStatus
 import com.atproto.generated.getMessages
 import com.atproto.generated.commitGroupChange
@@ -448,12 +447,21 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getKeyPackages(dids: List<String>): List<FfiKeyPackageRef> = runBlocking {
-        val response = atProtoClient.blue.catbird.mlschat.getKeyPackages(
-            BlueCatbirdMlsChatGetKeyPackagesParameters(
-                dids = dids.map { DID.parse(it) },
-                cipherSuite = null,
+        if (dids.isEmpty()) return@runBlocking emptyList()
+
+        // The lexicon's `dids` parameter is a list, but the generated
+        // `toQueryParams()` extension drops list fields outright (see
+        // petrel-kotlin QueryParameters.kt:32 `else -> null // Skip
+        // arrays`). Using the raw performRequest with queryItems lets us
+        // send `?dids=did:plc:aaa&dids=did:plc:bbb&...` which is the
+        // actual wire format the server accepts.
+        val response = atProtoClient.networkService
+            .performRequest<BlueCatbirdMlsChatGetKeyPackagesOutput>(
+                method = "GET",
+                endpoint = "blue.catbird.mlsChat.getKeyPackages",
+                headers = mapOf("Accept" to "application/json"),
+                queryItems = dids.map { "dids" to it },
             )
-        )
         val output = response.data
         if (output == null) {
             Timber.e("getKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
