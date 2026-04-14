@@ -25,6 +25,7 @@ import com.atproto.generated.BlueCatbirdMlsChatDefsConvoView
 import com.atproto.generated.BlueCatbirdMlsChatGetConvosParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetGroupStateParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
+import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackageStatusParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetMessagesParameters
 import com.atproto.generated.BlueCatbirdMlsChatLeaveConvoInput
@@ -38,6 +39,7 @@ import com.atproto.generated.BlueCatbirdMlsChatSendMessageInput
 import com.atproto.generated.getConvos
 import com.atproto.generated.getGroupState
 import com.atproto.generated.getKeyPackageStatus
+import com.atproto.generated.getKeyPackages
 import com.atproto.generated.getMessages
 import com.atproto.generated.commitGroupChange
 import com.atproto.generated.createConvo
@@ -66,6 +68,7 @@ class MLSPlatformLayer @Inject constructor(
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val profileRepository: ProfileRepository,
+    private val groupMetadataResolver: MLSGroupMetadataResolver,
     // Provider to break the MLSClient → MLSPlatformLayer cycle (MLSClient
     // constructs its CatbirdClientBridge with this layer as the callback
     // target, so we can only resolve back to MLSClient lazily at call time).
@@ -449,19 +452,17 @@ class MLSPlatformLayer @Inject constructor(
     override fun getKeyPackages(dids: List<String>): List<FfiKeyPackageRef> = runBlocking {
         if (dids.isEmpty()) return@runBlocking emptyList()
 
-        // The lexicon's `dids` parameter is a list, but the generated
-        // `toQueryParams()` extension drops list fields outright (see
-        // petrel-kotlin QueryParameters.kt:32 `else -> null // Skip
-        // arrays`). Using the raw performRequest with queryItems lets us
-        // send `?dids=did:plc:aaa&dids=did:plc:bbb&...` which is the
-        // actual wire format the server accepts.
-        val response = atProtoClient.networkService
-            .performRequest<BlueCatbirdMlsChatGetKeyPackagesOutput>(
-                method = "GET",
-                endpoint = "blue.catbird.mlsChat.getKeyPackages",
-                headers = mapOf("Accept" to "application/json"),
-                queryItems = dids.map { "dids" to it },
+        // Typed call now correctly serializes the `dids` list via
+        // petrel-kotlin's toQueryItems() helper, which flattens arrays
+        // into repeated ?dids=…&dids=… pairs. (Pre-fix the generator
+        // emitted toQueryParams() which dropped arrays outright; we
+        // worked around it here with a raw performRequest.)
+        val response = atProtoClient.blue.catbird.mlschat.getKeyPackages(
+            BlueCatbirdMlsChatGetKeyPackagesParameters(
+                dids = dids.map { DID.parse(it) },
+                cipherSuite = null,
             )
+        )
         val output = response.data
         if (output == null) {
             Timber.e("getKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
@@ -764,14 +765,27 @@ class MLSPlatformLayer @Inject constructor(
         val members = memberDao.getActiveMembersList(convo.conversationId)
         val otherMembers = members.filter { it.did != myDid }
 
-        // Check the MLS group's GroupContext extensions for the Catbird
-        // metadata extension (extension type 0xff00). This is the local,
-        // cryptographically-authenticated group name/description — higher
-        // priority than the server's plaintext metadata echoed in the
-        // conversation view, which is a best-effort cache.
+        // Resolve MLS group metadata in two tiers:
+        //   1. v2 encrypted-blob path (mirrors iOS). Reads the current
+        //      epoch metadata key + `MetadataReference` from the
+        //      group's AppDataDictionary, fetches the encrypted blob
+        //      from mls-ds, decrypts via the Rust FFI, and (if
+        //      present) decrypts the avatar to a local cache file.
+        //   2. Legacy v1 on-chain extension (type 0xff00) carried
+        //      directly in GroupContext. Used as fallback for groups
+        //      created before v2.
+        // Both paths are best-effort — any failure returns null and
+        // we fall back to server plaintext metadata or DID-list.
+        val v2Metadata = try {
+            groupMetadataResolver.resolve(existing.groupId)
+        } catch (e: Exception) {
+            Timber.w(e, "v2 metadata resolve threw for ${existing.conversationID}")
+            null
+        }
         val mlsMetadata = readDecryptedGroupMetadata(existing.groupId)
 
-        val displayTitle = mlsMetadata?.name?.takeIf { it.isNotBlank() }
+        val displayTitle = v2Metadata?.title
+            ?: mlsMetadata?.name?.takeIf { it.isNotBlank() }
             ?: convo.metadata?.name?.takeIf { it.isNotBlank() }
             ?: run {
                 when {
@@ -785,14 +799,16 @@ class MLSPlatformLayer @Inject constructor(
                 }
             }
 
-        val displayDescription = mlsMetadata?.description?.takeIf { it.isNotBlank() }
+        val displayDescription = v2Metadata?.description
+            ?: mlsMetadata?.description?.takeIf { it.isNotBlank() }
             ?: convo.metadata?.description
             ?: existing.description
 
-        val displayAvatar = when {
-            otherMembers.size == 1 -> otherMembers[0].avatar
-            else -> null // groups: no 1:1 avatar; UI can render an avatar cluster later
-        }
+        val displayAvatar = v2Metadata?.avatarUri
+            ?: when {
+                otherMembers.size == 1 -> otherMembers[0].avatar
+                else -> null // groups: no 1:1 avatar; UI can render an avatar cluster later
+            }
 
         conversationDao.updateConversationServerFields(
             conversationID = convo.conversationId,
