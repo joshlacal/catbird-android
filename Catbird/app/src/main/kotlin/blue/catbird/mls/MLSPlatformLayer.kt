@@ -9,12 +9,11 @@ import blue.catbird.data.local.db.dao.PendingMessageDao
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.data.repository.ProfileRepository
 import com.atproto.client.ATProtoClient
-import com.atproto.core.types.ATIdentifier
 import com.atproto.core.types.ATProtocolDate
 import com.atproto.core.types.Bytes
 import com.atproto.core.types.DID
-import com.atproto.generated.AppBskyActorGetProfilesParameters
 import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeInput
 import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
 import com.atproto.generated.BlueCatbirdMlsChatCreateConvoInput
@@ -38,7 +37,6 @@ import com.atproto.generated.getGroupState
 import com.atproto.generated.getKeyPackages
 import com.atproto.generated.getKeyPackageStatus
 import com.atproto.generated.getMessages
-import com.atproto.generated.getProfiles
 import com.atproto.generated.commitGroupChange
 import com.atproto.generated.createConvo
 import com.atproto.generated.leaveConvo
@@ -64,6 +62,7 @@ class MLSPlatformLayer @Inject constructor(
     private val ownCommitDao: OwnCommitDao,
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
+    private val profileRepository: ProfileRepository,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
 
     // ── OrchestratorStorageCallback ─────────────────────────────────────
@@ -210,24 +209,53 @@ class MLSPlatformLayer @Inject constructor(
             return@runBlocking FfiConversationListPage(conversations = emptyList(), cursor = null)
         }
 
-        // Enrich with profile data (handles, display names, avatars) for the
-        // participant members. We only care about the *other* members for the
-        // conversation list avatar — skip the current user's DID.
-        val myDid = currentDid()
-        val uniqueUserDids = output.conversations
-            .flatMap { it.members.map { m -> m.userDid.toString() } }
-            .filter { it != myDid }
-            .distinct()
-        val profiles = fetchProfiles(uniqueUserDids)
+        Timber.i(
+            "getConvos: returned ${output.conversations.size} conversations (cursor=${output.cursor})"
+        )
 
-        // Persist or update conversations in the DB, including the other
-        // party's avatar URL and a reasonable title (the other party's
-        // handle for 1:1, or the metadata name for group chats).
+        val myDid = currentDid()
+
+        // Phase 1: upsert rows so members exist in the DB for the profile
+        // repository's updateProfileInfoByDid() to target. Placeholder title
+        // and avatar are written now and refreshed in Phase 3.
         output.conversations.forEach { convo ->
-            upsertConversationFromServer(convo, profiles, myDid)
+            upsertConversationFromServerInitial(convo, myDid)
         }
 
-        val ffiConvos = output.conversations.map { it.toFfiView(profiles, myDid) }
+        // Phase 2: hydrate profile info for every member DID that appears
+        // in any conversation. ProfileRepository.fetchProfiles() uses the
+        // repeat-key queryItems form (List<Pair>) and writes each profile
+        // into MemberEntity via memberDao.updateProfileInfoByDid() — so a
+        // given DID only has to be resolved once, even if it participates
+        // in many conversations.
+        val uniqueUserDids = output.conversations
+            .flatMap { it.members.map { m -> m.userDid.toString() } }
+            .distinct()
+        if (uniqueUserDids.isNotEmpty()) {
+            Timber.i("getConvos: hydrating ${uniqueUserDids.size} unique profiles: ${uniqueUserDids.joinToString(",") { it.take(20) }}")
+            profileRepository.fetchProfiles(uniqueUserDids)
+            // Log post-hydration state for diagnostics.
+            output.conversations.firstOrNull()?.let { first ->
+                val members = memberDao.getActiveMembersList(first.conversationId)
+                Timber.i("Post-hydration members[0..2] for ${first.conversationId.take(16)}: " +
+                    members.take(3).joinToString(" | ") {
+                        "${it.did.take(20)}=>handle=${it.handle},dn=${it.displayName},av=${it.avatar?.take(30)}"
+                    })
+            }
+        }
+
+        // Phase 3: derive each conversation's display title/avatar from the
+        // now-enriched member rows. For 1:1 chats we use the other party's
+        // displayName/handle/avatar. For group chats we prefer the server
+        // metadata.name and fall back to joined member display names.
+        output.conversations.forEach { convo ->
+            finalizeConversationDisplay(convo, myDid)
+        }
+
+        // Return FFI view backed by Room (which now has the enriched data).
+        val ffiConvos = output.conversations.mapNotNull { convo ->
+            conversationDao.getConversation(convo.conversationId)?.toFfiView(memberDao)
+        }
         FfiConversationListPage(conversations = ffiConvos, cursor = output.cursor)
     }
 
@@ -266,12 +294,18 @@ class MLSPlatformLayer @Inject constructor(
             )
         }
         val myDid = currentDid()
-        val uniqueUserDids = output.convo.members.map { it.userDid.toString() }.filter { it != myDid }.distinct()
-        val profiles = fetchProfiles(uniqueUserDids)
-        upsertConversationFromServer(output.convo, profiles, myDid)
+        upsertConversationFromServerInitial(output.convo, myDid)
+        val uniqueUserDids = output.convo.members.map { it.userDid.toString() }.distinct()
+        if (uniqueUserDids.isNotEmpty()) {
+            profileRepository.fetchProfiles(uniqueUserDids)
+        }
+        finalizeConversationDisplay(output.convo, myDid)
+
+        val hydrated = conversationDao.getConversation(output.convo.conversationId)?.toFfiView(memberDao)
+            ?: output.convo.toBareFfiView()
 
         FfiCreateConversationResult(
-            conversation = output.convo.toFfiView(profiles, myDid),
+            conversation = hydrated,
             commitData = commitData,
             welcomeData = welcomeData,
         )
@@ -629,44 +663,19 @@ class MLSPlatformLayer @Inject constructor(
         return credentialStore.getDeviceUuid(userDid) ?: ""
     }
 
-    private suspend fun fetchProfiles(dids: List<String>): Map<String, ResolvedProfile> {
-        if (dids.isEmpty()) return emptyMap()
-        // Batch into chunks of 25 (ATProto limit).
-        return dids.chunked(25).flatMap { chunk ->
-            runCatching {
-                val resp = atProtoClient.app.bsky.actor.getProfiles(
-                    AppBskyActorGetProfilesParameters(
-                        actors = chunk.map { ATIdentifier.parse(it) },
-                    )
-                )
-                resp.data?.profiles?.map { p ->
-                    p.did.toString() to ResolvedProfile(
-                        did = p.did.toString(),
-                        handle = p.handle.toString(),
-                        displayName = p.displayName,
-                        avatarUrl = p.avatar?.toString(),
-                    )
-                }.orEmpty()
-            }.onFailure {
-                Timber.w(it, "getProfiles chunk failed (${chunk.size} dids)")
-            }.getOrDefault(emptyList())
-        }.toMap()
-    }
-
-    private suspend fun upsertConversationFromServer(
+    /**
+     * Insert or update the conversation + member rows from a server convo
+     * view WITHOUT hydrating profile info. Profile hydration is done by
+     * [ProfileRepository.fetchProfiles], which writes handle/displayName/
+     * avatar into MemberEntity via memberDao.updateProfileInfoByDid(). We
+     * split the two phases because fetchProfiles needs the member rows to
+     * exist first (it updates by DID without inserting).
+     */
+    private suspend fun upsertConversationFromServerInitial(
         convo: com.atproto.generated.BlueCatbirdMlsChatDefsConvoView,
-        profiles: Map<String, ResolvedProfile>,
         myDid: String?,
     ) {
-        val otherMember = convo.members.firstOrNull { it.userDid.toString() != myDid }
-        val otherProfile = otherMember?.let { profiles[it.userDid.toString()] }
-        val resolvedTitle = convo.metadata?.name
-            ?: otherProfile?.displayName?.takeIf { it.isNotBlank() }
-            ?: otherProfile?.handle
-            ?: "Conversation"
-        val avatarUrl = otherProfile?.avatarUrl
         val lastMessageAt = convo.lastMessageAt?.toString()?.toEpochMillisOrNull()?.let { Date(it) }
-
         val existing = conversationDao.getConversation(convo.conversationId)
         val userDid = myDid ?: sessionManager.getSession()?.did ?: return
         val groupIdBytes = hexToBytes(convo.groupId) ?: convo.groupId.toByteArray()
@@ -678,8 +687,10 @@ class MLSPlatformLayer @Inject constructor(
                     currentUserDID = userDid,
                     groupId = groupIdBytes,
                     epoch = convo.epoch.toLong(),
-                    title = resolvedTitle,
-                    avatarURL = avatarUrl,
+                    // Leave title/avatarURL null — will be filled in
+                    // finalizeConversationDisplay() after profile fetch.
+                    title = convo.metadata?.name,
+                    avatarURL = null,
                     createdAt = Date(),
                     updatedAt = Date(),
                     lastMessageAt = lastMessageAt,
@@ -691,37 +702,88 @@ class MLSPlatformLayer @Inject constructor(
                 conversationID = convo.conversationId,
                 groupId = groupIdBytes,
                 epoch = convo.epoch.toLong(),
-                title = resolvedTitle,
-                avatarURL = avatarUrl,
+                // Don't overwrite an existing title with a null yet — keep
+                // whatever title was last derived and let finalize refresh
+                // it once profiles are hydrated.
+                title = convo.metadata?.name ?: existing.title,
+                avatarURL = existing.avatarURL,
                 updatedAt = Date(),
                 lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
-                description = convo.metadata?.description,
+                description = convo.metadata?.description ?: existing.description,
             )
         }
 
-        // Members
-        memberDao.deleteAllMembersForConversation(convo.conversationId)
+        // Re-insert members (full refresh each sync to catch add/remove).
+        // Preserve any handle/displayName/avatar already cached on an existing
+        // row so the UI doesn't flash between placeholder and hydrated.
         val now = Date()
+        val existingMembers = memberDao.getActiveMembersList(convo.conversationId)
+            .associateBy { it.did }
+        memberDao.deleteAllMembersForConversation(convo.conversationId)
         convo.members.forEachIndexed { index, m ->
             val userDidStr = m.userDid.toString()
-            val profile = profiles[userDidStr]
+            val cached = existingMembers[userDidStr]
             memberDao.insertMember(
                 MemberEntity(
                     memberID = "${convo.conversationId}:${m.did}",
                     conversationID = convo.conversationId,
                     currentUserDID = userDid,
                     did = userDidStr,
-                    handle = profile?.handle,
-                    displayName = profile?.displayName,
-                    avatar = profile?.avatarUrl,
+                    handle = cached?.handle,
+                    displayName = cached?.displayName,
+                    avatar = cached?.avatar,
                     leafIndex = m.leafIndex ?: index,
-                    addedAt = now,
+                    addedAt = cached?.addedAt ?: now,
                     updatedAt = now,
                     isActive = true,
                     role = if (m.isAdmin) "admin" else "member",
                 )
             )
         }
+    }
+
+    /**
+     * Called after profile fetch finishes. Reads the enriched member rows
+     * and derives a display title/avatar for the conversation, which are
+     * then written into ConversationEntity so the existing
+     * ConversationListScreen binding picks them up without any UI change.
+     */
+    private suspend fun finalizeConversationDisplay(
+        convo: com.atproto.generated.BlueCatbirdMlsChatDefsConvoView,
+        myDid: String?,
+    ) {
+        val existing = conversationDao.getConversation(convo.conversationId) ?: return
+        val members = memberDao.getActiveMembersList(convo.conversationId)
+        val otherMembers = members.filter { it.did != myDid }
+
+        val displayTitle = convo.metadata?.name?.takeIf { it.isNotBlank() }
+            ?: run {
+                when {
+                    otherMembers.isEmpty() -> "Conversation"
+                    otherMembers.size == 1 -> otherMembers[0].displayName?.takeIf { it.isNotBlank() }
+                        ?: otherMembers[0].handle
+                        ?: "Conversation"
+                    else -> otherMembers.take(3).joinToString(", ") {
+                        it.displayName?.takeIf { n -> n.isNotBlank() } ?: it.handle ?: "member"
+                    } + if (otherMembers.size > 3) " +${otherMembers.size - 3}" else ""
+                }
+            }
+
+        val displayAvatar = when {
+            otherMembers.size == 1 -> otherMembers[0].avatar
+            else -> null // groups: no 1:1 avatar; UI can render an avatar cluster later
+        }
+
+        conversationDao.updateConversationServerFields(
+            conversationID = convo.conversationId,
+            groupId = existing.groupId,
+            epoch = existing.epoch,
+            title = displayTitle,
+            avatarURL = displayAvatar,
+            updatedAt = Date(),
+            lastMessageAt = existing.lastMessageAt,
+            description = existing.description,
+        )
     }
 
     companion object {
@@ -767,13 +829,6 @@ class MLSPlatformLayer @Inject constructor(
 
 }
 
-internal data class ResolvedProfile(
-    val did: String,
-    val handle: String,
-    val displayName: String?,
-    val avatarUrl: String?,
-)
-
 // ── Extension mappers ───────────────────────────────────────────────────
 
 private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConversationView(
@@ -790,27 +845,24 @@ private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConv
     updatedAt = updatedAt.time.toString(),
 )
 
-private fun com.atproto.generated.BlueCatbirdMlsChatDefsConvoView.toFfiView(
-    profiles: Map<String, ResolvedProfile> = emptyMap(),
-    myDid: String? = null,
-): FfiConversationView {
-    val otherMember = members.firstOrNull { it.userDid.toString() != myDid }
-    val otherProfile = otherMember?.let { profiles[it.userDid.toString()] }
-    val resolvedName = metadata?.name
-        ?: otherProfile?.displayName?.takeIf { it.isNotBlank() }
-        ?: otherProfile?.handle
-    return FfiConversationView(
+/**
+ * Minimal FFI view for when the conversation isn't in the DB yet. Used as
+ * a fallback from createConversation before the DB upsert completes.
+ */
+private fun com.atproto.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(): FfiConversationView =
+    FfiConversationView(
         groupId = groupId,
         conversationId = conversationId,
         epoch = epoch.toULong(),
-        members = members.map { FfiMemberView(did = it.userDid.toString(), role = if (it.isAdmin) "admin" else "member") },
-        name = resolvedName,
+        members = members.map {
+            FfiMemberView(did = it.userDid.toString(), role = if (it.isAdmin) "admin" else "member")
+        },
+        name = metadata?.name,
         description = metadata?.description,
-        avatarUrl = otherProfile?.avatarUrl,
+        avatarUrl = null,
         createdAt = createdAt.toString(),
         updatedAt = lastMessageAt?.toString(),
     )
-}
 
 private fun MessageEntity.toFfiMessage() = FfiMessage(
     id = messageID,
