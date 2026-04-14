@@ -11,6 +11,9 @@ import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.repository.ProfileRepository
 import com.atproto.client.ATProtoClient
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import com.atproto.core.types.ATProtocolDate
 import com.atproto.core.types.Bytes
 import com.atproto.core.types.DID
@@ -50,6 +53,7 @@ import timber.log.Timber
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Singleton
@@ -63,6 +67,10 @@ class MLSPlatformLayer @Inject constructor(
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val profileRepository: ProfileRepository,
+    // Provider to break the MLSClient → MLSPlatformLayer cycle (MLSClient
+    // constructs its CatbirdClientBridge with this layer as the callback
+    // target, so we can only resolve back to MLSClient lazily at call time).
+    private val mlsClientProvider: Provider<MLSClient>,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
 
     // ── OrchestratorStorageCallback ─────────────────────────────────────
@@ -232,16 +240,8 @@ class MLSPlatformLayer @Inject constructor(
             .flatMap { it.members.map { m -> m.userDid.toString() } }
             .distinct()
         if (uniqueUserDids.isNotEmpty()) {
-            Timber.i("getConvos: hydrating ${uniqueUserDids.size} unique profiles: ${uniqueUserDids.joinToString(",") { it.take(20) }}")
+            Timber.d("getConvos: hydrating ${uniqueUserDids.size} unique profiles")
             profileRepository.fetchProfiles(uniqueUserDids)
-            // Log post-hydration state for diagnostics.
-            output.conversations.firstOrNull()?.let { first ->
-                val members = memberDao.getActiveMembersList(first.conversationId)
-                Timber.i("Post-hydration members[0..2] for ${first.conversationId.take(16)}: " +
-                    members.take(3).joinToString(" | ") {
-                        "${it.did.take(20)}=>handle=${it.handle},dn=${it.displayName},av=${it.avatar?.take(30)}"
-                    })
-            }
         }
 
         // Phase 3: derive each conversation's display title/avatar from the
@@ -756,7 +756,15 @@ class MLSPlatformLayer @Inject constructor(
         val members = memberDao.getActiveMembersList(convo.conversationId)
         val otherMembers = members.filter { it.did != myDid }
 
-        val displayTitle = convo.metadata?.name?.takeIf { it.isNotBlank() }
+        // Check the MLS group's GroupContext extensions for the Catbird
+        // metadata extension (extension type 0xff00). This is the local,
+        // cryptographically-authenticated group name/description — higher
+        // priority than the server's plaintext metadata echoed in the
+        // conversation view, which is a best-effort cache.
+        val mlsMetadata = readDecryptedGroupMetadata(existing.groupId)
+
+        val displayTitle = mlsMetadata?.name?.takeIf { it.isNotBlank() }
+            ?: convo.metadata?.name?.takeIf { it.isNotBlank() }
             ?: run {
                 when {
                     otherMembers.isEmpty() -> "Conversation"
@@ -768,6 +776,10 @@ class MLSPlatformLayer @Inject constructor(
                     } + if (otherMembers.size > 3) " +${otherMembers.size - 3}" else ""
                 }
             }
+
+        val displayDescription = mlsMetadata?.description?.takeIf { it.isNotBlank() }
+            ?: convo.metadata?.description
+            ?: existing.description
 
         val displayAvatar = when {
             otherMembers.size == 1 -> otherMembers[0].avatar
@@ -782,9 +794,44 @@ class MLSPlatformLayer @Inject constructor(
             avatarURL = displayAvatar,
             updatedAt = Date(),
             lastMessageAt = existing.lastMessageAt,
-            description = existing.description,
+            description = displayDescription,
         )
     }
+
+    /**
+     * Read and decode the Catbird GroupMetadata extension (type 0xff00)
+     * from an MLS group's GroupContext. This surfaces the encrypted group
+     * name/description that was set by the creator and rotates with the
+     * group state — the source of truth for group identity.
+     *
+     * Returns null if the MLS context isn't initialized yet, the group
+     * isn't loaded, the extension isn't present, or the JSON doesn't
+     * parse. Any failure is non-fatal — we fall back to server metadata
+     * or DID-list display in the caller.
+     */
+    private fun readDecryptedGroupMetadata(groupId: ByteArray): GroupMetadataJson? {
+        return try {
+            if (!mlsClientProvider.get().isInitialized) return null
+            val bytes = mlsClientProvider.get().getContext().getGroupMetadata(groupId)
+            if (bytes.isEmpty()) return null
+            val decoded = GroupMetadataJson.json.decodeFromString<GroupMetadataJson>(String(bytes))
+            Timber.d("Decoded group metadata for ${groupId.toHexShort()}: name=${decoded.name}")
+            decoded
+        } catch (e: MlsException) {
+            // Group not loaded locally (e.g., Welcome not yet processed).
+            // Non-fatal: we'll fall back to server plaintext metadata.
+            null
+        } catch (e: SerializationException) {
+            Timber.w(e, "Malformed GroupMetadata JSON for ${groupId.toHexShort()}")
+            null
+        } catch (e: Exception) {
+            Timber.w(e, "readDecryptedGroupMetadata(${groupId.toHexShort()}) failed unexpectedly")
+            null
+        }
+    }
+
+    private fun ByteArray.toHexShort(): String =
+        take(8).joinToString("") { "%02x".format(it) } + "…"
 
     companion object {
         private const val DEFAULT_CIPHER_SUITE =
@@ -827,6 +874,28 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
+}
+
+/**
+ * Mirror of the Rust `GroupMetadata` struct in
+ * `catbird-mls/src/group_metadata.rs`. Serialized into the MLS
+ * GroupContext as extension type 0xff00 when a group is created with
+ * metadata, then surfaced through `MlsContext.getGroupMetadata(groupId)`.
+ *
+ * Field names must match the Rust side exactly. If the Rust struct
+ * changes, regenerate from the lexicon/Rust source and update here — do
+ * not hand-fork.
+ */
+@Serializable
+internal data class GroupMetadataJson(
+    val v: Int = 1,
+    val name: String? = null,
+    val description: String? = null,
+    val avatar_hash: String? = null,
+) {
+    companion object {
+        val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    }
 }
 
 // ── Extension mappers ───────────────────────────────────────────────────
