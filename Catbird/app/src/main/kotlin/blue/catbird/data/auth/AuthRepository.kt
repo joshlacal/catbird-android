@@ -10,23 +10,16 @@ import com.atproto.auth.oauth.SessionState
 import com.atproto.auth.token.TokenRefreshResult
 import com.atproto.client.AuthMode
 import com.atproto.client.ATProtoClient
+import com.atproto.client.gatewayHandleCallback
+import com.atproto.client.gatewayLogoutViaStrategy
+import com.atproto.client.gatewayRestoreSession
+import com.atproto.client.gatewayStartOAuthFlow
+import com.atproto.client.gatewayStrategy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
-
-@Serializable
-private data class GatewaySessionLookupPayload(
-    val did: String,
-    val handle: String? = null,
-    val active: Boolean? = null
-)
-
-private class GatewaySessionLookupFailed(
-    val statusCode: Int
-) : IllegalStateException("Gateway session lookup failed (status=$statusCode)")
 
 /**
  * Repository for handling Authentication and initializing the MLS Core stack.
@@ -38,7 +31,8 @@ class AuthRepository(
     private val context: Context,
     private val atProtoClient: ATProtoClient,
     private val sessionManager: SessionManager,
-    private val databaseProvider: blue.catbird.di.DatabaseProvider
+    private val databaseProvider: blue.catbird.di.DatabaseProvider,
+    private val gatewaySessionStore: AndroidGatewaySessionStore,
 ) {
     companion object {
         private const val TAG = "AuthRepository"
@@ -69,37 +63,6 @@ class AuthRepository(
         // TODO: reconnect push token sync
     }
 
-    private suspend fun lookupGatewaySession(storedSession: GatewaySessionData): com.atproto.client.GatewaySessionInfo {
-        val response = atProtoClient.networkService.performRequest<GatewaySessionLookupPayload>(
-            method = "GET",
-            endpoint = "/auth/session",
-            headers = mapOf("Authorization" to "Bearer ${storedSession.gatewaySessionId}")
-        )
-
-        val payload = response.data ?: throw GatewaySessionLookupFailed(response.responseCode)
-
-        return atProtoClient.restoreGatewaySession(
-            sessionId = storedSession.gatewaySessionId,
-            did = payload.did,
-            handle = payload.handle ?: storedSession.handle,
-            active = payload.active
-        )
-    }
-
-    private fun shouldDiscardStoredSession(statusCode: Int): Boolean {
-        return statusCode == 401 || statusCode == 403 || statusCode == 404
-    }
-
-    private fun restoreStoredGatewaySession(
-        storedSession: GatewaySessionData
-    ): com.atproto.client.GatewaySessionInfo {
-        return atProtoClient.restoreGatewaySession(
-            sessionId = storedSession.gatewaySessionId,
-            did = storedSession.did,
-            handle = storedSession.handle
-        )
-    }
-
     /**
      * Attempt to restore session from secure storage on app launch.
      *
@@ -110,8 +73,12 @@ class AuthRepository(
     suspend fun restoreSession() = withContext(Dispatchers.IO) {
         _authState.value = AuthState.Loading
 
-        val gatewaySession = sessionManager.getGatewaySession()
-        if (gatewaySession == null) {
+        // Canonical source: ConfidentialGatewayStrategy's persistent storage.
+        // Fallback: legacy SessionManager entry (migration from older builds).
+        val currentDid = gatewaySessionStore.getCurrentDid()
+            ?: sessionManager.getGatewaySession()?.did?.takeIf { it.isNotEmpty() }
+
+        if (currentDid == null) {
             if (sessionManager.hasLegacyTokenSession()) {
                 Log.w(TAG, "Clearing legacy token session; Android now restores through the gateway session only")
                 sessionManager.clearSession()
@@ -138,86 +105,71 @@ class AuthRepository(
             return@withContext
         }
 
-        Log.i(TAG, "Restoring gateway session for user: ${gatewaySession.did}")
+        Log.i(TAG, "Restoring gateway session for user: $currentDid")
 
         try {
-            val restoredSession = try {
-                withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
-                    lookupGatewaySession(gatewaySession)
-                } ?: run {
-                    Log.w(
-                        TAG,
-                        "Gateway session lookup timed out after ${GATEWAY_LOOKUP_TIMEOUT_MS}ms; " +
-                            "restoring cached gateway session for ${gatewaySession.did}"
-                    )
-                    restoreStoredGatewaySession(gatewaySession)
+            // Migrate legacy SessionManager session into the strategy store if
+            // the strategy doesn't have it yet (first launch after the upgrade).
+            if (gatewaySessionStore.getSession(currentDid) == null) {
+                val legacy = sessionManager.getGatewaySession()
+                if (legacy != null && legacy.did == currentDid) {
+                    gatewaySessionStore.saveSession(currentDid, legacy.gatewaySessionId)
+                    gatewaySessionStore.setCurrentDid(currentDid)
+                    Log.i(TAG, "Migrated legacy gateway session for $currentDid into encrypted store")
                 }
-            } catch (e: GatewaySessionLookupFailed) {
-                if (shouldDiscardStoredSession(e.statusCode)) {
-                    throw e
-                }
-
-                Log.w(
-                    TAG,
-                    "Gateway session lookup unavailable (status=${e.statusCode}); " +
-                        "restoring cached gateway session for ${gatewaySession.did}",
-                    e
-                )
-                restoreStoredGatewaySession(gatewaySession)
-            } catch (e: Exception) {
-                Log.w(
-                    TAG,
-                    "Gateway session lookup unavailable; restoring cached gateway session " +
-                        "for ${gatewaySession.did}",
-                    e
-                )
-                restoreStoredGatewaySession(gatewaySession)
             }
+
+            val sessionId = withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
+                atProtoClient.gatewayRestoreSession(currentDid)
+            }
+            if (sessionId == null) {
+                Log.w(TAG, "No persisted session for $currentDid — treating as unauthenticated")
+                sessionManager.clearSession()
+                resetGatewayClient()
+                _authState.value = AuthState.Unauthenticated
+                return@withContext
+            }
+
+            // Strategy already set NetworkService headers + refreshed
+            // /auth/session. Sync SessionManager cache for legacy callers.
             sessionManager.saveGatewaySession(
-                did = restoredSession.did,
-                gatewaySessionId = restoredSession.sessionId,
-                handle = restoredSession.handle ?: gatewaySession.handle
+                did = currentDid,
+                gatewaySessionId = sessionId,
+                handle = sessionManager.getGatewaySession()?.handle
             )
             configureDefaultServiceDIDs()
-            initializeMLSCore(restoredSession.did)
-            _authState.value = AuthState.Authenticated(restoredSession.did)
+            initializeMLSCore(currentDid)
+            _authState.value = AuthState.Authenticated(currentDid)
             schedulePushTokenSync()
-            Log.i(TAG, "Gateway session restored for ${restoredSession.did}")
-        } catch (e: GatewaySessionLookupFailed) {
+            Log.i(TAG, "Gateway session restored for $currentDid")
+        } catch (e: Exception) {
             Log.e(TAG, "Failed to restore gateway session: ${e.message}", e)
-            if (shouldDiscardStoredSession(e.statusCode)) {
+            // Strategy's handleUnauthorizedResponse already clears the session
+            // on terminal 401s. For other errors, don't nuke the session — the
+            // user may just be offline.
+            val message = e.message ?: ""
+            if (message.contains("SessionExpired", ignoreCase = true)
+                || message.contains("session_expired", ignoreCase = true)
+                || message.contains("MissingSession", ignoreCase = true)
+            ) {
                 sessionManager.clearSession()
                 _authState.value = AuthState.Unauthenticated
+                resetGatewayClient()
             } else {
                 _authState.value = AuthState.AuthenticationFailed("Session restore failed")
             }
-            resetGatewayClient()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to restore gateway session: ${e.message}", e)
-            resetGatewayClient()
-            _authState.value = AuthState.AuthenticationFailed("Session restore failed")
         }
     }
 
     suspend fun beginGatewayLogin(identifier: String? = null): String = withContext(Dispatchers.IO) {
         _authState.value = AuthState.Unauthenticated // Reset so re-login works after cancel
         resetGatewayClient()
-        // Mirror iOS's ConfidentialGatewayStrategy: send only `identifier`.
-        //
-        // Do NOT append `redirect_to` or `client`:
-        //   - nest treats `redirect_to.is_some()` as the "catmos" signal in its
-        //     oauth_callback handler (atproto.rs:130), which switches the
-        //     token-exchange to `catmos_jacquard_client`. Login started with
-        //     the default `jacquard_client`, so redeeming the PDS code with a
-        //     different client fails with "token not issued for this client".
-        //   - The `client` value we pass isn't in nest's "catmos-web"/"catmos"
-        //     allowlist, so it's silently ignored at login — but combined with
-        //     the redirect_to side-effect above, the auth flow is broken.
-        // nest's allowed redirect_to values are catmos.catbird.blue /
-        // catmos.pages.dev / localhost anyway; the fragment-based session_id
-        // handoff to catbird.blue/oauth/callback is what Android (and iOS)
-        // intercept via deep link.
-        val authUrl = atProtoClient.createGatewayLoginUrl(identifier)
+        // Delegates to ConfidentialGatewayStrategy.startOAuthFlow — builds a
+        // bare `?identifier=X` URL. DO NOT append `redirect_to`/`client` here:
+        // nest's oauth_callback at atproto.rs:130 flips to catmos_jacquard_client
+        // whenever redirect_to is present, breaking the PDS token exchange with
+        // "token not issued for this client".
+        val authUrl = atProtoClient.gatewayStartOAuthFlow(identifier)
         _authState.value = AuthState.OAuthLoginRequired(authUrl)
         authUrl
     }
@@ -279,18 +231,34 @@ class AuthRepository(
     suspend fun completeGatewayLogin(callbackUrl: String) = withContext(Dispatchers.IO) {
         _authState.value = AuthState.Loading
         try {
-            val session = atProtoClient.handleGatewayCallback(callbackUrl)
+            // gatewayHandleCallback delegates to ConfidentialGatewayStrategy
+            // which: parses session_id from the URL fragment, calls
+            // GET /auth/session to hydrate {did, handle, active}, persists the
+            // session via our AndroidGatewaySessionStore (EncryptedSharedPreferences),
+            // sets the current DID, and drives NetworkService.authenticatedDID
+            // + authorizationHeader so subsequent XRPC calls authenticate.
+            val result = atProtoClient.gatewayHandleCallback(callbackUrl)
+
+            // Mirror to the legacy SessionManager so existing consumers that
+            // read sessionManager.getSession()?.did keep working. The strategy's
+            // AndroidGatewaySessionStore (EncryptedSharedPreferences) is the
+            // canonical store for the session UUID; SessionManager.did is
+            // kept in sync as a cache.
+            val sessionId = gatewaySessionStore.getSession(result.did)
+                ?: throw IllegalStateException(
+                    "Gateway strategy did not persist session for ${result.did}"
+                )
             sessionManager.saveGatewaySession(
-                did = session.did,
-                gatewaySessionId = session.sessionId,
-                handle = session.handle
+                did = result.did,
+                gatewaySessionId = sessionId,
+                handle = result.handle
             )
 
             configureDefaultServiceDIDs()
-            initializeMLSCore(session.did)
-            _authState.value = AuthState.Authenticated(session.did)
+            initializeMLSCore(result.did)
+            _authState.value = AuthState.Authenticated(result.did)
             schedulePushTokenSync()
-            Log.i(TAG, "Gateway login successful for ${session.did}")
+            Log.i(TAG, "Gateway login successful for ${result.did}")
         } catch (e: Exception) {
             Log.e(TAG, "Gateway login failed: ${e.message}", e)
             resetGatewayClient()
@@ -329,9 +297,9 @@ class AuthRepository(
      */
     suspend fun logout() = withContext(Dispatchers.IO) {
         val currentDid = (_authState.value as? AuthState.Authenticated)?.did
-        val gatewaySession = sessionManager.getGatewaySession()
-        val didForLogout = currentDid ?: gatewaySession?.did
-        Log.i(TAG, "Logging out user: $didForLogout")
+            ?: gatewaySessionStore.getCurrentDid()
+            ?: sessionManager.getGatewaySession()?.did
+        Log.i(TAG, "Logging out user: $currentDid")
 
         try {
             // Logout from OAuth service if configured
@@ -340,27 +308,16 @@ class AuthRepository(
                     .onFailure { Log.w(TAG, "OAuth logout failed: ${it.message}") }
             }
 
-            gatewaySession?.let { activeSession ->
-                if (atProtoClient.currentGatewaySessionId() != activeSession.gatewaySessionId ||
-                    atProtoClient.getDid() != activeSession.did
-                ) {
-                    atProtoClient.restoreGatewaySession(
-                        sessionId = activeSession.gatewaySessionId,
-                        did = activeSession.did,
-                        handle = activeSession.handle
-                    )
+            // Strategy's logout() calls /auth/logout, deletes the per-DID
+            // session from the encrypted store, and clears the current-DID
+            // pointer — all in one place.
+            runCatching { atProtoClient.gatewayLogoutViaStrategy() }
+                .onFailure { error ->
+                    Log.w(TAG, "Gateway logout request failed: ${error.message}")
                 }
 
-                // TODO: reconnect MLS push token unregistration
-
-                runCatching { atProtoClient.gatewayLogout() }
-                    .onFailure { error ->
-                        Log.w(TAG, "Gateway logout request failed: ${error.message}")
-                    }
-            }
-
             // Clear local data
-            didForLogout?.let {
+            currentDid?.let {
                 // TODO: reconnect MLSCoreManager.clearAllData(it)
                 databaseProvider.clearDatabase(it)
             }

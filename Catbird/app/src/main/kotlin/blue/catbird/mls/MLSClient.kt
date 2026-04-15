@@ -41,6 +41,10 @@ class MLSClient @Inject constructor(
 
         val keychainImpl = AndroidKeychainAccess(appContext, userDid)
         val context = MlsContext(dbPath, encryptionKey, keychainImpl)
+        // Route Rust-side log output (info_log!/warn_log!/error_log! macros in
+        // catbird-mls) to Timber so Rust-layer diagnostics appear in logcat
+        // under the MLSRust tag.
+        context.setLogger(AndroidMLSLogger())
 
         val config = FfiOrchestratorConfig(
             maxDevices = 5u,

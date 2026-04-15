@@ -154,13 +154,15 @@ object RepositoryModule {
         @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
         atProtoClient: com.atproto.client.ATProtoClient,
         sessionManager: blue.catbird.data.auth.SessionManager,
-        databaseProvider: DatabaseProvider
+        databaseProvider: DatabaseProvider,
+        gatewaySessionStore: blue.catbird.data.auth.AndroidGatewaySessionStore,
     ): blue.catbird.data.auth.AuthRepository {
         return blue.catbird.data.auth.AuthRepository(
             context = context,
             atProtoClient = atProtoClient,
             sessionManager = sessionManager,
-            databaseProvider = databaseProvider
+            databaseProvider = databaseProvider,
+            gatewaySessionStore = gatewaySessionStore,
         )
     }
 
