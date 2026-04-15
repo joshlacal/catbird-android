@@ -202,12 +202,22 @@ class AuthRepository(
     suspend fun beginGatewayLogin(identifier: String? = null): String = withContext(Dispatchers.IO) {
         _authState.value = AuthState.Unauthenticated // Reset so re-login works after cancel
         resetGatewayClient()
-        val authUrl = Uri.parse(atProtoClient.createGatewayLoginUrl(identifier))
-            .buildUpon()
-            .appendQueryParameter("redirect_to", BuildConfig.CATBIRD_OAUTH_CALLBACK_URL)
-            .appendQueryParameter("client", BuildConfig.CATBIRD_OAUTH_CLIENT_ID)
-            .build()
-            .toString()
+        // Mirror iOS's ConfidentialGatewayStrategy: send only `identifier`.
+        //
+        // Do NOT append `redirect_to` or `client`:
+        //   - nest treats `redirect_to.is_some()` as the "catmos" signal in its
+        //     oauth_callback handler (atproto.rs:130), which switches the
+        //     token-exchange to `catmos_jacquard_client`. Login started with
+        //     the default `jacquard_client`, so redeeming the PDS code with a
+        //     different client fails with "token not issued for this client".
+        //   - The `client` value we pass isn't in nest's "catmos-web"/"catmos"
+        //     allowlist, so it's silently ignored at login — but combined with
+        //     the redirect_to side-effect above, the auth flow is broken.
+        // nest's allowed redirect_to values are catmos.catbird.blue /
+        // catmos.pages.dev / localhost anyway; the fragment-based session_id
+        // handoff to catbird.blue/oauth/callback is what Android (and iOS)
+        // intercept via deep link.
+        val authUrl = atProtoClient.createGatewayLoginUrl(identifier)
         _authState.value = AuthState.OAuthLoginRequired(authUrl)
         authUrl
     }
