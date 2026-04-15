@@ -2,6 +2,11 @@ package blue.catbird.mls
 
 import android.app.Application
 import blue.catbird.crypto.KeyStoreManager
+import dagger.Lazy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
 import java.security.MessageDigest
@@ -13,10 +18,16 @@ class MLSClient @Inject constructor(
     private val appContext: Application,
     private val keyStoreManager: KeyStoreManager,
     private val platformLayer: MLSPlatformLayer,
+    // Lazy-injected to avoid a dependency cycle: MLSBlockCoordinator's
+    // MLSGroupEnumerator adapter depends on MLSClient.
+    private val blockCoordinator: Lazy<MLSBlockCoordinator>,
 ) {
     private var currentUserDid: String? = null
     private var mlsContext: MlsContext? = null
     private var clientBridge: CatbirdClientBridge? = null
+    private var reconciledForDid: String? = null
+
+    private val reconcileScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val isInitialized: Boolean get() = clientBridge != null
 
@@ -71,6 +82,18 @@ class MLSClient @Inject constructor(
         this.currentUserDid = userDid
 
         Timber.i("MLS context created for user ${didHash.take(8)}...")
+
+        // Kick off one-shot block reconciliation per-login. Runs in the
+        // background so context creation stays fast; the coordinator is
+        // idempotent and tolerates network failures. See MLSBlockCoordinator.
+        if (reconciledForDid != userDid) {
+            reconciledForDid = userDid
+            reconcileScope.launch {
+                runCatching { blockCoordinator.get().reconcile() }
+                    .onFailure { Timber.w(it, "MLS block reconciliation failed") }
+            }
+        }
+
         return bridge
     }
 
@@ -87,6 +110,7 @@ class MLSClient @Inject constructor(
         clientBridge = null
         mlsContext = null
         currentUserDid = null
+        reconciledForDid = null
         Timber.i("MLS context shut down")
     }
 
