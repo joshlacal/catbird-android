@@ -16,6 +16,7 @@ import timber.log.Timber
 import io.ktor.client.request.header
 import javax.inject.Singleton
 import com.atproto.client.AuthMode
+import com.atproto.client.configureGateway
 import blue.catbird.network.RequestThrottle
 import com.atproto.network.NetworkService
 
@@ -150,15 +151,37 @@ object NetworkModule {
 
     /**
      * Provides the Petrel Kotlin ATProtoClient configured for Catbird's
-     * confidential gateway surface.
+     * confidential gateway surface, with a fully-installed
+     * [com.atproto.auth.gateway.ConfidentialGatewayStrategy] so auth flows,
+     * session persistence, and 401 classification go through the same code
+     * path iOS uses.
      */
     @Provides
     @Singleton
     fun provideATProtoClient(
-        networkService: NetworkService
+        networkService: NetworkService,
+        gatewayStore: blue.catbird.data.auth.AndroidGatewaySessionStore,
     ): com.atproto.client.ATProtoClient {
         val client = com.atproto.client.ATProtoClient(networkService)
-        client.setAuthMode(AuthMode.Gateway)
+        client.configureGateway(
+            gatewayBaseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
+            storage = gatewayStore,
+            currentAccount = gatewayStore,
+        )
         return client
+    }
+
+    /**
+     * Single EncryptedSharedPreferences-backed store that implements both
+     * [com.atproto.auth.gateway.GatewaySessionStorage] and
+     * [com.atproto.auth.gateway.CurrentAccount]. Used to persist the gateway
+     * session UUID per DID plus the current-account selection.
+     */
+    @Provides
+    @Singleton
+    fun provideGatewaySessionStore(
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context
+    ): blue.catbird.data.auth.AndroidGatewaySessionStore {
+        return blue.catbird.data.auth.AndroidGatewaySessionStore(context)
     }
 }
