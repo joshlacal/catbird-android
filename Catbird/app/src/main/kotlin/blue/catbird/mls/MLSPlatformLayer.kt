@@ -51,6 +51,8 @@ import com.atproto.generated.removeDevice
 import com.atproto.generated.sendMessage
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
+import android.util.Base64
+import java.time.Instant
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
@@ -691,6 +693,74 @@ class MLSPlatformLayer @Inject constructor(
             "getWelcome($convoId): fetched ${welcomeBytes.size} byte Welcome from server",
         )
         welcomeBytes
+    }
+
+    /**
+     * Submit an External Commit to join/rejoin a conversation.
+     *
+     * Called by the orchestrator's recovery path (force_rejoin_unlocked) when
+     * the local MLS state is missing or desynced. Posts to `commitGroupChange`
+     * with `action = "externalCommit"` (matching iOS and the server's handler
+     * in mls-ds `commit_group_change.rs:608`).
+     *
+     * Error contract:
+     *   - HTTP 409 (epoch race): throw `ServerException(409, ...)` — the
+     *     orchestrator retries without burning an attempt slot.
+     *   - HTTP 429 (rate limit): throw `ServerException(429, ...)` — the
+     *     orchestrator treats it as rate-limited, not a failure.
+     *   - Other non-2xx: throw `ServerException` with the real status.
+     */
+    override fun processExternalCommit(
+        convoId: String,
+        commitData: ByteArray,
+        groupInfo: ByteArray?,
+        confirmationTag: String?,
+    ): FfiProcessExternalCommitResult = runBlocking {
+        val idemKey = UUID.randomUUID().toString()
+        val confTagBytes = confirmationTag?.let { tag ->
+            try {
+                Base64.decode(tag, Base64.NO_WRAP)
+            } catch (e: IllegalArgumentException) {
+                Timber.w("processExternalCommit($convoId): invalid base64 confirmation tag, dropping")
+                null
+            }
+        }
+
+        val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
+            BlueCatbirdMlsChatCommitGroupChangeInput(
+                convoId = convoId,
+                action = "externalCommit",
+                memberDids = null,
+                commit = Bytes(commitData),
+                welcome = null,
+                groupInfo = groupInfo?.let { Bytes(it) },
+                keyPackageHashes = null,
+                deviceId = null,
+                pendingAdditionId = null,
+                idempotencyKey = idemKey,
+                confirmationTag = confTagBytes?.let { Bytes(it) },
+            )
+        )
+        val output = response.data
+        if (output == null) {
+            val code = response.responseCode
+            Timber.e(
+                "processExternalCommit($convoId) failed: HTTP $code body=${response.errorBody}",
+            )
+            throw OrchestratorBridgeException.ServerException(
+                code.toUShort(),
+                response.errorBody ?: "",
+            )
+        }
+        val newEpoch = (output.newEpoch ?: 0).toULong()
+        val rejoinedAt = output.rejoinedAt?.toString() ?: Instant.now().toString()
+        Timber.i(
+            "processExternalCommit($convoId): success newEpoch=$newEpoch",
+        )
+        FfiProcessExternalCommitResult(
+            epoch = newEpoch,
+            rejoinedAt = rejoinedAt,
+        )
     }
 
     // ── OrchestratorCredentialCallback ──────────────────────────────────
