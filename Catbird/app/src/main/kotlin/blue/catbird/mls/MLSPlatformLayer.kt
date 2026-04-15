@@ -88,7 +88,7 @@ class MLSPlatformLayer @Inject constructor(
                 ConversationEntity(
                     conversationID = conversationId,
                     currentUserDID = userDid,
-                    groupId = groupId.toByteArray(),
+                    groupId = groupIdFromFfi(groupId),
                     epoch = 0L,
                     createdAt = Date(),
                     updatedAt = Date(),
@@ -178,7 +178,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getGroupState(groupId: String): FfiGroupState? = runBlocking {
-        conversationDao.getConversationByGroupId(groupId.toByteArray())?.let { conv ->
+        conversationDao.getConversationByGroupId(groupIdFromFfi(groupId))?.let { conv ->
             FfiGroupState(
                 groupId = groupId,
                 conversationId = conv.conversationID,
@@ -189,7 +189,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun deleteGroupState(groupId: String) = runBlocking {
-        conversationDao.getConversationByGroupId(groupId.toByteArray())?.let {
+        conversationDao.getConversationByGroupId(groupIdFromFfi(groupId))?.let {
             conversationDao.deleteConversationById(it.conversationID)
         }
         Unit
@@ -635,7 +635,23 @@ class MLSPlatformLayer @Inject constructor(
                 include = "groupInfo",
             )
         )
-        response.data?.groupInfo?.data ?: ByteArray(0)
+        val bytes = response.data?.groupInfo?.data ?: ByteArray(0)
+        // Diagnostic: Rust will reject any GroupInfo where all bytes are
+        // printable ASCII (catbird-mls/src/mls_context.rs:1278) because it
+        // looks like a base64 string, not TLS-serialized binary. Log a quick
+        // shape check so we can tell whether Petrel's Bytes deserializer
+        // actually decoded the base64 or is passing it through raw.
+        val isAsciiOnly = bytes.isNotEmpty() && bytes.all { b ->
+            val v = b.toInt() and 0xFF
+            (v in 0x20..0x7E) || v == 0x0A || v == 0x0D
+        }
+        val preview = bytes.take(24).joinToString(" ") {
+            "%02x".format(it)
+        }
+        Timber.i(
+            "getGroupInfo($convoId): ${bytes.size}B first24=$preview asciiOnly=$isAsciiOnly"
+        )
+        bytes
     }
 
     /**
@@ -984,9 +1000,25 @@ class MLSPlatformLayer @Inject constructor(
     private fun ByteArray.toHexShort(): String =
         take(8).joinToString("") { "%02x".format(it) } + "…"
 
+    /**
+     * Converts a group_id String received from the Rust FFI into a raw
+     * ByteArray for storage. The canonical FFI representation is lowercase
+     * hex (matches iOS + what `hex::decode` in the Rust orchestrator expects).
+     * Falls back to the legacy raw-UTF8 encoding for any existing rows where
+     * `String(groupId)` stored garbled bytes, so we don't break on migration.
+     */
+    private fun groupIdFromFfi(groupId: String): ByteArray =
+        hexToBytes(groupId) ?: groupId.toByteArray()
+
     companion object {
+        // Must match what the Rust core (catbird-mls) actually uses when it
+        // generates key packages + creates groups. The server (mls-ds)
+        // validates this string against the same value — mismatch yields
+        // InvalidCipherSuite on createConvo/registerDevice. See
+        // mls-ds/server/src/models.rs:113 and catbird-mls binary symbols
+        // for the canonical suite name.
         private const val DEFAULT_CIPHER_SUITE =
-            "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519"
+            "MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519"
 
         private val PADDED_SIZES = intArrayOf(512, 1024, 2048, 4096, 8192)
 
@@ -1052,7 +1084,13 @@ internal data class GroupMetadataJson(
 // ── Extension mappers ───────────────────────────────────────────────────
 
 private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConversationView(
-    groupId = String(groupId),
+    // Canonical FFI representation: lowercase hex. MUST match what the Rust
+    // orchestrator expects when it calls `hex::decode(&convo.group_id)` (e.g.
+    // sync.rs:213, messaging.rs:73). A previous version used `String(groupId)`
+    // which UTF-8-decoded the cryptographic bytes into garbage and made every
+    // `hex::decode` in Rust silently return Err — so sync entered the init
+    // block but could never get the FFI epoch or call join_or_rejoin.
+    groupId = groupId.joinToString("") { "%02x".format(it) },
     conversationId = conversationID,
     epoch = epoch.toULong(),
     members = memberDao.getActiveMembersList(conversationID).map {
