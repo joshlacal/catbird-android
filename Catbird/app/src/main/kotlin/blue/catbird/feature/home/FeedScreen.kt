@@ -1,6 +1,5 @@
 package blue.catbird.feature.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,21 +7,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,7 +49,8 @@ fun FeedScreen(
     val uiState by viewModel.uiState.collectAsState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val listState = rememberLazyListState()
-    var showFeedPicker by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
     // Load more when near the end
     LaunchedEffect(listState) {
@@ -58,88 +65,102 @@ fun FeedScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        text = uiState.feedName,
-                        style = MaterialTheme.typography.headlineLarge,
-                        modifier = Modifier.clickable { showFeedPicker = true },
-                    )
-                },
-                navigationIcon = {
-                    AvatarImage(
-                        avatarUrl = uiState.userAvatarUrl,
-                        displayName = null,
-                        size = 32.dp,
-                        modifier = Modifier.padding(start = 16.dp),
-                        onClick = { /* TODO: open profile/drawer */ },
-                    )
-                },
-                scrollBehavior = scrollBehavior,
-            )
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                FeedPickerDrawerContent(
+                    savedFeeds = uiState.savedFeeds,
+                    currentFeedUri = uiState.feedUri,
+                    onFeedSelected = { feed ->
+                        scope.launch { drawerState.close() }
+                        if (feed == null) {
+                            viewModel.loadFeed(null, "Following")
+                        } else {
+                            viewModel.loadFeed(feed.value, feed.displayName ?: feed.id)
+                        }
+                    },
+                )
+            }
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-    ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            if (uiState.error != null && uiState.posts.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(uiState.error ?: "Error", color = MaterialTheme.colorScheme.error)
-                }
-            } else {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    items(uiState.posts, key = { it.uri }) { post ->
-                        PostCard(
-                            post = PostCardData(
-                                authorName = post.author.displayName ?: post.author.handle,
-                                authorHandle = post.author.handle,
-                                authorAvatarUrl = post.author.avatarUrl,
-                                authorDid = post.author.did,
-                                text = post.text,
-                                likeCount = post.likeCount,
-                                repostCount = post.repostCount,
-                                replyCount = post.replyCount,
-                                timeAgo = post.indexedAt,
-                                postUri = post.uri,
-                                embed = post.embed,
-                            ),
-                            onPostClick = { onPostClick(post.uri) },
-                            onAuthorClick = { onAuthorClick(post.author.did) },
+    ) {
+        Scaffold(
+            topBar = {
+                LargeTopAppBar(
+                    title = {
+                        Text(
+                            text = uiState.feedName,
+                            style = MaterialTheme.typography.headlineLarge,
                         )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.List,
+                                contentDescription = "Open feeds",
+                            )
+                        }
+                    },
+                    actions = {
+                        AvatarImage(
+                            avatarUrl = uiState.userAvatarUrl,
+                            displayName = null,
+                            size = 32.dp,
+                            modifier = Modifier.padding(end = 16.dp),
+                            onClick = { /* TODO: open profile */ },
+                        )
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            },
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        ) { padding ->
+            PullToRefreshBox(
+                isRefreshing = uiState.isLoading,
+                onRefresh = { viewModel.refresh() },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                if (uiState.error != null && uiState.posts.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(uiState.error ?: "Error", color = MaterialTheme.colorScheme.error)
                     }
+                } else {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                        items(uiState.posts, key = { it.uri }) { post ->
+                            PostCard(
+                                post = PostCardData(
+                                    authorName = post.author.displayName ?: post.author.handle,
+                                    authorHandle = post.author.handle,
+                                    authorAvatarUrl = post.author.avatarUrl,
+                                    authorDid = post.author.did,
+                                    text = post.text,
+                                    likeCount = post.likeCount,
+                                    repostCount = post.repostCount,
+                                    replyCount = post.replyCount,
+                                    timeAgo = post.indexedAt,
+                                    postUri = post.uri,
+                                    embed = post.embed,
+                                ),
+                                onPostClick = { onPostClick(post.uri) },
+                                onAuthorClick = { onAuthorClick(post.author.did) },
+                            )
+                        }
 
-                    if (uiState.isLoadingMore) {
-                        item {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
+                        if (uiState.isLoadingMore) {
+                            item {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator()
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
-
-    if (showFeedPicker) {
-        FeedPickerSheet(
-            savedFeeds = uiState.savedFeeds,
-            currentFeedUri = uiState.feedUri,
-            onFeedSelected = { feed ->
-                showFeedPicker = false
-                if (feed == null) {
-                    viewModel.loadFeed(null, "Following")
-                } else {
-                    viewModel.loadFeed(feed.value, feed.displayName ?: feed.id)
-                }
-            },
-            onDismiss = { showFeedPicker = false },
-        )
     }
 }
