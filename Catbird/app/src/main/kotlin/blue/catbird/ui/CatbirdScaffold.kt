@@ -18,7 +18,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import blue.catbird.navigation.CatbirdNavHost
 import blue.catbird.navigation.TopLevelDestination
-import blue.catbird.theme.TitleMediumEmphasized
 
 @Composable
 fun CatbirdScaffold(
@@ -78,8 +77,7 @@ fun CatbirdScaffold(
                         label = {
                             Text(
                                 text = destination.label,
-                                style = if (selected) TitleMediumEmphasized
-                                    else MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium,
                             )
                         },
                     )

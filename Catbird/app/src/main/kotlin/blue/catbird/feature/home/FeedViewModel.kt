@@ -7,6 +7,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedState
 import blue.catbird.domain.model.SavedFeed
+import com.atproto.client.ATProtoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,7 @@ data class FeedUiState(
 class FeedViewModel @Inject constructor(
     private val feedRepository: FeedRepository,
     private val profileRepository: ProfileRepository,
+    private val atProtoClient: ATProtoClient,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedUiState())
@@ -111,8 +113,9 @@ class FeedViewModel @Inject constructor(
     }
 
     private fun loadUserAvatar() {
+        val did = atProtoClient.getDid() ?: return
         viewModelScope.launch {
-            profileRepository.getProfile("self")
+            profileRepository.getProfile(did)
                 .onSuccess { profile ->
                     _uiState.value = _uiState.value.copy(userAvatarUrl = profile.avatarUrl)
                 }

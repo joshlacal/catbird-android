@@ -732,6 +732,9 @@ class MLSPlatformLayer @Inject constructor(
         groupInfo: ByteArray?,
         confirmationTag: String?,
     ): FfiProcessExternalCommitResult = runBlocking {
+        Timber.i(
+            "processExternalCommit($convoId) ENTER commit=${commitData.size}B groupInfo=${groupInfo?.size ?: 0}B confTag=${confirmationTag?.length ?: 0}ch",
+        )
         val idemKey = UUID.randomUUID().toString()
         val confTagBytes = confirmationTag?.let { tag ->
             try {
@@ -742,21 +745,27 @@ class MLSPlatformLayer @Inject constructor(
             }
         }
 
-        val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
-            BlueCatbirdMlsChatCommitGroupChangeInput(
-                convoId = convoId,
-                action = "externalCommit",
-                memberDids = null,
-                commit = Bytes(commitData),
-                welcome = null,
-                groupInfo = groupInfo?.let { Bytes(it) },
-                keyPackageHashes = null,
-                deviceId = null,
-                pendingAdditionId = null,
-                idempotencyKey = idemKey,
-                confirmationTag = confTagBytes?.let { Bytes(it) },
+        val response = try {
+            atProtoClient.blue.catbird.mlschat.commitGroupChange(
+                BlueCatbirdMlsChatCommitGroupChangeInput(
+                    convoId = convoId,
+                    action = "externalCommit",
+                    memberDids = null,
+                    commit = Bytes(commitData),
+                    welcome = null,
+                    groupInfo = groupInfo?.let { Bytes(it) },
+                    keyPackageHashes = null,
+                    deviceId = null,
+                    pendingAdditionId = null,
+                    idempotencyKey = idemKey,
+                    confirmationTag = confTagBytes?.let { Bytes(it) },
+                )
             )
-        )
+        } catch (e: Throwable) {
+            Timber.e(e, "processExternalCommit($convoId) threw during HTTP call")
+            throw e
+        }
+
         val output = response.data
         if (output == null) {
             val code = response.responseCode
