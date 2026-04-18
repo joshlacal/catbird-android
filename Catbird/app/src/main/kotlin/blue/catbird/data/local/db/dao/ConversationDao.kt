@@ -207,6 +207,31 @@ interface ConversationDao {
     suspend fun clearResetPending(conversationID: String, updatedAt: java.util.Date = java.util.Date())
 
     /**
+     * Persist the server's reset generation after we've observed it. Called by
+     * the reconciler both when bumping a generation (with optional resetPending
+     * flip) and by the recovery path after a successful rejoin so we don't
+     * re-flag on the next sync pass.
+     */
+    @Query("UPDATE conversations SET lastKnownResetGeneration = :generation, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun setLastKnownResetGeneration(
+        conversationID: String,
+        generation: Int,
+        updatedAt: java.util.Date = java.util.Date(),
+    )
+
+    /**
+     * Clear resetPending AND persist the matched server generation in one shot.
+     * Used after a successful recovery pass — prevents the next reconciler tick
+     * from re-flagging RESET_PENDING against an already-processed generation.
+     */
+    @Query("UPDATE conversations SET resetPending = 0, lastKnownResetGeneration = :generation, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun clearResetPendingAt(
+        conversationID: String,
+        generation: Int,
+        updatedAt: java.util.Date = java.util.Date(),
+    )
+
+    /**
      * Get all conversation IDs (for orphan detection during sync reconciliation).
      */
     @Query("SELECT conversationID FROM conversations WHERE isActive = 1")

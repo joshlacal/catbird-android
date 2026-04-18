@@ -35,6 +35,7 @@ import com.atproto.generated.BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem
 import com.atproto.generated.BlueCatbirdMlsChatRegisterDeviceInput
 import com.atproto.generated.BlueCatbirdMlsChatRegisterDeviceKeyPackageItem
 import com.atproto.generated.BlueCatbirdMlsChatRemoveDeviceInput
+import com.atproto.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
 import com.atproto.generated.BlueCatbirdMlsChatSendMessageInput
 import com.atproto.generated.getConvos
 import com.atproto.generated.getGroupState
@@ -48,6 +49,7 @@ import com.atproto.generated.listDevices
 import com.atproto.generated.publishKeyPackages
 import com.atproto.generated.registerDevice
 import com.atproto.generated.removeDevice
+import com.atproto.generated.reportRecoveryFailure
 import com.atproto.generated.sendMessage
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
@@ -131,6 +133,34 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearRejoinFlag(conversationId: String) = runBlocking {
         conversationDao.markHealthy(conversationId)
+    }
+
+    override fun markResetPending(
+        conversationId: String,
+        newGroupIdHex: String,
+        resetGeneration: Int,
+        notifiedAtMs: Long,
+    ) = runBlocking {
+        // Called by Rust `handle_group_reset` when a server-initiated reset
+        // lands. Flip resetPending and persist the advertised generation so the
+        // next reconciler tick observes the same gen and the polling-path
+        // auto-flag is consistent with the SSE/handle_group_reset path.
+        // TODO(handle_group_reset UniFFI export wiring): once the GroupReset
+        // event handler on the SSE side calls into Rust's handle_group_reset,
+        // this callback will carry `newGroupIdHex` which we currently drop —
+        // add a column on ConversationEntity to persist the pending target.
+        Timber.i(
+            "markResetPending($conversationId): gen=$resetGeneration newGroupId=${newGroupIdHex.take(16)}…",
+        )
+        conversationDao.setResetPending(conversationId, true)
+        conversationDao.setLastKnownResetGeneration(conversationId, resetGeneration)
+    }
+
+    override fun clearResetPending(conversationId: String) = runBlocking {
+        // Rust's adopted-the-new-group signal. Leave lastKnownResetGeneration
+        // alone — the reconciler owns that; clearing here would cause a
+        // re-flag on the next sync if the server's gen hasn't been reobserved.
+        conversationDao.clearResetPending(conversationId)
     }
 
     override fun storeMessage(message: FfiMessage) = runBlocking {
@@ -788,6 +818,55 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
+    override fun reportRecoveryFailure(
+        convoId: String,
+        failureType: String,
+        epochAuthenticator: String?,
+    ) = runBlocking {
+        // TODO(ADR-002 A7 / task #26): pass epochAuthenticator once the
+        // lexicon regen lands the field on BlueCatbirdMlsChatReportRecoveryFailureInput.
+        val response = try {
+            atProtoClient.blue.catbird.mlschat.reportRecoveryFailure(
+                BlueCatbirdMlsChatReportRecoveryFailureInput(
+                    convoId = convoId,
+                    failureType = failureType,
+                )
+            )
+        } catch (e: Throwable) {
+            Timber.e(e, "reportRecoveryFailure($convoId, $failureType) threw during HTTP call")
+            throw e
+        }
+
+        val code = response.responseCode
+        val output = response.data
+        when {
+            code == 200 && output != null -> {
+                Timber.i(
+                    "reportRecoveryFailure($convoId, $failureType): recorded=${output.recorded} " +
+                        "autoReset=${output.autoResetTriggered} count=${output.failureCount}/${output.memberCount}",
+                )
+            }
+            code == 403 -> {
+                // NotMember — local state is stale. Treat as Ok per dispatch:
+                // the orchestrator should not retry; recovery is already terminal.
+                Timber.w(
+                    "reportRecoveryFailure($convoId): HTTP 403 (NotMember) — stale membership, " +
+                        "treating as recorded body=${response.errorBody}",
+                )
+            }
+            else -> {
+                Timber.e(
+                    "reportRecoveryFailure($convoId, $failureType): HTTP $code body=${response.errorBody}",
+                )
+                throw OrchestratorBridgeException.ServerException(
+                    code.toUShort(),
+                    response.errorBody ?: "",
+                )
+            }
+        }
+        Unit
+    }
+
     // ── OrchestratorCredentialCallback ──────────────────────────────────
 
     override fun storeSigningKey(userDid: String, keyData: ByteArray) =
@@ -840,8 +919,11 @@ class MLSPlatformLayer @Inject constructor(
         val existing = conversationDao.getConversation(convo.conversationId)
         val userDid = myDid ?: sessionManager.getSession()?.did ?: return
         val groupIdBytes = hexToBytes(convo.groupId) ?: convo.groupId.toByteArray()
+        val serverResetGeneration = convo.resetGeneration ?: 0
 
         if (existing == null) {
+            // New row from server: seed lastKnownResetGeneration with whatever
+            // the server currently reports so we don't false-flag on first sync.
             conversationDao.insertConversation(
                 ConversationEntity(
                     conversationID = convo.conversationId,
@@ -856,9 +938,23 @@ class MLSPlatformLayer @Inject constructor(
                     updatedAt = Date(),
                     lastMessageAt = lastMessageAt,
                     description = convo.metadata?.description,
+                    lastKnownResetGeneration = serverResetGeneration,
                 )
             )
         } else {
+            // Reset detection per spec §6.2 / §8.6: if the server bumped
+            // resetGeneration since we last synced, the admin (or the server's
+            // 67%-quorum auto-reset path) created a fresh MLS group. Flag
+            // RESET_PENDING so MLSRecoveryManager.runDeferredRecovery picks it
+            // up at the end of this sync cycle (spec §6.2 step 7).
+            if (serverResetGeneration > existing.lastKnownResetGeneration) {
+                Timber.w(
+                    "reset detected for ${convo.conversationId}: " +
+                        "gen ${existing.lastKnownResetGeneration} → $serverResetGeneration",
+                )
+                conversationDao.setResetPending(convo.conversationId, true)
+            }
+
             conversationDao.updateConversationServerFields(
                 conversationID = convo.conversationId,
                 groupId = groupIdBytes,
@@ -872,6 +968,17 @@ class MLSPlatformLayer @Inject constructor(
                 lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
                 description = convo.metadata?.description ?: existing.description,
             )
+
+            // Persist the observed generation separately from the resetPending
+            // flip so we won't re-flag on the next reconciler tick. clearing
+            // of resetPending is the recovery manager's responsibility once
+            // the rejoin lands (see MLSRecoveryManager.kt:53).
+            if (serverResetGeneration != existing.lastKnownResetGeneration) {
+                conversationDao.setLastKnownResetGeneration(
+                    conversationID = convo.conversationId,
+                    generation = serverResetGeneration,
+                )
+            }
         }
 
         // Re-insert members (full refresh each sync to catch add/remove).
