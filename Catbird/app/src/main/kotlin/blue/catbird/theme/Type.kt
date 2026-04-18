@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import blue.catbird.R
 
@@ -30,9 +31,16 @@ private fun robotoFlex(
     )
 )
 
-// Headline families — extra expanded, bold
-private val HeadlineLargeFamily = robotoFlex(weight = 700, width = 140f, opticalSize = 32f)
-private val HeadlineMediumFamily = robotoFlex(weight = 700, width = 140f, opticalSize = 28f)
+// Display family — extended width (125%) per the editorial-signature
+// intent in docs/brand/DESIGN_SYSTEM.md §5.2. Use this for page-level
+// titles only (Timeline, Following, Messages, Notifications, Search).
+private val DisplayFamily = robotoFlex(weight = 800, width = 125f, opticalSize = 36f)
+
+// Headline families — default width (100%) per the editorial-signature
+// intent. Reconciled from 140% to match the spec: only `display` gets
+// extended width; `headline` and below are normal width.
+private val HeadlineLargeFamily = robotoFlex(weight = 700, width = 100f, opticalSize = 32f)
+private val HeadlineMediumFamily = robotoFlex(weight = 700, width = 100f, opticalSize = 28f)
 
 // Title families — expanded
 private val TitleLargeFamily = robotoFlex(weight = 600, width = 130f, opticalSize = 22f)
@@ -49,6 +57,13 @@ private val LabelMediumFamily = robotoFlex(weight = 500, width = 100f, grade = 5
 private val LabelSmallFamily = robotoFlex(weight = 500, width = 100f, grade = 50f)
 
 val CatbirdTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = DisplayFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-0.02).em,
+    ),
     headlineLarge = TextStyle(
         fontFamily = HeadlineLargeFamily,
         fontWeight = FontWeight.Bold,

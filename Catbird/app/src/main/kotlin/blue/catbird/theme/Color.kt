@@ -2,15 +2,20 @@ package blue.catbird.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Accent seed colors (for manual override, bypassing dynamic color)
+// Accent seed colors (for manual override, bypassing dynamic color).
+// Values mirror docs/brand/tokens/Color.pkl (the Pkl-generated types under
+// blue.catbird.brand are the authoritative source; these literals are here
+// because the `seed` property is consumed by static Compose initializers
+// that can't yet load from AssetManager. See blue.catbird.brand.Brand for
+// the runtime-loaded typed access pattern.)
 enum class AccentColor(val seed: Color) {
-    Bluesky(Color(0xFF3B82F6)),
-    Twilight(Color(0xFF6366F1)),
-    Lavender(Color(0xFFA78BFA)),
-    Sunrise(Color(0xFFF97316)),
-    Aurora(Color(0xFF14B8A6)),
-    Dusk(Color(0xFFEC4899)),
-    Midnight(Color(0xFF1E3A5F)),
+    Catbird(Color(0xFF143F9C)),   // renamed from Bluesky; brand primary
+    Twilight(Color(0xFF5856D6)),
+    Lavender(Color(0xFF9B72CF)),
+    Sunrise(Color(0xFFFF955E)),
+    Aurora(Color(0xFF30B0AE)),
+    Dusk(Color(0xFFD66091)),
+    Midnight(Color(0xFF3154A5)),
 }
 
 enum class DarkThemeMode {
@@ -31,6 +36,6 @@ val TrueBlackSurfaceContainer = Color(0xFF121212)
 val TrueBlackSurfaceContainerHigh = Color(0xFF1A1A1A)
 
 // Chat bubble colors
-val SentBubble = Color(0xFF3B82F6)
+val SentBubble = Color(0xFF143F9C)  // Catbird brand primary
 val ReceivedBubbleDim = Color(0xFF2A2D36)
 val ReceivedBubbleTrueBlack = Color(0xFF1A1A1A)
