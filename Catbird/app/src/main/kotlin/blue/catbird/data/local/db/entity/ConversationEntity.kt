@@ -55,7 +55,9 @@ data class ConversationEntity(
 
     val unrecoverableLocal: Boolean = false,
 
-    val rejoinAttempts: Int = 0
+    val rejoinAttempts: Int = 0,
+
+    val lastKnownResetGeneration: Int = 0
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

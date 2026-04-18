@@ -50,7 +50,14 @@ class MLSRecoveryManager @Inject constructor(
             try {
                 Timber.i("Processing reset for ${conversation.conversationID}")
                 bridge.rejoinConversation(conversation.conversationID)
-                conversationDao.clearResetPending(conversation.conversationID)
+                // Clear resetPending AND pin the generation we just processed
+                // so the next reconciler tick doesn't re-flag against the same
+                // reset. lastKnownResetGeneration was persisted by the
+                // reconciler when RESET_PENDING was raised.
+                conversationDao.clearResetPendingAt(
+                    conversationID = conversation.conversationID,
+                    generation = conversation.lastKnownResetGeneration,
+                )
                 conversationDao.markNeedsRejoin(conversation.conversationID, false)
                 conversationDao.setRejoinAttempts(conversation.conversationID, 0)
                 lastRejoinAttemptTime = System.currentTimeMillis()
