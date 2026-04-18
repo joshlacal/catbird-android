@@ -1,21 +1,21 @@
 package blue.catbird.theme
 
 import androidx.compose.ui.graphics.Color
+import blue.catbird.brand.BrandConstants
 
-// Accent seed colors (for manual override, bypassing dynamic color).
-// Values mirror docs/brand/tokens/Color.pkl (the Pkl-generated types under
-// blue.catbird.brand are the authoritative source; these literals are here
-// because the `seed` property is consumed by static Compose initializers
-// that can't yet load from AssetManager. See blue.catbird.brand.Brand for
-// the runtime-loaded typed access pattern.)
-enum class AccentColor(val seed: Color) {
-    Catbird(Color(0xFF143F9C)),   // renamed from Bluesky; brand primary
-    Twilight(Color(0xFF5856D6)),
-    Lavender(Color(0xFF9B72CF)),
-    Sunrise(Color(0xFFFF955E)),
-    Aurora(Color(0xFF30B0AE)),
-    Dusk(Color(0xFFD66091)),
-    Midnight(Color(0xFF3154A5)),
+// Accent seed colors. Values come from the auto-generated BrandConstants
+// object (emitted by the postProcessBrandTokens Gradle task from
+// docs/brand/tokens/Catbird.pkl). Modifying this file should never be
+// required when token values change — regenerate and the Color literals
+// below update automatically.
+enum class AccentColor(val seed: Color, val dark: Color) {
+    Catbird (BrandConstants.CatbirdAccentLight,  BrandConstants.CatbirdAccentDark),
+    Twilight(BrandConstants.TwilightAccentLight, BrandConstants.TwilightAccentDark),
+    Lavender(BrandConstants.LavenderAccentLight, BrandConstants.LavenderAccentDark),
+    Sunrise (BrandConstants.SunriseAccentLight,  BrandConstants.SunriseAccentDark),
+    Aurora  (BrandConstants.AuroraAccentLight,   BrandConstants.AuroraAccentDark),
+    Dusk    (BrandConstants.DuskAccentLight,     BrandConstants.DuskAccentDark),
+    Midnight(BrandConstants.MidnightAccentLight, BrandConstants.MidnightAccentDark),
 }
 
 enum class DarkThemeMode {
@@ -35,7 +35,8 @@ val TrueBlackBackground = Color(0xFF000000)
 val TrueBlackSurfaceContainer = Color(0xFF121212)
 val TrueBlackSurfaceContainerHigh = Color(0xFF1A1A1A)
 
-// Chat bubble colors
-val SentBubble = Color(0xFF143F9C)  // Catbird brand primary
+// Chat bubble colors — sent-message bubble uses the brand primary from
+// the generated BrandConstants. See Catbird.pkl for the source of truth.
+val SentBubble: Color = BrandConstants.CatbirdAccentLight
 val ReceivedBubbleDim = Color(0xFF2A2D36)
 val ReceivedBubbleTrueBlack = Color(0xFF1A1A1A)

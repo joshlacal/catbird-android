@@ -165,21 +165,93 @@ android {
         }
     }
 
-    // Generated Catbird brand token sources (from docs/brand/tokens/*.pkl)
-    sourceSets["main"].kotlin.srcDirs("build/generated/source/brand/main/kotlin")
+    // Pkl-generated Catbird brand token sources. pkl-codegen-kotlin emits
+    // `<out>/kotlin/<package>/*.kt` + `<out>/resources/META-INF/...` (Maven
+    // convention), so the output root is .../brand/main and srcDirs points
+    // at .../brand/main/kotlin.
+    sourceSets["main"].kotlin.srcDirs(
+        "build/generated/source/brand/main/kotlin"
+    )
 }
 
-// Regenerate brand tokens from ../../docs/brand/tokens/Catbird.pkl.
-// Requires pkl-codegen-kotlin on PATH; see scripts/generate-brand.sh for install.
-tasks.register<Exec>("generateBrand") {
+// Catbird design-system tokens.
+//
+// pkl-codegen-kotlin emits typed Kotlin data classes from docs/brand/
+// tokens/*.pkl into build/generated/source/brand/main/kotlin/blue/catbird/
+// brand/. `pkl eval` produces the JSON snapshot bundled as an asset so
+// the app can load tokens at runtime without shipping the Pkl evaluator
+// (which does not run on ART — see apple/pkl#229).
+//
+// We don't use the `org.pkl-lang` Gradle plugin because its code
+// generator spec requires a Java `SourceSet` (from the Java plugin),
+// which Android's AGP doesn't expose through the same API. Calling the
+// CLIs directly via Exec tasks is the straightforward path.
+//
+// Post-processing adds @Serializable to the generated data classes
+// (pkl-codegen-kotlin has no kotlinx-serialization emitter) and writes
+// BrandConstants.kt — compile-time Color vals from tokens.json, used
+// as AccentColor enum seeds.
+val tokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens")
+val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
+val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
+val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")
+
+val generateBrandKotlin by tasks.registering(Exec::class) {
+    description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
     workingDir = rootProject.projectDir
-    commandLine("bash", "${rootProject.projectDir}/scripts/generate-brand.sh")
-    inputs.dir("${rootProject.projectDir}/../../docs/brand/tokens")
-    outputs.dir("${project.projectDir}/build/generated/source/brand/main/kotlin")
-    outputs.file("${project.projectDir}/src/main/assets/brand/tokens.json")
+    // pkl-codegen-kotlin emits <out>/kotlin/<pkg>/*.kt so we pass the
+    // parent directory and let it create the kotlin/ subfolder.
+    val outputRoot = brandOutputRoot.get().asFile
+    doFirst {
+        outputRoot.deleteRecursively()
+        outputRoot.mkdirs()
+    }
+    commandLine(
+        "pkl-codegen-kotlin",
+        "--working-dir", rootProject.projectDir.absolutePath,
+        "--rename", "catbird=blue.catbird.brand",
+        "-o", outputRoot.absolutePath,
+        "${tokensDir}/Color.pkl",
+        "${tokensDir}/Space.pkl",
+        "${tokensDir}/Radius.pkl",
+        "${tokensDir}/Type.pkl",
+        "${tokensDir}/Motion.pkl",
+        "${tokensDir}/Material.pkl",
+    )
+    inputs.dir(tokensDir)
+    outputs.dir(outputRoot)
 }
 
-tasks.named("preBuild") { dependsOn("generateBrand") }
+val generateBrandJson by tasks.registering(Exec::class) {
+    description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
+    workingDir = rootProject.projectDir
+    val outputFile = brandAssetDir.file("tokens.json").asFile
+    doFirst { outputFile.parentFile.mkdirs() }
+    commandLine(
+        "sh", "-c",
+        "pkl eval --format json '${tokensDir}/Catbird.pkl' > '${outputFile.absolutePath}'"
+    )
+    inputs.dir(tokensDir)
+    outputs.file(outputFile)
+}
+
+val postProcessBrandTokens by tasks.registering(Exec::class) {
+    description = "Inject @Serializable + emit BrandConstants.kt"
+    dependsOn(generateBrandKotlin, generateBrandJson)
+    workingDir = rootProject.projectDir
+    commandLine(
+        "python3",
+        "${rootProject.projectDir}/scripts/post-process-brand.py",
+        brandPkgDir.get().asFile.absolutePath,
+        brandAssetDir.file("tokens.json").asFile.absolutePath,
+    )
+    inputs.file(brandAssetDir.file("tokens.json"))
+    outputs.file(brandPkgDir.map { it.file("BrandConstants.kt") })
+}
+
+tasks.named("preBuild") {
+    dependsOn(postProcessBrandTokens)
+}
 
 dependencies {
     // Desugaring for Java 8+ APIs
