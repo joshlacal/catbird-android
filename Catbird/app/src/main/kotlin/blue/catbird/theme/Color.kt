@@ -8,14 +8,30 @@ import blue.catbird.brand.BrandConstants
 // docs/brand/tokens/Catbird.pkl). Modifying this file should never be
 // required when token values change — regenerate and the Color literals
 // below update automatically.
-enum class AccentColor(val seed: Color, val dark: Color) {
-    Catbird (BrandConstants.CatbirdAccentLight,  BrandConstants.CatbirdAccentDark),
-    Twilight(BrandConstants.TwilightAccentLight, BrandConstants.TwilightAccentDark),
-    Lavender(BrandConstants.LavenderAccentLight, BrandConstants.LavenderAccentDark),
-    Sunrise (BrandConstants.SunriseAccentLight,  BrandConstants.SunriseAccentDark),
-    Aurora  (BrandConstants.AuroraAccentLight,   BrandConstants.AuroraAccentDark),
-    Dusk    (BrandConstants.DuskAccentLight,     BrandConstants.DuskAccentDark),
-    Midnight(BrandConstants.MidnightAccentLight, BrandConstants.MidnightAccentDark),
+//
+// `seed` and `dark` are chrome/fill colors (AA-large). `text` and
+// `textDark` are the AA-normal text-safe derivations — use those for
+// inline links, @mentions, hashtags.
+enum class AccentColor(
+    val seed: Color,
+    val dark: Color,
+    val text: Color,
+    val textDark: Color,
+) {
+    Catbird (BrandConstants.CatbirdAccentLight,  BrandConstants.CatbirdAccentDark,
+             BrandConstants.CatbirdAccentText,   BrandConstants.CatbirdAccentTextDark),
+    Twilight(BrandConstants.TwilightAccentLight, BrandConstants.TwilightAccentDark,
+             BrandConstants.TwilightAccentText,  BrandConstants.TwilightAccentTextDark),
+    Lavender(BrandConstants.LavenderAccentLight, BrandConstants.LavenderAccentDark,
+             BrandConstants.LavenderAccentText,  BrandConstants.LavenderAccentTextDark),
+    Sunrise (BrandConstants.SunriseAccentLight,  BrandConstants.SunriseAccentDark,
+             BrandConstants.SunriseAccentText,   BrandConstants.SunriseAccentTextDark),
+    Aurora  (BrandConstants.AuroraAccentLight,   BrandConstants.AuroraAccentDark,
+             BrandConstants.AuroraAccentText,    BrandConstants.AuroraAccentTextDark),
+    Dusk    (BrandConstants.DuskAccentLight,     BrandConstants.DuskAccentDark,
+             BrandConstants.DuskAccentText,      BrandConstants.DuskAccentTextDark),
+    Midnight(BrandConstants.MidnightAccentLight, BrandConstants.MidnightAccentDark,
+             BrandConstants.MidnightAccentText,  BrandConstants.MidnightAccentTextDark),
 }
 
 enum class DarkThemeMode {
