@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.theme.accentTextColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -248,7 +249,7 @@ private fun MemberRow(
                     Text(
                         "Admin",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = accentTextColor(),
                     )
                 }
             }
