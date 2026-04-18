@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 val LocalDarkThemeMode = staticCompositionLocalOf { DarkThemeMode.Dim }
-val LocalAccentColor = staticCompositionLocalOf { AccentColor.Bluesky }
+val LocalAccentColor = staticCompositionLocalOf { AccentColor.Catbird }
 
 private val BlueSkyDarkScheme = darkColorScheme(
     primary = Color(0xFF7FB8FF),
@@ -39,7 +39,7 @@ private val BlueSkyLightScheme = lightColorScheme(
 fun CatbirdTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     darkThemeMode: DarkThemeMode = DarkThemeMode.Dim,
-    accentColor: AccentColor = AccentColor.Bluesky,
+    accentColor: AccentColor = AccentColor.Catbird,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
