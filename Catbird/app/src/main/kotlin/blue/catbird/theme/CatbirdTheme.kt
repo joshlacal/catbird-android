@@ -9,16 +9,30 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import blue.catbird.brand.BrandConstants
 
 val LocalDarkThemeMode = staticCompositionLocalOf { DarkThemeMode.Dim }
 val LocalAccentColor = staticCompositionLocalOf { AccentColor.Catbird }
 
+/** Mode-adaptive accent color for inline text (links, @mentions, hashtags,
+ *  unread indicators). Reads the current AccentColor palette and picks
+ *  `text` or `textDark` based on the rendered surface's luminance. */
+@Composable
+@ReadOnlyComposable
+fun accentTextColor(): Color {
+    val palette = LocalAccentColor.current
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    return if (isLight) palette.text else palette.textDark
+}
+
 private val BlueSkyDarkScheme = darkColorScheme(
-    primary = Color(0xFF7FB8FF),
-    onPrimary = Color(0xFF003060),
+    primary = BrandConstants.CatbirdAccentDark,
+    onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF004787),
     onPrimaryContainer = Color(0xFFD1E4FF),
     secondary = Color(0xFFBBC7DB),
@@ -29,7 +43,7 @@ private val BlueSkyDarkScheme = darkColorScheme(
 )
 
 private val BlueSkyLightScheme = lightColorScheme(
-    primary = Color(0xFF3B82F6),
+    primary = BrandConstants.CatbirdAccentLight,
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFD1E4FF),
     onPrimaryContainer = Color(0xFF001D36),

@@ -35,6 +35,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.TitleMediumEmphasized
 import blue.catbird.ui.components.AvatarImage
 
@@ -155,7 +156,7 @@ private fun ConversationRow(
                     Text(
                         text = time,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (hasUnread) MaterialTheme.colorScheme.primary
+                        color = if (hasUnread) accentTextColor()
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

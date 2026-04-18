@@ -55,6 +55,7 @@ import blue.catbird.domain.model.ProfileView
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
+import blue.catbird.theme.accentTextColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -335,7 +336,7 @@ private fun TrendingRow(
                     Text(
                         cat,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = accentTextColor(),
                     )
                 }
             }

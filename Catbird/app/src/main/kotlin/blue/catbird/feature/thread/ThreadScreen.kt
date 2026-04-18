@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.theme.accentTextColor
 import com.atproto.generated.AppBskyFeedDefsPostView
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -441,7 +442,7 @@ private fun ReplySliceItem(
                 Text(
                     "Continue thread \u203A",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = accentTextColor(),
                 )
             }
         }
