@@ -164,7 +164,22 @@ android {
             excludes += "/META-INF/NOTICE*"
         }
     }
+
+    // Generated Catbird brand token sources (from docs/brand/tokens/*.pkl)
+    sourceSets["main"].kotlin.srcDirs("build/generated/source/brand/main/kotlin")
 }
+
+// Regenerate brand tokens from ../../docs/brand/tokens/Catbird.pkl.
+// Requires pkl-codegen-kotlin on PATH; see scripts/generate-brand.sh for install.
+tasks.register<Exec>("generateBrand") {
+    workingDir = rootProject.projectDir
+    commandLine("bash", "${rootProject.projectDir}/scripts/generate-brand.sh")
+    inputs.dir("${rootProject.projectDir}/../../docs/brand/tokens")
+    outputs.dir("${project.projectDir}/build/generated/source/brand/main/kotlin")
+    outputs.file("${project.projectDir}/src/main/assets/brand/tokens.json")
+}
+
+tasks.named("preBuild") { dependsOn("generateBrand") }
 
 dependencies {
     // Desugaring for Java 8+ APIs
