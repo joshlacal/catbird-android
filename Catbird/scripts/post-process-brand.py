@@ -87,8 +87,10 @@ def emit_brand_constants(out_file: pathlib.Path, tokens_json: pathlib.Path) -> N
     ]
     for name, pal in palettes:
         cap = name.capitalize()
-        lines.append(f"    val {cap}AccentLight = Color({long_literal(pal['accentLight'])})")
-        lines.append(f"    val {cap}AccentDark  = Color({long_literal(pal['accentDark'])})")
+        lines.append(f"    val {cap}AccentLight    = Color({long_literal(pal['accentLight'])})")
+        lines.append(f"    val {cap}AccentDark     = Color({long_literal(pal['accentDark'])})")
+        lines.append(f"    val {cap}AccentText     = Color({long_literal(pal['accentText'])})")
+        lines.append(f"    val {cap}AccentTextDark = Color({long_literal(pal['accentTextDark'])})")
     lines.extend([
         "",
         "    // Semantic colors — identical across palettes.",
