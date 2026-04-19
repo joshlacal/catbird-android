@@ -368,8 +368,8 @@ class MLSPlatformLayer @Inject constructor(
                 convoId = convoId,
                 action = "addMembers",
                 memberDids = memberDids.map { DID.parse(it) },
-                commit = Bytes(commitData),
-                welcome = welcomeData?.let { Bytes(it) },
+                commit = Base64.encodeToString(commitData, Base64.NO_WRAP),
+                welcome = welcomeData?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
                 groupInfo = null,
                 keyPackageHashes = null,
                 deviceId = null,
@@ -644,7 +644,7 @@ class MLSPlatformLayer @Inject constructor(
                 memberDids = null,
                 commit = null,
                 welcome = null,
-                groupInfo = Bytes(groupInfo),
+                groupInfo = Base64.encodeToString(groupInfo, Base64.NO_WRAP),
                 keyPackageHashes = null,
                 deviceId = null,
                 pendingAdditionId = null,
@@ -781,14 +781,14 @@ class MLSPlatformLayer @Inject constructor(
                     convoId = convoId,
                     action = "externalCommit",
                     memberDids = null,
-                    commit = Bytes(commitData),
+                    commit = Base64.encodeToString(commitData, Base64.NO_WRAP),
                     welcome = null,
-                    groupInfo = groupInfo?.let { Bytes(it) },
+                    groupInfo = groupInfo?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
                     keyPackageHashes = null,
                     deviceId = null,
                     pendingAdditionId = null,
                     idempotencyKey = idemKey,
-                    confirmationTag = confTagBytes?.let { Bytes(it) },
+                    confirmationTag = confTagBytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
                 )
             )
         } catch (e: Throwable) {
@@ -823,13 +823,12 @@ class MLSPlatformLayer @Inject constructor(
         failureType: String,
         epochAuthenticator: String?,
     ) = runBlocking {
-        // TODO(ADR-002 A7 / task #26): pass epochAuthenticator once the
-        // lexicon regen lands the field on BlueCatbirdMlsChatReportRecoveryFailureInput.
         val response = try {
             atProtoClient.blue.catbird.mlschat.reportRecoveryFailure(
                 BlueCatbirdMlsChatReportRecoveryFailureInput(
                     convoId = convoId,
                     failureType = failureType,
+                    epochAuthenticator = epochAuthenticator,
                 )
             )
         } catch (e: Throwable) {
