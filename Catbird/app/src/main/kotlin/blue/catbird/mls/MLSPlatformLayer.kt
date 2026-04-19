@@ -368,8 +368,8 @@ class MLSPlatformLayer @Inject constructor(
                 convoId = convoId,
                 action = "addMembers",
                 memberDids = memberDids.map { DID.parse(it) },
-                commit = Base64.encodeToString(commitData, Base64.NO_WRAP),
-                welcome = welcomeData?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
+                commit = Bytes(commitData),
+                welcome = welcomeData?.let { Bytes(it) },
                 groupInfo = null,
                 keyPackageHashes = null,
                 deviceId = null,
@@ -432,13 +432,22 @@ class MLSPlatformLayer @Inject constructor(
         Unit
     }
 
-    override fun getMessages(convoId: String, cursor: String?, limit: UInt): FfiMessagesPage = runBlocking {
+    override fun getMessages(
+        convoId: String,
+        cursor: String?,
+        limit: UInt,
+        messageType: String?,
+        fromEpoch: UInt?,
+        toEpoch: UInt?,
+    ): FfiMessagesPage = runBlocking {
         val response = atProtoClient.blue.catbird.mlschat.getMessages(
             BlueCatbirdMlsChatGetMessagesParameters(
                 convoId = convoId,
                 limit = limit.toInt(),
                 sinceSeq = cursor?.toIntOrNull(),
-                type = "all",
+                type = messageType,
+                fromEpoch = fromEpoch?.toInt(),
+                toEpoch = toEpoch?.toInt(),
             )
         )
         val output = response.data
@@ -644,7 +653,7 @@ class MLSPlatformLayer @Inject constructor(
                 memberDids = null,
                 commit = null,
                 welcome = null,
-                groupInfo = Base64.encodeToString(groupInfo, Base64.NO_WRAP),
+                groupInfo = Bytes(groupInfo),
                 keyPackageHashes = null,
                 deviceId = null,
                 pendingAdditionId = null,
@@ -781,14 +790,14 @@ class MLSPlatformLayer @Inject constructor(
                     convoId = convoId,
                     action = "externalCommit",
                     memberDids = null,
-                    commit = Base64.encodeToString(commitData, Base64.NO_WRAP),
+                    commit = Bytes(commitData),
                     welcome = null,
-                    groupInfo = groupInfo?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
+                    groupInfo = groupInfo?.let { Bytes(it) },
                     keyPackageHashes = null,
                     deviceId = null,
                     pendingAdditionId = null,
                     idempotencyKey = idemKey,
-                    confirmationTag = confTagBytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
+                    confirmationTag = confTagBytes?.let { Bytes(it) },
                 )
             )
         } catch (e: Throwable) {
