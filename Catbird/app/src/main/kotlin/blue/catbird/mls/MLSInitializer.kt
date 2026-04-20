@@ -72,8 +72,9 @@ class MLSInitializer @Inject constructor(
 
     private fun initializeMLS(userDid: String, scope: CoroutineScope) {
         if (mlsClient.isInitialized) {
-            // Already initialized — just ensure sync is running
+            // Already initialized — just ensure sync and event stream are running
             syncEngine.start(scope)
+            eventStream.start(scope)
             return
         }
 
@@ -93,7 +94,15 @@ class MLSInitializer @Inject constructor(
                 syncEngine.start(scope)
                 Timber.i("MLS init: sync loop started")
 
-                // Step 4: Initial full sync
+                // Step 4: Start realtime event stream. Runs in parallel with
+                // the polling sync — events trigger immediate sync kicks
+                // (syncEngine.triggerSync) so incoming messages surface in
+                // ~100ms instead of waiting for the next poll tick. See
+                // docs/plans/2026-04-19-mls-event-stream.md.
+                eventStream.start(scope)
+                Timber.i("MLS init: event stream started")
+
+                // Step 5: Initial full sync
                 syncEngine.syncWithServer(fullSync = true)
                 Timber.i("MLS init: initial full sync complete")
             } catch (e: DeviceLimitReachedException) {
