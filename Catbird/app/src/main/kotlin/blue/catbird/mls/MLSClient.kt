@@ -25,6 +25,12 @@ class MLSClient @Inject constructor(
     private var currentUserDid: String? = null
     private var mlsContext: MlsContext? = null
     private var clientBridge: CatbirdClientBridge? = null
+    // OrchestratorBridge is a parallel FFI handle exposing a narrower, more
+    // recent surface (handleGroupReset, reportUnrecoverableLocal) that isn't
+    // on CatbirdClientBridge. Constructed alongside with the same callbacks
+    // so both route to the same MLSPlatformLayer singleton. See
+    // MLSRecoveryManager Phase 1 / #61 for usage.
+    private var orchestratorBridge: OrchestratorBridge? = null
     private var reconciledForDid: String? = null
 
     private val reconcileScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -77,8 +83,17 @@ class MLSClient @Inject constructor(
             config = config,
         )
 
+        val orchestrator = OrchestratorBridge(
+            mlsContext = context,
+            storage = platformLayer,
+            apiClient = platformLayer,
+            credentials = platformLayer,
+            config = config,
+        )
+
         this.mlsContext = context
         this.clientBridge = bridge
+        this.orchestratorBridge = orchestrator
         this.currentUserDid = userDid
 
         Timber.i("MLS context created for user ${didHash.take(8)}...")
@@ -100,14 +115,19 @@ class MLSClient @Inject constructor(
     fun getClientBridge(): CatbirdClientBridge =
         clientBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
 
+    fun getOrchestrator(): OrchestratorBridge =
+        orchestratorBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+
     fun getContext(): MlsContext =
         mlsContext ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
 
     @Synchronized
     fun shutdown() {
         clientBridge?.shutdown()
+        orchestratorBridge?.close()
         mlsContext?.close()
         clientBridge = null
+        orchestratorBridge = null
         mlsContext = null
         currentUserDid = null
         reconciledForDid = null
