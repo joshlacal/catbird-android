@@ -8,13 +8,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Spec §8: Recovery State Machine.
+ * Spec §8: Recovery State Machine — platform-side driver for RESET_PENDING.
  *
- * States: HEALTHY, NEEDS_REJOIN, UNRECOVERABLE_LOCAL, RESET_PENDING
- * (persisted to Room via ConversationEntity flags)
+ * Since task #58 landed, the Rust orchestrator sync loop owns commit merging
+ * (merge_incoming_commit on HTTP catch-up) and exhaustion escalation (via
+ * report_recovery_failure). Platform responsibilities here are narrow:
+ *   - Phase 1 (server-initiated reset): call handleGroupReset on the
+ *     OrchestratorBridge so Rust can adopt the server's new group_id.
+ *   - Phase 2 (client-detected NEEDS_REJOIN): deleted. The Rust side already
+ *     retries merges and escalates; the platform only observes the
+ *     needsRejoin flag for UI/health surfacing.
  *
- * External Commits ONLY happen here (deferred recovery) or in missing-group
- * inline recovery. NEVER in send path.
+ * Room flags still set by Rust via OrchestratorStorageCallback remain
+ * load-bearing for UI (ConversationHealth) and shouldn't be removed.
  */
 @Singleton
 class MLSRecoveryManager @Inject constructor(
@@ -23,9 +29,7 @@ class MLSRecoveryManager @Inject constructor(
     private val sessionManager: SessionManager,
 ) {
     companion object {
-        const val MAX_REJOIN_ATTEMPTS = 3
         const val MIN_REJOIN_INTERVAL_MS = 30_000L // Global, across ALL conversations
-        val REJOIN_BACKOFF_MS = longArrayOf(30_000, 120_000, 600_000) // 30s, 2m, 10m
         const val DEFERRED_PAUSE_MS = 200L // Between conversations
 
         /**
@@ -48,7 +52,6 @@ class MLSRecoveryManager @Inject constructor(
     suspend fun runDeferredRecovery() {
         if (!mlsClient.isInitialized) return
         val userDid = sessionManager.getSession()?.did ?: return
-        val bridge = mlsClient.getClientBridge()
         val orchestrator = mlsClient.getOrchestrator()
 
         // Phase 1: Server-initiated resets (highest priority)
@@ -107,81 +110,33 @@ class MLSRecoveryManager @Inject constructor(
             delay(DEFERRED_PAUSE_MS)
         }
 
-        // Phase 2: Client-detected recovery
-        val needsRejoin = conversationDao.getNeedsRejoinConversations(userDid)
-        for (conversation in needsRejoin) {
-            if (!canAttemptRejoin()) break
-            if (conversation.rejoinAttempts >= MAX_REJOIN_ATTEMPTS) {
-                conversationDao.setUnrecoverableLocal(conversation.conversationID, true)
-                conversationDao.markNeedsRejoin(conversation.conversationID, false)
-                Timber.w("${conversation.conversationID} is unrecoverable after $MAX_REJOIN_ATTEMPTS attempts")
-                continue
-            }
-
-            // Check per-conversation backoff
-            val backoffMs = REJOIN_BACKOFF_MS.getOrElse(conversation.rejoinAttempts) {
-                REJOIN_BACKOFF_MS.last()
-            }
-            val rejoinRequestedAt = conversation.rejoinRequestedAt?.time ?: 0L
-            if (System.currentTimeMillis() - rejoinRequestedAt < backoffMs) continue
-
-            try {
-                // TODO(#54): rejoinConversation was removed from the UniFFI
-                // surface by #43. #54 will migrate NEEDS_REJOIN recovery onto
-                // the new stage_commit/confirm_commit/discard flow. For now,
-                // skip the auto-rejoin so the build compiles; the flag stays
-                // set and the deferred loop will re-enter on the next sync
-                // cycle when #54 has landed.
-                Timber.w(
-                    "Needs rejoin for ${conversation.conversationID} " +
-                        "(attempt ${conversation.rejoinAttempts + 1}) — " +
-                        "auto-rejoin stubbed pending #54.",
-                )
-                lastRejoinAttemptTime = System.currentTimeMillis()
-            } catch (e: Exception) {
-                val retryAfterMs = extractRetryAfterMs(e)
-                if (retryAfterMs != null) {
-                    // HTTP 429 — the Rust orchestrator's RecoveryTracker (or
-                    // the server's per-convo rate limiter) rejected this
-                    // attempt before it was even sent. Mirror the Rust-side
-                    // semantics (recovery.rs:861): do NOT burn an attempt
-                    // slot, since no External Commit was attempted. Project
-                    // lastRejoinAttemptTime forward so the next sync tick
-                    // honors the server's retry window instead of the 30s
-                    // floor, and leave rejoinAttempts unchanged so MAX_ATTEMPTS
-                    // cannot tip this conversation into UNRECOVERABLE_LOCAL
-                    // from cooldowns alone.
-                    Timber.w(
-                        "Rejoin rate-limited for ${conversation.conversationID} " +
-                            "(attempt ${conversation.rejoinAttempts + 1}/$MAX_REJOIN_ATTEMPTS) — " +
-                            "server asked to wait ${retryAfterMs}ms. Not counting as a failed attempt.",
-                    )
-                    lastRejoinAttemptTime = System.currentTimeMillis() +
-                        (retryAfterMs - MIN_REJOIN_INTERVAL_MS).coerceAtLeast(0L)
-                } else {
-                    conversationDao.setRejoinAttempts(
-                        conversation.conversationID,
-                        conversation.rejoinAttempts + 1,
-                    )
-                    lastRejoinAttemptTime = System.currentTimeMillis()
-                    Timber.e(e, "Rejoin failed for ${conversation.conversationID}")
-                }
-            }
-            delay(DEFERRED_PAUSE_MS)
-        }
+        // Phase 2 (client-detected NEEDS_REJOIN recovery) is intentionally
+        // deleted per tasks #43 / #58 / #61. The Rust orchestrator sync loop
+        // now owns:
+        //   - merge_incoming_commit on catch-up (sync.rs, task #58)
+        //   - escalation via report_recovery_failure after N retries
+        //     (orchestrator/recovery.rs, task #43)
+        // The needsRejoin flag still gets set by Rust via the markNeedsRejoin
+        // callback on OrchestratorStorageCallback — we honor it for UI/health
+        // surfacing (ConversationHealth design note) but do NOT act on it
+        // here. If local MLS state ends up permanently unrecoverable, Rust
+        // will surface that via its own reportRecoveryFailure pathway; the
+        // platform's escalation role is to call reportUnrecoverableLocal on
+        // the OrchestratorBridge when the user explicitly gives up, which is
+        // triggered from UI, not this deferred loop.
     }
 
     /**
-     * Inspect an exception from `bridge.rejoinConversation` and, if it
+     * Inspect an exception from `orchestrator.handleGroupReset` and, if it
      * represents an HTTP 429 from the gateway or the Rust RecoveryTracker's
      * cooldown path, return the requested retry-after interval in
      * milliseconds. Returns null for all other failure modes.
      *
      * Handles three shapes:
      *   - `OrchestratorBridgeException.ServerException(status=429, body=...)`
-     *     — the typed 429 that surfaces from `force_rejoin_unlocked` when
-     *     `commit_group_change` or another endpoint returned 429 with a
-     *     "Retry after N seconds." body (mls-ds/.../commit_group_change.rs:797).
+     *     — the typed 429 that surfaces when `commit_group_change` or another
+     *     endpoint returned 429 with a "Retry after N seconds." body
+     *     (mls-ds/.../commit_group_change.rs:797).
      *   - `OrchestratorBridgeException.Api(errorMessage="… status 429 …")` —
      *     429 wrapped as a generic API failure (older error path or a
      *     transport-layer rate-limit).
