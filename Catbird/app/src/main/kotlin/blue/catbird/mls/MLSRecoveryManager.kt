@@ -49,6 +49,7 @@ class MLSRecoveryManager @Inject constructor(
         if (!mlsClient.isInitialized) return
         val userDid = sessionManager.getSession()?.did ?: return
         val bridge = mlsClient.getClientBridge()
+        val orchestrator = mlsClient.getOrchestrator()
 
         // Phase 1: Server-initiated resets (highest priority)
         val resetPending = conversationDao.getResetPendingConversations(userDid)
@@ -58,18 +59,29 @@ class MLSRecoveryManager @Inject constructor(
                 break
             }
             try {
-                // TODO(#54): rejoinConversation was removed from the UniFFI
-                // surface by #43. Platform recovery must migrate to the new
-                // stage_commit/confirm_commit/discard flow (#33) and escalate
-                // via reportUnrecoverableLocal when exhausted. For now, skip
-                // the auto-rejoin so the build compiles; RESET_PENDING stays
-                // set, the UI will surface it (ConversationHealth design), and
-                // #54 will wire the real recovery path. See
-                // artifacts/team/20260416T214311Z-bootstrap/android/task-17-audit.md.
-                Timber.w(
-                    "Reset pending for ${conversation.conversationID} — " +
-                        "auto-rejoin stubbed pending #54; flag left set.",
+                // The reconciler writes the server's post-reset groupId into
+                // Room before this loop runs (MLSPlatformLayer.upsertConversationFromServerInitial),
+                // so ConversationEntity.groupId here is the new target group
+                // the server minted. handleGroupReset adopts it on the Rust
+                // side (mark_reset_pending → externalCommit under the hood)
+                // and returns when local MLS state is aligned.
+                val newGroupIdHex = conversation.groupId.toHex()
+                Timber.i(
+                    "Processing reset for ${conversation.conversationID} " +
+                        "→ group ${newGroupIdHex.take(16)}… " +
+                        "gen=${conversation.lastKnownResetGeneration}",
                 )
+                orchestrator.handleGroupReset(
+                    conversation.conversationID,
+                    newGroupIdHex,
+                    conversation.lastKnownResetGeneration,
+                )
+                conversationDao.clearResetPendingAt(
+                    conversationID = conversation.conversationID,
+                    generation = conversation.lastKnownResetGeneration,
+                )
+                conversationDao.markNeedsRejoin(conversation.conversationID, false)
+                conversationDao.setRejoinAttempts(conversation.conversationID, 0)
                 lastRejoinAttemptTime = System.currentTimeMillis()
             } catch (e: Exception) {
                 // Push the global cooldown forward even on failure so we don't
@@ -200,4 +212,9 @@ class MLSRecoveryManager @Inject constructor(
      */
     private fun canAttemptRejoin(): Boolean =
         System.currentTimeMillis() - lastRejoinAttemptTime >= MIN_REJOIN_INTERVAL_MS
+
+    // Matches the canonical FFI representation (lowercase hex, no separators).
+    // See MLSPlatformLayer.toFfiView for the inverse.
+    private fun ByteArray.toHex(): String =
+        joinToString("") { "%02x".format(it) }
 }
