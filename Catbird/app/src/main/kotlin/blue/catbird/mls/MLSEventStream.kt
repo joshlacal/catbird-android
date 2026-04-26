@@ -124,6 +124,31 @@ class MLSEventStream @Inject constructor(
     }
 
     /**
+     * Persist the server-announced reset target so `MLSRecoveryManager` can
+     * drive an External Commit against the *new* group_id rather than the
+     * now-tombstoned old one. Public for unit-test access — the dispatcher
+     * calls this and then triggers a sync.
+     *
+     * Note: we deliberately do not call `bridge.handleGroupReset` from here.
+     * `MLSPlatformLayer.markResetPending` remains the canonical recovery entry
+     * point; duplicating that side-effect would bypass the reconciler's
+     * lastKnownResetGeneration bookkeeping.
+     */
+    internal suspend fun handleGroupResetEvent(payload: MlsChatGroupResetEvent) {
+        Timber.w(
+            "MLSEventStream: groupResetEvent convo=${payload.convoId} " +
+                "newGroupId=${payload.newGroupId.take(16)}… " +
+                "gen=${payload.resetGeneration} — flagging reset_pending",
+        )
+        conversationDao.setResetPending(
+            conversationID = payload.convoId,
+            resetPending = true,
+            pendingNewGroupId = payload.newGroupId,
+            pendingResetGeneration = payload.resetGeneration,
+        )
+    }
+
+    /**
      * Route a realtime message. Events that imply new server state trigger an
      * immediate sync; UI-transient events (typing/reaction/read) are logged
      * and dropped pending a dedicated consumer.
@@ -186,23 +211,8 @@ class MLSEventStream @Inject constructor(
                 syncEngine.triggerSync(scope)
             }
             is MlsChatGroupResetEvent -> {
-                // Flip resetPending; MLSRecoveryManager.runDeferredRecovery
-                // phase 1 picks it up at the end of the next sync cycle.
-                //
-                // We do NOT call bridge.handleGroupReset directly here:
-                //   - MlsChatGroupResetEvent.newGroupId is nullable in the
-                //     petrel-kotlin type, but the FFI requires non-null.
-                //   - resetGeneration isn't carried on the event type.
-                //   - MLSPlatformLayer.markResetPending is already the
-                //     canonical DAO write path for reset state; duplicating
-                //     it here would bypass the reconciler's
-                //     lastKnownResetGeneration bookkeeping.
-                Timber.w(
-                    "MLSEventStream: groupResetEvent convo=${payload.convoId} " +
-                        "newGroupId=${payload.newGroupId?.take(16) ?: "null"}… — flagging reset_pending",
-                )
                 cursor = payload.cursor
-                conversationDao.setResetPending(payload.convoId, true)
+                handleGroupResetEvent(payload)
                 syncEngine.triggerSync(scope)
             }
             is MlsChatGroupInfoRefreshRequestedEvent -> {
