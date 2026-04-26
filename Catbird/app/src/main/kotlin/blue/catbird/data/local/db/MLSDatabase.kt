@@ -39,7 +39,7 @@ import java.security.KeyStore
         PendingMessageEntity::class,
         OwnCommitEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -57,6 +57,13 @@ abstract class MLSDatabase : RoomDatabase() {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `pendingNewGroupId` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `pendingResetGeneration` INTEGER DEFAULT NULL")
+            }
+        }
 
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -192,6 +199,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
                 )
                 .build()
         }

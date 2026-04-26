@@ -188,6 +188,30 @@ interface ConversationDao {
     @Query("UPDATE conversations SET resetPending = :resetPending, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun setResetPending(conversationID: String, resetPending: Boolean, updatedAt: java.util.Date = java.util.Date())
 
+    /**
+     * Flip resetPending and persist the new group_id + reset_generation that the
+     * server announced via `groupResetEvent`. The recovery loop reads
+     * `pendingNewGroupId` to drive the External Commit instead of the
+     * now-tombstoned `groupId` column.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = :resetPending,
+            pendingNewGroupId = :pendingNewGroupId,
+            pendingResetGeneration = :pendingResetGeneration,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+        """
+    )
+    suspend fun setResetPending(
+        conversationID: String,
+        resetPending: Boolean,
+        pendingNewGroupId: String?,
+        pendingResetGeneration: Int?,
+        updatedAt: java.util.Date = java.util.Date(),
+    )
+
     @Query("UPDATE conversations SET unrecoverableLocal = :unrecoverable, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun setUnrecoverableLocal(conversationID: String, unrecoverable: Boolean, updatedAt: java.util.Date = java.util.Date())
 

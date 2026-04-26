@@ -57,7 +57,11 @@ data class ConversationEntity(
 
     val rejoinAttempts: Int = 0,
 
-    val lastKnownResetGeneration: Int = 0
+    val lastKnownResetGeneration: Int = 0,
+
+    val pendingNewGroupId: String? = null,
+
+    val pendingResetGeneration: Int? = null
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
