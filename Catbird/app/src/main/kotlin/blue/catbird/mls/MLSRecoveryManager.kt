@@ -62,26 +62,44 @@ class MLSRecoveryManager @Inject constructor(
                 break
             }
             try {
-                // The reconciler writes the server's post-reset groupId into
-                // Room before this loop runs (MLSPlatformLayer.upsertConversationFromServerInitial),
-                // so ConversationEntity.groupId here is the new target group
-                // the server minted. handleGroupReset adopts it on the Rust
-                // side (mark_reset_pending → externalCommit under the hood)
-                // and returns when local MLS state is aligned.
-                val newGroupIdHex = conversation.groupId.toHex()
+                // Phase 3 (auto-reset task #11): adopt the server-announced
+                // newGroupId from the realtime groupResetEvent — written into
+                // pendingNewGroupId by MLSEventStream.handleGroupResetEvent
+                // (Phase 1 task #1). Falling back to conversation.groupId.toHex()
+                // covers two legacy shapes: (a) in-flight resets from the
+                // pre-Phase-1 build still on disk after upgrade, where
+                // pendingNewGroupId is null but the reconciler has already
+                // upserted the new groupId into ConversationEntity.groupId;
+                // (b) any defensive case where the event-stream write was
+                // missed but the reconciler's polling path flipped resetPending.
+                //
+                // handleGroupReset is the deprecated FFI alias kept for backward
+                // compat — it composes record_group_reset (which populates
+                // Rust's in-memory ConversationState::ResetPending the
+                // first-responder bootstrap reads from) and join_or_rejoin
+                // (which now drives try_first_responder_bootstrap when both
+                // Welcome and GroupInfo are absent post-reset). The deprecation
+                // note is about event-handler inline ECommit; this is the
+                // deferred-recovery loop, which is exactly where ECommit is
+                // supposed to happen.
+                val newGroupIdHex = conversation.pendingNewGroupId
+                    ?: conversation.groupId.toHex()
+                val resetGeneration = conversation.pendingResetGeneration
+                    ?: conversation.lastKnownResetGeneration
                 Timber.i(
                     "Processing reset for ${conversation.conversationID} " +
                         "→ group ${newGroupIdHex.take(16)}… " +
-                        "gen=${conversation.lastKnownResetGeneration}",
+                        "gen=$resetGeneration " +
+                        "(pendingNewGroupId=${conversation.pendingNewGroupId != null})",
                 )
                 orchestrator.handleGroupReset(
                     conversation.conversationID,
                     newGroupIdHex,
-                    conversation.lastKnownResetGeneration,
+                    resetGeneration,
                 )
                 conversationDao.clearResetPendingAt(
                     conversationID = conversation.conversationID,
-                    generation = conversation.lastKnownResetGeneration,
+                    generation = resetGeneration,
                 )
                 conversationDao.markNeedsRejoin(conversation.conversationID, false)
                 conversationDao.setRejoinAttempts(conversation.conversationID, 0)
