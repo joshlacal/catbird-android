@@ -27,13 +27,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.feature.profile.AccountSheet
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
@@ -44,6 +48,7 @@ import kotlinx.coroutines.launch
 fun FeedScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onOpenOwnProfile: (String) -> Unit = onAuthorClick,
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -51,6 +56,7 @@ fun FeedScreen(
     val listState = rememberLazyListState()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    var showAccountSheet by remember { mutableStateOf(false) }
 
     // Load more when near the end
     LaunchedEffect(listState) {
@@ -107,7 +113,7 @@ fun FeedScreen(
                             displayName = null,
                             size = 32.dp,
                             modifier = Modifier.padding(end = 16.dp),
-                            onClick = { /* TODO: open profile */ },
+                            onClick = { showAccountSheet = true },
                         )
                     },
                     scrollBehavior = scrollBehavior,
@@ -162,5 +168,19 @@ fun FeedScreen(
                 }
             }
         }
+    }
+
+    if (showAccountSheet) {
+        AccountSheet(
+            onDismiss = { showAccountSheet = false },
+            onViewProfile = { did ->
+                showAccountSheet = false
+                onOpenOwnProfile(did)
+            },
+            onLoggedOut = {
+                // MainActivity observes authState — flipping to Unauthenticated
+                // will rebuild the NavHost with Routes.LOGIN as start destination.
+            },
+        )
     }
 }
