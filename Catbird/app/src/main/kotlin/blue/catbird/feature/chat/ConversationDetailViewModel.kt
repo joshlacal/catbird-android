@@ -8,8 +8,10 @@ import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSMessageProcessor
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -45,6 +47,7 @@ class ConversationDetailViewModel @Inject constructor(
     private val memberDao: MemberDao,
     private val sessionManager: SessionManager,
     private val messageProcessor: MLSMessageProcessor,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
@@ -98,7 +101,10 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun sendMessage(text: String) {
         if (text.isBlank()) return
-        viewModelScope.launch {
+        // P0-1: messageProcessor.sendMessage() suspends but its body calls
+        // bridge.sendMessage() synchronously, which goes through
+        // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
+        viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(isSending = true, error = null)
             try {
                 messageProcessor.sendMessage(conversationId, text)

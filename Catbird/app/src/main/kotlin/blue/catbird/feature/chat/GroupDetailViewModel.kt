@@ -7,8 +7,10 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.entity.MemberEntity
+import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -39,6 +41,7 @@ class GroupDetailViewModel @Inject constructor(
     private val conversationDao: ConversationDao,
     private val sessionManager: SessionManager,
     private val mlsClient: MLSClient,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
@@ -78,7 +81,10 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     fun removeMember(did: String) {
-        viewModelScope.launch {
+        // P0-1: bridge.removeParticipants() is a sync UniFFI call that
+        // chains into MLSPlatformLayer's runBlocking callbacks (HTTP).
+        // Must dispatch off the Main thread.
+        viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
                 val bridge = mlsClient.getClientBridge()
@@ -90,7 +96,10 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     fun leaveGroup() {
-        viewModelScope.launch {
+        // P0-1: bridge.leaveConversation() is a sync UniFFI call that
+        // chains into MLSPlatformLayer's runBlocking callbacks (HTTP).
+        // Must dispatch off the Main thread.
+        viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
                 val bridge = mlsClient.getClientBridge()

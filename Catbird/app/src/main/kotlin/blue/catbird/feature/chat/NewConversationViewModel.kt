@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.TypeaheadProfile
+import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,7 @@ data class NewConversationUiState(
 class NewConversationViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
     private val mlsClient: MLSClient,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NewConversationUiState())
@@ -84,7 +87,10 @@ class NewConversationViewModel @Inject constructor(
         val state = _uiState.value
         if (state.selectedParticipants.isEmpty() || state.isCreating) return
 
-        viewModelScope.launch {
+        // P0-1: bridge.createConversation() is a sync UniFFI call that
+        // chains into MLSPlatformLayer's runBlocking callbacks (HTTP +
+        // Room). Must dispatch off the Main thread.
+        viewModelScope.launch(ioDispatcher) {
             _uiState.value = state.copy(isCreating = true, error = null)
             try {
                 val bridge = mlsClient.getClientBridge()
