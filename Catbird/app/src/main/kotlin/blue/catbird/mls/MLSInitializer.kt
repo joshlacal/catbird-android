@@ -4,8 +4,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.di.IoDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -34,6 +35,7 @@ class MLSInitializer @Inject constructor(
     private val syncEngine: MLSSyncEngine,
     private val eventStream: MLSEventStream,
     private val mlsClient: MLSClient,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : DefaultLifecycleObserver {
 
     private var scope: CoroutineScope? = null
@@ -44,7 +46,12 @@ class MLSInitializer @Inject constructor(
         if (isRunning) return
         isRunning = true
 
-        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        // P0-1: scope must NOT be Main. MLS work spawned by syncEngine /
+        // eventStream / the auth collector below performs HTTP, Room, and
+        // synchronous JNI round-trips through MLSPlatformLayer. Putting
+        // those on Main caused 500 ms+ frame freezes and 6+ second cold
+        // starts on low-end devices (see android-perf-2026-04-27 plan §2.1).
+        val newScope = CoroutineScope(SupervisorJob() + ioDispatcher)
         scope = newScope
 
         authObserverJob = newScope.launch {

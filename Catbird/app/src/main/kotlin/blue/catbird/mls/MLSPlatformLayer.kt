@@ -79,11 +79,31 @@ class MLSPlatformLayer @Inject constructor(
     private val mlsClientProvider: Provider<MLSClient>,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
 
+    /**
+     * P0-1 runtime guard: every UniFFI callback below wraps a `runBlocking`
+     * around HTTP, Room, or JNI work. UniFFI's synchronous callback contract
+     * forces us to keep the runBlocking; all we can do is guarantee the
+     * caller is NOT on the Android main thread. Logs loudly (without
+     * throwing) so dev/staging surfaces regressions while production
+     * keeps working if a stray Main caller ever slips through.
+     *
+     * See `docs/program/plans/android-perf-2026-04-27.md` §P0-1.
+     */
+    private fun assertNotMain() {
+        if (android.os.Looper.getMainLooper().thread === Thread.currentThread()) {
+            Timber.e(
+                IllegalStateException("MLSPlatformLayer called on main thread"),
+                "MLS on Main",
+            )
+        }
+    }
+
     // ── OrchestratorStorageCallback ─────────────────────────────────────
 
     override fun ensureConversationExists(
         userDid: String, conversationId: String, groupId: String,
     ) = runBlocking {
+        assertNotMain()
         val existing = conversationDao.getConversation(conversationId)
         if (existing == null) {
             conversationDao.insertConversation(
@@ -103,35 +123,43 @@ class MLSPlatformLayer @Inject constructor(
     override fun updateJoinInfo(
         conversationId: String, userDid: String, joinMethod: String, joinEpoch: ULong,
     ) = runBlocking {
+        assertNotMain()
         conversationDao.updateEpoch(conversationId, joinEpoch.toLong(), Date())
     }
 
     override fun getConversation(userDid: String, conversationId: String): FfiConversationView? =
         runBlocking {
+            assertNotMain()
             conversationDao.getConversation(conversationId)?.toFfiView(memberDao)
         }
 
     override fun listConversations(userDid: String): List<FfiConversationView> = runBlocking {
+        assertNotMain()
         conversationDao.getAllConversationsList(userDid).map { it.toFfiView(memberDao) }
     }
 
     override fun deleteConversations(userDid: String, ids: List<String>) = runBlocking {
+        assertNotMain()
         ids.forEach { conversationDao.deleteConversationById(it) }
     }
 
     override fun setConversationState(conversationId: String, state: String) {
+        assertNotMain()
         Timber.d("Conversation $conversationId state → $state")
     }
 
     override fun markNeedsRejoin(conversationId: String) = runBlocking {
+        assertNotMain()
         conversationDao.markNeedsRejoin(conversationId, true)
     }
 
     override fun needsRejoin(conversationId: String): Boolean = runBlocking {
+        assertNotMain()
         conversationDao.getConversation(conversationId)?.needsRejoin ?: false
     }
 
     override fun clearRejoinFlag(conversationId: String) = runBlocking {
+        assertNotMain()
         conversationDao.markHealthy(conversationId)
     }
 
@@ -141,6 +169,7 @@ class MLSPlatformLayer @Inject constructor(
         resetGeneration: Int,
         notifiedAtMs: Long,
     ) = runBlocking {
+        assertNotMain()
         // Called by Rust `handle_group_reset` when a server-initiated reset
         // lands. Flip resetPending and persist the advertised generation so the
         // next reconciler tick observes the same gen and the polling-path
@@ -157,6 +186,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun clearResetPending(conversationId: String) = runBlocking {
+        assertNotMain()
         // Rust's adopted-the-new-group signal. Leave lastKnownResetGeneration
         // alone — the reconciler owns that; clearing here would cause a
         // re-flag on the next sync if the server's gen hasn't been reobserved.
@@ -164,6 +194,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun storeMessage(message: FfiMessage) = runBlocking {
+        assertNotMain()
         messageDao.insertMessage(
             MessageEntity(
                 messageID = message.id,
@@ -185,22 +216,28 @@ class MLSPlatformLayer @Inject constructor(
     override fun getMessages(
         conversationId: String, limit: UInt, beforeSequence: ULong?,
     ): List<FfiMessage> = runBlocking {
+        assertNotMain()
         messageDao.getMessagesPaged(conversationId, limit.toInt(), 0)
             .map { it.toFfiMessage() }
     }
 
     override fun messageExists(messageId: String): Boolean = runBlocking {
+        assertNotMain()
         messageDao.messageExists(messageId)
     }
 
-    override fun getSyncCursor(userDid: String): FfiSyncCursor =
-        FfiSyncCursor(conversationsCursor = null, messagesCursor = null)
+    override fun getSyncCursor(userDid: String): FfiSyncCursor {
+        assertNotMain()
+        return FfiSyncCursor(conversationsCursor = null, messagesCursor = null)
+    }
 
     override fun setSyncCursor(userDid: String, cursor: FfiSyncCursor) {
+        assertNotMain()
         // Persisted via conversation lastSyncedSeq, not a global cursor
     }
 
     override fun setGroupState(state: FfiGroupState) = runBlocking {
+        assertNotMain()
         val existing = conversationDao.getConversation(state.conversationId)
         if (existing != null) {
             conversationDao.updateEpoch(state.conversationId, state.epoch.toLong(), Date())
@@ -208,6 +245,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getGroupState(groupId: String): FfiGroupState? = runBlocking {
+        assertNotMain()
         conversationDao.getConversationByGroupId(groupIdFromFfi(groupId))?.let { conv ->
             FfiGroupState(
                 groupId = groupId,
@@ -219,6 +257,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun deleteGroupState(groupId: String) = runBlocking {
+        assertNotMain()
         conversationDao.getConversationByGroupId(groupIdFromFfi(groupId))?.let {
             conversationDao.deleteConversationById(it.conversationID)
         }
@@ -231,12 +270,18 @@ class MLSPlatformLayer @Inject constructor(
     // lexicon prefix to the MLS delivery service, so no service-DID header
     // is required.
 
-    override fun isAuthenticatedAs(did: String): Boolean =
-        sessionManager.getSession()?.did == did
+    override fun isAuthenticatedAs(did: String): Boolean {
+        assertNotMain()
+        return sessionManager.getSession()?.did == did
+    }
 
-    override fun currentDid(): String? = sessionManager.getSession()?.did
+    override fun currentDid(): String? {
+        assertNotMain()
+        return sessionManager.getSession()?.did
+    }
 
     override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.getConvos(
             BlueCatbirdMlsChatGetConvosParameters(
                 limit = limit.toInt(),
@@ -298,6 +343,7 @@ class MLSPlatformLayer @Inject constructor(
         metadataName: String?, metadataDescription: String?,
         commitData: ByteArray?, welcomeData: ByteArray?,
     ): FfiCreateConversationResult = runBlocking {
+        assertNotMain()
         val input = BlueCatbirdMlsChatCreateConvoInput(
             groupId = groupId,
             cipherSuite = DEFAULT_CIPHER_SUITE,
@@ -346,6 +392,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun leaveConversation(convoId: String) = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.leaveConvo(
             BlueCatbirdMlsChatLeaveConvoInput(
                 convoId = convoId,
@@ -363,6 +410,7 @@ class MLSPlatformLayer @Inject constructor(
         convoId: String, memberDids: List<String>,
         commitData: ByteArray, welcomeData: ByteArray?,
     ): FfiAddMembersResult = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
             BlueCatbirdMlsChatCommitGroupChangeInput(
                 convoId = convoId,
@@ -392,6 +440,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun removeMembers(
         convoId: String, memberDids: List<String>, commitData: ByteArray,
     ) = runBlocking {
+        assertNotMain()
         // Remove is handled through leaveConvo with targetDid per member. The
         // server consolidates remove semantics there.
         memberDids.forEach { memberDid ->
@@ -410,6 +459,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun sendMessage(convoId: String, ciphertext: ByteArray, epoch: ULong) = runBlocking {
+        assertNotMain()
         val msgId = UUID.randomUUID().toString()
         val paddedSize = nextPaddedSize(ciphertext.size)
         val response = atProtoClient.blue.catbird.mlschat.sendMessage(
@@ -440,6 +490,7 @@ class MLSPlatformLayer @Inject constructor(
         fromEpoch: UInt?,
         toEpoch: UInt?,
     ): FfiMessagesPage = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.getMessages(
             BlueCatbirdMlsChatGetMessagesParameters(
                 convoId = convoId,
@@ -470,6 +521,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun publishKeyPackage(
         keyPackage: ByteArray, cipherSuite: String, expiresAt: String,
     ) = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "publish",
@@ -491,6 +543,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getKeyPackages(dids: List<String>): List<FfiKeyPackageRef> = runBlocking {
+        assertNotMain()
         if (dids.isEmpty()) return@runBlocking emptyList()
 
         // Typed call now correctly serializes the `dids` list via
@@ -520,6 +573,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getKeyPackageStats(): FfiKeyPackageStats = runBlocking {
+        assertNotMain()
         // Read-only query: use getKeyPackageStatus to avoid the side
         // effects of publishKeyPackages(sync), which would delete any
         // key packages missing from a caller-supplied localHashes list.
@@ -546,6 +600,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun syncKeyPackages(
         localHashes: List<String>, deviceId: String,
     ): FfiKeyPackageSyncResult = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "sync",
@@ -570,6 +625,7 @@ class MLSPlatformLayer @Inject constructor(
         deviceUuid: String, deviceName: String, mlsDid: String,
         signatureKey: ByteArray, keyPackages: List<ByteArray>,
     ): FfiDeviceInfo = runBlocking {
+        assertNotMain()
         // Key packages come from the orchestrator already serialized with
         // default cipher suite and a 90-day expiry.
         val expiresAt = ATProtocolDate(nowIsoPlusDays(90))
@@ -615,6 +671,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun listDevices(): List<FfiDeviceInfo> = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.listDevices(
             BlueCatbirdMlsChatListDevicesParameters(deviceId = null)
         )
@@ -634,6 +691,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun removeDevice(deviceId: String) = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.removeDevice(
             BlueCatbirdMlsChatRemoveDeviceInput(deviceId = deviceId)
         )
@@ -644,6 +702,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun publishGroupInfo(convoId: String, groupInfo: ByteArray) = runBlocking {
+        assertNotMain()
         // Piggyback onto commitGroupChange with the processExternalCommit
         // action when the orchestrator wants to post a new GroupInfo blob.
         val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
@@ -668,6 +727,7 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getGroupInfo(convoId: String): ByteArray = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.getGroupState(
             BlueCatbirdMlsChatGetGroupStateParameters(
                 convoId = convoId,
@@ -715,6 +775,7 @@ class MLSPlatformLayer @Inject constructor(
      *     returned the group state but has no pending Welcome for us.
      */
     override fun getWelcome(convoId: String): ByteArray = runBlocking {
+        assertNotMain()
         val response = atProtoClient.blue.catbird.mlschat.getGroupState(
             BlueCatbirdMlsChatGetGroupStateParameters(
                 convoId = convoId,
@@ -771,6 +832,7 @@ class MLSPlatformLayer @Inject constructor(
         groupInfo: ByteArray?,
         confirmationTag: String?,
     ): FfiProcessExternalCommitResult = runBlocking {
+        assertNotMain()
         Timber.i(
             "processExternalCommit($convoId) ENTER commit=${commitData.size}B groupInfo=${groupInfo?.size ?: 0}B confTag=${confirmationTag?.length ?: 0}ch",
         )
@@ -833,6 +895,7 @@ class MLSPlatformLayer @Inject constructor(
         epochAuthenticator: String?,
         failureMode: String?,
     ) = runBlocking {
+        assertNotMain()
         val response = try {
             atProtoClient.blue.catbird.mlschat.reportRecoveryFailure(
                 BlueCatbirdMlsChatReportRecoveryFailureInput(
@@ -884,32 +947,50 @@ class MLSPlatformLayer @Inject constructor(
 
     // ── OrchestratorCredentialCallback ──────────────────────────────────
 
-    override fun storeSigningKey(userDid: String, keyData: ByteArray) =
+    override fun storeSigningKey(userDid: String, keyData: ByteArray) {
+        assertNotMain()
         credentialStore.storeSigningKey(userDid, keyData)
+    }
 
-    override fun getSigningKey(userDid: String): ByteArray? =
-        credentialStore.getSigningKey(userDid)
+    override fun getSigningKey(userDid: String): ByteArray? {
+        assertNotMain()
+        return credentialStore.getSigningKey(userDid)
+    }
 
-    override fun deleteSigningKey(userDid: String) =
+    override fun deleteSigningKey(userDid: String) {
+        assertNotMain()
         credentialStore.deleteSigningKey(userDid)
+    }
 
-    override fun storeMlsDid(userDid: String, mlsDid: String) =
+    override fun storeMlsDid(userDid: String, mlsDid: String) {
+        assertNotMain()
         credentialStore.storeMlsDid(userDid, mlsDid)
+    }
 
-    override fun getMlsDid(userDid: String): String? =
-        credentialStore.getMlsDid(userDid)
+    override fun getMlsDid(userDid: String): String? {
+        assertNotMain()
+        return credentialStore.getMlsDid(userDid)
+    }
 
-    override fun storeDeviceUuid(userDid: String, uuid: String) =
+    override fun storeDeviceUuid(userDid: String, uuid: String) {
+        assertNotMain()
         credentialStore.storeDeviceUuid(userDid, uuid)
+    }
 
-    override fun getDeviceUuid(userDid: String): String? =
-        credentialStore.getDeviceUuid(userDid)
+    override fun getDeviceUuid(userDid: String): String? {
+        assertNotMain()
+        return credentialStore.getDeviceUuid(userDid)
+    }
 
-    override fun hasCredentials(userDid: String): Boolean =
-        credentialStore.hasCredentials(userDid)
+    override fun hasCredentials(userDid: String): Boolean {
+        assertNotMain()
+        return credentialStore.hasCredentials(userDid)
+    }
 
-    override fun clearAll(userDid: String) =
+    override fun clearAll(userDid: String) {
+        assertNotMain()
         credentialStore.clearAll(userDid)
+    }
 
     // ── Helpers ─────────────────────────────────────────────────────────
 
