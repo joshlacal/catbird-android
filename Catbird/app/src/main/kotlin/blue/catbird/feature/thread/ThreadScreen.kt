@@ -117,7 +117,11 @@ fun ThreadScreen(
                 ) {
                     // === Parent chain ===
                     val parents = uiState.parents
-                    items(parents.size, key = { parents[it].uri }) { index ->
+                    items(
+                        parents.size,
+                        key = { parents[it].uri },
+                        contentType = { "parent" },
+                    ) { index ->
                         val item = parents[index]
                         val showLineBelow = true // always connect to next parent or root
                         val showLineAbove = index > 0
@@ -157,7 +161,11 @@ fun ThreadScreen(
 
                     // === Reply slices ===
                     val slices = uiState.replySlices
-                    items(slices.size, key = { slices[it].replies.first().uri }) { sliceIndex ->
+                    items(
+                        slices.size,
+                        key = { slices[it].replies.first().uri },
+                        contentType = { "reply" },
+                    ) { sliceIndex ->
                         val slice = slices[sliceIndex]
                         ReplySliceItem(
                             slice = slice,

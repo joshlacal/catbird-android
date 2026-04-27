@@ -134,9 +134,22 @@ fun FeedScreen(
                     }
                 } else {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                        items(uiState.posts, key = { it.uri }) { post ->
-                            PostCard(
-                                post = PostCardData(
+                        items(
+                            uiState.posts,
+                            key = { it.uri },
+                            contentType = { it.embed?.javaClass?.simpleName ?: "text" },
+                        ) { post ->
+                            // Cache PostCardData so it's only re-allocated when the fields it
+                            // depends on change. Otherwise a fresh allocation happens per item
+                            // per recompose, defeating Compose skipping.
+                            val cardData = remember(
+                                post.uri,
+                                post.likeCount,
+                                post.repostCount,
+                                post.replyCount,
+                                post.embed,
+                            ) {
+                                PostCardData(
                                     authorName = post.author.displayName ?: post.author.handle,
                                     authorHandle = post.author.handle,
                                     authorAvatarUrl = post.author.avatarUrl,
@@ -148,9 +161,16 @@ fun FeedScreen(
                                     timeAgo = post.indexedAt,
                                     postUri = post.uri,
                                     embed = post.embed,
-                                ),
-                                onPostClick = { onPostClick(post.uri) },
-                                onAuthorClick = { onAuthorClick(post.author.did) },
+                                )
+                            }
+                            // Stable lambdas — keyed by the identifiers the lambda closes over,
+                            // so they survive recomposition unless the post identity changes.
+                            val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
+                            val handleAuthor = remember(post.author.did) { { onAuthorClick(post.author.did) } }
+                            PostCard(
+                                post = cardData,
+                                onPostClick = handlePostClick,
+                                onAuthorClick = handleAuthor,
                             )
                         }
 

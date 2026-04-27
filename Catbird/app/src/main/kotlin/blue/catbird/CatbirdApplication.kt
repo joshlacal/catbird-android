@@ -2,6 +2,10 @@ package blue.catbird
 
 import android.app.Application
 import android.os.StrictMode
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -20,7 +24,7 @@ import javax.inject.Inject
  * instantiated by Android before any other application code.
  */
 @HiltAndroidApp
-class CatbirdApplication : Application(), androidx.work.Configuration.Provider {
+class CatbirdApplication : Application(), androidx.work.Configuration.Provider, ImageLoaderFactory {
     @Inject
     lateinit var authRepository: blue.catbird.data.auth.AuthRepository
 
@@ -56,6 +60,29 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
         get() = androidx.work.Configuration.Builder()
             .setWorkerFactory(workerFactory)
+            .build()
+
+    /**
+     * Coil ImageLoader configuration tuned for low-RAM devices (e.g. Moto G 2025 — 3.7 GB RAM).
+     *
+     * Defaults to ARGB_8888 + 25 % of free RAM as memory cache, which is excessive on entry-level
+     * devices. Drops memory budget to 15 %, caps disk cache at 50 MB, and disables crossfade
+     * (per-swap allocation cost is brutal during scroll).
+     *
+     * Note: do NOT set bitmapConfig(RGB_565) here — apply per-request only (PostCard image embeds)
+     * because avatars and stickers can carry alpha. Do NOT set respectCacheHeaders(false) until
+     * URL immutability is verified for Bluesky avatars/banners.
+     */
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this)
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(50L * 1024 * 1024)
+                    .build()
+            }
+            .crossfade(false)
             .build()
 
     private fun restoreSession() {

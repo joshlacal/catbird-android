@@ -1,5 +1,6 @@
 package blue.catbird.ui.components
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,15 +23,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedImage
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import java.time.Duration
 import java.time.Instant
 
@@ -55,6 +59,10 @@ fun PostCard(
     onAuthorClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    // Memoize the relative-time string so Instant.parse + Duration.between only
+    // runs when the source timestamp changes (not on every recomposition).
+    val timeAgo = remember(post.timeAgo) { formatRelativeTime(post.timeAgo) }
+
     Column(modifier = modifier) {
         Row(
             modifier = Modifier
@@ -91,7 +99,7 @@ fun PostCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
-                        text = " · ${formatRelativeTime(post.timeAgo)}",
+                        text = " · $timeAgo",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -181,12 +189,22 @@ private fun ActionButton(
 @Composable
 private fun ImageEmbed(images: List<FeedImage>) {
     val shape = RoundedCornerShape(12.dp)
+    val ctx = LocalContext.current
+    // Per-request RGB_565: image embeds are crop-clipped thumbnails — alpha not needed.
+    // Halves the bitmap heap footprint vs ARGB_8888 (default). Do NOT apply this loader-wide
+    // — avatars and stickers may carry alpha.
     when (images.size) {
         1 -> {
             val img = images[0]
             val ratio = img.aspectRatio?.let { (w, h) -> w.toFloat() / h.toFloat() } ?: (16f / 9f)
+            val request = remember(img.thumb) {
+                ImageRequest.Builder(ctx)
+                    .data(img.thumb)
+                    .bitmapConfig(Bitmap.Config.RGB_565)
+                    .build()
+            }
             AsyncImage(
-                model = img.thumb,
+                model = request,
                 contentDescription = img.alt.ifBlank { null },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -202,8 +220,14 @@ private fun ImageEmbed(images: List<FeedImage>) {
                 for (row in rows) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (img in row) {
+                            val request = remember(img.thumb) {
+                                ImageRequest.Builder(ctx)
+                                    .data(img.thumb)
+                                    .bitmapConfig(Bitmap.Config.RGB_565)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = img.thumb,
+                                model = request,
                                 contentDescription = img.alt.ifBlank { null },
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

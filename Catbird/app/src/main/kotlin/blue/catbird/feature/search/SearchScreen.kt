@@ -162,7 +162,11 @@ fun SearchScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
-                    items(uiState.trendingTopics, key = { it.topic }) { trend ->
+                    items(
+                        uiState.trendingTopics,
+                        key = { it.topic },
+                        contentType = { "trend" },
+                    ) { trend ->
                         TrendingRow(
                             trend = trend,
                             onClick = { viewModel.searchTrend(trend.topic) },
@@ -185,7 +189,11 @@ fun SearchScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(uiState.suggestions.take(10), key = { it.did }) { profile ->
+                            items(
+                                uiState.suggestions.take(10),
+                                key = { it.did },
+                                contentType = { "suggestion" },
+                            ) { profile ->
                                 SuggestionCard(
                                     profile = profile,
                                     onClick = { onAuthorClick(profile.did) },
@@ -205,7 +213,11 @@ fun SearchScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
-                    items(uiState.suggestedFeeds, key = { it.uri }) { feed ->
+                    items(
+                        uiState.suggestedFeeds,
+                        key = { it.uri },
+                        contentType = { "feed" },
+                    ) { feed ->
                         FeedRow(feed = feed, onClick = {})
                     }
                 }
@@ -247,7 +259,11 @@ fun SearchScreen(
             ) {
                 when (uiState.selectedTab) {
                     SearchTab.TOP, SearchTab.POSTS -> {
-                        items(uiState.posts, key = { it.uri }) { post ->
+                        items(
+                            uiState.posts,
+                            key = { it.uri },
+                            contentType = { "post" },
+                        ) { post ->
                             PostCard(
                                 post = PostCardData(
                                     authorName = post.author.displayName ?: post.author.handle,
@@ -267,7 +283,11 @@ fun SearchScreen(
                         }
                     }
                     SearchTab.PEOPLE -> {
-                        items(uiState.people, key = { it.did }) { profile ->
+                        items(
+                            uiState.people,
+                            key = { it.did },
+                            contentType = { "profile" },
+                        ) { profile ->
                             PersonRow(
                                 profile = profile,
                                 onClick = { onAuthorClick(profile.did) },
@@ -275,7 +295,11 @@ fun SearchScreen(
                         }
                     }
                     SearchTab.FEEDS -> {
-                        items(uiState.feeds, key = { it.uri }) { feed ->
+                        items(
+                            uiState.feeds,
+                            key = { it.uri },
+                            contentType = { "feed" },
+                        ) { feed ->
                             FeedRow(feed = feed, onClick = {})
                         }
                     }

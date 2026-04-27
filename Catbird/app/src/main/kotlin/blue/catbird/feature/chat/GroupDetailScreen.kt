@@ -149,7 +149,11 @@ fun GroupDetailScreen(
                     )
                 }
 
-                items(uiState.members, key = { it.did }) { member ->
+                items(
+                    uiState.members,
+                    key = { it.did },
+                    contentType = { "member" },
+                ) { member ->
                     MemberRow(
                         member = member,
                         canRemove = uiState.isCurrentUserAdmin && !member.isCurrentUser,
