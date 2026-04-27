@@ -46,7 +46,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "CATBIRD_GATEWAY_URL", "\"https://api.catbird.blue\"")
-        buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", "\"https://dev-api.catbird.blue\"")
+        buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", "\"https://api.catbird.blue\"")
         buildConfigField("String", "CATBIRD_OAUTH_CLIENT_ID", "\"https://catbird.blue/oauth-client-metadata.json\"")
         buildConfigField("String", "CATBIRD_OAUTH_CALLBACK_URL", "\"https://catbird.blue/oauth/callback\"")
         // Optional local Firebase configuration for FCM without checked-in google-services.json.
@@ -191,6 +191,29 @@ android {
 // (pkl-codegen-kotlin has no kotlinx-serialization emitter) and writes
 // BrandConstants.kt — compile-time Color vals from tokens.json, used
 // as AccentColor enum seeds.
+// Resolve a CLI tool that may live outside the Gradle daemon's PATH
+// (Android Studio's GUI environment commonly lacks ~/.local/bin, Homebrew
+// dirs, etc). Checks PATH first, then well-known install locations; returns
+// an absolute path if found, otherwise the bare name so the failure still
+// surfaces at task execution with a clear error.
+fun resolveCli(name: String): String {
+    val envPath = System.getenv("PATH").orEmpty().split(File.pathSeparator)
+    val home = System.getProperty("user.home")
+    val extra = listOf(
+        "$home/.local/bin",
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    )
+    return (envPath + extra)
+        .map { File(it, name) }
+        .firstOrNull { it.canExecute() }
+        ?.absolutePath
+        ?: name
+}
+
+val pklCodegenKotlinBin = resolveCli("pkl-codegen-kotlin")
+val pklBin = resolveCli("pkl")
+
 val tokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens")
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
@@ -207,7 +230,7 @@ val generateBrandKotlin by tasks.registering(Exec::class) {
         outputRoot.mkdirs()
     }
     commandLine(
-        "pkl-codegen-kotlin",
+        pklCodegenKotlinBin,
         "--working-dir", rootProject.projectDir.absolutePath,
         "--rename", "catbird=blue.catbird.brand",
         "-o", outputRoot.absolutePath,
@@ -229,7 +252,7 @@ val generateBrandJson by tasks.registering(Exec::class) {
     doFirst { outputFile.parentFile.mkdirs() }
     commandLine(
         "sh", "-c",
-        "pkl eval --format json '${tokensDir}/Catbird.pkl' > '${outputFile.absolutePath}'"
+        "'$pklBin' eval --format json '${tokensDir}/Catbird.pkl' > '${outputFile.absolutePath}'"
     )
     inputs.dir(tokensDir)
     outputs.file(outputFile)

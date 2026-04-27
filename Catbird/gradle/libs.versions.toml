@@ -1,6 +1,6 @@
 [versions]
 # Android Gradle Plugin & Kotlin
-androidGradlePlugin = "9.1.0"
+androidGradlePlugin = "9.1.1"
 kotlin = "2.2.10"
 ksp = "2.3.2"
 

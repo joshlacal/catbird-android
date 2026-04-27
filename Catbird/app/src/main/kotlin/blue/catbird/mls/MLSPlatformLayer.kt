@@ -831,17 +831,22 @@ class MLSPlatformLayer @Inject constructor(
         convoId: String,
         failureType: String,
         epochAuthenticator: String?,
+        failureMode: String?,
     ) = runBlocking {
         val response = try {
             atProtoClient.blue.catbird.mlschat.reportRecoveryFailure(
                 BlueCatbirdMlsChatReportRecoveryFailureInput(
                     convoId = convoId,
                     failureType = failureType,
+                    failureMode = failureMode,
                     epochAuthenticator = epochAuthenticator,
                 )
             )
         } catch (e: Throwable) {
-            Timber.e(e, "reportRecoveryFailure($convoId, $failureType) threw during HTTP call")
+            Timber.e(
+                e,
+                "reportRecoveryFailure($convoId, $failureType, mode=$failureMode) threw during HTTP call",
+            )
             throw e
         }
 
@@ -850,7 +855,8 @@ class MLSPlatformLayer @Inject constructor(
         when {
             code == 200 && output != null -> {
                 Timber.i(
-                    "reportRecoveryFailure($convoId, $failureType): recorded=${output.recorded} " +
+                    "reportRecoveryFailure($convoId, $failureType, mode=$failureMode): " +
+                        "recorded=${output.recorded} " +
                         "autoReset=${output.autoResetTriggered} count=${output.failureCount}/${output.memberCount}",
                 )
             }
@@ -864,7 +870,8 @@ class MLSPlatformLayer @Inject constructor(
             }
             else -> {
                 Timber.e(
-                    "reportRecoveryFailure($convoId, $failureType): HTTP $code body=${response.errorBody}",
+                    "reportRecoveryFailure($convoId, $failureType, mode=$failureMode): " +
+                        "HTTP $code body=${response.errorBody}",
                 )
                 throw OrchestratorBridgeException.ServerException(
                     code.toUShort(),

@@ -10,6 +10,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -17,6 +18,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import blue.catbird.navigation.CatbirdNavHost
+import blue.catbird.navigation.Routes
 import blue.catbird.navigation.TopLevelDestination
 
 @Composable
@@ -30,7 +32,16 @@ fun CatbirdScaffold(
     val currentRoute = navBackStackEntry?.destination?.route
 
     // Hide bottom bar on login screen
-    val showBottomBar = currentRoute != "login" && isAuthenticated
+    val showBottomBar = currentRoute != Routes.LOGIN && isAuthenticated
+
+    LaunchedEffect(isAuthenticated) {
+        if (!isAuthenticated && currentRoute != Routes.LOGIN) {
+            navController.navigate(Routes.LOGIN) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     Scaffold(
         bottomBar = {
