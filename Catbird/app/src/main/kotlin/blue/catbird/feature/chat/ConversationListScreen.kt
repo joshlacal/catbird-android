@@ -94,7 +94,11 @@ fun ConversationListScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
-                items(uiState.conversations, key = { it.conversationId }) { convo ->
+                items(
+                    uiState.conversations,
+                    key = { it.conversationId },
+                    contentType = { "conversation" },
+                ) { convo ->
                     ConversationRow(
                         conversation = convo,
                         onClick = { onConversationClick(convo.conversationId) },

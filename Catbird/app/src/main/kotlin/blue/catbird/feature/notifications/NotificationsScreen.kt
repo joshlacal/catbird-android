@@ -134,7 +134,11 @@ fun NotificationsScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(uiState.groups, key = { "${it.reason}:${it.subjectUri}:${it.indexedAt}" }) { group ->
+                    items(
+                        uiState.groups,
+                        key = { "${it.reason}:${it.subjectUri}:${it.indexedAt}" },
+                        contentType = { it.reason },
+                    ) { group ->
                         NotificationRow(
                             group = group,
                             onClick = {

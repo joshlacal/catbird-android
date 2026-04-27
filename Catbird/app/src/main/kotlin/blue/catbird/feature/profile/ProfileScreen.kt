@@ -280,7 +280,11 @@ fun ProfileScreen(
         }
 
         // Pager content — render current tab's posts inline
-        items(uiState.posts, key = { it.uri }) { post ->
+        items(
+            uiState.posts,
+            key = { it.uri },
+            contentType = { it.embed?.javaClass?.simpleName ?: "text" },
+        ) { post ->
             PostCard(
                 post = PostCardData(
                     authorName = post.author.displayName ?: post.author.handle,
