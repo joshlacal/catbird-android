@@ -19,4 +19,7 @@
     <!-- Logo -->
     <color name="yellow_logo">@color/yellow400</color>
     <color name="blue_logo">@color/blue300</color>
+
+    <!-- Splash screen (P0-5) -->
+    <color name="splash_background">#FF000000</color>
 </resources>

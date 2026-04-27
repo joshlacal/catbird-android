@@ -10,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
@@ -21,6 +22,8 @@ import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.CatbirdScaffold
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -44,7 +47,22 @@ class MainActivity : ComponentActivity() {
     private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // P0-5: install splash screen BEFORE super.onCreate so the system shows the
+        // branded splash during cold start instead of a blank window.
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        // Hold the splash until the auth state resolves (anything other than Loading).
+        // This avoids a flash of "logged-out" UI while AuthRepository hydrates.
+        var keepSplash = true
+        splashScreen.setKeepOnScreenCondition { keepSplash }
+        lifecycleScope.launch {
+            authRepository.authState
+                .filter { it !is AuthState.Loading }
+                .first()
+            keepSplash = false
+        }
+
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
 

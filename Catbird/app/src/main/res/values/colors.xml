@@ -32,4 +32,7 @@
     <!-- Status bar -->
     <color name="black30">#4D000000</color>
 
+    <!-- Splash screen (P0-5) -->
+    <color name="splash_background">#FFFFFFFF</color>
+
 </resources>
