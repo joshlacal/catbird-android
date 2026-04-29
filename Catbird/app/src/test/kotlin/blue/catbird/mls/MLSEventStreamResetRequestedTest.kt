@@ -9,6 +9,8 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 
@@ -16,14 +18,21 @@ import java.util.Date
  * Phase 2.5 spec (`docs/plans/phase-2-5-indirect-funneling.md` §3): when a
  * `resetRequestedEvent` arrives over the realtime stream, the handler MUST:
  *
- * 1. Call `OrchestratorBridge.recordResetRequested(...)` so the Rust
- *    orchestrator pre-stages `ResetPending` state and (when no
- *    `expectedNewMlsGroupId` is supplied) mints a fresh client-side
- *    candidate for the race-bootstrap.
- * 2. Write `setResetPending(...)` into Room so
+ * 1. Call `OrchestratorBridge.recordResetRequested(...)` with a non-null
+ *    `expectedNewMlsGroupIdHex` (server-supplied if available, else a
+ *    Kotlin-minted UUIDv4-style 32-hex-char candidate). This makes Rust's
+ *    `ResetPending.new_group_id` agree with what we're about to write
+ *    into Room — see the in-code comment block in
+ *    [MLSEventStream.handleResetRequestedEvent] for the alignment
+ *    invariant.
+ * 2. Write `setResetPending(...)` into Room with the SAME candidate id so
  *    [MLSRecoveryManager.runDeferredRecovery] sees the row on the next
- *    sync tick — without the Room write the Rust state would be flagged
- *    but the Android recovery loop would never fire.
+ *    sync tick and passes the right new_group_id to
+ *    `orchestrator.handleGroupReset(...)` — without the Room write the
+ *    Rust state would be flagged but the Android recovery loop would
+ *    never fire; without the SAME id, `record_group_reset` would
+ *    overwrite Rust's minted candidate with the OLD tombstoned id and
+ *    bootstrap would target the wrong group.
  *
  * Mirrors the structural pattern of [MLSEventStreamGroupResetTest]; the
  * body asserts both side effects (FFI + DAO) since Phase 2.5 introduces
@@ -32,107 +41,138 @@ import java.util.Date
 @OptIn(ExperimentalCoroutinesApi::class)
 class MLSEventStreamResetRequestedTest {
 
+    /** UUIDv4-style 32-hex-char id (no hyphens), all lowercase. */
+    private val candidateRegex = Regex("^[0-9a-f]{32}$")
+
     @Test
-    fun `resetRequestedEvent calls recordResetRequested and persists Room flag`() = runTest {
-        val convoDao = mockk<ConversationDao>(relaxed = true)
-        val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
-        val mlsClient = mockk<MLSClient>()
-        every { mlsClient.getOrchestrator() } returns orchestrator
+    fun `resetRequestedEvent without server group id mints same candidate for FFI and Room`() =
+        runTest {
+            val convoDao = mockk<ConversationDao>(relaxed = true)
+            val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
+            val mlsClient = mockk<MLSClient>()
+            every { mlsClient.getOrchestrator() } returns orchestrator
 
-        val stream = MLSEventStream(
-            atProtoClient = mockk<ATProtoClient>(relaxed = true),
-            conversationDao = convoDao,
-            syncEngine = mockk<MLSSyncEngine>(relaxed = true),
-            mlsClient = mlsClient,
-        )
+            val stream = MLSEventStream(
+                atProtoClient = mockk<ATProtoClient>(relaxed = true),
+                conversationDao = convoDao,
+                syncEngine = mockk<MLSSyncEngine>(relaxed = true),
+                mlsClient = mlsClient,
+            )
 
-        val event = MlsChatResetRequestedEvent(
-            cursor = "cursor-1",
-            convoId = "test-convo-id",
-            cryptoSessionId = "old-crypto-session-id",
-            generation = 7,
-            trigger = "quorum_vote",
-            requestEventId = "request-event-id-1",
-            expectedNewMlsGroupId = null,
-            reason = null,
-            requestedAt = "2026-04-28T19:55:37Z",
-        )
-
-        stream.handleResetRequestedEvent(event)
-
-        // 1. Rust bridge call goes through with the right arguments.
-        verify {
-            orchestrator.recordResetRequested(
+            val event = MlsChatResetRequestedEvent(
+                cursor = "cursor-1",
                 convoId = "test-convo-id",
                 cryptoSessionId = "old-crypto-session-id",
-                resetGeneration = 7,
+                generation = 7,
                 trigger = "quorum_vote",
                 requestEventId = "request-event-id-1",
-                expectedNewMlsGroupIdHex = null,
+                expectedNewMlsGroupId = null,
+                reason = null,
+                requestedAt = "2026-04-28T19:55:37Z",
             )
-        }
 
-        // 2. Room flag is set so MLSRecoveryManager picks up the row. With
-        //    expectedNewMlsGroupId == null we expect pendingNewGroupId == null
-        //    and runDeferredRecovery falls back to conversation.groupId.toHex().
-        coVerify {
-            convoDao.setResetPending(
-                conversationID = "test-convo-id",
-                resetPending = true,
-                pendingNewGroupId = null,
-                pendingResetGeneration = 7,
-                updatedAt = any<Date>(),
+            // Capture the id passed through both call sites so we can assert
+            // they're (a) shaped like a 32-lowercase-hex UUIDv4 and (b) equal.
+            // mockk's `capture()` requires `T : Any`, which bars nullable
+            // generics — so capture into MutableList<String?> via `captureNullable`
+            // helpers that mockk routes through the same machinery.
+            val ffiCaptures = mutableListOf<String?>()
+            val daoCaptures = mutableListOf<String?>()
+
+            stream.handleResetRequestedEvent(event)
+
+            // 1. Rust bridge call goes through with a non-null candidate id.
+            verify {
+                orchestrator.recordResetRequested(
+                    convoId = "test-convo-id",
+                    cryptoSessionId = "old-crypto-session-id",
+                    resetGeneration = 7,
+                    trigger = "quorum_vote",
+                    requestEventId = "request-event-id-1",
+                    expectedNewMlsGroupIdHex = captureNullable(ffiCaptures),
+                )
+            }
+
+            // 2. Room flag is set with the SAME candidate id (so
+            //    MLSRecoveryManager doesn't fall back to the OLD groupId).
+            coVerify {
+                convoDao.setResetPending(
+                    conversationID = "test-convo-id",
+                    resetPending = true,
+                    pendingNewGroupId = captureNullable(daoCaptures),
+                    pendingResetGeneration = 7,
+                    updatedAt = any<Date>(),
+                )
+            }
+
+            val ffiId = ffiCaptures.lastOrNull()
+                ?: error("recordResetRequested expected non-null candidate id")
+            val daoId = daoCaptures.lastOrNull()
+                ?: error("setResetPending expected non-null pendingNewGroupId")
+            assertTrue(
+                "FFI candidate \"$ffiId\" must be UUIDv4-style 32 lowercase hex",
+                candidateRegex.matches(ffiId),
+            )
+            assertTrue(
+                "DAO candidate \"$daoId\" must be UUIDv4-style 32 lowercase hex",
+                candidateRegex.matches(daoId),
+            )
+            assertEquals(
+                "FFI and DAO candidates must agree so Rust ResetPending and " +
+                    "Kotlin pendingNewGroupId converge on the same bootstrap target",
+                ffiId,
+                daoId,
             )
         }
-    }
 
     @Test
-    fun `resetRequestedEvent forwards expectedNewMlsGroupId when server supplies it`() = runTest {
-        val convoDao = mockk<ConversationDao>(relaxed = true)
-        val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
-        val mlsClient = mockk<MLSClient>()
-        every { mlsClient.getOrchestrator() } returns orchestrator
+    fun `resetRequestedEvent forwards server-supplied expectedNewMlsGroupId without minting`() =
+        runTest {
+            val convoDao = mockk<ConversationDao>(relaxed = true)
+            val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
+            val mlsClient = mockk<MLSClient>()
+            every { mlsClient.getOrchestrator() } returns orchestrator
 
-        val stream = MLSEventStream(
-            atProtoClient = mockk<ATProtoClient>(relaxed = true),
-            conversationDao = convoDao,
-            syncEngine = mockk<MLSSyncEngine>(relaxed = true),
-            mlsClient = mlsClient,
-        )
+            val stream = MLSEventStream(
+                atProtoClient = mockk<ATProtoClient>(relaxed = true),
+                conversationDao = convoDao,
+                syncEngine = mockk<MLSSyncEngine>(relaxed = true),
+                mlsClient = mlsClient,
+            )
 
-        val event = MlsChatResetRequestedEvent(
-            cursor = "cursor-2",
-            convoId = "convo-with-server-id",
-            cryptoSessionId = "another-crypto-session",
-            generation = 11,
-            trigger = "system_sweep",
-            requestEventId = "request-event-id-2",
-            expectedNewMlsGroupId = "abcdef0123456789abcdef0123456789",
-            reason = null,
-            requestedAt = null,
-        )
-
-        stream.handleResetRequestedEvent(event)
-
-        verify {
-            orchestrator.recordResetRequested(
+            val event = MlsChatResetRequestedEvent(
+                cursor = "cursor-2",
                 convoId = "convo-with-server-id",
                 cryptoSessionId = "another-crypto-session",
-                resetGeneration = 11,
+                generation = 11,
                 trigger = "system_sweep",
                 requestEventId = "request-event-id-2",
-                expectedNewMlsGroupIdHex = "abcdef0123456789abcdef0123456789",
+                expectedNewMlsGroupId = "abcdef0123456789abcdef0123456789",
+                reason = null,
+                requestedAt = null,
             )
-        }
 
-        coVerify {
-            convoDao.setResetPending(
-                conversationID = "convo-with-server-id",
-                resetPending = true,
-                pendingNewGroupId = "abcdef0123456789abcdef0123456789",
-                pendingResetGeneration = 11,
-                updatedAt = any<Date>(),
-            )
+            stream.handleResetRequestedEvent(event)
+
+            verify {
+                orchestrator.recordResetRequested(
+                    convoId = "convo-with-server-id",
+                    cryptoSessionId = "another-crypto-session",
+                    resetGeneration = 11,
+                    trigger = "system_sweep",
+                    requestEventId = "request-event-id-2",
+                    expectedNewMlsGroupIdHex = "abcdef0123456789abcdef0123456789",
+                )
+            }
+
+            coVerify {
+                convoDao.setResetPending(
+                    conversationID = "convo-with-server-id",
+                    resetPending = true,
+                    pendingNewGroupId = "abcdef0123456789abcdef0123456789",
+                    pendingResetGeneration = 11,
+                    updatedAt = any<Date>(),
+                )
+            }
         }
-    }
 }
