@@ -61,6 +61,35 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 
+internal fun requireGroupInfoBytes(
+    convoId: String,
+    responseCode: Int,
+    errorBody: String?,
+    groupInfoBytes: ByteArray?,
+): ByteArray {
+    if (responseCode != 200) {
+        Timber.w(
+            "getGroupInfo($convoId): HTTP $responseCode — signalling ServerException to orchestrator",
+        )
+        throw OrchestratorBridgeException.ServerException(
+            responseCode.toUShort(),
+            errorBody ?: "",
+        )
+    }
+
+    if (groupInfoBytes == null || groupInfoBytes.isEmpty()) {
+        Timber.i(
+            "getGroupInfo($convoId): no GroupInfo bytes (server returned empty) — treating as 404",
+        )
+        throw OrchestratorBridgeException.ServerException(
+            404u,
+            "No GroupInfo available for convo $convoId",
+        )
+    }
+
+    return groupInfoBytes
+}
+
 @Singleton
 class MLSPlatformLayer @Inject constructor(
     private val sessionManager: SessionManager,
@@ -734,7 +763,12 @@ class MLSPlatformLayer @Inject constructor(
                 include = "groupInfo",
             )
         )
-        val bytes = response.data?.groupInfo?.data ?: ByteArray(0)
+        val bytes = requireGroupInfoBytes(
+            convoId = convoId,
+            responseCode = response.responseCode,
+            errorBody = response.errorBody,
+            groupInfoBytes = response.data?.groupInfo?.data,
+        )
         // Diagnostic: Rust will reject any GroupInfo where all bytes are
         // printable ASCII (catbird-mls/src/mls_context.rs:1278) because it
         // looks like a base64 string, not TLS-serialized binary. Log a quick

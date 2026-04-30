@@ -5,8 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -35,9 +41,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.domain.model.ThreadItemV2
@@ -55,6 +61,8 @@ private val AVATAR_SIZE_NORMAL = 40.dp
 private val AVATAR_SIZE_ROOT = 48.dp
 private val CONNECTING_LINE_WIDTH = 2.dp
 private val AVATAR_COLUMN_WIDTH = 52.dp
+private val THREAD_ITEM_HORIZONTAL_PADDING = 16.dp
+private val ROOT_ITEM_VERTICAL_PADDING = 16.dp
 
 private val rootTimestampFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a · MMM d, yyyy", Locale.getDefault())
@@ -143,9 +151,6 @@ fun ThreadScreen(
                     uiState.root?.let { root ->
                         item(key = root.uri) {
                             val hasParents = parents.isNotEmpty()
-                            if (hasParents) {
-                                HorizontalDivider()
-                            }
                             if (root.post != null) {
                                 RootPostItem(
                                     post = root.post,
@@ -217,20 +222,22 @@ private fun ParentPostItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .clickable(onClick = onPostClick)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Avatar column with connecting line
         Box(
-            modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
+            modifier = Modifier
+                .width(AVATAR_COLUMN_WIDTH)
+                .fillMaxHeight(),
             contentAlignment = Alignment.TopCenter,
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val centerX = size.width / 2
                 val avatarTop = 0f
                 val avatarBottom = avatarSizePx
-                val avatarCenterY = avatarSizePx / 2
 
                 if (showLineAbove) {
                     drawLine(
@@ -277,6 +284,14 @@ private fun ParentPostItem(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            ThreadActionRow(
+                replyCount = post.replyCount ?: 0,
+                repostCount = post.repostCount ?: 0,
+                likeCount = post.likeCount ?: 0,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
         }
     }
 }
@@ -298,99 +313,109 @@ private fun RootPostItem(
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val lineWidthPx = with(LocalDensity.current) { CONNECTING_LINE_WIDTH.toPx() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+    Box(
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        // Author row
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        if (showLineAbove) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val centerX = THREAD_ITEM_HORIZONTAL_PADDING.toPx() + AVATAR_COLUMN_WIDTH.toPx() / 2
+                val avatarCenterY = ROOT_ITEM_VERTICAL_PADDING.toPx() + AVATAR_SIZE_ROOT.toPx() / 2
+                drawLine(
+                    color = lineColor,
+                    start = Offset(centerX, 0f),
+                    end = Offset(centerX, avatarCenterY),
+                    strokeWidth = lineWidthPx,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = THREAD_ITEM_HORIZONTAL_PADDING, vertical = ROOT_ITEM_VERTICAL_PADDING),
         ) {
-            Box(
-                modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
-                contentAlignment = Alignment.TopCenter,
+            // Author row
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showLineAbove) {
-                    val avatarSizePx = with(LocalDensity.current) { AVATAR_SIZE_ROOT.toPx() }
-                    Canvas(
-                        modifier = Modifier
-                            .width(AVATAR_COLUMN_WIDTH)
-                            .height(AVATAR_SIZE_ROOT),
-                    ) {
-                        val centerX = size.width / 2
-                        drawLine(
-                            color = lineColor,
-                            start = Offset(centerX, 0f),
-                            end = Offset(centerX, (avatarSizePx - avatarSizePx) / 2),
-                            strokeWidth = lineWidthPx,
-                        )
-                    }
+                Box(
+                    modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    AvatarImage(
+                        avatarUrl = avatarUrl,
+                        displayName = authorName,
+                        size = AVATAR_SIZE_ROOT,
+                        onClick = onAuthorClick,
+                    )
                 }
-                AvatarImage(
-                    avatarUrl = avatarUrl,
-                    displayName = authorName,
-                    size = AVATAR_SIZE_ROOT,
-                    onClick = onAuthorClick,
+
+                Column {
+                    Text(
+                        authorName,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "@$authorHandle",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // Post body
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
             }
 
-            Column {
+            // Full timestamp
+            val timestamp = formatRootTimestamp(post)
+            if (timestamp != null) {
                 Text(
-                    authorName,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Text(
-                    "@$authorHandle",
+                    text = timestamp,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
             }
-        }
 
-        // Post body
-        if (text.isNotEmpty()) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-        }
-
-        // Full timestamp
-        val timestamp = formatRootTimestamp(post)
-        if (timestamp != null) {
-            Text(
-                text = timestamp,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-        }
-
-        // Engagement stats bar
-        val hasStats = (post.replyCount ?: 0) > 0 ||
-            (post.repostCount ?: 0) > 0 ||
-            (post.likeCount ?: 0) > 0
-        if (hasStats) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                post.replyCount?.takeIf { it > 0 }?.let { count ->
-                    EngagementStat(count = count, label = if (count == 1) "Reply" else "Replies")
-                }
-                post.repostCount?.takeIf { it > 0 }?.let { count ->
-                    EngagementStat(count = count, label = if (count == 1) "Repost" else "Reposts")
-                }
-                post.likeCount?.takeIf { it > 0 }?.let { count ->
-                    EngagementStat(count = count, label = if (count == 1) "Like" else "Likes")
+            // Engagement stats bar
+            val hasStats = (post.replyCount ?: 0) > 0 ||
+                (post.repostCount ?: 0) > 0 ||
+                (post.likeCount ?: 0) > 0
+            if (hasStats) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    post.replyCount?.takeIf { it > 0 }?.let { count ->
+                        EngagementStat(count = count, label = if (count == 1) "Reply" else "Replies")
+                    }
+                    post.repostCount?.takeIf { it > 0 }?.let { count ->
+                        EngagementStat(count = count, label = if (count == 1) "Repost" else "Reposts")
+                    }
+                    post.likeCount?.takeIf { it > 0 }?.let { count ->
+                        EngagementStat(count = count, label = if (count == 1) "Like" else "Likes")
+                    }
                 }
             }
+
+            ThreadActionRow(
+                replyCount = post.replyCount ?: 0,
+                repostCount = post.repostCount ?: 0,
+                likeCount = post.likeCount ?: 0,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            )
         }
     }
 }
@@ -429,7 +454,6 @@ private fun ReplySliceItem(
             if (item.post != null) {
                 ReplyPostItem(
                     post = item.post,
-                    uri = item.uri,
                     showLineAbove = isConnected,
                     showLineBelow = connectsToNext,
                     onPostClick = { onPostClick(item.uri) },
@@ -460,7 +484,6 @@ private fun ReplySliceItem(
 @Composable
 private fun ReplyPostItem(
     post: AppBskyFeedDefsPostView,
-    uri: String,
     showLineAbove: Boolean,
     showLineBelow: Boolean,
     onPostClick: () -> Unit,
@@ -477,13 +500,16 @@ private fun ReplyPostItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .clickable(onClick = onPostClick)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Avatar column with connecting line for sub-thread replies
         Box(
-            modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
+            modifier = Modifier
+                .width(AVATAR_COLUMN_WIDTH)
+                .fillMaxHeight(),
             contentAlignment = Alignment.TopCenter,
         ) {
             if (showLineAbove || showLineBelow) {
@@ -535,26 +561,14 @@ private fun ReplyPostItem(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                Text(
-                    "${post.replyCount ?: 0}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "${post.repostCount ?: 0}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "${post.likeCount ?: 0}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ThreadActionRow(
+                replyCount = post.replyCount ?: 0,
+                repostCount = post.repostCount ?: 0,
+                likeCount = post.likeCount ?: 0,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
         }
     }
 }
@@ -562,6 +576,66 @@ private fun ReplyPostItem(
 // =============================================================================
 // Shared helpers
 // =============================================================================
+
+@Composable
+private fun ThreadActionRow(
+    replyCount: Int,
+    repostCount: Int,
+    likeCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ThreadActionButton(
+            icon = Icons.Outlined.ChatBubbleOutline,
+            count = replyCount,
+            contentDescription = "Reply",
+        )
+        ThreadActionButton(
+            icon = Icons.Outlined.Repeat,
+            count = repostCount,
+            contentDescription = "Repost",
+        )
+        ThreadActionButton(
+            icon = Icons.Outlined.FavoriteBorder,
+            count = likeCount,
+            contentDescription = "Like",
+        )
+        ThreadActionButton(
+            icon = Icons.Outlined.BookmarkBorder,
+            count = 0,
+            contentDescription = "Bookmark",
+        )
+    }
+}
+
+@Composable
+private fun ThreadActionButton(
+    icon: ImageVector,
+    count: Int,
+    contentDescription: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (count > 0) {
+            Text(
+                text = formatCount(count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
 @Composable
 private fun UnavailablePostItem(item: ThreadItemV2) {
@@ -584,6 +658,12 @@ private fun UnavailablePostItem(item: ThreadItemV2) {
 
 private fun extractText(post: AppBskyFeedDefsPostView): String =
     post.record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+
+private fun formatCount(count: Int): String = when {
+    count >= 1_000_000 -> String.format(Locale.getDefault(), "%.1fM", count / 1_000_000.0)
+    count >= 1_000 -> String.format(Locale.getDefault(), "%.1fK", count / 1_000.0)
+    else -> count.toString()
+}
 
 private fun formatRootTimestamp(post: AppBskyFeedDefsPostView): String? {
     val createdAt = post.record.jsonObject["createdAt"]?.jsonPrimitive?.contentOrNull
