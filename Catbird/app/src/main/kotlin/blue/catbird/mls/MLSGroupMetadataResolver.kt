@@ -160,6 +160,7 @@ class MLSGroupMetadataResolver @Inject constructor(
                 BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
                     blobLocator = blobLocator,
                     groupId = groupIdHex,
+                    metadataVersion = metadataVersion.toInt(),
                 )
             )
             val data = response.data
@@ -215,6 +216,7 @@ class MLSGroupMetadataResolver @Inject constructor(
                 BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
                     blobLocator = avatarLocator,
                     groupId = groupIdHex,
+                    metadataVersion = metadataVersion.toInt(),
                 )
             )
             val data = response.data

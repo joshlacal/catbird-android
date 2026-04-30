@@ -12,6 +12,7 @@ import com.atproto.client.MlsChatReactionEvent
 import com.atproto.client.MlsChatReadditionRequestedEvent
 import com.atproto.client.MlsChatReadEvent
 import com.atproto.client.MlsChatRealtimeMessage
+import com.atproto.client.MlsChatResetRequestedEvent
 import com.atproto.client.MlsChatTypingEvent
 import com.atproto.client.subscribeEvents
 import kotlinx.coroutines.CancellationException
@@ -149,6 +150,146 @@ class MLSEventStream @Inject constructor(
     }
 
     /**
+     * Phase 2.5: handle an indirect-trigger `resetRequestedEvent` from the
+     * realtime stream. Mirrors [handleGroupResetEvent] structurally (cursor
+     * update happens in the dispatcher; we own logging + persistence here)
+     * but the body differs because Phase 2.5 introduces a Rust-side bridge
+     * call.
+     *
+     * Two side effects, in order:
+     *
+     * 1. `OrchestratorBridge.recordResetRequested(...)` — tells the Rust
+     *    orchestrator about the request so it can pre-stage `ResetPending`
+     *    state. When `expectedNewMlsGroupId` is null (the common indirect
+     *    path per Phase 2.5 §1: indirect triggers never mint client-visible
+     *    material), Rust mints a fresh client-side UUIDv4-style 32-hex-char
+     *    candidate id for the race-bootstrap. The server-side
+     *    `crypto_sessions UNIQUE (conversation_id, generation)` constraint
+     *    serializes the winner; race losers see HTTP 409 `AlreadyBootstrapped`
+     *    and drop their pre-bootstrap MLS state cleanly.
+     *
+     * 2. `conversationDao.setResetPending(...)` — writes the same flag into
+     *    Room so [MLSRecoveryManager.runDeferredRecovery] picks up the row
+     *    and drives the actual recovery via `orchestrator.handleGroupReset`
+     *    on the next sync cycle. Without this DAO write the Rust state would
+     *    be flagged but Android's recovery loop would never fire (it reads
+     *    `getResetPendingConversations` from Room, not from the Rust
+     *    manifest). The DAO write parallels the existing
+     *    `groupResetEvent` flow exactly, with one nuance: `pendingNewGroupId`
+     *    is left null here when the server omits `expectedNewMlsGroupId` —
+     *    `MLSRecoveryManager` falls back to `conversation.groupId.toHex()`
+     *    in that case, which then fails the External Commit (post-reset
+     *    GroupInfo is absent) and falls through to
+     *    `try_first_responder_bootstrap` race-bootstrap path that
+     *    Phase 2.5 expects.
+     *
+     * Note: we deliberately do not call `bridge.handleGroupReset` from here.
+     * That belongs to the deferred-recovery loop, where retry/cooldown
+     * bookkeeping lives.
+     *
+     * Idempotency is enforced server-side and inside `recordResetRequested`:
+     * if the conversation is already RESET_PENDING at the same
+     * `resetGeneration`, the FFI call is a logged no-op. Both the global
+     * (AppState) and per-convo (DetailView) WS subscriptions deliver this
+     * event for active conversations, so duplicate calls are routine.
+     *
+     * Internal for unit-test access — the dispatcher calls this and then
+     * triggers a sync.
+     */
+    internal suspend fun handleResetRequestedEvent(payload: MlsChatResetRequestedEvent) {
+        // Resolve the candidate group id ONCE so the FFI bridge call and the
+        // Room write agree on the bootstrap target. If the server supplied
+        // `expectedNewMlsGroupId`, use it. Otherwise mint a fresh client-side
+        // UUIDv4-style 32-hex-char candidate here, mirroring iOS's
+        // `Self.mintCandidateGroupIdHex()` in
+        // `MLSConversationManager.handleResetRequested`.
+        //
+        // Why mint Kotlin-side instead of relying on Rust's internal mint?
+        // `record_reset_requested(expected = None)` will mint internally and
+        // persist `ResetPending{minted_a}`. But Kotlin then has to write
+        // `pendingNewGroupId` so `MLSRecoveryManager.runDeferredRecovery` can
+        // call `orchestrator.handleGroupReset(convoId, NEW_GROUP_ID, gen)`.
+        // Without a known candidate Kotlin would fall back to
+        // `conversation.groupId.toHex()` (the OLD tombstoned id), and
+        // `handle_group_reset → record_group_reset` would OVERWRITE Rust's
+        // `ResetPending{minted_a}` with `ResetPending{old}` — making the
+        // bootstrap target the wrong group. Minting here and passing the
+        // SAME candidate to both `recordResetRequested` and
+        // `setResetPending` keeps Rust's `ResetPending` and Kotlin's
+        // `pendingNewGroupId` aligned.
+        val candidateGroupIdHex = payload.expectedNewMlsGroupId
+            ?.takeIf { it.isNotEmpty() }
+            ?: mintCandidateGroupIdHex()
+
+        Timber.w(
+            "MLSEventStream: resetRequestedEvent convo=${payload.convoId} " +
+                "cryptoSession=${payload.cryptoSessionId.take(16)}… " +
+                "gen=${payload.generation} trigger=${payload.trigger} " +
+                "eventId=${payload.requestEventId.take(16)}… " +
+                "expectedNewGroupId=${candidateGroupIdHex.take(16)}… " +
+                "(serverSupplied=${payload.expectedNewMlsGroupId != null}) " +
+                "— flagging reset_pending",
+        )
+
+        // 1. Tell the Rust orchestrator. recordResetRequested is idempotent at
+        //    the (conversation_id, generation) granularity, and we always pass
+        //    a non-null candidate so Rust skips its internal mint and uses
+        //    ours. This guarantees the Rust ResetPending payload's
+        //    new_group_id matches the value Kotlin is about to write into
+        //    pendingNewGroupId.
+        try {
+            withContext(Dispatchers.IO) {
+                mlsClient.getOrchestrator().recordResetRequested(
+                    convoId = payload.convoId,
+                    cryptoSessionId = payload.cryptoSessionId,
+                    resetGeneration = payload.generation,
+                    trigger = payload.trigger,
+                    requestEventId = payload.requestEventId,
+                    expectedNewMlsGroupIdHex = candidateGroupIdHex,
+                )
+            }
+        } catch (e: Exception) {
+            // Don't propagate — the DAO write below still gives the recovery
+            // loop a row to process. record_group_reset (called by
+            // handle_group_reset later) will (re-)persist the same candidate
+            // we wrote into pendingNewGroupId, so a missed first call here is
+            // self-healing on the next deferred-recovery pass.
+            Timber.w(
+                e,
+                "MLSEventStream: recordResetRequested FFI failed for " +
+                    "convo=${payload.convoId} gen=${payload.generation} — " +
+                    "continuing with DAO write so deferred recovery still picks it up",
+            )
+        }
+
+        // 2. Flip the Room flag so MLSRecoveryManager.runDeferredRecovery
+        //    sees the row on the next sync tick. We always write a non-null
+        //    pendingNewGroupId — never null — so MLSRecoveryManager doesn't
+        //    fall back to the OLD groupId.
+        conversationDao.setResetPending(
+            conversationID = payload.convoId,
+            resetPending = true,
+            pendingNewGroupId = candidateGroupIdHex,
+            pendingResetGeneration = payload.generation,
+        )
+    }
+
+    /**
+     * Mint a fresh 32-lowercase-hex-char candidate group id for the
+     * first-responder bootstrap race. Mirrors iOS's
+     * `MLSConversationManager.mintCandidateGroupIdHex()` and Rust's
+     * `format!("{:032x}", uuid::Uuid::new_v4().as_u128())` in
+     * `record_reset_requested` so all three platforms generate the same
+     * shape (UUIDv4-style, hyphens stripped). The race-bootstrap winner
+     * is elected by the server's
+     * `crypto_sessions UNIQUE (conversation_id, generation)` constraint;
+     * race losers see HTTP 409 `AlreadyBootstrapped` and drop their
+     * pre-bootstrap state cleanly.
+     */
+    private fun mintCandidateGroupIdHex(): String =
+        java.util.UUID.randomUUID().toString().replace("-", "").lowercase()
+
+    /**
      * Route a realtime message. Events that imply new server state trigger an
      * immediate sync; UI-transient events (typing/reaction/read) are logged
      * and dropped pending a dedicated consumer.
@@ -213,6 +354,11 @@ class MLSEventStream @Inject constructor(
             is MlsChatGroupResetEvent -> {
                 cursor = payload.cursor
                 handleGroupResetEvent(payload)
+                syncEngine.triggerSync(scope)
+            }
+            is MlsChatResetRequestedEvent -> {
+                cursor = payload.cursor
+                handleResetRequestedEvent(payload)
                 syncEngine.triggerSync(scope)
             }
             is MlsChatGroupInfoRefreshRequestedEvent -> {

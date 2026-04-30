@@ -15,12 +15,13 @@ interface MessageDao {
 
     /**
      * Get all messages for a conversation as a Flow
-     * Ordered by epoch and sequence number for correct display
+     * Ordered by stable conversation sequence for correct display.
+     * MLS epoch is crypto state and can reset when the group rotates.
      */
     @Query("""
         SELECT * FROM messages
         WHERE conversationID = :conversationID
-        ORDER BY epoch ASC, sequenceNumber ASC
+        ORDER BY sequenceNumber ASC
     """)
     fun getMessages(conversationID: String): Flow<List<MessageEntity>>
 
@@ -30,7 +31,7 @@ interface MessageDao {
     @Query("""
         SELECT * FROM messages
         WHERE conversationID = :conversationID
-        ORDER BY epoch DESC, sequenceNumber DESC
+        ORDER BY sequenceNumber DESC
         LIMIT :limit OFFSET :offset
     """)
     suspend fun getMessagesPaged(conversationID: String, limit: Int, offset: Int): List<MessageEntity>
@@ -53,7 +54,7 @@ interface MessageDao {
     @Query("""
         SELECT * FROM messages
         WHERE conversationID = :conversationID
-        ORDER BY epoch DESC, sequenceNumber DESC
+        ORDER BY sequenceNumber DESC
         LIMIT 1
     """)
     suspend fun getLatestMessage(conversationID: String): MessageEntity?
@@ -180,7 +181,7 @@ interface MessageDao {
         WHERE conversationID = :conversationID
         AND plaintext IS NULL
         AND plaintextExpired = 0
-        ORDER BY epoch ASC, sequenceNumber ASC
+        ORDER BY sequenceNumber ASC
     """)
     suspend fun getMessagesNeedingDecryption(conversationID: String): List<MessageEntity>
 }

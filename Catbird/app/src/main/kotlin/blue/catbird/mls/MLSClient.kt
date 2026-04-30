@@ -90,6 +90,7 @@ class MLSClient @Inject constructor(
             credentials = platformLayer,
             config = config,
         )
+        orchestrator.initialize(userDid)
 
         this.mlsContext = context
         this.clientBridge = bridge
