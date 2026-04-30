@@ -93,7 +93,7 @@ class MessageRepositoryImpl(
 
     /**
      * Get all messages for a conversation
-     * Returns messages ordered by epoch and sequence number
+     * Returns messages ordered by stable conversation sequence number
      */
     override fun getMessages(convoId: String): Flow<List<Message>> {
         Log.d(TAG, "getMessages for conversation: $convoId")
