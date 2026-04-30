@@ -20,7 +20,6 @@ import com.atproto.core.types.DID
 import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeInput
 import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
 import com.atproto.generated.BlueCatbirdMlsChatCreateConvoInput
-import com.atproto.generated.BlueCatbirdMlsChatCreateConvoMetadataInput
 import com.atproto.generated.BlueCatbirdMlsChatDefsConvoView
 import com.atproto.generated.BlueCatbirdMlsChatGetConvosParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetGroupStateParameters
@@ -373,18 +372,18 @@ class MLSPlatformLayer @Inject constructor(
         commitData: ByteArray?, welcomeData: ByteArray?,
     ): FfiCreateConversationResult = runBlocking {
         assertNotMain()
+        // Phase D removed `metadata` from createConvo input; titles flow
+        // through the encrypted blob path (putGroupMetadataBlob) after the
+        // group is created. The metadataName / metadataDescription params
+        // are accepted for API stability and consumed by the post-create
+        // republish helper in MLSGroupMetadataResolver.
+        val _ignoredMetadata = Pair(metadataName, metadataDescription)
         val input = BlueCatbirdMlsChatCreateConvoInput(
             groupId = groupId,
             cipherSuite = DEFAULT_CIPHER_SUITE,
             initialMembers = initialMembers?.map { DID.parse(it) },
             welcomeMessage = welcomeData?.let { Bytes(it) },
             keyPackageHashes = null,
-            metadata = if (metadataName != null || metadataDescription != null) {
-                BlueCatbirdMlsChatCreateConvoMetadataInput(
-                    name = metadataName,
-                    description = metadataDescription,
-                )
-            } else null,
             invite = null,
             currentEpoch = null,
         )
@@ -1060,14 +1059,16 @@ class MLSPlatformLayer @Inject constructor(
                     currentUserDID = userDid,
                     groupId = groupIdBytes,
                     epoch = convo.epoch.toLong(),
-                    // Leave title/avatarURL null — will be filled in
-                    // finalizeConversationDisplay() after profile fetch.
-                    title = convo.metadata?.name,
+                    // Phase F: convo.metadata removed from the lexicon.
+                    // Title/description come from the encrypted blob via
+                    // MLSGroupMetadataResolver after bootstrap; leave null
+                    // here and let finalize fill in.
+                    title = null,
                     avatarURL = null,
                     createdAt = Date(),
                     updatedAt = Date(),
                     lastMessageAt = lastMessageAt,
-                    description = convo.metadata?.description,
+                    description = null,
                     lastKnownResetGeneration = serverResetGeneration,
                 )
             )
@@ -1089,14 +1090,15 @@ class MLSPlatformLayer @Inject constructor(
                 conversationID = convo.conversationId,
                 groupId = groupIdBytes,
                 epoch = convo.epoch.toLong(),
-                // Don't overwrite an existing title with a null yet — keep
-                // whatever title was last derived and let finalize refresh
-                // it once profiles are hydrated.
-                title = convo.metadata?.name ?: existing.title,
+                // Phase F: convo.metadata is gone from the lexicon — keep
+                // the existing title/description rather than null-blanking;
+                // the encrypted v2 resolver (MLSGroupMetadataResolver) is
+                // the source of truth for fresh metadata.
+                title = existing.title,
                 avatarURL = existing.avatarURL,
                 updatedAt = Date(),
                 lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
-                description = convo.metadata?.description ?: existing.description,
+                description = existing.description,
             )
 
             // Persist the observed generation separately from the resetPending
@@ -1171,11 +1173,11 @@ class MLSPlatformLayer @Inject constructor(
             Timber.w(e, "v2 metadata resolve threw for ${existing.conversationID}")
             null
         }
-        val mlsMetadata = readDecryptedGroupMetadata(existing.groupId)
-
+        // Phase F: legacy 0xff00 fallback removed. Title/description come
+        // exclusively from the v2 encrypted resolver
+        // (MLSGroupMetadataResolver), with a member-list fallback when the
+        // bootstrap hasn't run yet.
         val displayTitle = v2Metadata?.title
-            ?: mlsMetadata?.name?.takeIf { it.isNotBlank() }
-            ?: convo.metadata?.name?.takeIf { it.isNotBlank() }
             ?: run {
                 when {
                     otherMembers.isEmpty() -> "Conversation"
@@ -1189,8 +1191,6 @@ class MLSPlatformLayer @Inject constructor(
             }
 
         val displayDescription = v2Metadata?.description
-            ?: mlsMetadata?.description?.takeIf { it.isNotBlank() }
-            ?: convo.metadata?.description
             ?: existing.description
 
         val displayAvatar = v2Metadata?.avatarUri
@@ -1211,37 +1211,11 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    /**
-     * Read and decode the Catbird GroupMetadata extension (type 0xff00)
-     * from an MLS group's GroupContext. This surfaces the encrypted group
-     * name/description that was set by the creator and rotates with the
-     * group state — the source of truth for group identity.
-     *
-     * Returns null if the MLS context isn't initialized yet, the group
-     * isn't loaded, the extension isn't present, or the JSON doesn't
-     * parse. Any failure is non-fatal — we fall back to server metadata
-     * or DID-list display in the caller.
-     */
-    private fun readDecryptedGroupMetadata(groupId: ByteArray): GroupMetadataJson? {
-        return try {
-            if (!mlsClientProvider.get().isInitialized) return null
-            val bytes = mlsClientProvider.get().getContext().getGroupMetadata(groupId)
-            if (bytes.isEmpty()) return null
-            val decoded = GroupMetadataJson.json.decodeFromString<GroupMetadataJson>(String(bytes))
-            Timber.d("Decoded group metadata for ${groupId.toHexShort()}: name=${decoded.name}")
-            decoded
-        } catch (e: MlsException) {
-            // Group not loaded locally (e.g., Welcome not yet processed).
-            // Non-fatal: we'll fall back to server plaintext metadata.
-            null
-        } catch (e: SerializationException) {
-            Timber.w(e, "Malformed GroupMetadata JSON for ${groupId.toHexShort()}")
-            null
-        } catch (e: Exception) {
-            Timber.w(e, "readDecryptedGroupMetadata(${groupId.toHexShort()}) failed unexpectedly")
-            null
-        }
-    }
+    // `readDecryptedGroupMetadata` (legacy 0xff00 reader on the MLS
+    // context) deleted in Phase F. The encrypted v2 resolver
+    // (`MLSGroupMetadataResolver`) is the only path — it fetches the
+    // encrypted blob from the DS via `getGroupMetadataBlob` and decrypts
+    // it locally with the per-epoch metadata key.
 
     private fun ByteArray.toHexShort(): String =
         take(8).joinToString("") { "%02x".format(it) } + "…"
@@ -1305,27 +1279,11 @@ class MLSPlatformLayer @Inject constructor(
 
 }
 
-/**
- * Mirror of the Rust `GroupMetadata` struct in
- * `catbird-mls/src/group_metadata.rs`. Serialized into the MLS
- * GroupContext as extension type 0xff00 when a group is created with
- * metadata, then surfaced through `MlsContext.getGroupMetadata(groupId)`.
- *
- * Field names must match the Rust side exactly. If the Rust struct
- * changes, regenerate from the lexicon/Rust source and update here — do
- * not hand-fork.
- */
-@Serializable
-internal data class GroupMetadataJson(
-    val v: Int = 1,
-    val name: String? = null,
-    val description: String? = null,
-    val avatar_hash: String? = null,
-) {
-    companion object {
-        val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    }
-}
+// `GroupMetadataJson` (mirror of the retired Rust `GroupMetadata` struct
+// at the deleted `catbird-mls/src/group_metadata.rs:0xff00` extension)
+// removed in Phase F. Encrypted v2 metadata uses `GroupMetadataV1`
+// shapes from the encrypted blob, decoded inside
+// `MLSGroupMetadataResolver`.
 
 // ── Extension mappers ───────────────────────────────────────────────────
 
@@ -1361,8 +1319,11 @@ private fun com.atproto.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(
         members = members.map {
             FfiMemberView(did = it.userDid.toString(), role = if (it.isAdmin) "admin" else "member")
         },
-        name = metadata?.name,
-        description = metadata?.description,
+        // Phase F: convo.metadata removed from the lexicon. Fresh names /
+        // descriptions are filled in by MLSGroupMetadataResolver after the
+        // encrypted bootstrap; this bare view ships nulls.
+        name = null,
+        description = null,
         avatarUrl = null,
         createdAt = createdAt.toString(),
         updatedAt = lastMessageAt?.toString(),
