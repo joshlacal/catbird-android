@@ -110,6 +110,35 @@ class MLSClient @Inject constructor(
             }
         }
 
+        // Cold-start key-package sync: enumerate this device's local KP
+        // hashes and tell the server to evict any it holds that we no
+        // longer have. Fixes the NoMatchingKeyPackage failure mode where
+        // a sender uses a server-stored KP that the recipient evicted
+        // (e.g., app reinstall, DB wipe, device rotation). Skipped if
+        // the local manifest is empty — that happens on first install
+        // before publish, and syncing zero hashes would nuke any KPs the
+        // server has for this device, briefly leaving us with none until
+        // replenish runs.
+        reconcileScope.launch {
+            runCatching {
+                val hashes = context.debugListKeyPackageHashes()
+                if (hashes.isEmpty()) {
+                    Timber.i("MLS cold-start KP sync skipped — local manifest empty")
+                    return@runCatching
+                }
+                val deviceId = platformLayer.getDeviceUuid(userDid).orEmpty()
+                if (deviceId.isEmpty()) {
+                    Timber.w("MLS cold-start KP sync skipped — no device UUID yet")
+                    return@runCatching
+                }
+                val result = platformLayer.syncKeyPackages(hashes, deviceId)
+                Timber.i(
+                    "MLS cold-start KP sync: ${result.orphanedCount} orphaned, " +
+                        "${result.deletedCount} deleted (local=${hashes.size})"
+                )
+            }.onFailure { Timber.w(it, "MLS cold-start KP sync failed") }
+        }
+
         return bridge
     }
 

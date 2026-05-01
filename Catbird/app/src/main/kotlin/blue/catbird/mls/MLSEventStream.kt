@@ -322,25 +322,20 @@ class MLSEventStream @Inject constructor(
             is MlsChatMessageEvent -> {
                 val convoId = payload.message.convoId
                 val messageId = payload.message.id
-                val ciphertext = payload.message.ciphertext.data
-                val timestamp = payload.message.createdAt.value
                 Timber.i(
                     "MLSEventStream: messageEvent convo=$convoId " +
                         "id=$messageId type=${payload.message.messageType ?: "app"} " +
-                        "epoch=${payload.message.epoch} — decrypting inline",
+                        "epoch=${payload.message.epoch} — kicking sync",
                 )
                 cursor = payload.cursor
-                // TODO(#54): the inline-decrypt fast-path via
-                // CatbirdClientBridge.processIncoming was removed by the #33/#43
-                // UniFFI regen. The replacement lives on OrchestratorBridge
-                // (not exposed through MLSClient yet) and accepts a structured
-                // FfiIncomingEnvelope. Until #54 wires the new surface, fall
-                // through to syncEngine.triggerSync below — messages land on
-                // the next sync cycle (~5s latency instead of instant) but
-                // correctness is preserved. #54 will restore the fast-path.
-                //
-                // Backfill via full sync — catches up on commits we
-                // haven't yet processed and reconciles epoch/membership.
+                // KNOWN GAP: this is the pre-fix state where messageEvent only
+                // kicks a sync, but the sync's catch-up filters with
+                // Some("commit") (sync.rs:445), so APP MESSAGES NEVER ARRIVE
+                // on this device. The inline-decrypt fast-path attempt caused
+                // the MLS init scope to cancel mid-flight in field test
+                // (debugging in progress). Once that's understood, restore
+                // either inline processIncoming or an orchestrator
+                // fetchMessages (None message-type filter) call.
                 syncEngine.triggerSync(scope)
             }
             is MlsChatMembershipChangeEvent -> {
