@@ -3,9 +3,11 @@ package blue.catbird.feature.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +40,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,22 +52,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.domain.model.ProfileView
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
 import coil.compose.AsyncImage
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProfileScreen(
     onBack: () -> Unit,
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onFollowersClick: (String) -> Unit,
+    onFollowingClick: (String) -> Unit,
+    onKnownFollowersClick: (String) -> Unit,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     if (uiState.isLoading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -222,7 +230,12 @@ fun ProfileScreen(
                                 }
                             }
 
-                            OverflowMenu()
+                            OverflowMenu(
+                                isMuted = profile.isMuted,
+                                isBlocked = profile.isBlocked,
+                                onMuteClick = viewModel::toggleMute,
+                                onBlockClick = viewModel::toggleBlock,
+                            )
                         }
                     }
                 }
@@ -248,12 +261,19 @@ fun ProfileScreen(
                     StatItem(
                         count = profile.followersCount,
                         label = "followers",
-                        onClick = { /* TODO: navigate to followers */ },
+                        onClick = { onFollowersClick(profile.did) },
                     )
                     StatItem(
                         count = profile.followsCount,
                         label = "following",
-                        onClick = { /* TODO: navigate to following */ },
+                        onClick = { onFollowingClick(profile.did) },
+                    )
+                }
+
+                if (uiState.knownFollowers.isNotEmpty()) {
+                    KnownFollowersRow(
+                        profiles = uiState.knownFollowers,
+                        onClick = { onKnownFollowersClick(profile.did) },
                     )
                 }
 
@@ -285,8 +305,14 @@ fun ProfileScreen(
             key = { it.uri },
             contentType = { it.embed?.javaClass?.simpleName ?: "text" },
         ) { post ->
-            PostCard(
-                post = PostCardData(
+            val cardData = remember(
+                post.uri,
+                post.likeCount,
+                post.repostCount,
+                post.replyCount,
+                post.embed,
+            ) {
+                PostCardData(
                     authorName = post.author.displayName ?: post.author.handle,
                     authorHandle = post.author.handle,
                     authorAvatarUrl = post.author.avatarUrl,
@@ -297,21 +323,27 @@ fun ProfileScreen(
                     replyCount = post.replyCount,
                     timeAgo = post.indexedAt,
                     postUri = post.uri,
-                ),
-                onPostClick = { onPostClick(post.uri) },
-                onAuthorClick = { onAuthorClick(post.author.did) },
+                    embed = post.embed,
+                )
+            }
+            val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
+            val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
+            PostCard(
+                post = cardData,
+                onPostClick = handlePostClick,
+                onAuthorClick = handleAuthorClick,
             )
         }
 
-        // Empty state for likes tab
-        if (uiState.posts.isEmpty() && !uiState.isLoadingMore && uiState.selectedTab == ProfileTab.LIKES) {
+        // Empty state for any selected tab
+        if (uiState.posts.isEmpty() && !uiState.isLoadingMore) {
             item {
                 Box(
                     Modifier.fillMaxWidth().padding(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "Likes not available yet",
+                        if (uiState.selectedTab == ProfileTab.LIKES) "No likes yet" else "No posts yet",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -335,7 +367,12 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun OverflowMenu() {
+private fun OverflowMenu(
+    isMuted: Boolean,
+    isBlocked: Boolean,
+    onMuteClick: () -> Unit,
+    onBlockClick: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
@@ -351,18 +388,61 @@ private fun OverflowMenu() {
                 onClick = { expanded = false },
             )
             DropdownMenuItem(
-                text = { Text("Mute") },
-                onClick = { expanded = false },
+                text = { Text(if (isMuted) "Unmute" else "Mute") },
+                onClick = {
+                    expanded = false
+                    onMuteClick()
+                },
             )
             DropdownMenuItem(
-                text = { Text("Block") },
-                onClick = { expanded = false },
+                text = { Text(if (isBlocked) "Unblock" else "Block") },
+                onClick = {
+                    expanded = false
+                    onBlockClick()
+                },
             )
             DropdownMenuItem(
                 text = { Text("Report") },
                 onClick = { expanded = false },
             )
         }
+    }
+}
+
+@Composable
+private fun KnownFollowersRow(
+    profiles: List<ProfileView>,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(PaddingValues(vertical = 8.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+            profiles.take(3).forEach { profile ->
+                AvatarImage(
+                    avatarUrl = profile.avatarUrl,
+                    displayName = profile.displayName ?: profile.handle,
+                    size = 28.dp,
+                    modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                )
+            }
+        }
+
+        Text(
+            text = knownFollowersText(profiles),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -394,4 +474,14 @@ private fun formatCount(count: Int): String = when {
     count >= 1_000_000 -> "${count / 1_000_000}M"
     count >= 1_000 -> "${count / 1_000}K"
     else -> count.toString()
+}
+
+private fun knownFollowersText(profiles: List<ProfileView>): String {
+    val names = profiles.take(3).map { it.displayName ?: it.handle }
+    return when (names.size) {
+        0 -> ""
+        1 -> "Followed by ${names[0]}"
+        2 -> "Followed by ${names[0]} and ${names[1]}"
+        else -> "Followed by ${names[0]}, ${names[1]}, and ${names[2]}"
+    }
 }

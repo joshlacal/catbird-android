@@ -39,7 +39,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +64,7 @@ fun SearchScreen(
     onAuthorClick: (String) -> Unit,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var searchActive by remember { mutableStateOf(false) }
 
@@ -264,8 +264,14 @@ fun SearchScreen(
                             key = { it.uri },
                             contentType = { "post" },
                         ) { post ->
-                            PostCard(
-                                post = PostCardData(
+                            val cardData = remember(
+                                post.uri,
+                                post.likeCount,
+                                post.repostCount,
+                                post.replyCount,
+                                post.embed,
+                            ) {
+                                PostCardData(
                                     authorName = post.author.displayName ?: post.author.handle,
                                     authorHandle = post.author.handle,
                                     authorAvatarUrl = post.author.avatarUrl,
@@ -276,9 +282,15 @@ fun SearchScreen(
                                     replyCount = post.replyCount,
                                     timeAgo = post.indexedAt,
                                     postUri = post.uri,
-                                ),
-                                onPostClick = { onPostClick(post.uri) },
-                                onAuthorClick = { onAuthorClick(post.author.did) },
+                                    embed = post.embed,
+                                )
+                            }
+                            val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
+                            val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
+                            PostCard(
+                                post = cardData,
+                                onPostClick = handlePostClick,
+                                onAuthorClick = handleAuthorClick,
                             )
                         }
                     }

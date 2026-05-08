@@ -38,8 +38,9 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
         // Initialize logging
         initializeLogging()
 
-        // Enable StrictMode in debug builds
-        if (BuildConfig.DEBUG) {
+        // StrictMode is useful when profiling, but detectAll()+penaltyLog()
+        // can dominate debug sessions. Keep it opt-in for targeted checks.
+        if (BuildConfig.DEBUG && isStrictModeEnabled()) {
             enableStrictMode()
         }
 
@@ -159,6 +160,10 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
 
         Timber.d("StrictMode enabled for debug build")
     }
+
+    private fun isStrictModeEnabled(): Boolean =
+        getSharedPreferences("catbird_debug", MODE_PRIVATE)
+            .getBoolean("strict_mode_enabled", false)
 
     override fun onLowMemory() {
         super.onLowMemory()

@@ -8,9 +8,11 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.domain.model.ProfileView
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -24,6 +26,7 @@ data class ProfileUiState(
     val cursor: String? = null,
     val hasMore: Boolean = false,
     val error: String? = null,
+    val knownFollowers: List<ProfileView> = emptyList(),
 )
 
 enum class ProfileTab(val label: String, val filter: String?) {
@@ -44,23 +47,29 @@ class ProfileViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(ProfileUiState())
     val uiState: StateFlow<ProfileUiState> = _uiState
+    private var profileJob: Job? = null
+    private var feedJob: Job? = null
+    private var knownFollowersJob: Job? = null
 
     init {
         loadProfile()
     }
 
     private fun loadProfile() {
-        viewModelScope.launch {
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             profileRepository.getProfile(did)
                 .onSuccess { profile ->
                     val myDid = sessionManager.getSession()?.did
+                    val isOwnProfile = profile.did == myDid
                     _uiState.value = _uiState.value.copy(
                         profile = profile,
-                        isOwnProfile = profile.did == myDid,
+                        isOwnProfile = isOwnProfile,
                         isLoading = false,
                     )
                     loadFeed(reset = true)
+                    if (!isOwnProfile) loadKnownFollowers()
                 }
                 .onFailure { e ->
                     _uiState.value = _uiState.value.copy(
@@ -90,13 +99,23 @@ class ProfileViewModel @Inject constructor(
 
     private fun loadFeed(reset: Boolean) {
         val tab = _uiState.value.selectedTab
-        if (tab == ProfileTab.LIKES) return // likes tab not implemented yet
+        if (reset) {
+            feedJob?.cancel()
+        } else if (feedJob?.isActive == true) {
+            return
+        }
 
-        viewModelScope.launch {
+        feedJob = viewModelScope.launch {
             val cursor = if (reset) null else _uiState.value.cursor
             _uiState.value = _uiState.value.copy(isLoadingMore = !reset)
 
-            profileRepository.getAuthorFeed(did, tab.filter, cursor)
+            val result = if (tab == ProfileTab.LIKES) {
+                profileRepository.getActorLikes(did, cursor, _uiState.value.isOwnProfile)
+            } else {
+                profileRepository.getAuthorFeed(did, tab.filter, cursor)
+            }
+
+            result
                 .onSuccess { page ->
                     _uiState.value = _uiState.value.copy(
                         posts = if (reset) page.posts else _uiState.value.posts + page.posts,
@@ -107,6 +126,16 @@ class ProfileViewModel @Inject constructor(
                 }
                 .onFailure {
                     _uiState.value = _uiState.value.copy(isLoadingMore = false)
+                }
+        }
+    }
+
+    private fun loadKnownFollowers() {
+        if (knownFollowersJob?.isActive == true) return
+        knownFollowersJob = viewModelScope.launch {
+            profileRepository.getKnownFollowers(did, cursor = null)
+                .onSuccess { page ->
+                    _uiState.value = _uiState.value.copy(knownFollowers = page.profiles)
                 }
         }
     }
@@ -133,6 +162,41 @@ class ProfileViewModel @Inject constructor(
                             followUri = uri,
                             followersCount = profile.followersCount + 1,
                         ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleMute() {
+        val profile = _uiState.value.profile ?: return
+        viewModelScope.launch {
+            if (profile.isMuted) {
+                profileRepository.unmuteUser(profile.did).onSuccess {
+                    _uiState.value = _uiState.value.copy(profile = profile.copy(isMuted = false))
+                }
+            } else {
+                profileRepository.muteUser(profile.did).onSuccess {
+                    _uiState.value = _uiState.value.copy(profile = profile.copy(isMuted = true))
+                }
+            }
+        }
+    }
+
+    fun toggleBlock() {
+        val profile = _uiState.value.profile ?: return
+        viewModelScope.launch {
+            if (profile.isBlocked) {
+                val blockUri = profile.blockUri ?: return@launch
+                profileRepository.unblockUser(blockUri).onSuccess {
+                    _uiState.value = _uiState.value.copy(
+                        profile = profile.copy(isBlocked = false, blockUri = null),
+                    )
+                }
+            } else {
+                profileRepository.blockUser(profile.did).onSuccess { blockUri ->
+                    _uiState.value = _uiState.value.copy(
+                        profile = profile.copy(isBlocked = true, blockUri = blockUri),
                     )
                 }
             }

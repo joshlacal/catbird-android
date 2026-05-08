@@ -7,13 +7,26 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.entity.MemberEntity
+import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
+import com.atproto.client.ATProtoClient
+import com.atproto.core.types.Bytes
+import com.atproto.core.types.DID
+import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeInput
+import com.atproto.generated.BlueCatbirdMlsChatPutGroupMetadataBlobInput
+import com.atproto.generated.BlueCatbirdMlsChatPutGroupMetadataBlobParameters
+import com.atproto.generated.BlueCatbirdMlsChatUpdateConvoInput
+import com.atproto.generated.commitGroupChange
+import com.atproto.generated.putGroupMetadataBlob
+import com.atproto.generated.updateConvo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.Date
 import javax.inject.Inject
 
 data class GroupMemberItem(
@@ -32,6 +45,8 @@ data class GroupDetailUiState(
     val isCurrentUserAdmin: Boolean = false,
     val error: String? = null,
     val didLeave: Boolean = false,
+    val mutedUntil: Long? = null,
+    val isRenaming: Boolean = false,
 )
 
 @HiltViewModel
@@ -41,7 +56,9 @@ class GroupDetailViewModel @Inject constructor(
     private val conversationDao: ConversationDao,
     private val sessionManager: SessionManager,
     private val mlsClient: MLSClient,
+    private val atProtoClient: ATProtoClient,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
@@ -50,16 +67,19 @@ class GroupDetailViewModel @Inject constructor(
     val uiState: StateFlow<GroupDetailUiState> = _uiState
 
     init {
-        loadConversationInfo()
+        observeConversation()
         observeMembers()
     }
 
-    private fun loadConversationInfo() {
+    private fun observeConversation() {
         viewModelScope.launch {
-            conversationDao.getConversation(conversationId)?.let { convo ->
-                _uiState.value = _uiState.value.copy(
-                    conversationName = convo.title ?: "Group",
-                )
+            conversationDao.observeConversation(conversationId).collect { entity ->
+                if (entity != null) {
+                    _uiState.value = _uiState.value.copy(
+                        conversationName = entity.title ?: "Group",
+                        mutedUntil = entity.mutedUntil,
+                    )
+                }
             }
         }
     }
@@ -107,6 +127,162 @@ class GroupDetailViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(didLeave = true)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(error = e.message)
+            }
+        }
+    }
+
+    fun setMuted(mutedUntil: Long?) {
+        // applicationScope so the write survives sheet-dismiss + screen pop / process backgrounding.
+        applicationScope.launch(ioDispatcher) {
+            try {
+                conversationDao.updateMutedUntil(conversationId, mutedUntil)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = e.message)
+            }
+        }
+    }
+
+    fun promoteAdmin(did: String) {
+        updateConvoAction(action = "promoteAdmin", targetDid = did, errorPrefix = "Failed to promote")
+    }
+
+    fun demoteAdmin(did: String) {
+        updateConvoAction(action = "demoteAdmin", targetDid = did, errorPrefix = "Failed to demote")
+    }
+
+    /**
+     * Rename the group via the Phase F atomic encrypted-metadata path. Mirrors iOS
+     * `MLSConversationManager.updateGroupMetadataEncrypted`:
+     *   1. FFI stages a GroupContextExtensions commit + derives metadata key + encrypts blob.
+     *   2. Upload the ciphertext via `putGroupMetadataBlob` (server stores opaque bytes).
+     *   3. POST `commitGroupChange` action="updateMetadata" with the commit bytes.
+     *   4. Merge the pending commit locally → epoch advances.
+     * Any failure between (1) and (4) calls `clearPendingCommit` so the local epoch
+     * doesn't drift into a state other clients can't reach.
+     */
+    fun renameGroup(newTitle: String) {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty() || trimmed == _uiState.value.conversationName) return
+
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(isRenaming = true, error = null)
+            val convo = conversationDao.getConversation(conversationId)
+            if (convo == null) {
+                _uiState.value = _uiState.value.copy(
+                    isRenaming = false,
+                    error = "Conversation not found locally",
+                )
+                return@launch
+            }
+            val groupIdBytes = convo.groupId
+            val ctx = try {
+                mlsClient.getContext()
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isRenaming = false,
+                    error = e.message ?: "MLS not initialized",
+                )
+                return@launch
+            }
+
+            try {
+                // 1. Atomic FFI: stages commit + encrypts new metadata blob.
+                val result = ctx.updateGroupMetadataEncrypted(
+                    groupId = groupIdBytes,
+                    title = trimmed,
+                    description = convo.description,
+                    avatarBlobLocator = null,
+                    avatarContentType = null,
+                )
+
+                // 2. Upload ciphertext first. If this fails the commit hasn't been
+                // sent to the DS, so clearing pending leaves us in a clean state.
+                try {
+                    val blobResp = atProtoClient.blue.catbird.mlschat.putGroupMetadataBlob(
+                        input = BlueCatbirdMlsChatPutGroupMetadataBlobInput(
+                            data = result.metadataBlobCiphertext,
+                        ),
+                        params = BlueCatbirdMlsChatPutGroupMetadataBlobParameters(
+                            blobLocator = result.metadataBlobLocator,
+                            groupId = conversationId,
+                            convoId = conversationId,
+                            metadataVersion = result.metadataVersion.toInt(),
+                            kind = "metadata",
+                        ),
+                    )
+                    if (blobResp.responseCode !in 200..299) {
+                        runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                        throw IllegalStateException("Blob upload failed (HTTP ${blobResp.responseCode})")
+                    }
+                } catch (e: Exception) {
+                    runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                    throw e
+                }
+
+                // 3. Submit the commit. Failure here also requires rollback.
+                val commitResp = try {
+                    atProtoClient.blue.catbird.mlschat.commitGroupChange(
+                        BlueCatbirdMlsChatCommitGroupChangeInput(
+                            convoId = conversationId,
+                            action = "updateMetadata",
+                            commit = Bytes(data = result.commitBytes),
+                        ),
+                    )
+                } catch (e: Exception) {
+                    runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                    throw e
+                }
+                if (commitResp.responseCode != 200 || commitResp.data == null) {
+                    runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                    throw IllegalStateException(
+                        "Server rejected metadata commit (HTTP ${commitResp.responseCode})",
+                    )
+                }
+
+                // 4. Merge locally — advances epoch.
+                ctx.mergePendingCommit(groupIdBytes)
+
+                // 5. Reflect the new title in the local DB so the UI updates.
+                conversationDao.updateTitle(conversationId, trimmed, Date())
+
+                _uiState.value = _uiState.value.copy(
+                    isRenaming = false,
+                    conversationName = trimmed,
+                )
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isRenaming = false,
+                    error = e.message ?: "Failed to rename group",
+                )
+            }
+        }
+    }
+
+    /**
+     * Issue an admin action via blue.catbird.mlsChat.updateConvo. iOS uses the same
+     * consolidated endpoint — it dispatches on `action:` (`promoteAdmin`,
+     * `demoteAdmin`, `updatePolicy`, `updateGroupInfo`, etc.).
+     */
+    private fun updateConvoAction(action: String, targetDid: String, errorPrefix: String) {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(error = null)
+            try {
+                val response = atProtoClient.blue.catbird.mlschat.updateConvo(
+                    BlueCatbirdMlsChatUpdateConvoInput(
+                        convoId = conversationId,
+                        action = action,
+                        targetDid = DID.parse(targetDid),
+                    ),
+                )
+                if (response.responseCode != 200 || response.data?.success != true) {
+                    _uiState.value = _uiState.value.copy(
+                        error = "$errorPrefix (HTTP ${response.responseCode})",
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: errorPrefix,
+                )
             }
         }
     }

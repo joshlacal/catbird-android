@@ -91,7 +91,7 @@ object NetworkModule {
                 level = if (blue.catbird.BuildConfig.DEBUG) {
                     LogLevel.HEADERS // Log headers in debug builds
                 } else {
-                    LogLevel.INFO // Log less in production
+                    LogLevel.NONE // Avoid per-request string allocation in production
                 }
             }
 

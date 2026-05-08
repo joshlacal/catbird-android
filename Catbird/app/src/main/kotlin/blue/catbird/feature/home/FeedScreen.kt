@@ -25,7 +25,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +51,7 @@ fun FeedScreen(
     onOpenOwnProfile: (String) -> Unit = onAuthorClick,
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val listState = rememberLazyListState()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -65,9 +65,7 @@ fun FeedScreen(
             val total = listState.layoutInfo.totalItemsCount
             lastVisible >= total - 5
         }.collect { nearEnd ->
-            if (nearEnd && !uiState.isLoadingMore && uiState.cursor != null) {
-                viewModel.loadMore()
-            }
+            if (nearEnd) viewModel.loadMore()
         }
     }
 
@@ -96,7 +94,7 @@ fun FeedScreen(
                     title = {
                         Text(
                             text = uiState.feedName,
-                            style = MaterialTheme.typography.headlineLarge,
+                            style = MaterialTheme.typography.displayLarge,
                         )
                     },
                     navigationIcon = {

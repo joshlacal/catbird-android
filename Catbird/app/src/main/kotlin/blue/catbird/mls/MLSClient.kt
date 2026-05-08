@@ -21,6 +21,10 @@ class MLSClient @Inject constructor(
     // Lazy-injected to avoid a dependency cycle: MLSBlockCoordinator's
     // MLSGroupEnumerator adapter depends on MLSClient.
     private val blockCoordinator: Lazy<MLSBlockCoordinator>,
+    // Layer 3 quarantine observer — registered with the OrchestratorBridge
+    // after `initialize` so the Rust orchestrator can fire
+    // on_conversation_quarantined / on_conversation_quarantine_cleared.
+    private val quarantineObserver: MLSQuarantineObserver,
 ) {
     private var currentUserDid: String? = null
     private var mlsContext: MlsContext? = null
@@ -92,6 +96,15 @@ class MLSClient @Inject constructor(
         )
         orchestrator.initialize(userDid)
 
+        // Layer 3: register the quarantine event observer. UniFFI Optional
+        // wrapper — passing null detaches. Survives the OrchestratorBridge
+        // lifetime; cleared on shutdown() below.
+        try {
+            orchestrator.setEventCallback(quarantineObserver)
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to register OrchestratorEventCallback (quarantine UI will be silent)")
+        }
+
         this.mlsContext = context
         this.clientBridge = bridge
         this.orchestratorBridge = orchestrator
@@ -151,8 +164,32 @@ class MLSClient @Inject constructor(
     fun getContext(): MlsContext =
         mlsContext ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
 
+    /**
+     * Query the server for this user's published key-package count via
+     * `getKeyPackageStatus`. Used by [MLSInitializer] and
+     * [MLSPlatformLayer.processExternalCommit] to gate rejoin attempts:
+     * rejoining via External Commit while 0 key packages are published
+     * produces a "ghost" leaf node that peers can't communicate with —
+     * the failure mode that previously poisoned shared groups.
+     *
+     * Returns the count of currently-available KPs on the server. Returns
+     * 0 on any error so callers fail-safe (refuse the rejoin).
+     */
+    fun getServerKeyPackageCount(): UInt =
+        try {
+            platformLayer.getKeyPackageStats().available
+        } catch (e: Throwable) {
+            Timber.w(e, "getServerKeyPackageCount failed; treating as 0")
+            0u
+        }
+
     @Synchronized
     fun shutdown() {
+        try {
+            orchestratorBridge?.setEventCallback(null)
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to clear OrchestratorEventCallback during shutdown")
+        }
         clientBridge?.shutdown()
         orchestratorBridge?.close()
         mlsContext?.close()

@@ -14,7 +14,24 @@ import kotlinx.coroutines.flow.Flow
 interface ConversationDao {
 
     @androidx.room.Transaction
-    @Query("SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversationID = c.conversationID AND m.isRead = 0) as unreadCount FROM conversations c WHERE c.currentUserDID = :userDID ORDER BY c.lastMessageAt DESC")
+    @Query("""
+        SELECT c.*,
+            (SELECT COUNT(*) FROM messages m WHERE m.conversationID = c.conversationID AND m.isRead = 0) as unreadCount,
+            (
+                SELECT CASE
+                    WHEN m.plaintextExpired = 1 THEN 'Message expired'
+                    WHEN m.plaintext IS NOT NULL THEN m.plaintext
+                    ELSE '[Encrypted]'
+                END
+                FROM messages m
+                WHERE m.conversationID = c.conversationID
+                ORDER BY m.sequenceNumber DESC
+                LIMIT 1
+            ) as lastMessagePreview
+        FROM conversations c
+        WHERE c.currentUserDID = :userDID
+        ORDER BY c.lastMessageAt DESC
+    """)
     fun getConversationsWithDetails(userDID: String): kotlinx.coroutines.flow.Flow<List<blue.catbird.data.local.db.model.ConversationWithUnreadCount>>
 
 
@@ -220,6 +237,43 @@ interface ConversationDao {
 
     @Query("UPDATE conversations SET needsRejoin = 0, resetPending = 0, unrecoverableLocal = 0, rejoinAttempts = 0, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun markHealthy(conversationID: String, updatedAt: java.util.Date = java.util.Date())
+
+    // Layer 3 quarantine — persisted via OrchestratorEventCallback. The
+    // orchestrator's in-memory tracker survives across restart by re-emitting
+    // events on first relevant message; these columns drive the UI banner so
+    // users see "paused" state immediately on relaunch.
+
+    @Query(
+        """
+        UPDATE conversations
+        SET isQuarantined = 1,
+            quarantineReasonTag = :reasonTag,
+            quarantineSinceMs = :sinceMs,
+            quarantineSuspectedDids = :suspectedDidsCsv,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+        """
+    )
+    suspend fun setQuarantined(
+        conversationID: String,
+        reasonTag: String,
+        sinceMs: Long,
+        suspectedDidsCsv: String?,
+        updatedAt: java.util.Date = java.util.Date(),
+    )
+
+    @Query(
+        """
+        UPDATE conversations
+        SET isQuarantined = 0,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            quarantineSuspectedDids = NULL,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+        """
+    )
+    suspend fun clearQuarantined(conversationID: String, updatedAt: java.util.Date = java.util.Date())
 
     @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID AND resetPending = 1")
     suspend fun getResetPendingConversations(userDID: String): List<ConversationEntity>

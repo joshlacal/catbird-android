@@ -41,6 +41,14 @@ class MLSRecoveryManager @Inject constructor(
 
         // Matches mls-ds commit_group_change.rs:797 ("Retry after {N} seconds.").
         private val RETRY_AFTER_REGEX = Regex("""Retry after (\d+) second""")
+
+        // Matches the Rust orchestrator's RecoveryTracker suppression messages
+        // — both "minimum interval (Ns remaining)" and "cooldown active (Ns
+        // remaining)" — emitted from catbird-mls/src/orchestrator/recovery.rs
+        // around lines 551 / 572. Used to honor the Rust-side gate's exact
+        // remaining time instead of stomping our own gate to now() and
+        // re-thrashing on the next sync cycle.
+        private val RUST_GATE_REMAINING_REGEX = Regex("""\((\d+)s remaining\)""")
     }
 
     private var lastRejoinAttemptTime = 0L
@@ -110,19 +118,37 @@ class MLSRecoveryManager @Inject constructor(
                 // next tick. 429 in particular tells us to stand down; other
                 // failures still benefit from backing off.
                 val retryAfterMs = extractRetryAfterMs(e)
-                if (retryAfterMs != null) {
-                    Timber.w(
-                        "Reset recovery rate-limited for ${conversation.conversationID} — " +
-                            "server asked to wait ${retryAfterMs}ms. Leaving RESET_PENDING, " +
-                            "will retry on the next sync cycle.",
-                    )
-                    // Project the global cooldown so we honor the server's
-                    // Retry-After instead of only the 30s floor.
-                    lastRejoinAttemptTime = System.currentTimeMillis() +
-                        (retryAfterMs - MIN_REJOIN_INTERVAL_MS).coerceAtLeast(0L)
-                } else {
-                    Timber.e(e, "Reset recovery failed for ${conversation.conversationID}")
-                    lastRejoinAttemptTime = System.currentTimeMillis()
+                val rustGateRemainingMs = if (retryAfterMs == null) extractRustGateRemainingMs(e) else null
+                when {
+                    retryAfterMs != null -> {
+                        Timber.w(
+                            "Reset recovery rate-limited for ${conversation.conversationID} — " +
+                                "server asked to wait ${retryAfterMs}ms. Leaving RESET_PENDING, " +
+                                "will retry on the next sync cycle.",
+                        )
+                        // Project the global cooldown so we honor the server's
+                        // Retry-After instead of only the 30s floor.
+                        lastRejoinAttemptTime = System.currentTimeMillis() +
+                            (retryAfterMs - MIN_REJOIN_INTERVAL_MS).coerceAtLeast(0L)
+                    }
+                    rustGateRemainingMs != null -> {
+                        // Rust's RecoveryTracker rejected the rejoin before it
+                        // even left the FFI. No real attempt happened, so do
+                        // NOT bump our gate to now() — that would thrash both
+                        // gates in lockstep and never let either drain. Project
+                        // our gate to clear at the same time as Rust's instead.
+                        Timber.d(
+                            "Rust rejoin gate active for ${conversation.conversationID} " +
+                                "(${rustGateRemainingMs}ms remaining). Leaving RESET_PENDING, " +
+                                "will retry on the next sync cycle.",
+                        )
+                        lastRejoinAttemptTime = System.currentTimeMillis() +
+                            (rustGateRemainingMs - MIN_REJOIN_INTERVAL_MS).coerceAtLeast(0L)
+                    }
+                    else -> {
+                        Timber.e(e, "Reset recovery failed for ${conversation.conversationID}")
+                        lastRejoinAttemptTime = System.currentTimeMillis()
+                    }
                 }
             }
             delay(DEFERRED_PAUSE_MS)
@@ -177,6 +203,35 @@ class MLSRecoveryManager @Inject constructor(
         }
         val seconds = RETRY_AFTER_REGEX.find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
         return (seconds?.times(1000L) ?: DEFAULT_RETRY_AFTER_MS)
+    }
+
+    /**
+     * Inspect an exception from `orchestrator.handleGroupReset` and, if it
+     * came from the Rust RecoveryTracker's gate (no real rejoin attempt
+     * actually happened — both per-conversation and global cooldowns short-
+     * circuit before any commit), return the remaining cooldown in ms.
+     *
+     * This is distinct from `extractRetryAfterMs`: a 429 means an attempt
+     * went out and the server pushed back. A Rust gate means the attempt
+     * was suppressed locally, no network traffic occurred, and the gate
+     * already knows exactly how long it will hold. We want to honor that
+     * remaining interval rather than re-arm Kotlin's gate to now() and
+     * thrash both gates in lockstep on every sync cycle.
+     *
+     * Matches the Rust messages emitted from
+     * catbird-mls/src/orchestrator/recovery.rs:551 / :572:
+     *   - "Rejoin suppressed for {convo_id}: cooldown active ({N}s remaining)"
+     *   - "Rejoin suppressed for {convo_id}: minimum interval ({N}s remaining)"
+     */
+    private fun extractRustGateRemainingMs(e: Throwable): Long? {
+        val msg = when (e) {
+            is OrchestratorBridgeException.RecoveryFailed -> e.errorMessage
+            else -> e.message ?: return null
+        }
+        if (!msg.contains("Rejoin suppressed")) return null
+        val seconds = RUST_GATE_REMAINING_REGEX.find(msg)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            ?: return null
+        return seconds * 1000L
     }
 
     /**

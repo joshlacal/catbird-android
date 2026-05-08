@@ -13,10 +13,15 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import blue.catbird.R
 
+private const val DisplayWidth = 125f
+private const val DisplayWeight = 600
+private const val StandardWidth = 100f
+private const val StandardGrade = 0f
+
 private fun robotoFlex(
     weight: Int,
-    width: Float = 100f,
-    grade: Float = 0f,
+    width: Float = StandardWidth,
+    grade: Float = StandardGrade,
     opticalSize: Float = 14f,
 ): FontFamily = FontFamily(
     Font(
@@ -34,34 +39,53 @@ private fun robotoFlex(
 // Display family — extended width (125%) per the editorial-signature
 // intent in docs/brand/DESIGN_SYSTEM.md §5.2. Use this for page-level
 // titles only (Timeline, Following, Messages, Notifications, Search).
-private val DisplayFamily = robotoFlex(weight = 800, width = 125f, opticalSize = 36f)
+private val DisplayLargeFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 36f)
+private val DisplayMediumFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 34f)
+private val DisplaySmallFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 32f)
 
 // Headline families — default width (100%) per the editorial-signature
 // intent. Reconciled from 140% to match the spec: only `display` gets
 // extended width; `headline` and below are normal width.
-private val HeadlineLargeFamily = robotoFlex(weight = 700, width = 100f, opticalSize = 32f)
-private val HeadlineMediumFamily = robotoFlex(weight = 700, width = 100f, opticalSize = 28f)
+private val HeadlineLargeFamily = robotoFlex(weight = 700, opticalSize = 32f)
+private val HeadlineMediumFamily = robotoFlex(weight = 700, opticalSize = 28f)
+private val HeadlineSmallFamily = robotoFlex(weight = 700, opticalSize = 24f)
 
-// Title families — expanded
-private val TitleLargeFamily = robotoFlex(weight = 600, width = 130f, opticalSize = 22f)
-private val TitleMediumFamily = robotoFlex(weight = 500, width = 115f, opticalSize = 16f)
-private val TitleMediumEmphasizedFamily = robotoFlex(weight = 700, width = 118f, opticalSize = 16f)
+// Title families — standard width; page titles should use display styles.
+private val TitleLargeFamily = robotoFlex(weight = 600, opticalSize = 22f)
+private val TitleMediumFamily = robotoFlex(weight = 500, opticalSize = 16f)
+private val TitleSmallFamily = robotoFlex(weight = 500, opticalSize = 14f)
+private val TitleMediumEmphasizedFamily = robotoFlex(weight = 700, opticalSize = 16f)
 
-// Body families — warm (slightly wider, graded)
-private val BodyLargeFamily = robotoFlex(weight = 400, width = 104f, grade = 50f, opticalSize = 14f)
-private val BodyMediumFamily = robotoFlex(weight = 400, width = 104f, grade = 50f, opticalSize = 12f)
+// Body families
+private val BodyLargeFamily = robotoFlex(weight = 400, opticalSize = 16f)
+private val BodyMediumFamily = robotoFlex(weight = 400, opticalSize = 14f)
+private val BodySmallFamily = robotoFlex(weight = 400, opticalSize = 12f)
 
 // Label families
-private val LabelLargeEmphasizedFamily = robotoFlex(weight = 600, width = 112f)
-private val LabelMediumFamily = robotoFlex(weight = 500, width = 100f, grade = 50f)
-private val LabelSmallFamily = robotoFlex(weight = 500, width = 100f, grade = 50f)
+private val LabelLargeEmphasizedFamily = robotoFlex(weight = 600, opticalSize = 14f)
+private val LabelMediumFamily = robotoFlex(weight = 500, opticalSize = 12f)
+private val LabelSmallFamily = robotoFlex(weight = 500, opticalSize = 11f)
 
 val CatbirdTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = DisplayFamily,
-        fontWeight = FontWeight.ExtraBold,
+        fontFamily = DisplayLargeFamily,
+        fontWeight = FontWeight(DisplayWeight),
         fontSize = 36.sp,
         lineHeight = 42.sp,
+        letterSpacing = (-0.02).em,
+    ),
+    displayMedium = TextStyle(
+        fontFamily = DisplayMediumFamily,
+        fontWeight = FontWeight(DisplayWeight),
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.02).em,
+    ),
+    displaySmall = TextStyle(
+        fontFamily = DisplaySmallFamily,
+        fontWeight = FontWeight(DisplayWeight),
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
         letterSpacing = (-0.02).em,
     ),
     headlineLarge = TextStyle(
@@ -76,6 +100,12 @@ val CatbirdTypography = Typography(
         fontSize = 28.sp,
         lineHeight = 36.sp,
     ),
+    headlineSmall = TextStyle(
+        fontFamily = HeadlineSmallFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+    ),
     titleLarge = TextStyle(
         fontFamily = TitleLargeFamily,
         fontWeight = FontWeight.SemiBold,
@@ -88,6 +118,12 @@ val CatbirdTypography = Typography(
         fontSize = 16.sp,
         lineHeight = 24.sp,
     ),
+    titleSmall = TextStyle(
+        fontFamily = TitleSmallFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
     bodyLarge = TextStyle(
         fontFamily = BodyLargeFamily,
         fontWeight = FontWeight.Normal,
@@ -99,6 +135,12 @@ val CatbirdTypography = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = BodySmallFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = LabelLargeEmphasizedFamily,

@@ -3,11 +3,13 @@ package blue.catbird.mls
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
+import blue.catbird.data.local.db.dao.MembershipEventDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.dao.OwnCommitDao
 import blue.catbird.data.local.db.dao.PendingMessageDao
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MemberEntity
+import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.repository.ProfileRepository
 import com.atproto.client.ATProtoClient
@@ -95,6 +97,7 @@ class MLSPlatformLayer @Inject constructor(
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
     private val memberDao: MemberDao,
+    private val membershipEventDao: MembershipEventDao,
     private val pendingMessageDao: PendingMessageDao,
     private val ownCommitDao: OwnCommitDao,
     private val atProtoClient: ATProtoClient,
@@ -869,6 +872,31 @@ class MLSPlatformLayer @Inject constructor(
         Timber.i(
             "processExternalCommit($convoId) ENTER commit=${commitData.size}B groupInfo=${groupInfo?.size ?: 0}B confTag=${confirmationTag?.length ?: 0}ch",
         )
+
+        // Defensive gate: refuse to submit an External Commit if this user
+        // has 0 key packages published on the server. Rejoining without
+        // KPs produces a leaf node that peers can't communicate with and
+        // cascades into iOS auto-reset on the shared group. MLSInitializer
+        // verifies KPs at startup, but a mid-session rejoin could still
+        // race the replenish flow — this is belt-and-suspenders.
+        val kpAvailable = try {
+            getKeyPackageStats().available
+        } catch (e: Throwable) {
+            Timber.w(e, "processExternalCommit($convoId): KP gate query failed; treating as 0")
+            0u
+        }
+        if (kpAvailable == 0u) {
+            Timber.e(
+                "processExternalCommit($convoId) REFUSED: 0 key packages published. " +
+                    "Rejoin without KPs would produce a ghost leaf node and poison " +
+                    "the group for peers. Caller should publish KPs first."
+            )
+            throw OrchestratorBridgeException.ServerException(
+                412u,
+                "{\"error\":\"NoKeyPackagesPublished\",\"message\":\"Refusing rejoin: device has 0 published key packages.\"}",
+            )
+        }
+
         val idemKey = UUID.randomUUID().toString()
         val confTagBytes = confirmationTag?.let { tag ->
             try {
@@ -1119,6 +1147,20 @@ class MLSPlatformLayer @Inject constructor(
         val now = Date()
         val existingMembers = memberDao.getActiveMembersList(convo.conversationId)
             .associateBy { it.did }
+
+        // Diff existing vs incoming members BEFORE the destructive refresh below
+        // so we can append membership events. Mirrors iOS
+        // `MLSStorage.recordMembershipEvent` behavior — local-only audit log,
+        // since the server has no per-user history endpoint.
+        recordMembershipDiff(
+            conversationId = convo.conversationId,
+            currentUserDID = userDid,
+            epoch = convo.epoch.toLong(),
+            existing = existingMembers,
+            incoming = convo.members,
+            timestamp = now,
+        )
+
         memberDao.deleteAllMembersForConversation(convo.conversationId)
         convo.members.forEachIndexed { index, m ->
             val userDidStr = m.userDid.toString()
@@ -1139,6 +1181,77 @@ class MLSPlatformLayer @Inject constructor(
                     role = if (m.isAdmin) "admin" else "member",
                 )
             )
+        }
+    }
+
+    /**
+     * Diff the previous member set against the incoming sync result and
+     * append events for adds, removes, and role changes. Best-effort: the
+     * server doesn't tell us who initiated a commit, so [actorDID] stays null
+     * — we only know the *effect*, not the actor. The local user can be
+     * inferred at the call site (leave/promote/etc.) if/when we wire that.
+     */
+    private suspend fun recordMembershipDiff(
+        conversationId: String,
+        currentUserDID: String,
+        epoch: Long,
+        existing: Map<String, MemberEntity>,
+        incoming: List<com.atproto.generated.BlueCatbirdMlsChatDefsMemberView>,
+        timestamp: Date,
+    ) {
+        val incomingByDid = incoming.associateBy { it.userDid.toString() }
+        val events = mutableListOf<MembershipEventEntity>()
+
+        // Joins: present in incoming, absent in existing.
+        incomingByDid.keys.forEach { did ->
+            if (did !in existing) {
+                events += MembershipEventEntity(
+                    conversationID = conversationId,
+                    currentUserDID = currentUserDID,
+                    memberDID = did,
+                    eventType = MembershipEventEntity.EVENT_JOINED,
+                    timestamp = timestamp,
+                    epoch = epoch,
+                )
+            }
+        }
+
+        // Leaves/removes: present in existing, absent in incoming.
+        // Without server-side actor metadata we can't distinguish self-leave
+        // from admin-removal. iOS hits the same wall.
+        existing.keys.forEach { did ->
+            if (did !in incomingByDid) {
+                events += MembershipEventEntity(
+                    conversationID = conversationId,
+                    currentUserDID = currentUserDID,
+                    memberDID = did,
+                    eventType = MembershipEventEntity.EVENT_LEFT,
+                    timestamp = timestamp,
+                    epoch = epoch,
+                )
+            }
+        }
+
+        // Role changes: present in both, role differs.
+        incomingByDid.forEach { (did, incomingMember) ->
+            val prev = existing[did] ?: return@forEach
+            val wasAdmin = prev.role == MemberEntity.ROLE_ADMIN
+            val isAdmin = incomingMember.isAdmin
+            if (wasAdmin != isAdmin) {
+                events += MembershipEventEntity(
+                    conversationID = conversationId,
+                    currentUserDID = currentUserDID,
+                    memberDID = did,
+                    eventType = if (isAdmin) MembershipEventEntity.EVENT_PROMOTED
+                    else MembershipEventEntity.EVENT_DEMOTED,
+                    timestamp = timestamp,
+                    epoch = epoch,
+                )
+            }
+        }
+
+        if (events.isNotEmpty()) {
+            membershipEventDao.insertAll(events)
         }
     }
 

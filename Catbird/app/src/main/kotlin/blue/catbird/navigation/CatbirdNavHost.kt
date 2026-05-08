@@ -16,13 +16,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import blue.catbird.feature.auth.LoginScreen
+import blue.catbird.feature.chat.AddMemberScreen
 import blue.catbird.feature.chat.ConversationDetailScreen
 import blue.catbird.feature.chat.ConversationListScreen
 import blue.catbird.feature.chat.GroupDetailScreen
+import blue.catbird.feature.chat.MemberHistoryScreen
 import blue.catbird.feature.chat.NewConversationScreen
 import blue.catbird.feature.composer.PostComposerScreen
 import blue.catbird.feature.home.FeedScreen
 import blue.catbird.feature.notifications.NotificationsScreen
+import blue.catbird.feature.profile.FollowListKind
+import blue.catbird.feature.profile.FollowListScreen
 import blue.catbird.feature.profile.ProfileScreen
 import blue.catbird.feature.search.SearchScreen
 import blue.catbird.feature.thread.ThreadScreen
@@ -111,6 +115,42 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
+                onFollowersClick = { did -> navController.navigate(Routes.profileFollowers(did)) },
+                onFollowingClick = { did -> navController.navigate(Routes.profileFollowing(did)) },
+                onKnownFollowersClick = { did -> navController.navigate(Routes.profileKnownFollowers(did)) },
+            )
+        }
+
+        composable(
+            route = Routes.PROFILE_FOLLOWERS,
+            arguments = listOf(navArgument("did") { type = NavType.StringType }),
+        ) {
+            FollowListScreen(
+                kind = FollowListKind.FOLLOWERS,
+                onBack = { navController.popBackStack() },
+                onProfileClick = { did -> navController.navigate(Routes.profile(did)) },
+            )
+        }
+
+        composable(
+            route = Routes.PROFILE_FOLLOWING,
+            arguments = listOf(navArgument("did") { type = NavType.StringType }),
+        ) {
+            FollowListScreen(
+                kind = FollowListKind.FOLLOWING,
+                onBack = { navController.popBackStack() },
+                onProfileClick = { did -> navController.navigate(Routes.profile(did)) },
+            )
+        }
+
+        composable(
+            route = Routes.PROFILE_KNOWN_FOLLOWERS,
+            arguments = listOf(navArgument("did") { type = NavType.StringType }),
+        ) {
+            FollowListScreen(
+                kind = FollowListKind.KNOWN_FOLLOWERS,
+                onBack = { navController.popBackStack() },
+                onProfileClick = { did -> navController.navigate(Routes.profile(did)) },
             )
         }
 
@@ -140,12 +180,38 @@ fun CatbirdNavHost(
         composable(
             route = Routes.GROUP_DETAIL,
             arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
-        ) {
+        ) { backStackEntry ->
+            val conversationId = backStackEntry.arguments?.getString("conversationId").orEmpty()
             GroupDetailScreen(
                 onBack = { navController.popBackStack() },
                 onLeft = {
                     navController.popBackStack(Routes.CHATS, inclusive = false)
                 },
+                onAddMember = {
+                    navController.navigate(Routes.addMember(conversationId))
+                },
+                onViewHistory = {
+                    navController.navigate(Routes.memberHistory(conversationId))
+                },
+            )
+        }
+
+        composable(
+            route = Routes.ADD_MEMBER,
+            arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
+        ) {
+            AddMemberScreen(
+                onBack = { navController.popBackStack() },
+                onAdded = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Routes.MEMBER_HISTORY,
+            arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
+        ) {
+            MemberHistoryScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 

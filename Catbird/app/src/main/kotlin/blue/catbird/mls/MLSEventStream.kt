@@ -28,6 +28,7 @@ import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.min
+import kotlin.random.Random
 
 /**
  * Spec §7: Real-Time Event Stream (POST-OPTION-A wiring).
@@ -95,28 +96,46 @@ class MLSEventStream @Inject constructor(
         streamJob = scope.launch {
             var backoff = INITIAL_BACKOFF_MS
             while (isActive) {
+                var receivedAny = false
                 try {
                     Timber.i("MLSEventStream: connecting (cursor=${cursor?.take(16) ?: "null"}…)")
                     atProtoClient.blue.catbird.mlschat
                         .subscribeEvents(convoIds = null, cursor = cursor)
                         .collect { message ->
                             dispatch(message, scope)
+                            receivedAny = true
                             backoff = INITIAL_BACKOFF_MS
                         }
-                    // Flow completed normally (ws closed by server). Treat it
-                    // as a disconnect and reconnect without burning a backoff
-                    // slot — a graceful close usually means the server is
-                    // rotating us to a new node.
-                    Timber.i("MLSEventStream: remote closed, reconnecting")
+                    // Flow completed normally (ws closed by server). Two cases:
+                    // 1. Productive close (events received): legitimate rotation —
+                    //    sleep INITIAL_BACKOFF_MS with jitter and reconnect.
+                    // 2. Empty close (no events): server rejected us (auth fail,
+                    //    no group membership, rate limit, etc.). Treat like an
+                    //    error — keep growing backoff so we don't hammer.
+                    val sleep = jitter(if (receivedAny) INITIAL_BACKOFF_MS else backoff)
+                    if (receivedAny) {
+                        Timber.i("MLSEventStream: remote closed after activity, reconnecting in ${sleep}ms")
+                    } else {
+                        Timber.w("MLSEventStream: remote closed empty, reconnecting in ${sleep}ms (next backoff=${backoff}ms)")
+                        backoff = min(backoff * 2, MAX_BACKOFF_MS)
+                    }
+                    delay(sleep)
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
-                    Timber.w(e, "MLSEventStream: disconnected, reconnecting in ${backoff}ms")
-                    delay(backoff)
+                    val sleep = jitter(backoff)
+                    Timber.w(e, "MLSEventStream: disconnected, reconnecting in ${sleep}ms")
+                    delay(sleep)
                     backoff = min(backoff * 2, MAX_BACKOFF_MS)
                 }
             }
         }
+    }
+
+    /** ±25% jitter on the backoff delay to spread reconnects when many devices wake at once. */
+    private fun jitter(base: Long): Long {
+        val spread = base / 4
+        return base + Random.nextLong(-spread, spread + 1)
     }
 
     fun stop() {

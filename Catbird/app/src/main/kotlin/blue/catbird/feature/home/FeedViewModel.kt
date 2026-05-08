@@ -11,6 +11,7 @@ import com.atproto.client.ATProtoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -35,6 +36,8 @@ class FeedViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(FeedUiState())
     val uiState: StateFlow<FeedUiState> = _uiState
+    private var feedJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init {
         loadFeed(null)
@@ -43,7 +46,9 @@ class FeedViewModel @Inject constructor(
     }
 
     fun loadFeed(feedUri: String?, feedName: String = "Following") {
-        viewModelScope.launch {
+        feedJob?.cancel()
+        loadMoreJob?.cancel()
+        feedJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 feedUri = feedUri, feedName = feedName, isLoading = true, error = null,
             )
@@ -79,8 +84,9 @@ class FeedViewModel @Inject constructor(
         val current = _uiState.value
         val cursor = current.cursor ?: return
         if (current.isLoadingMore) return
+        if (loadMoreJob?.isActive == true) return
 
-        viewModelScope.launch {
+        loadMoreJob = viewModelScope.launch {
             _uiState.value = current.copy(isLoadingMore = true)
             val flow = if (current.feedUri != null) {
                 feedRepository.getCustomFeed(current.feedUri, cursor)

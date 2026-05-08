@@ -48,6 +48,7 @@ class SearchViewModel @Inject constructor(
     val uiState: StateFlow<SearchUiState> = _uiState
 
     private var searchJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init {
         loadDiscovery()
@@ -77,6 +78,7 @@ class SearchViewModel @Inject constructor(
     fun updateQuery(query: String) {
         _uiState.value = _uiState.value.copy(query = query)
         searchJob?.cancel()
+        loadMoreJob?.cancel()
         if (query.length < 2) {
             _uiState.value = _uiState.value.copy(
                 posts = emptyList(),
@@ -102,20 +104,24 @@ class SearchViewModel @Inject constructor(
             cursor = null,
             hasMore = false,
         )
+        searchJob?.cancel()
+        loadMoreJob?.cancel()
         if (_uiState.value.query.length >= 2) {
-            viewModelScope.launch { search(reset = true) }
+            searchJob = viewModelScope.launch { search(reset = true) }
         }
     }
 
     fun loadMore() {
         val state = _uiState.value
         if (state.isLoadingMore || !state.hasMore) return
-        viewModelScope.launch { search(reset = false) }
+        if (loadMoreJob?.isActive == true) return
+        loadMoreJob = viewModelScope.launch { search(reset = false) }
     }
 
     fun searchTrend(topic: String) {
         _uiState.value = _uiState.value.copy(query = topic, selectedTab = SearchTab.TOP)
         searchJob?.cancel()
+        loadMoreJob?.cancel()
         searchJob = viewModelScope.launch { search(reset = true) }
     }
 
