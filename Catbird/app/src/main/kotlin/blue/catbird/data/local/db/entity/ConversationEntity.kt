@@ -61,7 +61,38 @@ data class ConversationEntity(
 
     val pendingNewGroupId: String? = null,
 
-    val pendingResetGeneration: Int? = null
+    val pendingResetGeneration: Int? = null,
+
+    /**
+     * Layer 3 quarantine flag. Set when the Rust orchestrator emits
+     * `OrchestratorEventCallback.onConversationQuarantined` and cleared on
+     * `onConversationQuarantineCleared`. Mirrors iOS `isQuarantined`. Persisted
+     * for UI-state purposes only — the Rust orchestrator's in-memory tracker
+     * rebuilds from the first event after init because the UniFFI
+     * `OrchestratorStorageCallback` does not surface `mark_quarantined` /
+     * `get_conversation_state` to Kotlin.
+     */
+    val isQuarantined: Boolean = false,
+
+    /**
+     * Snake_case tag matching `QuarantineReason::tag()` in the Rust core
+     * (`peer_bad_commit`, `multi_peer_bad_commits`, `repeated_framing_failures`).
+     * Only meaningful when `isQuarantined = true`.
+     */
+    val quarantineReasonTag: String? = null,
+
+    /**
+     * Unix-millis when the conversation entered quarantine. Mirrors
+     * `FfiQuarantineState.sinceMs`. Only meaningful when `isQuarantined = true`.
+     */
+    val quarantineSinceMs: Long? = null,
+
+    /**
+     * Comma-separated list of suspected peer DIDs (snapshotted from the most
+     * recent `onConversationQuarantined` event). Empty string when no peers
+     * are attributable (framing-corrupt fallback path).
+     */
+    val quarantineSuspectedDids: String? = null
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

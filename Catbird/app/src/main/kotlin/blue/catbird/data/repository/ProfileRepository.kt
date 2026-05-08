@@ -10,6 +10,7 @@ import blue.catbird.domain.model.FollowPage
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
 import com.atproto.client.ATProtoClient
+import com.atproto.generated.*
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -39,8 +40,10 @@ interface ProfileRepository {
 
     suspend fun getProfile(actor: String): Result<ProfileDetailed>
     suspend fun getAuthorFeed(actor: String, filter: String?, cursor: String?): Result<FeedPage>
+    suspend fun getActorLikes(actor: String, cursor: String?, isCurrentUser: Boolean): Result<FeedPage>
     suspend fun getFollowers(actor: String, cursor: String?): Result<FollowPage>
     suspend fun getFollowing(actor: String, cursor: String?): Result<FollowPage>
+    suspend fun getKnownFollowers(actor: String, cursor: String?): Result<FollowPage>
     suspend fun followUser(did: String): Result<String>
     suspend fun unfollowUser(followUri: String): Result<Unit>
     suspend fun blockUser(did: String): Result<String>
@@ -109,6 +112,74 @@ class ProfileRepositoryImpl @Inject constructor(
         FeedPage(posts = posts, cursor = feedCursor, hasMore = feedCursor != null)
     }
 
+    override suspend fun getActorLikes(
+        actor: String,
+        cursor: String?,
+        isCurrentUser: Boolean
+    ): Result<FeedPage> = runCatching {
+        if (isCurrentUser) {
+            val response = atProtoClient.app.bsky.feed.getActorLikes(
+                AppBskyFeedGetActorLikesParameters(
+                    actor = com.atproto.core.types.ATIdentifier.parse(actor),
+                    limit = 25,
+                    cursor = cursor,
+                )
+            )
+            if (response.responseCode !in 200..299) {
+                throw IllegalStateException("getActorLikes failed with HTTP ${response.responseCode}")
+            }
+            val data = response.data
+                ?: throw IllegalStateException("getActorLikes returned null body")
+            return@runCatching FeedPage(
+                posts = data.feed.mapNotNull { it.toDomainModel() },
+                cursor = data.cursor,
+                hasMore = data.cursor != null,
+            )
+        }
+
+        val pdsUrl = resolveActorPdsUrl(actor)
+        val pdsClient = ATProtoClient(pdsUrl)
+        val recordsResponse = pdsClient.com.atproto.repo.listRecords(
+            ComAtprotoRepoListRecordsParameters(
+                repo = com.atproto.core.types.ATIdentifier.parse(actor),
+                collection = com.atproto.core.types.NSID.parse("app.bsky.feed.like"),
+                limit = 25,
+                cursor = cursor,
+                reverse = true,
+            )
+        )
+        if (recordsResponse.responseCode !in 200..299) {
+            throw IllegalStateException("listRecords(app.bsky.feed.like) failed with HTTP ${recordsResponse.responseCode}")
+        }
+        val records = recordsResponse.data
+            ?: throw IllegalStateException("listRecords returned null body")
+        val likedUris = records.records
+            .mapNotNull { it.value.jsonObject["subject"]?.jsonObject?.stringOrNull("uri") }
+        if (likedUris.isEmpty()) {
+            return@runCatching FeedPage(emptyList(), records.cursor, records.cursor != null)
+        }
+
+        val hydrated = linkedMapOf<String, FeedPost>()
+        likedUris.chunked(25).forEach { chunk ->
+            val postsResponse = atProtoClient.app.bsky.feed.getPosts(
+                AppBskyFeedGetPostsParameters(
+                    uris = chunk.map { com.atproto.core.types.ATProtocolURI(it) }
+                )
+            )
+            if (postsResponse.responseCode in 200..299) {
+                postsResponse.data?.posts.orEmpty().forEach { post ->
+                    post.toDomainFeedPost()?.let { hydrated[it.uri] = it }
+                }
+            }
+        }
+
+        FeedPage(
+            posts = likedUris.mapNotNull { hydrated[it] },
+            cursor = records.cursor,
+            hasMore = records.cursor != null,
+        )
+    }
+
     override suspend fun getFollowers(actor: String, cursor: String?): Result<FollowPage> =
         runCatching {
             val params = buildMap {
@@ -153,6 +224,30 @@ class ProfileRepositoryImpl @Inject constructor(
                 ?: throw IllegalStateException("getFollows returned null body")
             val pageCursor = json.stringOrNull("cursor")
             val profiles = json["follows"]?.jsonArray.orEmpty()
+                .mapNotNull { it.jsonObject.toProfileView() }
+            FollowPage(profiles = profiles, cursor = pageCursor, hasMore = pageCursor != null)
+        }
+
+    override suspend fun getKnownFollowers(actor: String, cursor: String?): Result<FollowPage> =
+        runCatching {
+            val params = buildMap {
+                put("actor", actor)
+                put("limit", "50")
+                if (cursor != null) put("cursor", cursor)
+            }
+            val response = atProtoClient.networkService.performRequest<JsonElement>(
+                method = "GET",
+                endpoint = "app.bsky.graph.getKnownFollowers",
+                queryParams = params,
+                headers = mapOf("Accept" to "application/json")
+            )
+            if (response.responseCode !in 200..299) {
+                throw IllegalStateException("getKnownFollowers failed with HTTP ${response.responseCode}")
+            }
+            val json = response.data?.jsonObject
+                ?: throw IllegalStateException("getKnownFollowers returned null body")
+            val pageCursor = json.stringOrNull("cursor")
+            val profiles = json["followers"]?.jsonArray.orEmpty()
                 .mapNotNull { it.jsonObject.toProfileView() }
             FollowPage(profiles = profiles, cursor = pageCursor, hasMore = pageCursor != null)
         }
@@ -419,6 +514,27 @@ class ProfileRepositoryImpl @Inject constructor(
             ?: throw IllegalStateException("uploadBlob returned no blob reference")
     }
 
+    private suspend fun resolveActorPdsUrl(actorDid: String): String {
+        val response = atProtoClient.com.atproto.identity.resolveDid(
+            ComAtprotoIdentityResolveDidParameters(
+                did = com.atproto.core.types.DID.parse(actorDid)
+            )
+        )
+        if (response.responseCode !in 200..299) {
+            throw IllegalStateException("resolveDid failed with HTTP ${response.responseCode}")
+        }
+        val didDoc = response.data?.didDoc?.jsonObject
+            ?: throw IllegalStateException("resolveDid returned null DID document")
+        val service = didDoc["service"]?.jsonArray.orEmpty()
+            .map { it.jsonObject }
+            .firstOrNull { svc ->
+                svc.stringOrNull("id") == "#atproto_pds" ||
+                    svc.stringOrNull("type") == "AtprotoPersonalDataServer"
+            }
+        return service?.stringOrNull("serviceEndpoint")
+            ?: throw IllegalStateException("DID document has no PDS service endpoint")
+    }
+
     // ── JSON mapping helpers ─────────────────────────────────────────────
 
     private fun JsonObject.toProfileDetailed(): ProfileDetailed {
@@ -524,4 +640,32 @@ class ProfileRepositoryImpl @Inject constructor(
 
     private fun JsonObject.intOrNull(key: String): Int? =
         this[key]?.jsonPrimitive?.intOrNull
+
+    private fun AppBskyFeedDefsPostView.toDomainFeedPost(): FeedPost? {
+        return try {
+            FeedPost(
+                uri = uri.value,
+                cid = cid.value,
+                author = author.toDomainModel(),
+                text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: "",
+                indexedAt = indexedAt.value,
+                replyCount = replyCount ?: 0,
+                repostCount = repostCount ?: 0,
+                likeCount = likeCount ?: 0,
+                quoteCount = quoteCount ?: 0,
+                isLiked = viewer?.like != null,
+                isReposted = viewer?.repost != null,
+                isBookmarked = viewer?.bookmarked == true,
+                likeUri = viewer?.like?.value,
+                repostUri = viewer?.repost?.value,
+                embed = embed?.toDomainModel(),
+                labels = labels?.map { it.`val` } ?: emptyList(),
+                reason = null,
+                reply = null,
+            )
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to map liked PostView")
+            null
+        }
+    }
 }

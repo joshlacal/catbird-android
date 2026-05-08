@@ -10,6 +10,7 @@ import blue.catbird.domain.model.NotificationReason
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -29,6 +30,8 @@ class NotificationsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(NotificationsUiState())
     val uiState: StateFlow<NotificationsUiState> = _uiState
+    private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init {
         loadNotifications(reset = true)
@@ -45,7 +48,14 @@ class NotificationsViewModel @Inject constructor(
     }
 
     private fun loadNotifications(reset: Boolean) {
-        viewModelScope.launch {
+        if (reset) {
+            loadJob?.cancel()
+            loadMoreJob?.cancel()
+        } else if (loadMoreJob?.isActive == true) {
+            return
+        }
+
+        val job = viewModelScope.launch {
             val cursor = if (reset) null else _uiState.value.cursor
             _uiState.value = _uiState.value.copy(
                 isLoading = reset && _uiState.value.groups.isEmpty(),
@@ -74,6 +84,7 @@ class NotificationsViewModel @Inject constructor(
                     )
                 }
         }
+        if (reset) loadJob = job else loadMoreJob = job
     }
 
     private fun groupNotifications(notifications: List<AppNotification>): List<NotificationGroup> {

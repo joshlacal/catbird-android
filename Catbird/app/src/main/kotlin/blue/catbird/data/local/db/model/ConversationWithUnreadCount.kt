@@ -12,6 +12,8 @@ data class ConversationWithUnreadCount(
     
     val unreadCount: Int,
 
+    val lastMessagePreview: String? = null,
+
     @Relation(
         parentColumn = "conversationID",
         entityColumn = "conversationID"

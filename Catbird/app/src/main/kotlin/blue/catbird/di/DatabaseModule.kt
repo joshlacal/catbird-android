@@ -180,6 +180,12 @@ object DatabaseModule {
     fun provideOwnCommitDao(database: MLSDatabase): OwnCommitDao {
         return database.ownCommitDao()
     }
+
+    @Provides
+    @Singleton
+    fun provideMembershipEventDao(database: MLSDatabase): MembershipEventDao {
+        return database.membershipEventDao()
+    }
 }
 
 /**

@@ -38,8 +38,9 @@ import java.security.KeyStore
         ReactionEntity::class,
         PendingMessageEntity::class,
         OwnCommitEntity::class,
+        MembershipEventEntity::class,
     ],
-    version = 10,
+    version = 12,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -52,11 +53,47 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun reactionDao(): ReactionDao
     abstract fun pendingMessageDao(): PendingMessageDao
     abstract fun ownCommitDao(): OwnCommitDao
+    abstract fun membershipEventDao(): MembershipEventDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        /**
+         * Layer 3 quarantine columns. Persisted via OrchestratorEventCallback
+         * (Rust orchestrator-side `mark_quarantined` is no-op'd at the UniFFI
+         * boundary because OrchestratorStorageCallback does not expose it).
+         * Survives app restart for UI-state purposes; the orchestrator's
+         * in-memory tracker rebuilds on first event after init.
+         */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `isQuarantined` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `quarantineReasonTag` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `quarantineSinceMs` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `quarantineSuspectedDids` TEXT DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `membership_events` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `conversationID` TEXT NOT NULL,
+                        `currentUserDID` TEXT NOT NULL,
+                        `memberDID` TEXT NOT NULL,
+                        `eventType` TEXT NOT NULL,
+                        `timestamp` INTEGER NOT NULL,
+                        `actorDID` TEXT,
+                        `epoch` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_membership_events_conversationID` ON `membership_events` (`conversationID`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_membership_events_conversationID_timestamp` ON `membership_events` (`conversationID`, `timestamp`)")
+            }
+        }
 
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -200,6 +237,8 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
+                    MIGRATION_11_12,
                 )
                 .build()
         }

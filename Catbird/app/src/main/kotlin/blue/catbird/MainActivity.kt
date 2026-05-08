@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CatbirdTheme {
                 val controller = rememberNavController()
-                val authState by authRepository.authState.collectAsState()
+                val authState by authRepository.authState.collectAsStateWithLifecycle()
                 val isAuthenticated = authState is AuthState.Authenticated
 
                 DisposableEffect(controller) {

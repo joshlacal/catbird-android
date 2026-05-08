@@ -8,10 +8,17 @@ import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
+import blue.catbird.mls.FfiQuarantineReason
+import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSMessageProcessor
+import blue.catbird.mls.OrchestratorBridgeException
+import blue.catbird.mls.describe
+import blue.catbird.mls.reasonTagToFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -28,6 +35,16 @@ data class ChatMessageItem(
     val isSystem: Boolean = false,
 )
 
+data class QuarantineState(
+    val reason: FfiQuarantineReason?,
+    val reasonTag: String,
+    val sinceMs: Long?,
+    val suspectedDids: List<String>,
+) {
+    val description: String
+        get() = reason?.describe() ?: "This conversation is paused"
+}
+
 data class ConversationDetailUiState(
     val conversationName: String = "",
     val messages: List<ChatMessageItem> = emptyList(),
@@ -37,6 +54,16 @@ data class ConversationDetailUiState(
     val isGroup: Boolean = false,
     val memberCount: Int = 0,
     val conversationId: String = "",
+    val mutedUntil: Long? = null,
+    val didLeave: Boolean = false,
+    /**
+     * Layer 3 quarantine state. Non-null when the conversation has been
+     * paused by the orchestrator due to repeated peer-bad commits or framing
+     * failures. Drives the persistent banner + disabled composer.
+     */
+    val quarantine: QuarantineState? = null,
+    /** Set while the user-confirmed manual reset is in flight. */
+    val isResettingQuarantine: Boolean = false,
 )
 
 @HiltViewModel
@@ -47,7 +74,9 @@ class ConversationDetailViewModel @Inject constructor(
     private val memberDao: MemberDao,
     private val sessionManager: SessionManager,
     private val messageProcessor: MLSMessageProcessor,
+    private val mlsClient: MLSClient,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
@@ -61,6 +90,7 @@ class ConversationDetailViewModel @Inject constructor(
     init {
         loadConversationInfo()
         observeMessages()
+        observeConversation()
     }
 
     private fun observeMessages() {
@@ -71,6 +101,30 @@ class ConversationDetailViewModel @Inject constructor(
                     messages = entities.map { it.toChatItem(userDid) },
                     isLoading = false,
                 )
+            }
+        }
+    }
+
+    private fun observeConversation() {
+        viewModelScope.launch {
+            conversationDao.observeConversation(conversationId).collect { entity ->
+                if (entity != null) {
+                    val quarantine = if (entity.isQuarantined) {
+                        QuarantineState(
+                            reason = reasonTagToFfi(entity.quarantineReasonTag),
+                            reasonTag = entity.quarantineReasonTag ?: "unknown",
+                            sinceMs = entity.quarantineSinceMs,
+                            suspectedDids = entity.quarantineSuspectedDids
+                                ?.split(',')
+                                ?.filter { it.isNotBlank() }
+                                ?: emptyList(),
+                        )
+                    } else null
+                    _uiState.value = _uiState.value.copy(
+                        mutedUntil = entity.mutedUntil,
+                        quarantine = quarantine,
+                    )
+                }
             }
         }
     }
@@ -94,6 +148,7 @@ class ConversationDetailViewModel @Inject constructor(
                     conversationName = convo.title ?: "Conversation",
                     isGroup = isGroup,
                     memberCount = memberCount,
+                    mutedUntil = convo.mutedUntil,
                 )
             }
         }
@@ -101,6 +156,15 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun sendMessage(text: String) {
         if (text.isBlank()) return
+        // Defense in depth: composer is hidden when quarantined, but the
+        // user could still hit Send via voice command / accessibility before
+        // recomposition. Surface the same UX as the orchestrator's preflight.
+        if (_uiState.value.quarantine != null) {
+            _uiState.value = _uiState.value.copy(
+                error = "Conversation paused. Reset to continue.",
+            )
+            return
+        }
         // P0-1: messageProcessor.sendMessage() suspends but its body calls
         // bridge.sendMessage() synchronously, which goes through
         // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
@@ -111,7 +175,105 @@ class ConversationDetailViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(isSending = false)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    isSending = false, error = e.message,
+                    isSending = false,
+                    error = userFriendlySendError(e),
+                )
+            }
+        }
+    }
+
+    /**
+     * User-confirmed manual reset (Layer 3 quarantine exit path #3).
+     *
+     * Calls into the Rust orchestrator's `user_confirmed_manual_reset`, which
+     * (a) reports a `user_initiated_quarantine` failure to the server's
+     * reset-vote pyramid, (b) clears in-memory tracker state, (c) emits
+     * `on_conversation_quarantine_cleared(via=UserConfirmedReset)` so the
+     * MLSQuarantineObserver clears the persisted columns. The UI banner
+     * unwinds via the Room flow.
+     */
+    fun userConfirmedManualReset() {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(isResettingQuarantine = true, error = null)
+            try {
+                mlsClient.getOrchestrator().userConfirmedManualReset(conversationId)
+                _uiState.value = _uiState.value.copy(isResettingQuarantine = false)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isResettingQuarantine = false,
+                    error = userFriendlySendError(e),
+                )
+            }
+        }
+    }
+
+    /** Reset the transient error banner — banner is dismissable. */
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
+    }
+
+    /**
+     * Map orchestrator/server errors to user-facing copy. Covers the three
+     * Layer 1 typed errors that the mls-ds robustness work added to
+     * `BlueCatbirdMlsChatCommitGroupChange.Error`:
+     *   * `NoKeyPackagesPublished` (HTTP 412)
+     *   * `GroupFrozen` (HTTP 423)
+     *   * `RateLimited` (HTTP 429) — both `convo` (30s) and `device-convo` (60s) scopes
+     *
+     * `OrchestratorBridgeException.ConversationQuarantined` is also mapped
+     * here for the rare case the orchestrator preflight beats the UI gate.
+     */
+    private fun userFriendlySendError(e: Throwable): String {
+        // Quarantine preflight from orchestrator
+        if (e is OrchestratorBridgeException.ConversationQuarantined) {
+            return "Conversation paused. Reset to continue."
+        }
+        // Server-typed errors — body / message carry the lexicon error name.
+        val (status, body) = when (e) {
+            is OrchestratorBridgeException.ServerException -> e.status.toInt() to e.body
+            else -> -1 to (e.message.orEmpty())
+        }
+        return when {
+            status == 412 || body.contains("NoKeyPackagesPublished") ->
+                "Your device hasn't published its keys yet. Please wait a few seconds and try again."
+            status == 423 || body.contains("GroupFrozen") ->
+                "This conversation is being repaired. Try again in a few minutes."
+            status == 429 || body.contains("RateLimited") -> {
+                val isPerDevice = body.contains("\"device-convo\"")
+                if (isPerDevice) {
+                    "Your device just rejoined this conversation. Wait a minute and try again."
+                } else {
+                    "Conversation is busy. Try again shortly."
+                }
+            }
+            else -> e.message ?: "Failed to send message"
+        }
+    }
+
+    /** Leave the conversation. Same FFI call for 1:1 and group (a 1:1 is a 2-member group). */
+    fun leaveConversation() {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(error = null)
+            try {
+                val bridge = mlsClient.getClientBridge()
+                bridge.leaveConversation(conversationId)
+                _uiState.value = _uiState.value.copy(didLeave = true)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Failed to leave conversation",
+                )
+            }
+        }
+    }
+
+    fun setMuted(mutedUntil: Long?) {
+        // applicationScope so the write survives sheet-dismiss + screen pop / process backgrounding.
+        applicationScope.launch(ioDispatcher) {
+            try {
+                conversationDao.updateMutedUntil(conversationId, mutedUntil)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Failed to update mute state",
                 )
             }
         }

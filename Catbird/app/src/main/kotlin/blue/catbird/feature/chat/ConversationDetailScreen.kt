@@ -15,16 +15,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -35,9 +45,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,9 +83,19 @@ fun ConversationDetailScreen(
     onGroupDetailClick: (String) -> Unit = {},
     viewModel: ConversationDetailViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
+    var showOverflow by remember { mutableStateOf(false) }
+    var showMuteSheet by remember { mutableStateOf(false) }
+    var showLeaveDialog by remember { mutableStateOf(false) }
+    var showLearnMoreDialog by remember { mutableStateOf(false) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
+    val isMuted = isMutedNow(uiState.mutedUntil)
+
+    LaunchedEffect(uiState.didLeave) {
+        if (uiState.didLeave) onBack()
+    }
 
     Scaffold(
         topBar = {
@@ -105,6 +127,66 @@ fun ConversationDetailScreen(
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
+                    actions = {
+                        Box {
+                            IconButton(onClick = { showOverflow = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "More")
+                            }
+                            DropdownMenu(
+                                expanded = showOverflow,
+                                onDismissRequest = { showOverflow = false },
+                            ) {
+                                if (uiState.isGroup) {
+                                    DropdownMenuItem(
+                                        text = { Text("Group info") },
+                                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            onGroupDetailClick(uiState.conversationId)
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(if (isMuted) "Unmute" else "Mute") },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (isMuted) Icons.Default.Notifications
+                                            else Icons.Default.NotificationsOff,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflow = false
+                                        if (isMuted) {
+                                            viewModel.setMuted(null)
+                                        } else {
+                                            showMuteSheet = true
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (uiState.isGroup) "Leave group"
+                                            else "Leave conversation",
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ExitToApp,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflow = false
+                                        showLeaveDialog = true
+                                    },
+                                )
+                            }
+                        }
+                    },
                 )
                 // E2E encryption badge
                 Row(
@@ -127,6 +209,20 @@ fun ConversationDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     )
                 }
+
+                // Layer 3: persistent quarantine banner. Shows whenever the
+                // conversation has been paused by the orchestrator due to a
+                // peer's bad commits / repeated framing failures. Reset CTA
+                // calls userConfirmedManualReset which feeds the §S1 reset
+                // vote; Learn more reveals suspected DIDs.
+                uiState.quarantine?.let { q ->
+                    QuarantineBanner(
+                        quarantine = q,
+                        isResetting = uiState.isResettingQuarantine,
+                        onReset = { showResetConfirmDialog = true },
+                        onLearnMore = { showLearnMoreDialog = true },
+                    )
+                }
             }
         },
         bottomBar = {
@@ -138,6 +234,7 @@ fun ConversationDetailScreen(
                     inputText = ""
                 },
                 isSending = uiState.isSending,
+                isQuarantined = uiState.quarantine != null,
             )
         },
         modifier = Modifier.imePadding(),
@@ -148,7 +245,7 @@ fun ConversationDetailScreen(
             }
         } else {
             val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp * 0.80f).dp
-            val messages = uiState.messages.reversed()
+            val messages = remember(uiState.messages) { uiState.messages.asReversed() }
 
             LazyColumn(
                 state = listState,
@@ -158,8 +255,11 @@ fun ConversationDetailScreen(
                     .padding(padding)
                     .padding(horizontal = 12.dp),
             ) {
-                items(messages, key = { it.id }) { message ->
-                    val index = messages.indexOf(message)
+                itemsIndexed(
+                    messages,
+                    key = { _, message -> message.id },
+                    contentType = { _, message -> if (message.isSystem) "system" else "message" },
+                ) { index, message ->
                     val prevMessage = messages.getOrNull(index + 1) // +1 because reversed
                     val nextMessage = messages.getOrNull(index - 1)
 
@@ -223,6 +323,58 @@ fun ConversationDetailScreen(
                 )
             }
         }
+    }
+
+    if (showMuteSheet) {
+        MuteDurationSheet(
+            isCurrentlyMuted = isMuted,
+            onDismiss = { showMuteSheet = false },
+            onSelect = { mutedUntil ->
+                viewModel.setMuted(mutedUntil)
+                showMuteSheet = false
+            },
+        )
+    }
+
+    if (showLeaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeaveDialog = false },
+            title = {
+                Text(if (uiState.isGroup) "Leave Group?" else "Leave Conversation?")
+            },
+            text = {
+                Text("You'll no longer receive messages from this conversation.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveDialog = false
+                        viewModel.leaveConversation()
+                    },
+                ) {
+                    Text("Leave", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    val currentQuarantine = uiState.quarantine
+    if (showLearnMoreDialog && currentQuarantine != null) {
+        QuarantineLearnMoreDialog(
+            quarantine = currentQuarantine,
+            onDismiss = { showLearnMoreDialog = false },
+        )
+    }
+    if (showResetConfirmDialog && currentQuarantine != null) {
+        QuarantineResetConfirmDialog(
+            onConfirm = { viewModel.userConfirmedManualReset() },
+            onDismiss = { showResetConfirmDialog = false },
+        )
     }
 }
 
@@ -295,6 +447,7 @@ private fun MessageInputBar(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
     isSending: Boolean,
+    isQuarantined: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -304,18 +457,29 @@ private fun MessageInputBar(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        IconButton(onClick = { /* TODO: attachment picker */ }) {
+        IconButton(
+            onClick = { /* TODO: attachment picker */ },
+            enabled = !isQuarantined,
+        ) {
             Icon(
                 Icons.Default.AttachFile,
                 contentDescription = "Attach",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isQuarantined) {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
 
         OutlinedTextField(
-            value = text,
+            value = if (isQuarantined) "" else text,
             onValueChange = onTextChange,
-            placeholder = { Text("Message") },
+            placeholder = {
+                Text(
+                    if (isQuarantined) "Conversation paused. Reset to continue." else "Message",
+                )
+            },
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -324,6 +488,7 @@ private fun MessageInputBar(
             ),
             singleLine = false,
             maxLines = 4,
+            enabled = !isQuarantined,
         )
 
         if (isSending) {
@@ -336,7 +501,7 @@ private fun MessageInputBar(
         } else {
             FilledIconButton(
                 onClick = onSend,
-                enabled = text.isNotBlank(),
+                enabled = text.isNotBlank() && !isQuarantined,
                 modifier = Modifier.size(48.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
@@ -361,4 +526,172 @@ private fun formatMessageTimestamp(epochMs: Long): String {
         else -> java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault())
     }
     return sdf.format(java.util.Date(epochMs))
+}
+
+/**
+ * Layer 3 quarantine banner — sits between the conversation top bar and the
+ * message list. Mirrors the iOS banner in `MLSConversationDetailView`. The
+ * `[Reset]` action calls into `OrchestratorBridge.user_confirmed_manual_reset`
+ * via the ViewModel; `[Learn more]` reveals the suspected DIDs in a dialog.
+ */
+@Composable
+private fun QuarantineBanner(
+    quarantine: QuarantineState,
+    isResetting: Boolean,
+    onReset: () -> Unit,
+    onLearnMore: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.PauseCircle,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.size(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "This conversation is paused",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                text = quarantine.description +
+                    " — sends are blocked until you reset the conversation.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+            )
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        TextButton(
+            onClick = onLearnMore,
+            enabled = !isResetting,
+        ) {
+            Text("Learn more", color = MaterialTheme.colorScheme.onErrorContainer)
+        }
+        Spacer(Modifier.size(4.dp))
+        TextButton(
+            onClick = onReset,
+            enabled = !isResetting,
+        ) {
+            if (isResetting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Spacer(Modifier.size(8.dp))
+            } else {
+                Icon(
+                    Icons.Default.RestartAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Spacer(Modifier.size(4.dp))
+            }
+            Text(
+                "Reset conversation",
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun QuarantineLearnMoreDialog(
+    quarantine: QuarantineState,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Got it") }
+        },
+        title = { Text("Why is this conversation paused?") },
+        text = {
+            Column {
+                Text(
+                    "Catbird detected that one or more devices in this conversation " +
+                        "have been sending invalid messages. To prevent the problem from " +
+                        "spreading, your device has paused the conversation locally. " +
+                        "You can keep reading older messages.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.size(12.dp))
+                Text("Reason: ${quarantine.description}", style = MaterialTheme.typography.bodySmall)
+                quarantine.sinceMs?.let {
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        "Paused since: ${formatMessageTimestamp(it)}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (quarantine.suspectedDids.isNotEmpty()) {
+                    Spacer(Modifier.size(12.dp))
+                    Text("Suspected devices:", style = MaterialTheme.typography.labelMedium)
+                    quarantine.suspectedDids.forEach { did ->
+                        Text(
+                            "• $did",
+                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.size(12.dp))
+                    Text(
+                        "We could not attribute the invalid messages to a specific device.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                    )
+                }
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    "Tap Reset conversation to start a new MLS group with the current " +
+                        "members. Existing messages stay readable; new messages can flow again.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+internal fun QuarantineResetConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirm()
+                onDismiss()
+            }) {
+                Text("Reset", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        title = { Text("Reset conversation?") },
+        text = {
+            Text(
+                "This rebuilds the MLS group for everyone. Existing messages stay " +
+                    "visible. Once the server-mediated reset completes, sending will " +
+                    "be re-enabled.",
+            )
+        },
+    )
 }

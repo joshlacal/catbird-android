@@ -10,7 +10,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -97,6 +99,22 @@ class MLSInitializer @Inject constructor(
                 keyPackageManager.replenishIfNeeded()
                 Timber.i("MLS init: key packages checked")
 
+                // Step 2.5: Verify key packages are actually published on the
+                // server before allowing any sync (and therefore any
+                // force_rejoin) to fire. Rejoining via External Commit while
+                // the device has 0 published key packages produces a "ghost"
+                // leaf node that peers can't communicate with — that's the
+                // failure mode that previously poisoned shared groups for
+                // other clients (iOS auto-reset cascade).
+                if (!verifyKeyPackagesPublished()) {
+                    Timber.e(
+                        "MLS init aborted: device has 0 key packages on server " +
+                            "after replenish. Sync/rejoin will NOT be started. " +
+                            "User should re-register the device."
+                    )
+                    return@launch
+                }
+
                 // Step 3: Start sync loop
                 syncEngine.start(scope)
                 Timber.i("MLS init: sync loop started")
@@ -127,5 +145,25 @@ class MLSInitializer @Inject constructor(
         eventStream.stop()
         mlsClient.shutdown()
         Timber.i("MLS shutdown complete (user logged out)")
+    }
+
+    /**
+     * Returns true if the device's user has at least one key package on the
+     * server. Polls the server up to 3 times with a 1-second delay; the
+     * orchestrator publishes key packages asynchronously during
+     * `replenishIfNeeded`, so the initial query may race ahead of the
+     * publish HTTP roundtrip.
+     */
+    private suspend fun verifyKeyPackagesPublished(): Boolean = withContext(ioDispatcher) {
+        repeat(3) { attempt ->
+            val count = mlsClient.getServerKeyPackageCount()
+            if (count > 0u) {
+                Timber.i("MLS init: verified $count key packages published (attempt ${attempt + 1})")
+                return@withContext true
+            }
+            Timber.w("MLS init: 0 key packages on server, attempt ${attempt + 1}/3")
+            if (attempt < 2) delay(1_000L)
+        }
+        false
     }
 }
