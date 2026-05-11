@@ -67,6 +67,22 @@ class MLSClient @Inject constructor(
         // under the MLSRust tag.
         context.setLogger(AndroidMLSLogger())
 
+        // Field-level encryption (Stage 3, Task 14): load the per-user content
+        // root key and install it into the Rust context BEFORE any encrypt or
+        // decrypt is attempted. The key lives in a separate
+        // EncryptedSharedPreferences file from the SQLCipher DB key (different
+        // MasterKey alias) for defense-in-depth. See KeyStoreManager.
+        try {
+            val rootKey = keyStoreManager.getOrCreateContentRootKey(userDid)
+            context.setContentRootKey(rootKey)
+        } catch (e: Throwable) {
+            // Hard-failure: without a root key we cannot encrypt or decrypt
+            // payloads. Log + rethrow so the caller surfaces a setup error
+            // instead of silently degrading to legacy plaintext writes.
+            Timber.e(e, "Failed to install content root key for MLS context")
+            throw e
+        }
+
         val config = FfiOrchestratorConfig(
             maxDevices = 5u,
             targetKeyPackageCount = 50u,
@@ -189,6 +205,14 @@ class MLSClient @Inject constructor(
             orchestratorBridge?.setEventCallback(null)
         } catch (e: Throwable) {
             Timber.w(e, "Failed to clear OrchestratorEventCallback during shutdown")
+        }
+        // Field-level encryption (Task 14): zero out the in-memory content
+        // root key in Rust before dropping the context. The key itself stays
+        // in EncryptedSharedPreferences for the next sign-in.
+        try {
+            mlsContext?.clearContentRootKey()
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to clear content root key during shutdown")
         }
         clientBridge?.shutdown()
         orchestratorBridge?.close()

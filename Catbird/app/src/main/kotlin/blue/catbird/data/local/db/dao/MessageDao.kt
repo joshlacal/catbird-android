@@ -21,8 +21,10 @@ interface MessageDao {
     @Query("""
         SELECT * FROM messages
         WHERE conversationID = :conversationID
+        AND is_tombstone = 0
         ORDER BY sequenceNumber ASC
     """)
+    // Hide tombstones from user-facing reads
     fun getMessages(conversationID: String): Flow<List<MessageEntity>>
 
     /**
@@ -31,9 +33,11 @@ interface MessageDao {
     @Query("""
         SELECT * FROM messages
         WHERE conversationID = :conversationID
+        AND is_tombstone = 0
         ORDER BY sequenceNumber DESC
         LIMIT :limit OFFSET :offset
     """)
+    // Hide tombstones from user-facing reads
     suspend fun getMessagesPaged(conversationID: String, limit: Int, offset: Int): List<MessageEntity>
 
     /**
@@ -54,10 +58,28 @@ interface MessageDao {
     @Query("""
         SELECT * FROM messages
         WHERE conversationID = :conversationID
+        AND is_tombstone = 0
         ORDER BY sequenceNumber DESC
         LIMIT 1
     """)
+    // Hide tombstones from user-facing reads
     suspend fun getLatestMessage(conversationID: String): MessageEntity?
+
+    /**
+     * Walk to the chain tail to seal the next entry's HMAC.
+     *
+     * Returns the entry HMAC of the most recent message (by sequenceNumber).
+     * Walks the entire chain — tombstones MUST NOT be filtered out here,
+     * the chain is contiguous and break-on-skip would orphan subsequent
+     * entries' HMACs.
+     */
+    @Query("""
+        SELECT entry_hmac FROM messages
+        WHERE conversationID = :conversationID
+        ORDER BY sequenceNumber DESC
+        LIMIT 1
+    """)
+    suspend fun findLastHmac(conversationID: String): ByteArray?
 
     /**
      * Check if message exists
@@ -84,16 +106,27 @@ interface MessageDao {
     suspend fun updateMessage(message: MessageEntity)
 
     /**
-     * Delete a message
+     * Soft-delete a message (single-row).
+     *
+     * Sets is_tombstone = 1 instead of removing the row. The HMAC chain must
+     * remain walkable, so the row stays in the table and the encrypted
+     * payload + entry HMAC remain intact — only user-facing reads filter
+     * tombstones via `is_tombstone = 0`.
+     *
+     * Signature changed from `@Delete deleteMessage(MessageEntity)` to
+     * accept the message ID directly. Callers should pass `entity.messageID`.
      */
-    @Delete
-    suspend fun deleteMessage(message: MessageEntity)
+    @Query("UPDATE messages SET is_tombstone = 1, deleted_at = :deletedAt WHERE messageID = :messageID")
+    suspend fun deleteMessage(messageID: String, deletedAt: Long = System.currentTimeMillis())
 
     /**
-     * Delete message by ID
+     * Soft-delete a message by ID.
+     *
+     * See [deleteMessage] for rationale — both are soft-delete writes that
+     * preserve the HMAC chain.
      */
-    @Query("DELETE FROM messages WHERE messageID = :messageID")
-    suspend fun deleteMessageById(messageID: String)
+    @Query("UPDATE messages SET is_tombstone = 1, deleted_at = :deletedAt WHERE messageID = :messageID")
+    suspend fun deleteMessageById(messageID: String, deletedAt: Long = System.currentTimeMillis())
 
     /**
      * Update message plaintext (critical for caching decrypted content)
@@ -140,13 +173,15 @@ interface MessageDao {
     /**
      * Get unread message count for a conversation
      */
-    @Query("SELECT COUNT(*) FROM messages WHERE conversationID = :conversationID AND isRead = 0")
+    @Query("SELECT COUNT(*) FROM messages WHERE conversationID = :conversationID AND isRead = 0 AND is_tombstone = 0")
+    // Hide tombstones from user-facing reads
     suspend fun getUnreadCount(conversationID: String): Int
 
     /**
      * Get total message count for a conversation
      */
-    @Query("SELECT COUNT(*) FROM messages WHERE conversationID = :conversationID")
+    @Query("SELECT COUNT(*) FROM messages WHERE conversationID = :conversationID AND is_tombstone = 0")
+    // Hide tombstones from user-facing reads
     suspend fun getMessageCount(conversationID: String): Int
 
     /**
@@ -170,7 +205,8 @@ interface MessageDao {
     /**
      * Get total unread count across all conversations
      */
-    @Query("SELECT COUNT(*) FROM messages WHERE isRead = 0")
+    @Query("SELECT COUNT(*) FROM messages WHERE isRead = 0 AND is_tombstone = 0")
+    // Hide tombstones from user-facing reads
     suspend fun getTotalUnreadCount(): Int
 
     /**
