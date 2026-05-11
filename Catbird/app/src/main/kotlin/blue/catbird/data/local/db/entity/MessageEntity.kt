@@ -1,5 +1,6 @@
 package blue.catbird.data.local.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Index
@@ -41,6 +42,13 @@ data class MessageEntity(
 
     val senderDID: String,
 
+    /**
+     * Legacy-readable plaintext column. Existing rows (pre-v13) and any
+     * legacy write paths populate this directly. Starting with v13 the
+     * field-level encryption path (see [payloadEncrypted] / [entryHmac])
+     * writes plaintext only to memory caches; on-disk plaintext is
+     * gradually phased out as new messages flow through the encrypt path.
+     */
     val plaintext: String? = null,
 
     val embedDataJSON: ByteArray? = null,
@@ -81,7 +89,16 @@ data class MessageEntity(
 
     val targetDid: String? = null,
 
-    val readByCount: Int = 0
+    val readByCount: Int = 0,
+
+    // ---- v13: Field-level message encryption columns ----
+    // These are forward-looking. The encrypt path (Task 14) populates them;
+    // pre-Task-14 writes leave them null / 0.
+    @ColumnInfo(name = "payload_encrypted") val payloadEncrypted: ByteArray? = null,
+    @ColumnInfo(name = "entry_hmac") val entryHmac: ByteArray? = null,
+    @ColumnInfo(name = "payload_key_version") val payloadKeyVersion: Int? = null,
+    @ColumnInfo(name = "is_tombstone", defaultValue = "0") val isTombstone: Int = 0,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

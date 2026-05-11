@@ -11,6 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.data.local.db.dao.*
 import blue.catbird.data.local.db.entity.*
+import blue.catbird.data.local.db.migration.MIGRATION_12_13
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.security.KeyStore
 
@@ -40,7 +41,7 @@ import java.security.KeyStore
         OwnCommitEntity::class,
         MembershipEventEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -239,6 +240,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_9_10,
                     MIGRATION_10_11,
                     MIGRATION_11_12,
+                    MIGRATION_12_13,
                 )
                 .build()
         }
