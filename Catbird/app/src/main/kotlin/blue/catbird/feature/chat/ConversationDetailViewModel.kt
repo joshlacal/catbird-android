@@ -97,8 +97,12 @@ class ConversationDetailViewModel @Inject constructor(
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch {
             messageDao.getMessages(conversationId).collect { entities ->
+                // Field-level encryption (Task 14): decrypt payload_encrypted
+                // for each row. The Rust context already has the content root
+                // key installed by MLSClient.ensureContext.
+                val ctx = runCatching { mlsClient.getContext() }.getOrNull()
                 _uiState.value = _uiState.value.copy(
-                    messages = entities.map { it.toChatItem(userDid) },
+                    messages = entities.map { it.toChatItem(userDid, ctx) },
                     isLoading = false,
                 )
             }
@@ -279,14 +283,36 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
-    private fun MessageEntity.toChatItem(userDid: String) = ChatMessageItem(
+    private fun MessageEntity.toChatItem(
+        userDid: String,
+        ctx: blue.catbird.mls.MlsContext?,
+    ) = ChatMessageItem(
         id = messageID,
         senderDid = senderDID,
         senderName = senderNames[senderDID],
-        text = displayText,
+        text = decryptedDisplayText(ctx),
         timestamp = sentAt.time,
         isOwn = senderDID == userDid || isSent,
         isDelivered = isDelivered,
         isSystem = systemMessageType != null,
     )
+
+    /**
+     * Prefer field-encrypted payload (Task 14) over legacy plaintext column.
+     * Returns the same fallback strings as [MessageEntity.displayText] when
+     * decrypt is impossible.
+     */
+    private fun MessageEntity.decryptedDisplayText(ctx: blue.catbird.mls.MlsContext?): String {
+        if (plaintextExpired) return "🔒 Message expired (forward secrecy)"
+        val encrypted = payloadEncrypted
+        if (ctx != null && encrypted != null && encrypted.isNotEmpty()) {
+            try {
+                return ctx.decryptMessagePayload(conversationID, encrypted)
+                    .toString(Charsets.UTF_8)
+            } catch (t: Throwable) {
+                // Fall through to legacy plaintext / [Encrypted]
+            }
+        }
+        return plaintext ?: "[Encrypted]"
+    }
 }

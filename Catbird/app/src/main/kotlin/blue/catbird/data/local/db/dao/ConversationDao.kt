@@ -16,15 +16,16 @@ interface ConversationDao {
     @androidx.room.Transaction
     @Query("""
         SELECT c.*,
-            (SELECT COUNT(*) FROM messages m WHERE m.conversationID = c.conversationID AND m.isRead = 0) as unreadCount,
+            (SELECT COUNT(*) FROM messages m WHERE m.conversationID = c.conversationID AND m.isRead = 0 AND m.is_tombstone = 0) as unreadCount,
             (
                 SELECT CASE
                     WHEN m.plaintextExpired = 1 THEN 'Message expired'
                     WHEN m.plaintext IS NOT NULL THEN m.plaintext
+                    WHEN m.payload_encrypted IS NOT NULL THEN '[Encrypted]'
                     ELSE '[Encrypted]'
                 END
                 FROM messages m
-                WHERE m.conversationID = c.conversationID
+                WHERE m.conversationID = c.conversationID AND m.is_tombstone = 0
                 ORDER BY m.sequenceNumber DESC
                 LIMIT 1
             ) as lastMessagePreview

@@ -226,19 +226,61 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storeMessage(message: FfiMessage) = runBlocking {
         assertNotMain()
+
+        // Field-level encryption (Task 14): persist message text as
+        // payload_encrypted + entry_hmac instead of cleartext `plaintext`.
+        // The content root key was loaded into MlsContext during
+        // MLSClient.ensureContext; encrypt failures fall back to the
+        // legacy plaintext column so we never lose a delivered message,
+        // but we log loudly so dev/staging catches the regression.
+        val plaintextBytes = message.text.toByteArray(Charsets.UTF_8)
+        val ctx = runCatching { mlsClientProvider.get().getContext() }.getOrNull()
+
+        var encryptedWire: ByteArray? = null
+        var entryHmac: ByteArray? = null
+        var keepLegacyPlaintext: String? = null
+
+        if (ctx != null && plaintextBytes.isNotEmpty()) {
+            try {
+                encryptedWire = ctx.encryptMessagePayload(message.conversationId, plaintextBytes)
+                val prevHmac = messageDao.findLastHmac(message.conversationId)
+                entryHmac = ctx.computeMessageHmac(
+                    conversationId = message.conversationId,
+                    prevHmac = prevHmac,
+                    messageId = message.id,
+                    payloadWire = encryptedWire,
+                )
+            } catch (t: Throwable) {
+                Timber.w(t, "storeMessage(${message.id}): field-encrypt failed, falling back to legacy plaintext")
+                encryptedWire = null
+                entryHmac = null
+                keepLegacyPlaintext = message.text
+            }
+        } else {
+            // No context (shouldn't happen post-ensureContext) or empty body —
+            // keep behavior identical to pre-encryption code.
+            if (ctx == null) {
+                Timber.w("storeMessage(${message.id}): MlsContext unavailable, storing plaintext (legacy fallback)")
+            }
+            keepLegacyPlaintext = message.text
+        }
+
         messageDao.insertMessage(
             MessageEntity(
                 messageID = message.id,
                 currentUserDID = sessionManager.getSession()?.did ?: "",
                 conversationID = message.conversationId,
                 senderDID = message.senderDid,
-                plaintext = message.text,
+                plaintext = keepLegacyPlaintext,
                 contentType = "text",
                 sentAt = Date(),
                 epoch = message.epoch.toLong(),
                 sequenceNumber = message.sequenceNumber.toLong(),
                 isSent = message.isOwn,
                 isDelivered = true,
+                payloadEncrypted = encryptedWire,
+                entryHmac = entryHmac,
+                payloadKeyVersion = if (encryptedWire != null) 1 else null,
             )
         )
         conversationDao.updateLastMessageAt(message.conversationId, Date(), Date())
@@ -248,8 +290,13 @@ class MLSPlatformLayer @Inject constructor(
         conversationId: String, limit: UInt, beforeSequence: ULong?,
     ): List<FfiMessage> = runBlocking {
         assertNotMain()
+        // Resolve MlsContext once for the batch; decryption of payload_encrypted
+        // happens lazily per row (see toFfiMessage). If unavailable, rows fall
+        // back to the legacy `plaintext` column (pre-v13 / encryption-disabled
+        // paths).
+        val ctx = runCatching { mlsClientProvider.get().getContext() }.getOrNull()
         messageDao.getMessagesPaged(conversationId, limit.toInt(), 0)
-            .map { it.toFfiMessage() }
+            .map { it.toFfiMessage(ctx) }
     }
 
     override fun messageExists(messageId: String): Boolean = runBlocking {
@@ -1442,11 +1489,11 @@ private fun com.atproto.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(
         updatedAt = lastMessageAt?.toString(),
     )
 
-private fun MessageEntity.toFfiMessage() = FfiMessage(
+private fun MessageEntity.toFfiMessage(ctx: MlsContext? = null) = FfiMessage(
     id = messageID,
     conversationId = conversationID,
     senderDid = senderDID,
-    text = plaintext ?: "",
+    text = decryptedTextOrFallback(ctx),
     timestamp = sentAt.time.toString(),
     epoch = epoch.toULong(),
     sequenceNumber = sequenceNumber.toULong(),
@@ -1454,3 +1501,22 @@ private fun MessageEntity.toFfiMessage() = FfiMessage(
     deliveryStatus = null,
     payloadJson = null,
 )
+
+/**
+ * Resolve the display text for an entity. Prefers decrypting
+ * `payload_encrypted` via [ctx] when present; falls back to the legacy
+ * `plaintext` column for pre-v13 rows or when decrypt fails. Returns ""
+ * if no source is available — callers handle empty text upstream.
+ */
+private fun MessageEntity.decryptedTextOrFallback(ctx: MlsContext?): String {
+    val encrypted = payloadEncrypted
+    if (ctx != null && encrypted != null && encrypted.isNotEmpty()) {
+        try {
+            return ctx.decryptMessagePayload(conversationID, encrypted)
+                .toString(Charsets.UTF_8)
+        } catch (t: Throwable) {
+            Timber.w(t, "decrypt failed for message $messageID, falling back to plaintext column")
+        }
+    }
+    return plaintext ?: ""
+}
