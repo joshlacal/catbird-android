@@ -62,6 +62,72 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 
+/**
+ * Kotlin-side signal for an HTTP 429 from `commitGroupChange` (and similar
+ * MLS endpoints). NOT a UniFFI variant: the sealed `OrchestratorBridgeException`
+ * is generated from the Rust enum, so we can't add new variants here.
+ *
+ * Instead, the platform layer continues to throw
+ * `OrchestratorBridgeException.ServerException(429u, body)` across the FFI
+ * (so the Rust orchestrator's `is_rate_limited` path keeps attempt slots
+ * intact — see `catbird-mls/src/orchestrator/recovery.rs:1272-1279`), AND
+ * surfaces this typed exception inside Kotlin via
+ * [parseRateLimitedException] so callers / retry schedulers can read
+ * `retryAfterSeconds` and `scope` directly from the structured body without
+ * regex-parsing a human message.
+ *
+ * Server body shape (from `mls-ds/server/.../commit_group_change.rs`):
+ *   {"error":"RateLimited","message":"…","retryAfterSeconds":6,"scope":"convo"}
+ */
+internal class RateLimitedException(
+    val retryAfterSeconds: Int,
+    val scope: String,
+    val body: String,
+) : Exception("RateLimited: retry after ${retryAfterSeconds}s (scope=$scope)")
+
+@Serializable
+private data class RateLimitedBody(
+    val error: String? = null,
+    val message: String? = null,
+    val retryAfterSeconds: Int? = null,
+    val scope: String? = null,
+)
+
+/**
+ * Lenient JSON parser used to read the 429 response body. The server
+ * emits unknown keys in some shapes (e.g. `details`), so don't fail the
+ * whole parse on them.
+ */
+private val rateLimitJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+}
+
+/**
+ * Best-effort parse of a 429 body into a [RateLimitedException]. Returns
+ * null only when the body is null/empty (callers should fall back to a
+ * default `retryAfterSeconds` in that case). Parse failures fall back to
+ * a 6-second default — matches the server's typical per-conversation
+ * "Another external commit was accepted recently" window.
+ */
+internal fun parseRateLimitedException(body: String?): RateLimitedException? {
+    if (body.isNullOrBlank()) return null
+    return try {
+        val parsed = rateLimitJson.decodeFromString(RateLimitedBody.serializer(), body)
+        RateLimitedException(
+            retryAfterSeconds = parsed.retryAfterSeconds ?: 6,
+            scope = parsed.scope ?: "convo",
+            body = body,
+        )
+    } catch (e: SerializationException) {
+        Timber.w(e, "parseRateLimitedException: JSON parse failed, falling back to 6s default")
+        RateLimitedException(retryAfterSeconds = 6, scope = "convo", body = body)
+    } catch (e: IllegalArgumentException) {
+        Timber.w(e, "parseRateLimitedException: invalid JSON, falling back to 6s default")
+        RateLimitedException(retryAfterSeconds = 6, scope = "convo", body = body)
+    }
+}
+
 internal fun requireGroupInfoBytes(
     convoId: String,
     responseCode: Int,
@@ -978,12 +1044,30 @@ class MLSPlatformLayer @Inject constructor(
         val output = response.data
         if (output == null) {
             val code = response.responseCode
-            Timber.e(
-                "processExternalCommit($convoId) failed: HTTP $code body=${response.errorBody}",
-            )
+            val errorBody = response.errorBody ?: ""
+            if (code == 429) {
+                // Parse the structured rate-limit body so the deferred-recovery
+                // loop can schedule a precise retry. We still throw
+                // `OrchestratorBridgeException.ServerException(429u, body)`
+                // across the FFI so the Rust orchestrator's `is_rate_limited`
+                // path preserves the rejoin attempt slot
+                // (catbird-mls/src/orchestrator/recovery.rs:1272-1279).
+                // MLSRecoveryManager re-parses the same body on the way back
+                // out to schedule the retry — see scheduleExternalCommitRetry.
+                val rl = parseRateLimitedException(errorBody)
+                Timber.w(
+                    "processExternalCommit($convoId) rate-limited: HTTP 429 " +
+                        "retryAfterSeconds=${rl?.retryAfterSeconds ?: 6} " +
+                        "scope=${rl?.scope ?: "convo"} body=$errorBody",
+                )
+            } else {
+                Timber.e(
+                    "processExternalCommit($convoId) failed: HTTP $code body=$errorBody",
+                )
+            }
             throw OrchestratorBridgeException.ServerException(
                 code.toUShort(),
-                response.errorBody ?: "",
+                errorBody,
             )
         }
         val newEpoch = (output.newEpoch ?: 0).toULong()

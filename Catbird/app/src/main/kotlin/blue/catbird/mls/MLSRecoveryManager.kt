@@ -2,10 +2,15 @@ package blue.catbird.mls
 
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ConversationDao
+import blue.catbird.di.ApplicationScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.random.Random
 
 /**
  * Spec §8: Recovery State Machine — platform-side driver for RESET_PENDING.
@@ -27,6 +32,7 @@ class MLSRecoveryManager @Inject constructor(
     private val mlsClient: MLSClient,
     private val conversationDao: ConversationDao,
     private val sessionManager: SessionManager,
+    @ApplicationScope private val applicationScope: CoroutineScope,
 ) {
     companion object {
         const val MIN_REJOIN_INTERVAL_MS = 30_000L // Global, across ALL conversations
@@ -49,9 +55,38 @@ class MLSRecoveryManager @Inject constructor(
         // remaining time instead of stomping our own gate to now() and
         // re-thrashing on the next sync cycle.
         private val RUST_GATE_REMAINING_REGEX = Regex("""\((\d+)s remaining\)""")
+
+        /**
+         * Maximum number of active 429-triggered External Commit retries we
+         * will schedule per conversation per process lifetime. Counter is
+         * in-memory only and resets when MLS is re-initialized
+         * (process restart, sign-out/sign-in). Cap exists to prevent epoch
+         * spirals if every retry also gets rate-limited.
+         */
+        private const val EXTERNAL_COMMIT_RETRY_CAP = 2
+
+        /**
+         * Jitter window added to the server-provided `retryAfterSeconds` so
+         * Android, iOS, and catmos clients don't all retry in lockstep.
+         * Range: [0, 750ms). Tuned conservatively below the 1s padding we
+         * already add (`retryAfterSeconds + 1s`).
+         */
+        private const val EXTERNAL_COMMIT_RETRY_JITTER_MS = 750L
     }
 
     private var lastRejoinAttemptTime = 0L
+
+    /**
+     * Per-conversation count of *currently-scheduled-or-attempted* External
+     * Commit retries triggered by 429 responses. ConcurrentHashMap because
+     * the value can be read on the sync-loop thread and written from
+     * applicationScope.launch{} retries.
+     *
+     * Cleared per-key by the retry coroutine after a successful
+     * `handleGroupReset`. Never persisted: an app restart should re-arm the
+     * full retry budget along with the Rust RecoveryTracker.
+     */
+    private val externalCommitRetryCount = ConcurrentHashMap<String, Int>()
 
     /**
      * DEFERRED_RECOVERY per spec §8.5.
@@ -69,18 +104,27 @@ class MLSRecoveryManager @Inject constructor(
                 Timber.d("Global rejoin cooldown active, deferring reset recovery")
                 break
             }
+            // Phase 3 (auto-reset task #11): adopt the server-announced
+            // newGroupId from the realtime groupResetEvent — written into
+            // pendingNewGroupId by MLSEventStream.handleGroupResetEvent
+            // (Phase 1 task #1). Falling back to conversation.groupId.toHex()
+            // covers two legacy shapes: (a) in-flight resets from the
+            // pre-Phase-1 build still on disk after upgrade, where
+            // pendingNewGroupId is null but the reconciler has already
+            // upserted the new groupId into ConversationEntity.groupId;
+            // (b) any defensive case where the event-stream write was
+            // missed but the reconciler's polling path flipped resetPending.
+            //
+            // Hoisted outside the try/catch so the 429 catch branch can
+            // reuse the resolved values when scheduling a precise retry
+            // via scheduleExternalCommitRetry — without re-resolving them
+            // (and risking a different value if the Room row changes
+            // between the failed attempt and the catch handler).
+            val newGroupIdHex = conversation.pendingNewGroupId
+                ?: conversation.groupId.toHex()
+            val resetGeneration = conversation.pendingResetGeneration
+                ?: conversation.lastKnownResetGeneration
             try {
-                // Phase 3 (auto-reset task #11): adopt the server-announced
-                // newGroupId from the realtime groupResetEvent — written into
-                // pendingNewGroupId by MLSEventStream.handleGroupResetEvent
-                // (Phase 1 task #1). Falling back to conversation.groupId.toHex()
-                // covers two legacy shapes: (a) in-flight resets from the
-                // pre-Phase-1 build still on disk after upgrade, where
-                // pendingNewGroupId is null but the reconciler has already
-                // upserted the new groupId into ConversationEntity.groupId;
-                // (b) any defensive case where the event-stream write was
-                // missed but the reconciler's polling path flipped resetPending.
-                //
                 // handleGroupReset is the deprecated FFI alias kept for backward
                 // compat — it composes record_group_reset (which populates
                 // Rust's in-memory ConversationState::ResetPending the
@@ -90,10 +134,6 @@ class MLSRecoveryManager @Inject constructor(
                 // note is about event-handler inline ECommit; this is the
                 // deferred-recovery loop, which is exactly where ECommit is
                 // supposed to happen.
-                val newGroupIdHex = conversation.pendingNewGroupId
-                    ?: conversation.groupId.toHex()
-                val resetGeneration = conversation.pendingResetGeneration
-                    ?: conversation.lastKnownResetGeneration
                 Timber.i(
                     "Processing reset for ${conversation.conversationID} " +
                         "→ group ${newGroupIdHex.take(16)}… " +
@@ -111,6 +151,11 @@ class MLSRecoveryManager @Inject constructor(
                 )
                 conversationDao.markNeedsRejoin(conversation.conversationID, false)
                 conversationDao.setRejoinAttempts(conversation.conversationID, 0)
+                // Successful join: clear any in-flight 429 retry budget for
+                // this convo so a future rate-limit gets the full retry cap
+                // again. Mirrors the Rust orchestrator clearing
+                // failed_rejoins on success (recovery.rs:1269).
+                externalCommitRetryCount.remove(conversation.conversationID)
                 lastRejoinAttemptTime = System.currentTimeMillis()
             } catch (e: Exception) {
                 // Push the global cooldown forward even on failure so we don't
@@ -121,15 +166,38 @@ class MLSRecoveryManager @Inject constructor(
                 val rustGateRemainingMs = if (retryAfterMs == null) extractRustGateRemainingMs(e) else null
                 when {
                     retryAfterMs != null -> {
+                        // Parse the structured body (preferred over regex) so
+                        // we can pull the exact `retryAfterSeconds` value the
+                        // server asked for. Falls back to the regex result
+                        // (already in ms via extractRetryAfterMs) when the
+                        // body isn't JSON-shaped.
+                        val rateLimited = (e as? OrchestratorBridgeException.ServerException)?.let {
+                            parseRateLimitedException(it.body)
+                        }
+                        val retryAfterSeconds = rateLimited?.retryAfterSeconds
+                            ?: (retryAfterMs / 1000L).toInt().coerceAtLeast(1)
+                        val scope = rateLimited?.scope ?: "convo"
                         Timber.w(
                             "Reset recovery rate-limited for ${conversation.conversationID} — " +
-                                "server asked to wait ${retryAfterMs}ms. Leaving RESET_PENDING, " +
-                                "will retry on the next sync cycle.",
+                                "server asked to wait ${retryAfterSeconds}s scope=$scope. " +
+                                "Leaving RESET_PENDING, scheduling targeted retry.",
                         )
                         // Project the global cooldown so we honor the server's
                         // Retry-After instead of only the 30s floor.
                         lastRejoinAttemptTime = System.currentTimeMillis() +
                             (retryAfterMs - MIN_REJOIN_INTERVAL_MS).coerceAtLeast(0L)
+                        // Schedule a precise retry honoring the server's
+                        // requested window — the 5s sync loop alone won't
+                        // wake until after MIN_REJOIN_INTERVAL_MS (30s), but
+                        // typical 429 retryAfterSeconds is 6s. Capped at
+                        // EXTERNAL_COMMIT_RETRY_CAP per convo per session
+                        // to prevent epoch spirals if every retry also 429s.
+                        scheduleExternalCommitRetry(
+                            convoId = conversation.conversationID,
+                            newGroupIdHex = newGroupIdHex,
+                            resetGeneration = resetGeneration,
+                            retryAfterSeconds = retryAfterSeconds,
+                        )
                     }
                     rustGateRemainingMs != null -> {
                         // Rust's RecoveryTracker rejected the rejoin before it
@@ -232,6 +300,107 @@ class MLSRecoveryManager @Inject constructor(
         val seconds = RUST_GATE_REMAINING_REGEX.find(msg)?.groupValues?.getOrNull(1)?.toLongOrNull()
             ?: return null
         return seconds * 1000L
+    }
+
+    /**
+     * Schedule a precise retry of the External Commit join flow after the
+     * server's requested `retryAfterSeconds` window. Used when
+     * `handleGroupReset` surfaced an HTTP 429 from `commitGroupChange` and
+     * we want to retry faster than the next sync tick (5s) plus the
+     * 30s global rejoin floor would allow.
+     *
+     * Safety properties:
+     *   - **Bounded per convo per session**: each convo gets at most
+     *     [EXTERNAL_COMMIT_RETRY_CAP] retries, tracked in
+     *     `externalCommitRetryCount`. Hitting the cap drops the retry; the
+     *     normal sync-loop deferred-recovery path remains as the safety net.
+     *   - **No `force_rejoin` equivalent**: we call the same
+     *     `orchestrator.handleGroupReset` the sync loop already uses. The
+     *     Rust orchestrator's `is_rate_limited` check
+     *     (`catbird-mls/src/orchestrator/recovery.rs:1272-1279`) does NOT
+     *     burn a rejoin attempt slot on 429, so the retry can't drive a
+     *     RecoveryTracker exhaustion that wasn't already going to happen.
+     *   - **Jittered**: a uniform 0..[EXTERNAL_COMMIT_RETRY_JITTER_MS]
+     *     random offset added to `retryAfterSeconds + 1s` prevents Android,
+     *     iOS, and catmos clients from re-firing in lockstep.
+     *   - **Fire-and-forget on the application scope**: the launch outlives
+     *     the calling sync tick. The applicationScope's `SupervisorJob`
+     *     ensures one retry failure doesn't propagate to the rest of the
+     *     scope.
+     */
+    private fun scheduleExternalCommitRetry(
+        convoId: String,
+        newGroupIdHex: String,
+        resetGeneration: Int,
+        retryAfterSeconds: Int,
+    ) {
+        // Atomic check-and-increment so two concurrent 429s on the same
+        // convo can't both pass the cap.
+        val attempt = externalCommitRetryCount.merge(convoId, 1) { old, _ -> old + 1 } ?: 1
+        if (attempt > EXTERNAL_COMMIT_RETRY_CAP) {
+            Timber.w(
+                "scheduleExternalCommitRetry($convoId): retry cap " +
+                    "$EXTERNAL_COMMIT_RETRY_CAP reached (attempt=$attempt). " +
+                    "Falling back to deferred-recovery sync-loop path.",
+            )
+            return
+        }
+        val jitter = Random.nextLong(EXTERNAL_COMMIT_RETRY_JITTER_MS)
+        val delayMs = (retryAfterSeconds.toLong() + 1L) * 1000L + jitter
+        Timber.i(
+            "scheduleExternalCommitRetry($convoId): attempt $attempt/" +
+                "$EXTERNAL_COMMIT_RETRY_CAP in ${delayMs}ms " +
+                "(retryAfterSeconds=$retryAfterSeconds jitter=${jitter}ms)",
+        )
+        applicationScope.launch {
+            delay(delayMs)
+            if (!mlsClient.isInitialized) {
+                Timber.d(
+                    "scheduleExternalCommitRetry($convoId): MLS shut down " +
+                        "before retry fired, dropping",
+                )
+                return@launch
+            }
+            val orchestrator = mlsClient.getOrchestrator()
+            try {
+                Timber.i(
+                    "scheduleExternalCommitRetry($convoId): firing retry attempt " +
+                        "$attempt/$EXTERNAL_COMMIT_RETRY_CAP → group " +
+                        "${newGroupIdHex.take(16)}… gen=$resetGeneration",
+                )
+                orchestrator.handleGroupReset(convoId, newGroupIdHex, resetGeneration)
+                // Success: clear the retry budget and let the next sync tick
+                // observe the cleared resetPending state.
+                externalCommitRetryCount.remove(convoId)
+                // Also clear the local Room flag so the sync loop doesn't
+                // immediately reattempt — matches the success branch of
+                // runDeferredRecovery.
+                conversationDao.clearResetPendingAt(
+                    conversationID = convoId,
+                    generation = resetGeneration,
+                )
+                conversationDao.markNeedsRejoin(convoId, false)
+                conversationDao.setRejoinAttempts(convoId, 0)
+                lastRejoinAttemptTime = System.currentTimeMillis()
+                Timber.i(
+                    "scheduleExternalCommitRetry($convoId): retry succeeded on attempt $attempt",
+                )
+            } catch (e: Exception) {
+                // Retry failed. Don't recursively schedule from inside the
+                // launch — that would let a stuck-429 chain bypass the cap
+                // counter (already incremented). If we're still under the
+                // cap and the failure is another 429, the next sync-loop
+                // deferred-recovery tick will re-enter via the catch block
+                // above and call scheduleExternalCommitRetry once more.
+                val retryAfterMs = extractRetryAfterMs(e)
+                Timber.w(
+                    e,
+                    "scheduleExternalCommitRetry($convoId): retry attempt " +
+                        "$attempt failed (rateLimited=${retryAfterMs != null}). " +
+                        "Sync-loop will pick this up.",
+                )
+            }
+        }
     }
 
     /**
