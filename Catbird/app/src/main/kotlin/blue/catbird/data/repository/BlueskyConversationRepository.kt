@@ -213,9 +213,15 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
       lastMessage = lastMessage?.toDomainMessage(myDid),
       unreadCount = unreadCount,
       muted = muted,
-      status = status,
+      status = status?.toDomainStatus(),
     )
   }
+
+  private fun ChatBskyConvoDefsConvoStatus.toDomainStatus(): String =
+    when (this) {
+      ChatBskyConvoDefsConvoStatus.REQUEST -> "request"
+      ChatBskyConvoDefsConvoStatus.ACCEPTED -> "accepted"
+    }
 
   private fun ChatBskyActorDefsProfileViewBasic.toDomain(): BlueskyProfile =
     BlueskyProfile(
@@ -238,6 +244,8 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
         myDid,
       )
 
+    is ChatBskyConvoDefsConvoViewLastMessageUnion.SystemMessageView -> null
+
     is ChatBskyConvoDefsConvoViewLastMessageUnion.Unexpected -> null
   }
 
@@ -252,6 +260,8 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
         value,
         myDid,
       )
+
+    is ChatBskyConvoGetMessagesOutputMessagesUnion.SystemMessageView -> null
 
     is ChatBskyConvoGetMessagesOutputMessagesUnion.Unexpected -> null
   }
