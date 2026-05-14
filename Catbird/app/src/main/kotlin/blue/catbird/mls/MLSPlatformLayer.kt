@@ -271,14 +271,15 @@ class MLSPlatformLayer @Inject constructor(
         // lands. Flip resetPending and persist the advertised generation so the
         // next reconciler tick observes the same gen and the polling-path
         // auto-flag is consistent with the SSE/handle_group_reset path.
-        // TODO(handle_group_reset UniFFI export wiring): once the GroupReset
-        // event handler on the SSE side calls into Rust's handle_group_reset,
-        // this callback will carry `newGroupIdHex` which we currently drop —
-        // add a column on ConversationEntity to persist the pending target.
         Timber.i(
             "markResetPending($conversationId): gen=$resetGeneration newGroupId=${newGroupIdHex.take(16)}…",
         )
-        conversationDao.setResetPending(conversationId, true)
+        conversationDao.setResetPending(
+            conversationID = conversationId,
+            resetPending = true,
+            pendingNewGroupId = newGroupIdHex,
+            pendingResetGeneration = resetGeneration,
+        )
         conversationDao.setLastKnownResetGeneration(conversationId, resetGeneration)
     }
 

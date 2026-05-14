@@ -193,14 +193,9 @@ class MLSEventStream @Inject constructor(
      *    on the next sync cycle. Without this DAO write the Rust state would
      *    be flagged but Android's recovery loop would never fire (it reads
      *    `getResetPendingConversations` from Room, not from the Rust
-     *    manifest). The DAO write parallels the existing
-     *    `groupResetEvent` flow exactly, with one nuance: `pendingNewGroupId`
-     *    is left null here when the server omits `expectedNewMlsGroupId` —
-     *    `MLSRecoveryManager` falls back to `conversation.groupId.toHex()`
-     *    in that case, which then fails the External Commit (post-reset
-     *    GroupInfo is absent) and falls through to
-     *    `try_first_responder_bootstrap` race-bootstrap path that
-     *    Phase 2.5 expects.
+     *    manifest). The DAO write parallels the existing `groupResetEvent`
+     *    flow exactly, and always persists a non-null `pendingNewGroupId`
+     *    so Kotlin and Rust agree on the first-responder bootstrap target.
      *
      * Note: we deliberately do not call `bridge.handleGroupReset` from here.
      * That belongs to the deferred-recovery loop, where retry/cooldown

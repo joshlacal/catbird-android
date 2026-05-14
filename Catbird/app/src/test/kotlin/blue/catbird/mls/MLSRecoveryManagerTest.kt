@@ -9,7 +9,11 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -55,6 +59,7 @@ class MLSRecoveryManagerTest {
 
     private fun mkManagerWith(
         convo: ConversationEntity,
+        applicationScope: CoroutineScope,
     ): Triple<MLSRecoveryManager, OrchestratorBridge, ConversationDao> {
         val dao = mockk<ConversationDao>(relaxUnitFun = true)
         coEvery { dao.getResetPendingConversations(any()) } returns listOf(convo)
@@ -77,11 +82,28 @@ class MLSRecoveryManagerTest {
                 mlsClient = mlsClient,
                 conversationDao = dao,
                 sessionManager = sessionManager,
+                applicationScope = applicationScope,
             ),
             orchestrator,
             dao,
         )
     }
+
+    private fun MLSRecoveryManager.forceCooldownExpiredForTest() {
+        val field = MLSRecoveryManager::class.java.getDeclaredField("lastRejoinAttemptTime")
+        field.isAccessible = true
+        field.setLong(this, 0L)
+    }
+
+    private fun rateLimitedBody(retryAfterSeconds: Int) =
+        """
+        {
+          "error": "RateLimited",
+          "message": "Another external commit was accepted recently.",
+          "retryAfterSeconds": $retryAfterSeconds,
+          "scope": "convo"
+        }
+        """.trimIndent()
 
     @Test
     fun `runDeferredRecovery passes pendingNewGroupId to handleGroupReset`() = runTest {
@@ -91,7 +113,7 @@ class MLSRecoveryManagerTest {
             pendingResetGeneration = 7,
             lastKnownResetGeneration = 6,
         )
-        val (mgr, orchestrator, dao) = mkManagerWith(convo)
+        val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
 
         val convoIdSlot = slot<String>()
         val groupIdSlot = slot<String>()
@@ -141,7 +163,7 @@ class MLSRecoveryManagerTest {
             pendingResetGeneration = null,
             lastKnownResetGeneration = 4,
         )
-        val (mgr, orchestrator, _) = mkManagerWith(convo)
+        val (mgr, orchestrator, _) = mkManagerWith(convo, backgroundScope)
 
         val groupIdSlot = slot<String>()
         val genSlot = slot<Int>()
@@ -161,5 +183,93 @@ class MLSRecoveryManagerTest {
             4,
             genSlot.captured,
         )
+    }
+
+    @Test
+    fun `runDeferredRecovery keeps reset pending on 429 and retries after parsed retryAfterSeconds`() =
+        runTest {
+            val newGroupIdHex = "feedface".repeat(8)
+            val convo = mkConvo(
+                pendingNewGroupId = newGroupIdHex,
+                pendingResetGeneration = 9,
+                lastKnownResetGeneration = 8,
+            )
+            val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
+            var attempts = 0
+            every {
+                orchestrator.handleGroupReset("convo-1", newGroupIdHex, 9)
+            } answers {
+                attempts += 1
+                if (attempts == 1) {
+                    throw OrchestratorBridgeException.ServerException(
+                        429u,
+                        rateLimitedBody(retryAfterSeconds = 6),
+                    )
+                }
+                Unit
+            }
+
+            mgr.runDeferredRecovery()
+
+            assertEquals("initial recovery attempt should run once", 1, attempts)
+            coVerify(exactly = 0) {
+                dao.clearResetPendingAt(
+                    conversationID = any(),
+                    generation = any(),
+                    updatedAt = any<Date>(),
+                )
+            }
+
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertEquals(
+                "parsed retryAfterSeconds=6 should schedule the retry before the 30s fallback",
+                2,
+                attempts,
+            )
+            coVerify {
+                dao.clearResetPendingAt(
+                    conversationID = "convo-1",
+                    generation = 9,
+                    updatedAt = any<Date>(),
+                )
+            }
+        }
+
+    @Test
+    fun `runDeferredRecovery caps scheduled 429 retries per conversation`() = runTest {
+        val newGroupIdHex = "01234567".repeat(8)
+        val convo = mkConvo(
+            pendingNewGroupId = newGroupIdHex,
+            pendingResetGeneration = 12,
+            lastKnownResetGeneration = 11,
+        )
+        val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
+        every {
+            orchestrator.handleGroupReset("convo-1", newGroupIdHex, 12)
+        } throws OrchestratorBridgeException.ServerException(
+            429u,
+            rateLimitedBody(retryAfterSeconds = 6),
+        )
+
+        repeat(3) {
+            mgr.forceCooldownExpiredForTest()
+            mgr.runDeferredRecovery()
+        }
+
+        advanceTimeBy(10_000)
+        runCurrent()
+
+        verify(exactly = 5) {
+            orchestrator.handleGroupReset("convo-1", newGroupIdHex, 12)
+        }
+        coVerify(exactly = 0) {
+            dao.clearResetPendingAt(
+                conversationID = any(),
+                generation = any(),
+                updatedAt = any<Date>(),
+            )
+        }
     }
 }
