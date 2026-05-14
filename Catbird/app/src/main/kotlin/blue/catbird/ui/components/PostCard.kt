@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -116,11 +114,10 @@ fun PostCard(
                 }
 
                 // Image embeds
-                val images = (post.embed as? FeedEmbed.Images)?.images
-                if (!images.isNullOrEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    ImageEmbed(images = images)
-                }
+                PostEmbed(
+                    embed = post.embed,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
 
                 // Action row
                 Row(
@@ -187,7 +184,26 @@ private fun ActionButton(
 }
 
 @Composable
-private fun ImageEmbed(images: List<FeedImage>) {
+fun PostEmbed(
+    embed: FeedEmbed?,
+    modifier: Modifier = Modifier,
+) {
+    when (embed) {
+        is FeedEmbed.Images -> {
+            if (embed.images.isNotEmpty()) {
+                ImageEmbed(images = embed.images, modifier = modifier)
+            }
+        }
+        is FeedEmbed.RecordWithMedia -> PostEmbed(embed = embed.media, modifier = modifier)
+        else -> Unit
+    }
+}
+
+@Composable
+private fun ImageEmbed(
+    images: List<FeedImage>,
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(12.dp)
     val ctx = LocalContext.current
     // Per-request RGB_565: image embeds are crop-clipped thumbnails — alpha not needed.
@@ -207,7 +223,7 @@ private fun ImageEmbed(images: List<FeedImage>) {
                 model = request,
                 contentDescription = img.alt.ifBlank { null },
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .aspectRatio(ratio.coerceIn(0.5f, 3f))
                     .clip(shape),
@@ -216,7 +232,10 @@ private fun ImageEmbed(images: List<FeedImage>) {
         else -> {
             // 2-4 images in a 2-column grid
             val rows = images.chunked(2)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 for (row in rows) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (img in row) {

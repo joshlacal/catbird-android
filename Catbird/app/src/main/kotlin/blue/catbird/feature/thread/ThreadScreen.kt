@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,8 +47,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.data.repository.toDomainModel
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.PostEmbed
 import blue.catbird.theme.accentTextColor
 import com.atproto.generated.AppBskyFeedDefsPostView
 import kotlinx.serialization.json.contentOrNull
@@ -284,6 +287,10 @@ private fun ParentPostItem(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            ThreadPostEmbed(
+                post = post,
+                modifier = Modifier.padding(top = 8.dp),
+            )
             ThreadActionRow(
                 replyCount = post.replyCount ?: 0,
                 repostCount = post.repostCount ?: 0,
@@ -375,6 +382,11 @@ private fun RootPostItem(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+
+            ThreadPostEmbed(
+                post = post,
+                modifier = Modifier.padding(top = 12.dp),
+            )
 
             // Full timestamp
             val timestamp = formatRootTimestamp(post)
@@ -561,6 +573,10 @@ private fun ReplyPostItem(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            ThreadPostEmbed(
+                post = post,
+                modifier = Modifier.padding(top = 8.dp),
+            )
             ThreadActionRow(
                 replyCount = post.replyCount ?: 0,
                 repostCount = post.repostCount ?: 0,
@@ -576,6 +592,15 @@ private fun ReplyPostItem(
 // =============================================================================
 // Shared helpers
 // =============================================================================
+
+@Composable
+private fun ThreadPostEmbed(
+    post: AppBskyFeedDefsPostView,
+    modifier: Modifier = Modifier,
+) {
+    val embed = remember(post.embed) { post.embed?.toDomainModel() }
+    PostEmbed(embed = embed, modifier = modifier)
+}
 
 @Composable
 private fun ThreadActionRow(

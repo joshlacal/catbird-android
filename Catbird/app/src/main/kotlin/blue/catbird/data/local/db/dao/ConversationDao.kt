@@ -203,7 +203,16 @@ interface ConversationDao {
     @Query("UPDATE conversations SET needsRejoin = :needsRejoin, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun markNeedsRejoin(conversationID: String, needsRejoin: Boolean, updatedAt: java.util.Date = java.util.Date())
 
-    @Query("UPDATE conversations SET resetPending = :resetPending, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = :resetPending,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+        """
+    )
     suspend fun setResetPending(conversationID: String, resetPending: Boolean, updatedAt: java.util.Date = java.util.Date())
 
     /**
@@ -236,7 +245,19 @@ interface ConversationDao {
     @Query("UPDATE conversations SET rejoinAttempts = :attempts, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun setRejoinAttempts(conversationID: String, attempts: Int, updatedAt: java.util.Date = java.util.Date())
 
-    @Query("UPDATE conversations SET needsRejoin = 0, resetPending = 0, unrecoverableLocal = 0, rejoinAttempts = 0, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    @Query(
+        """
+        UPDATE conversations
+        SET needsRejoin = 0,
+            resetPending = 0,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            unrecoverableLocal = 0,
+            rejoinAttempts = 0,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+        """
+    )
     suspend fun markHealthy(conversationID: String, updatedAt: java.util.Date = java.util.Date())
 
     // Layer 3 quarantine — persisted via OrchestratorEventCallback. The
@@ -282,7 +303,16 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID AND needsRejoin = 1 AND unrecoverableLocal = 0")
     suspend fun getNeedsRejoinConversations(userDID: String): List<ConversationEntity>
 
-    @Query("UPDATE conversations SET resetPending = 0, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = 0,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+        """
+    )
     suspend fun clearResetPending(conversationID: String, updatedAt: java.util.Date = java.util.Date())
 
     /**
@@ -303,7 +333,17 @@ interface ConversationDao {
      * Used after a successful recovery pass — prevents the next reconciler tick
      * from re-flagging RESET_PENDING against an already-processed generation.
      */
-    @Query("UPDATE conversations SET resetPending = 0, lastKnownResetGeneration = :generation, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = 0,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            lastKnownResetGeneration = :generation,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+        """
+    )
     suspend fun clearResetPendingAt(
         conversationID: String,
         generation: Int,
