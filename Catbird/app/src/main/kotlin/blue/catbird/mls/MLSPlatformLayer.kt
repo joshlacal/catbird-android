@@ -27,7 +27,6 @@ import com.atproto.generated.BlueCatbirdMlsChatGetConvosParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetGroupStateParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
 import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackageStatusParameters
 import com.atproto.generated.BlueCatbirdMlsChatGetMessagesParameters
 import com.atproto.generated.BlueCatbirdMlsChatLeaveConvoInput
 import com.atproto.generated.BlueCatbirdMlsChatListDevicesParameters
@@ -40,7 +39,6 @@ import com.atproto.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
 import com.atproto.generated.BlueCatbirdMlsChatSendMessageInput
 import com.atproto.generated.getConvos
 import com.atproto.generated.getGroupState
-import com.atproto.generated.getKeyPackageStatus
 import com.atproto.generated.getKeyPackages
 import com.atproto.generated.getMessages
 import com.atproto.generated.commitGroupChange
@@ -300,6 +298,8 @@ class MLSPlatformLayer @Inject constructor(
         // MLSClient.ensureContext; encrypt failures fall back to the
         // legacy plaintext column so we never lose a delivered message,
         // but we log loudly so dev/staging catches the regression.
+        val systemMessageType = mlsSystemMessageKeyFromPayloadJson(message.payloadJson)
+            ?: mlsSystemMessageKeyFromText(message.text)
         val plaintextBytes = message.text.toByteArray(Charsets.UTF_8)
         val ctx = runCatching { mlsClientProvider.get().getContext() }.getOrNull()
 
@@ -307,7 +307,9 @@ class MLSPlatformLayer @Inject constructor(
         var entryHmac: ByteArray? = null
         var keepLegacyPlaintext: String? = null
 
-        if (ctx != null && plaintextBytes.isNotEmpty()) {
+        if (systemMessageType != null) {
+            keepLegacyPlaintext = message.text
+        } else if (ctx != null && plaintextBytes.isNotEmpty()) {
             try {
                 encryptedWire = ctx.encryptMessagePayload(message.conversationId, plaintextBytes)
                 val prevHmac = messageDao.findLastHmac(message.conversationId)
@@ -339,12 +341,13 @@ class MLSPlatformLayer @Inject constructor(
                 conversationID = message.conversationId,
                 senderDID = message.senderDid,
                 plaintext = keepLegacyPlaintext,
-                contentType = "text",
+                contentType = if (systemMessageType != null) "system" else "text",
                 sentAt = Date(),
                 epoch = message.epoch.toLong(),
                 sequenceNumber = message.sequenceNumber.toLong(),
                 isSent = message.isOwn,
                 isDelivered = true,
+                systemMessageType = systemMessageType,
                 payloadEncrypted = encryptedWire,
                 entryHmac = entryHmac,
                 payloadKeyVersion = if (encryptedWire != null) 1 else null,
@@ -636,14 +639,28 @@ class MLSPlatformLayer @Inject constructor(
         toEpoch: UInt?,
     ): FfiMessagesPage = runBlocking {
         assertNotMain()
+        val shouldPersistCursor = mlsShouldPersistMessagesCursor(messageType, fromEpoch, toEpoch)
+        val storedLastSyncedSeq = if (shouldPersistCursor && cursor.isNullOrBlank()) {
+            conversationDao.getConversation(convoId)?.lastSyncedSeq ?: 0L
+        } else {
+            0L
+        }
+        val effectiveCursor = mlsEffectiveMessagesCursor(
+            requestedCursor = cursor,
+            storedLastSyncedSeq = storedLastSyncedSeq,
+            messageType = messageType,
+            fromEpoch = fromEpoch,
+            toEpoch = toEpoch,
+        )
         val response = atProtoClient.blue.catbird.mlschat.getMessages(
             BlueCatbirdMlsChatGetMessagesParameters(
                 convoId = convoId,
                 limit = limit.toInt(),
-                sinceSeq = cursor?.toIntOrNull(),
+                sinceSeq = effectiveCursor?.toIntOrNull(),
                 type = messageType,
-                fromEpoch = fromEpoch?.toInt(),
-                toEpoch = toEpoch?.toInt(),
+                fromEpoch = if (messageType == "app") null else fromEpoch?.toInt(),
+                toEpoch = if (messageType == "app") null else toEpoch?.toInt(),
+                joinEpoch = if (messageType == "app") fromEpoch?.toInt() else null,
             )
         )
         val output = response.data
@@ -660,13 +677,27 @@ class MLSPlatformLayer @Inject constructor(
                 serverMessageId = msg.id,
             )
         }
-        FfiMessagesPage(envelopes = envelopes, cursor = output.lastSeq?.toString())
+        val returnedCursor = output.lastSeq?.toString()
+        if (shouldPersistCursor) {
+            mlsLastSyncedSeqFromCursor(returnedCursor)?.let { lastSyncedSeq ->
+                conversationDao.updateLastSyncedSeq(convoId, lastSyncedSeq, Date())
+            }
+        }
+        FfiMessagesPage(envelopes = envelopes, cursor = returnedCursor)
     }
 
     override fun publishKeyPackage(
         keyPackage: ByteArray, cipherSuite: String, expiresAt: String,
     ) = runBlocking {
         assertNotMain()
+        val deviceUuid = currentDeviceUuidOrNull()
+        if (deviceUuid.isNullOrBlank()) {
+            Timber.e("publishKeyPackages skipped: no registered MLS device UUID")
+            throw OrchestratorBridgeException.ServerException(
+                400u,
+                "Cannot publish key package before MLS device registration",
+            )
+        }
         val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "publish",
@@ -678,11 +709,25 @@ class MLSPlatformLayer @Inject constructor(
                     )
                 ),
                 localHashes = null,
-                deviceId = null,
+                deviceId = deviceUuid,
             )
         )
-        if (response.data == null) {
+        val output = response.data
+        if (output == null) {
             Timber.e("publishKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
+            throw OrchestratorBridgeException.ServerException(
+                response.responseCode.toUShort(),
+                response.errorBody ?: "publishKeyPackages failed",
+            )
+        }
+        val publishResult = output.publishResult
+        if (publishResult == null || publishResult.failed > 0 || publishResult.succeeded < 1) {
+            val body = publishResult?.errors?.joinToString { it.error } ?: "missing publishResult"
+            Timber.e("publishKeyPackages failed: $body")
+            throw OrchestratorBridgeException.ServerException(
+                500u,
+                "publishKeyPackages did not store the key package: $body",
+            )
         }
         Unit
     }
@@ -719,26 +764,31 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getKeyPackageStats(): FfiKeyPackageStats = runBlocking {
         assertNotMain()
-        // Read-only query: use getKeyPackageStatus to avoid the side
-        // effects of publishKeyPackages(sync), which would delete any
-        // key packages missing from a caller-supplied localHashes list.
-        val response = atProtoClient.blue.catbird.mlschat.getKeyPackageStatus(
-            BlueCatbirdMlsChatGetKeyPackageStatusParameters(
-                did = null,
-                cipherSuite = null,
-                include = "stats",
-                limit = null,
-                cursor = null,
-            )
-        )
-        val stats = response.data?.stats
-        if (stats == null) {
-            Timber.w("getKeyPackageStatus failed: HTTP ${response.responseCode}")
+        // Read-only device-scoped stats. Do not use getKeyPackageStatus here:
+        // its aggregate stats are user-wide, which can mask this device having
+        // zero usable key packages.
+        val deviceUuid = currentDeviceUuidOrNull()
+        if (deviceUuid.isNullOrBlank()) {
+            Timber.w("getKeyPackageStats skipped: no registered MLS device UUID")
             return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
         }
+        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
+            BlueCatbirdMlsChatPublishKeyPackagesInput(
+                action = "stats",
+                keyPackages = null,
+                localHashes = null,
+                deviceId = deviceUuid,
+            )
+        )
+        val output = response.data
+        if (output == null) {
+            Timber.w("publishKeyPackages(stats) failed: HTTP ${response.responseCode}")
+            return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
+        }
+        val stats = output.stats
         FfiKeyPackageStats(
-            available = stats.totalAvailable.toUInt(),
-            total = (stats.totalAvailable + stats.totalConsumed).toUInt(),
+            available = stats.available.toUInt(),
+            total = stats.published.toUInt(),
         )
     }
 
@@ -930,6 +980,8 @@ class MLSPlatformLayer @Inject constructor(
             BlueCatbirdMlsChatGetGroupStateParameters(
                 convoId = convoId,
                 include = "welcome",
+                keyPackageHashes = localKeyPackageHashesForWelcome(),
+                deviceId = currentDeviceUuidOrNull(),
             )
         )
 
@@ -960,6 +1012,19 @@ class MLSPlatformLayer @Inject constructor(
         )
         welcomeBytes
     }
+
+    private fun currentDeviceUuidOrNull(): String? {
+        val userDid = currentDid() ?: return null
+        return credentialStore.getDeviceUuid(userDid)?.takeIf { it.isNotBlank() }
+    }
+
+    private fun localKeyPackageHashesForWelcome(): List<String> =
+        try {
+            mlsClientProvider.get().getContext().debugListKeyPackageHashes()
+        } catch (e: Throwable) {
+            Timber.w(e, "getWelcome: failed to list local key package hashes")
+            emptyList()
+        }
 
     /**
      * Submit an External Commit to join/rejoin a conversation.
