@@ -20,6 +20,8 @@ interface ConversationDao {
             (
                 SELECT CASE
                     WHEN m.plaintextExpired = 1 THEN 'Message expired'
+                    WHEN m.systemMessageType = 'history_boundary.new_member' THEN 'You joined this conversation'
+                    WHEN m.systemMessageType = 'history_boundary.device_rejoined' THEN 'Messages before this point aren''t available on this device'
                     WHEN m.plaintext IS NOT NULL THEN m.plaintext
                     WHEN m.payload_encrypted IS NOT NULL THEN '[Encrypted]'
                     ELSE '[Encrypted]'

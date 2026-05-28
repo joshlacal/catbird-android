@@ -15,6 +15,8 @@ import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.OrchestratorBridgeException
 import blue.catbird.mls.describe
+import blue.catbird.mls.mlsSystemMessageDisplayText
+import blue.catbird.mls.mlsSystemMessageKeyFromText
 import blue.catbird.mls.reasonTagToFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -286,16 +288,20 @@ class ConversationDetailViewModel @Inject constructor(
     private fun MessageEntity.toChatItem(
         userDid: String,
         ctx: blue.catbird.mls.MlsContext?,
-    ) = ChatMessageItem(
-        id = messageID,
-        senderDid = senderDID,
-        senderName = senderNames[senderDID],
-        text = decryptedDisplayText(ctx),
-        timestamp = sentAt.time,
-        isOwn = senderDID == userDid || isSent,
-        isDelivered = isDelivered,
-        isSystem = systemMessageType != null,
-    )
+    ): ChatMessageItem {
+        val displayText = decryptedDisplayText(ctx)
+        val resolvedSystemType = systemMessageType ?: mlsSystemMessageKeyFromText(displayText)
+        return ChatMessageItem(
+            id = messageID,
+            senderDid = senderDID,
+            senderName = senderNames[senderDID],
+            text = mlsSystemMessageDisplayText(resolvedSystemType, displayText),
+            timestamp = sentAt.time,
+            isOwn = senderDID == userDid || isSent,
+            isDelivered = isDelivered,
+            isSystem = resolvedSystemType != null,
+        )
+    }
 
     /**
      * Prefer field-encrypted payload (Task 14) over legacy plaintext column.
