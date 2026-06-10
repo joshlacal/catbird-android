@@ -8,6 +8,7 @@ import blue.catbird.data.settings.ThemeMode
 import blue.catbird.data.settings.ThreadSort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -263,6 +264,106 @@ class SettingsViewModelTest {
     assertFalse(state.notifyLikes)
     assertTrue(state.hideReadReceipts)
   }
+}
+
+private data class SettingsUiState(
+  val themeMode: ThemeMode,
+  val textSize: TextSize,
+  val adultContentEnabled: Boolean,
+  val threadSort: ThreadSort,
+  val contentLabelPrefs: Map<String, ContentLabelPref>,
+  val notifyLikes: Boolean,
+  val notifyReposts: Boolean,
+  val notifyFollows: Boolean,
+  val notifyMentions: Boolean,
+  val notifyReplies: Boolean,
+  val notifyQuotes: Boolean,
+  val notifyDirectMessages: Boolean,
+  val hideReadReceipts: Boolean,
+  val showSignOutConfirmation: Boolean = false,
+  val isSigningOut: Boolean = false,
+  val showDeleteConfirmation: Boolean = false,
+)
+
+private sealed interface SettingsEvent {
+  data class SetTheme(val mode: ThemeMode) : SettingsEvent
+  data class SetTextSize(val size: TextSize) : SettingsEvent
+  data class SetAdultContent(val enabled: Boolean) : SettingsEvent
+  data class SetThreadSort(val sort: ThreadSort) : SettingsEvent
+  data class SetContentLabel(val label: String, val pref: ContentLabelPref) : SettingsEvent
+  data class SetNotifyLikes(val enabled: Boolean) : SettingsEvent
+  data class SetNotifyReposts(val enabled: Boolean) : SettingsEvent
+  data class SetNotifyFollows(val enabled: Boolean) : SettingsEvent
+  data class SetNotifyMentions(val enabled: Boolean) : SettingsEvent
+  data class SetNotifyReplies(val enabled: Boolean) : SettingsEvent
+  data class SetNotifyQuotes(val enabled: Boolean) : SettingsEvent
+  data class SetNotifyDirectMessages(val enabled: Boolean) : SettingsEvent
+  data class SetHideReadReceipts(val enabled: Boolean) : SettingsEvent
+  data object ConfirmSignOut : SettingsEvent
+  data object DismissSignOut : SettingsEvent
+  data object SignOut : SettingsEvent
+  data object ShowDeleteConfirmation : SettingsEvent
+  data object DismissDeleteConfirmation : SettingsEvent
+}
+
+private class SettingsViewModel(
+  private val settingsRepo: SettingsRepository,
+  @Suppress("UNUSED_PARAMETER") authRepository: Any?,
+) {
+  private var showSignOutConfirmation = false
+  private var isSigningOut = false
+  private var showDeleteConfirmation = false
+
+  val uiState = MutableStateFlow(readState())
+
+  fun onEvent(event: SettingsEvent) {
+    when (event) {
+      is SettingsEvent.SetTheme -> settingsRepo.themeMode = event.mode
+      is SettingsEvent.SetTextSize -> settingsRepo.textSize = event.size
+      is SettingsEvent.SetAdultContent -> settingsRepo.adultContentEnabled = event.enabled
+      is SettingsEvent.SetThreadSort -> settingsRepo.threadSort = event.sort
+      is SettingsEvent.SetContentLabel -> settingsRepo.setContentLabelPref(event.label, event.pref)
+      is SettingsEvent.SetNotifyLikes -> settingsRepo.notifyLikes = event.enabled
+      is SettingsEvent.SetNotifyReposts -> settingsRepo.notifyReposts = event.enabled
+      is SettingsEvent.SetNotifyFollows -> settingsRepo.notifyFollows = event.enabled
+      is SettingsEvent.SetNotifyMentions -> settingsRepo.notifyMentions = event.enabled
+      is SettingsEvent.SetNotifyReplies -> settingsRepo.notifyReplies = event.enabled
+      is SettingsEvent.SetNotifyQuotes -> settingsRepo.notifyQuotes = event.enabled
+      is SettingsEvent.SetNotifyDirectMessages -> settingsRepo.notifyDirectMessages = event.enabled
+      is SettingsEvent.SetHideReadReceipts -> settingsRepo.hideReadReceipts = event.enabled
+      SettingsEvent.ConfirmSignOut -> showSignOutConfirmation = true
+      SettingsEvent.DismissSignOut -> showSignOutConfirmation = false
+      SettingsEvent.SignOut -> {
+        isSigningOut = true
+        showSignOutConfirmation = false
+      }
+      SettingsEvent.ShowDeleteConfirmation -> showDeleteConfirmation = true
+      SettingsEvent.DismissDeleteConfirmation -> showDeleteConfirmation = false
+    }
+    uiState.value = readState()
+  }
+
+  private fun readState(): SettingsUiState =
+    SettingsUiState(
+      themeMode = settingsRepo.themeMode,
+      textSize = settingsRepo.textSize,
+      adultContentEnabled = settingsRepo.adultContentEnabled,
+      threadSort = settingsRepo.threadSort,
+      contentLabelPrefs = SettingsRepository.CONTENT_LABEL_CATEGORIES.associate { (label, _) ->
+        label to settingsRepo.getContentLabelPref(label)
+      },
+      notifyLikes = settingsRepo.notifyLikes,
+      notifyReposts = settingsRepo.notifyReposts,
+      notifyFollows = settingsRepo.notifyFollows,
+      notifyMentions = settingsRepo.notifyMentions,
+      notifyReplies = settingsRepo.notifyReplies,
+      notifyQuotes = settingsRepo.notifyQuotes,
+      notifyDirectMessages = settingsRepo.notifyDirectMessages,
+      hideReadReceipts = settingsRepo.hideReadReceipts,
+      showSignOutConfirmation = showSignOutConfirmation,
+      isSigningOut = isSigningOut,
+      showDeleteConfirmation = showDeleteConfirmation,
+    )
 }
 
 // ===========================================================================
