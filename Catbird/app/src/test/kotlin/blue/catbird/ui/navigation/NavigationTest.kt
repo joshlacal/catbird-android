@@ -1,217 +1,216 @@
 package blue.catbird.ui.navigation
 
+import blue.catbird.navigation.Routes
+import blue.catbird.navigation.TopLevelDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Ignore
 import org.junit.Test
 
 /**
- * Tests for [CatbirdNavigation] route generation, parameter encoding,
- * and navigation constants.
+ * Tests for [Routes] route generation, parameter encoding, and the
+ * [TopLevelDestination] tab definitions.
+ *
+ * Repaired for the Apr 2026 M3 Expressive rebuild (N12): the pre-rebuild
+ * CatbirdNavigation object (TAB_ROOT_ROUTES/DETAIL_ROUTES/encodeRouteParam/
+ * decodeRouteParam and the Report/PostComposer-reply/media-viewer routes)
+ * was moved to _trash/ui_old. The rebuilt navigation layer is
+ * blue.catbird.navigation.Routes (+ TopLevelDestination, 4 tabs).
  */
 class NavigationTest {
 
   // ── Constants ──────────────────────────────────────────────────────────
 
   @Test
-  fun `START_DESTINATION is home_feed`() {
-    assertEquals("home_feed", CatbirdNavigation.START_DESTINATION)
+  fun `authenticated start destination is home`() {
+    // CatbirdNavHost uses Routes.HOME as the authenticated start destination.
+    assertEquals("home", Routes.HOME)
   }
 
   @Test
-  fun `TopLevelDestination has five entries`() {
-    assertEquals(5, TopLevelDestination.entries.size)
+  fun `TopLevelDestination has four entries`() {
+    assertEquals(4, TopLevelDestination.entries.size)
     val labels = TopLevelDestination.entries.map { it.label }
-    assertTrue(labels.containsAll(listOf("Home", "Search", "Notifications", "Chat", "Profile")))
+    assertTrue(labels.containsAll(listOf("Home", "Search", "Alerts", "Chats")))
   }
 
   @Test
-  fun `TAB_ROOT_ROUTES contains all tab root routes`() {
-    val tabRoutes = CatbirdNavigation.TAB_ROOT_ROUTES
-    assertTrue(tabRoutes.contains(CatbirdNavigation.HomeFeed.route))
-    assertTrue(tabRoutes.contains(CatbirdNavigation.Search.route))
-    assertTrue(tabRoutes.contains(CatbirdNavigation.Notifications.route))
-    assertTrue(tabRoutes.contains(CatbirdNavigation.ConversationList.route))
-    assertTrue(tabRoutes.contains(CatbirdNavigation.MyProfile.route))
-    assertEquals(5, tabRoutes.size)
+  fun `TopLevelDestination routes match the Routes tab constants`() {
+    val tabRoutes = TopLevelDestination.entries.map { it.route }
+    assertTrue(tabRoutes.contains(Routes.HOME))
+    assertTrue(tabRoutes.contains(Routes.SEARCH))
+    assertTrue(tabRoutes.contains(Routes.NOTIFICATIONS))
+    assertTrue(tabRoutes.contains(Routes.CHATS))
+    assertEquals(4, tabRoutes.size)
   }
 
   @Test
-  fun `DETAIL_ROUTES does not include any tab root route`() {
-    val detailRoutes = CatbirdNavigation.DETAIL_ROUTES
-    for (tabRoute in CatbirdNavigation.TAB_ROOT_ROUTES) {
+  fun `detail route patterns are not tab root routes`() {
+    val tabRoutes = TopLevelDestination.entries.map { it.route }
+    val detailRoutes = listOf(
+      Routes.THREAD,
+      Routes.PROFILE,
+      Routes.CONVERSATION_DETAIL,
+      Routes.GROUP_DETAIL,
+      Routes.ADD_MEMBER,
+      Routes.MEMBER_HISTORY,
+      Routes.NEW_CONVERSATION,
+      Routes.POST_COMPOSER,
+    )
+    for (detailRoute in detailRoutes) {
       assertFalse(
-        "Detail routes should not contain tab root: $tabRoute",
-        detailRoutes.contains(tabRoute)
+        "Detail route should not be a tab root: $detailRoute",
+        tabRoutes.contains(detailRoute),
       )
     }
-  }
-
-  @Test
-  fun `DETAIL_ROUTES contains settings and conversation detail routes`() {
-    val detailRoutes = CatbirdNavigation.DETAIL_ROUTES
-    assertTrue(detailRoutes.contains(CatbirdNavigation.Settings.route))
-    assertTrue(detailRoutes.contains(CatbirdNavigation.ConversationDetail.route))
-    assertTrue(detailRoutes.contains(CatbirdNavigation.BlueskyConversation.route))
-    assertTrue(detailRoutes.contains(CatbirdNavigation.PostDetail.route))
-    assertTrue(detailRoutes.contains(CatbirdNavigation.ProfileDetail.route))
   }
 
   // ── Route creation ────────────────────────────────────────────────────
 
   @Test
-  fun `ConversationDetail createRoute formats conversation ID`() {
-    val route = CatbirdNavigation.ConversationDetail.createRoute("abc-123")
+  fun `conversationDetail formats conversation ID`() {
+    val route = Routes.conversationDetail("abc-123")
     assertEquals("conversation/abc-123", route)
   }
 
   @Test
-  fun `PostDetail createRoute URL-encodes the URI`() {
+  fun `thread route URL-encodes the post URI`() {
     val uri = "at://did:plc:test/app.bsky.feed.post/abc123"
-    val route = CatbirdNavigation.PostDetail.createRoute(uri)
-    assertTrue(route.startsWith("post_detail/"))
+    val route = Routes.thread(uri)
+    assertTrue(route.startsWith("thread/"))
     // Encoded URI should not contain raw ://
-    assertFalse(route.substringAfter("post_detail/").contains("://"))
+    assertFalse(route.substringAfter("thread/").contains("://"))
   }
 
   @Test
-  fun `NewConversation createRoute without recipient omits query param`() {
-    val route = CatbirdNavigation.NewConversation.createRoute()
-    assertEquals("new_conversation", route)
+  fun `thread route round-trips through decodePostUri`() {
+    val uri = "at://did:plc:test/app.bsky.feed.post/abc123"
+    val encoded = Routes.thread(uri).substringAfter("thread/")
+    assertEquals(uri, Routes.decodePostUri(encoded))
   }
 
+  @Test
+  fun `NEW_CONVERSATION is a bare route`() {
+    assertEquals("new_conversation", Routes.NEW_CONVERSATION)
+  }
+
+  @Ignore("NewConversation recipient query param removed in Apr 2026 rebuild; Routes.NEW_CONVERSATION takes no arguments — 2026-06-09, N12")
   @Test
   fun `NewConversation createRoute with recipient includes query param`() {
-    val route = CatbirdNavigation.NewConversation.createRoute("did:plc:alice")
-    assertEquals("new_conversation?recipientDid=did:plc:alice", route)
+    // Original assertion (pre-rebuild CatbirdNavigation):
+    // assertEquals("new_conversation?recipientDid=did:plc:alice",
+    //   CatbirdNavigation.NewConversation.createRoute("did:plc:alice"))
   }
 
   @Test
-  fun `ProfileDetail createRoute encodes DID with colons`() {
+  fun `profile route carries the DID verbatim`() {
+    // The rebuilt Routes.profile does not URL-encode; DIDs (colons included)
+    // are passed through as a single path segment.
     val did = "did:plc:abc123"
-    val route = CatbirdNavigation.ProfileDetail.createRoute(did)
-    assertTrue(route.startsWith("profile_detail/"))
-    val encodedPart = route.substringAfter("profile_detail/")
-    // Decoding should restore the original DID
-    assertEquals(did, encodedPart.decodeRouteParam())
+    assertEquals("profile/did:plc:abc123", Routes.profile(did))
   }
 
+  @Test
+  fun `profile sub-routes append the expected suffixes`() {
+    val did = "did:plc:abc123"
+    assertEquals("profile/$did/followers", Routes.profileFollowers(did))
+    assertEquals("profile/$did/following", Routes.profileFollowing(did))
+    assertEquals("profile/$did/known_followers", Routes.profileKnownFollowers(did))
+  }
+
+  @Test
+  fun `chat detail builders format the conversation id`() {
+    assertEquals("group_detail/conv1", Routes.groupDetail("conv1"))
+    assertEquals("add_member/conv1", Routes.addMember("conv1"))
+    assertEquals("member_history/conv1", Routes.memberHistory("conv1"))
+  }
+
+  @Ignore("Report routes removed in Apr 2026 rebuild; no Routes counterpart (report flow not rebuilt) — 2026-06-09, N12")
   @Test
   fun `Report createRouteForPost includes subject type and encoded URI`() {
-    val route = CatbirdNavigation.Report.createRouteForPost(
-      uri = "at://did:plc:test/app.bsky.feed.post/1",
-      cid = "bafyabc",
-      title = "Spam post",
-    )
-    assertTrue(route.startsWith("report?"))
-    assertTrue(route.contains("subjectType=post"))
-    assertTrue(route.contains("subjectUri="))
-    assertTrue(route.contains("subjectCid="))
-    assertTrue(route.contains("previewTitle="))
+    // Original assertions (pre-rebuild CatbirdNavigation.Report):
+    // route.startsWith("report?"), contains subjectType=post / subjectUri= /
+    // subjectCid= / previewTitle=
   }
 
+  @Ignore("Report routes removed in Apr 2026 rebuild; no Routes counterpart (report flow not rebuilt) — 2026-06-09, N12")
   @Test
   fun `Report createRouteForAccount includes DID and optional avatar`() {
-    val route = CatbirdNavigation.Report.createRouteForAccount(
-      did = "did:plc:spammer",
-      title = "Spam account",
-      avatarUrl = "https://cdn.bsky.app/avatar.jpg",
-    )
-    assertTrue(route.contains("subjectType=account"))
-    assertTrue(route.contains("subjectDid="))
-    assertTrue(route.contains("previewTitle="))
-    assertTrue(route.contains("previewAvatar="))
+    // Original assertions (pre-rebuild CatbirdNavigation.Report):
+    // route contains subjectType=account / subjectDid= / previewTitle= / previewAvatar=
   }
 
   // ── Encoding helpers ──────────────────────────────────────────────────
+  // (encodeRouteParam/decodeRouteParam were removed; the rebuilt equivalents
+  // are Routes.thread() + Routes.decodePostUri().)
 
   @Test
-  fun `encodeRouteParam and decodeRouteParam are inverse operations`() {
+  fun `thread encoding and decodePostUri are inverse operations`() {
     val original = "at://did:plc:test/app.bsky.feed.post/3k5q abc?x=1&y=2"
-    val encoded = original.encodeRouteParam()
-    val decoded = encoded.decodeRouteParam()
-    assertEquals(original, decoded)
+    val encoded = Routes.thread(original).substringAfter("thread/")
+    assertEquals(original, Routes.decodePostUri(encoded))
   }
 
   @Test
-  fun `encodeRouteParam handles special characters`() {
+  fun `thread encoding handles special characters`() {
     val special = "hello world/path?query=value&other=123#fragment"
-    val encoded = special.encodeRouteParam()
+    val encoded = Routes.thread(special).substringAfter("thread/")
     assertFalse(encoded.contains(" "))
     assertFalse(encoded.contains("/"))
     assertFalse(encoded.contains("?"))
     assertFalse(encoded.contains("&"))
-    assertEquals(special, encoded.decodeRouteParam())
+    assertEquals(special, Routes.decodePostUri(encoded))
   }
 
   // ── Composer routes ───────────────────────────────────────────────────
 
   @Test
-  fun `PostComposer createRoute produces bare route`() {
-    assertEquals("post_composer", CatbirdNavigation.PostComposer.createRoute())
+  fun `POST_COMPOSER is a bare route`() {
+    assertEquals("post_composer", Routes.POST_COMPOSER)
   }
 
+  @Ignore("Composer reply route params removed in Apr 2026 rebuild; Routes.POST_COMPOSER takes no arguments — 2026-06-09, N12")
   @Test
   fun `PostComposer createReplyRoute includes all reply params`() {
-    val route = CatbirdNavigation.PostComposer.createReplyRoute(
-      parentUri = "at://did:plc:a/app.bsky.feed.post/p1",
-      parentCid = "cid1",
-      rootUri = "at://did:plc:a/app.bsky.feed.post/r1",
-      rootCid = "cidR",
-      authorHandle = "alice.bsky.social",
-      parentText = "original post",
-    )
-    assertTrue(route.startsWith("post_composer?"))
-    assertTrue(route.contains("replyUri="))
-    assertTrue(route.contains("replyCid="))
-    assertTrue(route.contains("replyRootUri="))
-    assertTrue(route.contains("replyRootCid="))
-    assertTrue(route.contains("replyAuthor="))
-    assertTrue(route.contains("replyText="))
+    // Original assertions (pre-rebuild CatbirdNavigation.PostComposer):
+    // route contains replyUri= / replyCid= / replyRootUri= / replyRootCid= /
+    // replyAuthor= / replyText=
   }
 
+  @Ignore("Composer quote route params removed in Apr 2026 rebuild; Routes.POST_COMPOSER takes no arguments — 2026-06-09, N12")
   @Test
   fun `PostComposer createQuoteRoute includes quote params`() {
-    val route = CatbirdNavigation.PostComposer.createQuoteRoute(
-      uri = "at://did:plc:b/app.bsky.feed.post/q1",
-      cid = "cidQ",
-      authorHandle = "bob.bsky.social",
-    )
-    assertTrue(route.startsWith("post_composer?"))
-    assertTrue(route.contains("quoteUri="))
-    assertTrue(route.contains("quoteCid="))
-    assertTrue(route.contains("quoteAuthor="))
-    // No quoteText when blank
-    assertFalse(route.contains("quoteText="))
+    // Original assertions (pre-rebuild CatbirdNavigation.PostComposer):
+    // route contains quoteUri= / quoteCid= / quoteAuthor=, no quoteText when blank
   }
 
   // ── Media viewer routes ───────────────────────────────────────────────
 
+  @Ignore("FullscreenImageViewer route removed in Apr 2026 rebuild; media viewer not rebuilt — 2026-06-09, N12")
   @Test
   fun `FullscreenImageViewer createRoute formats image index`() {
-    assertEquals("fullscreen_image/0", CatbirdNavigation.FullscreenImageViewer.createRoute(0))
-    assertEquals("fullscreen_image/3", CatbirdNavigation.FullscreenImageViewer.createRoute(3))
+    // Original: "fullscreen_image/0" / "fullscreen_image/3"
   }
 
+  @Ignore("VideoPlayer route removed in Apr 2026 rebuild; media viewer not rebuilt — 2026-06-09, N12")
   @Test
   fun `VideoPlayer createRoute encodes video URL`() {
-    val url = "https://video.bsky.app/watch/did:plc:a/bafyabc/playlist.m3u8"
-    val route = CatbirdNavigation.VideoPlayer.createRoute(url)
-    assertTrue(route.startsWith("video_player/"))
-    val decoded = route.substringAfter("video_player/").decodeRouteParam()
-    assertEquals(url, decoded)
+    // Original: route startsWith "video_player/", decodeRouteParam round-trips URL
   }
 
   // ── Legacy routes ─────────────────────────────────────────────────────
 
+  @Ignore("Legacy query-param Profile route removed in Apr 2026 rebuild; profile is path-based (Routes.profile) — 2026-06-09, N12")
   @Test
   fun `Legacy Profile createRoute with DID includes query param`() {
-    assertEquals("profile?did=did:plc:test", CatbirdNavigation.Profile.createRoute("did:plc:test"))
+    // Original: assertEquals("profile?did=did:plc:test",
+    //   CatbirdNavigation.Profile.createRoute("did:plc:test"))
   }
 
+  @Ignore("Legacy query-param Profile route removed in Apr 2026 rebuild; profile is path-based (Routes.profile) — 2026-06-09, N12")
   @Test
   fun `Legacy Profile createRoute without DID produces bare route`() {
-    assertEquals("profile", CatbirdNavigation.Profile.createRoute(null))
+    // Original: assertEquals("profile", CatbirdNavigation.Profile.createRoute(null))
   }
 }

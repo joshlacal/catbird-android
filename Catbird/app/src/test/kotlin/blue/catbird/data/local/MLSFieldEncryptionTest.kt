@@ -40,8 +40,11 @@ import java.util.Date
  * Rust+iOS tests cover correctness; what we test here is the storage shape
  * that consumers of those crypto primitives rely on.
  */
+// application = Application::class keeps Robolectric from instantiating the
+// real Hilt CatbirdApplication, whose onCreate now reaches SessionManager →
+// AndroidKeyStore (unavailable on the JVM) since the MLS lifecycle reconnect.
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [Build.VERSION_CODES.TIRAMISU])
+@Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
 class MLSFieldEncryptionTest {
 
     private lateinit var db: MLSDatabase
