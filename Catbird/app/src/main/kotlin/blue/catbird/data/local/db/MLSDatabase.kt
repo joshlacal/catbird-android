@@ -40,8 +40,11 @@ import java.security.KeyStore
         PendingMessageEntity::class,
         OwnCommitEntity::class,
         MembershipEventEntity::class,
+        RecoveryBackoffEntity::class,
+        RecoveryGlobalStateEntity::class,
+        PendingLocalDeleteEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -55,11 +58,56 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun pendingMessageDao(): PendingMessageDao
     abstract fun ownCommitDao(): OwnCommitDao
     abstract fun membershipEventDao(): MembershipEventDao
+    abstract fun recoveryStateDao(): RecoveryStateDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        /**
+         * WS-5 recovery persistence (invariant E7) + crash-safe local-delete
+         * intents. Written through from the Rust orchestrator via the new
+         * `OrchestratorStorageCallback` methods (getRecoveryState /
+         * setRecoveryBackoff / clearRecoveryBackoff /
+         * setLastGlobalRejoinAttemptAt / markPendingLocalDelete /
+         * clearPendingLocalDelete / listPendingLocalDeletes) so rejoin
+         * backoff and in-flight force_delete_local survive app restart.
+         */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recovery_backoff` (
+                        `conversationId` TEXT NOT NULL,
+                        `failedRejoinCount` INTEGER NOT NULL,
+                        `lastAttemptAtMs` INTEGER NOT NULL,
+                        `quarantinedUntilMs` INTEGER,
+                        PRIMARY KEY(`conversationId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recovery_global_state` (
+                        `id` INTEGER NOT NULL,
+                        `lastGlobalRejoinAttemptAtMs` INTEGER,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_local_deletes` (
+                        `conversationId` TEXT NOT NULL,
+                        `groupIdHex` TEXT,
+                        `markedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`conversationId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         /**
          * Layer 3 quarantine columns. Persisted via OrchestratorEventCallback
@@ -241,6 +289,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_10_11,
                     MIGRATION_11_12,
                     MIGRATION_12_13,
+                    MIGRATION_13_14,
                 )
                 .build()
         }

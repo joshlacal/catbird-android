@@ -7,6 +7,7 @@ import blue.catbird.data.local.db.dao.MembershipEventDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.dao.OwnCommitDao
 import blue.catbird.data.local.db.dao.PendingMessageDao
+import blue.catbird.data.local.db.dao.RecoveryStateDao
 import blue.catbird.data.repository.ProfileRepository
 import com.atproto.client.ATProtoClient
 import io.mockk.coVerify
@@ -39,6 +40,7 @@ class MLSPlatformLayerResetPersistenceTest {
             membershipEventDao = mockk<MembershipEventDao>(relaxed = true),
             pendingMessageDao = mockk<PendingMessageDao>(relaxed = true),
             ownCommitDao = mockk<OwnCommitDao>(relaxed = true),
+            recoveryStateDao = mockk<RecoveryStateDao>(relaxed = true),
             atProtoClient = mockk<ATProtoClient>(relaxed = true),
             credentialStore = mockk<MLSCredentialStore>(relaxed = true),
             profileRepository = mockk<ProfileRepository>(relaxed = true),

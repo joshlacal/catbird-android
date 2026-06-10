@@ -186,6 +186,12 @@ object DatabaseModule {
     fun provideMembershipEventDao(database: MLSDatabase): MembershipEventDao {
         return database.membershipEventDao()
     }
+
+    @Provides
+    @Singleton
+    fun provideRecoveryStateDao(database: MLSDatabase): RecoveryStateDao {
+        return database.recoveryStateDao()
+    }
 }
 
 /**

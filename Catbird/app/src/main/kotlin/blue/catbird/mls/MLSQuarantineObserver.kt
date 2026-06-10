@@ -34,6 +34,19 @@ sealed class MLSQuarantineUiEvent {
 }
 
 /**
+ * WS-5.2 escalation payload: a recovery-critical storage write failed inside
+ * this platform layer (e.g. `mark_needs_rejoin` threw). Losing such a write
+ * silently cancels deferred recovery across restart, so the Rust orchestrator
+ * escalates it through `OrchestratorEventCallback.onRecoveryStorageWriteFailed`
+ * instead of swallowing it. `operation` is the Rust storage-trait method name.
+ */
+data class MLSRecoveryStorageFailureEvent(
+    val conversationId: String,
+    val operation: String,
+    val error: String,
+)
+
+/**
  * Listens for Layer 3 quarantine events from the Rust orchestrator and:
  *   1. Persists `(isQuarantined, reasonTag, sinceMs, suspectedDids)` into the
  *      `conversations` table so the banner survives app restart.
@@ -70,6 +83,18 @@ class MLSQuarantineObserver @Inject constructor(
 
     /** Hot stream of quarantine state transitions. UI subscribes here for transient effects. */
     val events: SharedFlow<MLSQuarantineUiEvent> = _events.asSharedFlow()
+
+    private val _storageFailures = MutableSharedFlow<MLSRecoveryStorageFailureEvent>(
+        replay = 0,
+        extraBufferCapacity = 8,
+    )
+
+    /**
+     * Hot stream of WS-5.2 recovery-storage write failures. Diagnostics /
+     * error-state UI subscribes here; the error log below is the always-on
+     * floor so the escalation is never silent even with no subscribers.
+     */
+    val storageFailures: SharedFlow<MLSRecoveryStorageFailureEvent> = _storageFailures.asSharedFlow()
 
     override fun onConversationQuarantined(
         convoId: String,
@@ -116,6 +141,34 @@ class MLSQuarantineObserver @Inject constructor(
             }
             _events.emit(
                 MLSQuarantineUiEvent.Cleared(conversationId = convoId, via = via),
+            )
+        }
+    }
+
+    /**
+     * WS-5.2: the Rust orchestrator could not persist a recovery-critical
+     * flag through `OrchestratorStorageCallback` (the write threw). The
+     * orchestrator keeps running on its in-memory state, but a restart
+     * would silently drop the deferred-recovery intent — surface loudly.
+     */
+    override fun onRecoveryStorageWriteFailed(
+        conversationId: String,
+        operation: String,
+        error: String,
+    ) {
+        Timber.e(
+            "MLS recovery storage write FAILED: conversation=%s operation=%s error=%s — deferred recovery may be lost across restart",
+            conversationId,
+            operation,
+            error,
+        )
+        ioScope.launch {
+            _storageFailures.emit(
+                MLSRecoveryStorageFailureEvent(
+                    conversationId = conversationId,
+                    operation = operation,
+                    error = error,
+                ),
             )
         }
     }
