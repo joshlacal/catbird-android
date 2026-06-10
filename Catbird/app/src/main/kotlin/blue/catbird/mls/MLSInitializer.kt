@@ -1,10 +1,14 @@
 package blue.catbird.mls
 
+import android.content.Context
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.di.IoDispatcher
+import blue.catbird.workers.MLSPushTokenSyncWorker
+import blue.catbird.workers.MLSSyncWorker
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,6 +38,7 @@ class MLSInitializer @Inject constructor(
     private val syncEngine: MLSSyncEngine,
     private val eventStream: MLSEventStream,
     private val mlsClient: MLSClient,
+    @ApplicationContext private val appContext: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : DefaultLifecycleObserver {
 
@@ -117,6 +122,8 @@ class MLSInitializer @Inject constructor(
     }
 
     private fun shutdownMLS() {
+        MLSSyncWorker.cancelPeriodicSync(appContext)
+        MLSPushTokenSyncWorker.cancelSync(appContext)
         syncEngine.stop()
         eventStream.stop()
         mlsClient.shutdown()

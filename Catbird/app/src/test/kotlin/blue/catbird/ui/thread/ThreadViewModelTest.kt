@@ -10,8 +10,11 @@ import com.atproto.core.types.Handle
 import com.atproto.generated.*
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.Instant
 
 class ThreadViewModelTest {
 
@@ -318,4 +321,24 @@ class ThreadViewModelTest {
       threadContext = null,
     )
   }
+
+  private fun extractPostText(post: AppBskyFeedDefsPostView): String =
+    (post.record as? JsonObject)
+      ?.get("text")
+      ?.jsonPrimitive
+      ?.contentOrNull
+      .orEmpty()
+
+  private fun formatRelativeTime(isoTimestamp: String): String =
+    runCatching {
+      val createdAt = Instant.parse(isoTimestamp)
+      val elapsedMillis = java.time.Duration.between(createdAt, Instant.now()).toMillis()
+      when {
+        elapsedMillis < 60_000L -> "now"
+        elapsedMillis < 3_600_000L -> "${elapsedMillis / 60_000L}m"
+        elapsedMillis < 86_400_000L -> "${elapsedMillis / 3_600_000L}h"
+        elapsedMillis < 31_536_000_000L -> "${elapsedMillis / 86_400_000L}d"
+        else -> "${elapsedMillis / 31_536_000_000L}y"
+      }
+    }.getOrElse { isoTimestamp }
 }
