@@ -1,7 +1,11 @@
 package blue.catbird.workers
 
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,5 +60,29 @@ class MLSPushTokenSyncWorkerTest {
         verify(exactly = 1) {
             workManager.cancelUniqueWork(MLSPushTokenSyncWorker.UNIQUE_WORK_NAME)
         }
+    }
+
+    @Test
+    fun `enqueue sync schedules unique replacement work with latest token`() {
+        val workManager = mockk<WorkManager>(relaxed = true)
+        val request = slot<OneTimeWorkRequest>()
+
+        MLSPushTokenSyncWorker.enqueueSync(workManager, " fcm-token ")
+
+        verify(exactly = 1) {
+            workManager.enqueueUniqueWork(
+                MLSPushTokenSyncWorker.UNIQUE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                capture(request),
+            )
+        }
+        assertEquals(
+            "fcm-token",
+            request.captured.workSpec.input.getString(MLSPushTokenSyncWorker.KEY_PUSH_TOKEN),
+        )
+        assertEquals(
+            NetworkType.CONNECTED,
+            request.captured.workSpec.constraints.requiredNetworkType,
+        )
     }
 }

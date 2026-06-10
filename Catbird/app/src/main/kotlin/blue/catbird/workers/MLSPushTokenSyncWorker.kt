@@ -115,7 +115,11 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
         private const val BSKY_CHAT_DID = "did:web:api.bsky.chat#bsky_chat"
 
         fun enqueueSync(context: Context, pushToken: String? = null) {
-            WorkManager.getInstance(context).enqueueUniqueWork(
+            enqueueSync(WorkManager.getInstance(context), pushToken)
+        }
+
+        internal fun enqueueSync(workManager: WorkManager, pushToken: String? = null) {
+            workManager.enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
                 buildRequest(pushToken),
