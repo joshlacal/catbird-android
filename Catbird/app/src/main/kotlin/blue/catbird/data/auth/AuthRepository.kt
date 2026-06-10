@@ -6,8 +6,6 @@ import android.util.Log
 import blue.catbird.BuildConfig
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.MLSSessionLifecycleEntryPoint
-import blue.catbird.workers.MLSPushTokenSyncWorker
-import blue.catbird.workers.MLSSyncWorker
 import com.atproto.auth.OAuthConfig
 import com.atproto.auth.oauth.SessionState
 import com.atproto.auth.token.TokenRefreshResult
@@ -81,13 +79,12 @@ class AuthRepository(
         Log.i(TAG, "MLS initialized for $userDid")
     }
 
-    private fun schedulePushTokenSync() {
-        MLSPushTokenSyncWorker.enqueueSync(context)
+    private fun scheduleAuthenticatedMLSWork() {
+        MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(context)
     }
 
     private fun cancelMLSWork() {
-        MLSSyncWorker.cancelPeriodicSync(context)
-        MLSPushTokenSyncWorker.cancelSync(context)
+        MLSAuthenticatedWorkScheduler.cancel(context)
     }
 
     private fun clearMLSData(userDid: String) {
@@ -128,7 +125,7 @@ class AuthRepository(
                     configureDefaultServiceDIDs()
                     initializeMLSCore(did)
                     _authState.value = AuthState.Authenticated(did)
-                    schedulePushTokenSync()
+                    scheduleAuthenticatedMLSWork()
                     return@withContext
                 }
             }
@@ -174,7 +171,7 @@ class AuthRepository(
             configureDefaultServiceDIDs()
             initializeMLSCore(currentDid)
             _authState.value = AuthState.Authenticated(currentDid)
-            schedulePushTokenSync()
+            scheduleAuthenticatedMLSWork()
             Log.i(TAG, "Gateway session restored for $currentDid")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to restore gateway session: ${e.message}", e)
@@ -248,7 +245,7 @@ class AuthRepository(
                 configureDefaultServiceDIDs()
                 initializeMLSCore(did)
                 _authState.value = AuthState.Authenticated(did)
-                schedulePushTokenSync()
+                scheduleAuthenticatedMLSWork()
                 Log.i(TAG, "OAuth login successful for $did")
                 return@withContext
             } catch (e: Exception) {
@@ -291,7 +288,7 @@ class AuthRepository(
             configureDefaultServiceDIDs()
             initializeMLSCore(result.did)
             _authState.value = AuthState.Authenticated(result.did)
-            schedulePushTokenSync()
+            scheduleAuthenticatedMLSWork()
             Log.i(TAG, "Gateway login successful for ${result.did}")
         } catch (e: Exception) {
             Log.e(TAG, "Gateway login failed: ${e.message}", e)
