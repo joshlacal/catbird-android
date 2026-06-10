@@ -3,9 +3,7 @@ package blue.catbird.services.notifications
 import android.util.Log
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.DatabaseProvider
-// TODO: reconnect MLS workers
-// import blue.catbird.workers.MLSKeyPackageRefreshWorker
-// import blue.catbird.workers.MLSPushTokenSyncWorker
+import blue.catbird.workers.MLSPushTokenSyncWorker
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -40,8 +38,7 @@ class MLSNotificationHandler : FirebaseMessagingService() {
         }
 
         Log.i(TAG, "FCM token refreshed; scheduling MLS token sync")
-        // TODO: reconnect — MLSPushTokenSyncWorker.enqueueSync(applicationContext, token)
-        Log.i(TAG, "Push token sync skipped during rebuild")
+        MLSPushTokenSyncWorker.enqueueSync(applicationContext, token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

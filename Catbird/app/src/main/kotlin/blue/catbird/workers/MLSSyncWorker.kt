@@ -2,13 +2,20 @@ package blue.catbird.workers
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import blue.catbird.mls.MLSKeyPackageManager
 import blue.catbird.mls.MLSSyncEngine
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
+import java.util.concurrent.TimeUnit
 
 /**
  * Background worker for MLS sync and key package replenishment.
@@ -24,6 +31,31 @@ class MLSSyncWorker @AssistedInject constructor(
 
     companion object {
         const val WORK_NAME = "mls_sync_work"
+        const val REPEAT_INTERVAL_MINUTES = 30L
+        const val FLEX_INTERVAL_MINUTES = 15L
+
+        fun enqueuePeriodicSync(context: Context) {
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                buildPeriodicRequest(),
+            )
+        }
+
+        internal fun buildPeriodicRequest(): PeriodicWorkRequest =
+            PeriodicWorkRequestBuilder<MLSSyncWorker>(
+                REPEAT_INTERVAL_MINUTES,
+                TimeUnit.MINUTES,
+                FLEX_INTERVAL_MINUTES,
+                TimeUnit.MINUTES,
+            )
+                .setConstraints(periodicConstraints())
+                .build()
+
+        internal fun periodicConstraints(): Constraints =
+            Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
     }
 
     override suspend fun doWork(): Result {

@@ -10,9 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,8 +30,7 @@ import javax.inject.Singleton
 @Singleton
 class MLSInitializer @Inject constructor(
     private val authRepository: AuthRepository,
-    private val deviceManager: MLSDeviceManager,
-    private val keyPackageManager: MLSKeyPackageManager,
+    private val sessionLifecycle: MLSSessionLifecycle,
     private val syncEngine: MLSSyncEngine,
     private val eventStream: MLSEventStream,
     private val mlsClient: MLSClient,
@@ -80,56 +77,35 @@ class MLSInitializer @Inject constructor(
     }
 
     private fun initializeMLS(userDid: String, scope: CoroutineScope) {
-        if (mlsClient.isInitialized) {
-            // Already initialized — just ensure sync and event stream are running
-            syncEngine.start(scope)
-            eventStream.start(scope)
-            return
-        }
-
         scope.launch {
             try {
-                Timber.i("MLS init: starting for ${userDid.take(16)}...")
+                if (!mlsClient.isInitialized) {
+                    val ready = sessionLifecycle.initializeForAuthenticatedUser(userDid)
+                    if (!ready) {
+                        Timber.e("MLS init aborted: login-time MLS session did not become ready")
+                        return@launch
+                    }
+                }
 
-                // Step 1: Create context + register device
-                deviceManager.ensureDeviceRegistered(userDid)
-                Timber.i("MLS init: device registered")
-
-                // Step 2: Replenish key packages
-                keyPackageManager.replenishIfNeeded()
-                Timber.i("MLS init: key packages checked")
-
-                // Step 2.5: Verify key packages are actually published on the
-                // server before allowing any sync (and therefore any
-                // force_rejoin) to fire. Rejoining via External Commit while
-                // the device has 0 published key packages produces a "ghost"
-                // leaf node that peers can't communicate with — that's the
-                // failure mode that previously poisoned shared groups for
-                // other clients (iOS auto-reset cascade).
-                if (!verifyKeyPackagesPublished()) {
+                val serverKeyPackageCount = mlsClient.getServerKeyPackageCount()
+                if (serverKeyPackageCount == 0u) {
                     Timber.e(
-                        "MLS init aborted: device has 0 key packages on server " +
-                            "after replenish. Sync/rejoin will NOT be started. " +
-                            "User should re-register the device."
+                        "MLS init aborted: device has 0 key packages on server. " +
+                            "Sync/rejoin will NOT be started."
                     )
                     return@launch
                 }
 
-                // Step 3: Start sync loop
                 syncEngine.start(scope)
                 Timber.i("MLS init: sync loop started")
 
-                // Step 4: Start realtime event stream. Runs in parallel with
+                // Realtime event stream runs in parallel with
                 // the polling sync — events trigger immediate sync kicks
                 // (syncEngine.triggerSync) so incoming messages surface in
                 // ~100ms instead of waiting for the next poll tick. See
                 // docs/plans/2026-04-19-mls-event-stream.md.
                 eventStream.start(scope)
                 Timber.i("MLS init: event stream started")
-
-                // Step 5: Initial full sync
-                syncEngine.syncWithServer(fullSync = true)
-                Timber.i("MLS init: initial full sync complete")
             } catch (e: DeviceLimitReachedException) {
                 Timber.e(e, "MLS init failed: device limit reached")
                 // UI will show error via conversation state
@@ -147,23 +123,4 @@ class MLSInitializer @Inject constructor(
         Timber.i("MLS shutdown complete (user logged out)")
     }
 
-    /**
-     * Returns true if the device's user has at least one key package on the
-     * server. Polls the server up to 3 times with a 1-second delay; the
-     * orchestrator publishes key packages asynchronously during
-     * `replenishIfNeeded`, so the initial query may race ahead of the
-     * publish HTTP roundtrip.
-     */
-    private suspend fun verifyKeyPackagesPublished(): Boolean = withContext(ioDispatcher) {
-        repeat(3) { attempt ->
-            val count = mlsClient.getServerKeyPackageCount()
-            if (count > 0u) {
-                Timber.i("MLS init: verified $count key packages published (attempt ${attempt + 1})")
-                return@withContext true
-            }
-            Timber.w("MLS init: 0 key packages on server, attempt ${attempt + 1}/3")
-            if (attempt < 2) delay(1_000L)
-        }
-        false
-    }
 }
