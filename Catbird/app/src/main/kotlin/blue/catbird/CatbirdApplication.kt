@@ -6,6 +6,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import blue.catbird.workers.MLSSyncWorker
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -97,8 +98,8 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
     }
 
     private fun scheduleBackgroundSync() {
-        // TODO: reconnect MLS background sync worker
-        Timber.i("Background sync scheduling skipped during rebuild")
+        MLSSyncWorker.enqueuePeriodicSync(this)
+        Timber.i("Background MLS sync scheduled")
     }
 
     /**

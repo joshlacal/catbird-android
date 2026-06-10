@@ -4,7 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
-// TODO: reconnect MLS imports
+import blue.catbird.mls.MLSSessionLifecycleEntryPoint
+import blue.catbird.workers.MLSPushTokenSyncWorker
 import com.atproto.auth.OAuthConfig
 import com.atproto.auth.oauth.SessionState
 import com.atproto.auth.token.TokenRefreshResult
@@ -15,6 +16,7 @@ import com.atproto.client.gatewayLogoutViaStrategy
 import com.atproto.client.gatewayRestoreSession
 import com.atproto.client.gatewayStartOAuthFlow
 import com.atproto.client.gatewayStrategy
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +46,13 @@ class AuthRepository(
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState
 
+    private val mlsSessionLifecycle by lazy {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            MLSSessionLifecycleEntryPoint::class.java,
+        ).mlsSessionLifecycle()
+    }
+
     private fun resetGatewayClient() {
         atProtoClient.clearGatewaySession()
         atProtoClient.setAuthMode(AuthMode.Gateway)
@@ -55,12 +64,13 @@ class AuthRepository(
     }
 
     private suspend fun initializeMLSCore(userDid: String) {
-        // TODO: reconnect MLS initialization
-        Log.d(TAG, "MLS initialization skipped during rebuild for $userDid")
+        val ready = mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)
+        check(ready) { "MLS initialization did not publish key packages for $userDid" }
+        Log.i(TAG, "MLS initialized for $userDid")
     }
 
     private fun schedulePushTokenSync() {
-        // TODO: reconnect push token sync
+        MLSPushTokenSyncWorker.enqueueSync(context)
     }
 
     /**
