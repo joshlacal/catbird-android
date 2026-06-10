@@ -1,6 +1,8 @@
 package blue.catbird.ui.profile
 
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.feature.profile.ProfileTab
+import blue.catbird.feature.profile.ProfileUiState
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FeedPost
@@ -132,43 +134,47 @@ class ProfileViewModelTest {
     assertTrue(result.isSuccess)
   }
 
-  // ── FeedTab tests ─────────────────────────────────────────────────────
+  // ── ProfileTab tests ──────────────────────────────────────────────────
+  // (Pre-rebuild this enum was named FeedTab; the rebuilt counterpart is
+  // blue.catbird.feature.profile.ProfileTab with identical filters/labels.)
 
   @Test
-  fun `FeedTab has correct AT Protocol filters`() {
-    assertEquals("posts_no_replies", FeedTab.POSTS.filter)
-    assertEquals("posts_with_replies", FeedTab.REPLIES.filter)
-    assertEquals("posts_with_media", FeedTab.MEDIA.filter)
-    assertEquals(null, FeedTab.LIKES.filter)
+  fun `ProfileTab has correct AT Protocol filters`() {
+    assertEquals("posts_no_replies", ProfileTab.POSTS.filter)
+    assertEquals("posts_with_replies", ProfileTab.REPLIES.filter)
+    assertEquals("posts_with_media", ProfileTab.MEDIA.filter)
+    assertEquals(null, ProfileTab.LIKES.filter)
   }
 
   @Test
-  fun `FeedTab has correct display labels`() {
-    assertEquals("Posts", FeedTab.POSTS.label)
-    assertEquals("Replies", FeedTab.REPLIES.label)
-    assertEquals("Media", FeedTab.MEDIA.label)
-    assertEquals("Likes", FeedTab.LIKES.label)
+  fun `ProfileTab has correct display labels`() {
+    assertEquals("Posts", ProfileTab.POSTS.label)
+    assertEquals("Replies", ProfileTab.REPLIES.label)
+    assertEquals("Media", ProfileTab.MEDIA.label)
+    assertEquals("Likes", ProfileTab.LIKES.label)
   }
 
   // ── ProfileUiState tests ──────────────────────────────────────────────
+  // (Pre-rebuild ProfileUiState was a sealed class with a Success case;
+  // the rebuilt counterpart is a single data class.)
 
   @Test
-  fun `ProfileUiState Success holds profile and feed posts`() {
+  fun `ProfileUiState holds profile and feed posts`() {
     val profile = makeProfile("did:plc:alice")
     val posts = listOf(makeFeedPost("at://did:plc:alice/app.bsky.feed.post/1"))
-    val state = ProfileUiState.Success(
+    val state = ProfileUiState(
       profile = profile,
       isOwnProfile = true,
-      feedPosts = posts,
-      selectedTab = FeedTab.POSTS,
-      isFeedLoading = false,
-      feedHasMore = false,
-      isRefreshing = false,
+      posts = posts,
+      selectedTab = ProfileTab.POSTS,
+      isLoading = false,
+      isLoadingMore = false,
+      hasMore = false,
     )
-    assertEquals("did:plc:alice", state.profile.did)
-    assertEquals(1, state.feedPosts.size)
+    assertEquals("did:plc:alice", state.profile?.did)
+    assertEquals(1, state.posts.size)
     assertTrue(state.isOwnProfile)
-    assertEquals(FeedTab.POSTS, state.selectedTab)
+    assertEquals(ProfileTab.POSTS, state.selectedTab)
   }
 }
 
@@ -242,6 +248,14 @@ private class FakeProfileRepository : ProfileRepository {
     return Result.success(FeedPage(posts = posts, cursor = "cursor-2", hasMore = true))
   }
 
+  override suspend fun getActorLikes(actor: String, cursor: String?, isCurrentUser: Boolean): Result<FeedPage> {
+    return Result.success(FeedPage(posts = emptyList(), cursor = null, hasMore = false))
+  }
+
+  override suspend fun getKnownFollowers(actor: String, cursor: String?): Result<FollowPage> {
+    return Result.success(FollowPage(profiles = emptyList(), cursor = null, hasMore = false))
+  }
+
   override suspend fun getFollowers(actor: String, cursor: String?): Result<FollowPage> {
     return Result.success(FollowPage(
       profiles = listOf(ProfileView(
@@ -297,7 +311,7 @@ private class FakeProfileRepository : ProfileRepository {
   override suspend fun updateProfile(
     displayName: String?,
     description: String?,
-    avatarBytes: ByteArray?,
-    bannerBytes: ByteArray?,
+    avatar: ByteArray?,
+    banner: ByteArray?,
   ): Result<Unit> = Result.success(Unit)
 }
