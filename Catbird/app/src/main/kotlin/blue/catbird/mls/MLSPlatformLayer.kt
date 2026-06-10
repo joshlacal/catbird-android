@@ -1,5 +1,7 @@
 package blue.catbird.mls
 
+import android.os.Looper
+import blue.catbird.BuildConfig
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
@@ -59,6 +61,19 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
+
+internal fun assertMlsCallbackNotMainThread(
+    isDebugBuild: Boolean = BuildConfig.DEBUG,
+    isMainThread: Boolean = Looper.getMainLooper().thread === Thread.currentThread(),
+) {
+    if (!isMainThread) return
+
+    val error = IllegalStateException("MLSPlatformLayer called on main thread")
+    Timber.e(error, "MLS on Main")
+    if (isDebugBuild) {
+        throw error
+    }
+}
 
 /**
  * Kotlin-side signal for an HTTP 429 from `commitGroupChange` (and similar
@@ -185,12 +200,7 @@ class MLSPlatformLayer @Inject constructor(
      * See `docs/program/plans/android-perf-2026-04-27.md` §P0-1.
      */
     private fun assertNotMain() {
-        if (android.os.Looper.getMainLooper().thread === Thread.currentThread()) {
-            Timber.e(
-                IllegalStateException("MLSPlatformLayer called on main thread"),
-                "MLS on Main",
-            )
-        }
+        assertMlsCallbackNotMainThread()
     }
 
     // ── OrchestratorStorageCallback ─────────────────────────────────────

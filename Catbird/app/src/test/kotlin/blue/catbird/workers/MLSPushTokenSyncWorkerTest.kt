@@ -1,5 +1,8 @@
 package blue.catbird.workers
 
+import androidx.work.WorkManager
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,5 +45,16 @@ class MLSPushTokenSyncWorkerTest {
             "Android Pixel 8",
             MLSPushTokenSyncWorker.deviceNameFor("", "Pixel 8"),
         )
+    }
+
+    @Test
+    fun `cancel sync cancels unique work name`() {
+        val workManager = mockk<WorkManager>(relaxed = true)
+
+        MLSPushTokenSyncWorker.cancelSync(workManager)
+
+        verify(exactly = 1) {
+            workManager.cancelUniqueWork(MLSPushTokenSyncWorker.UNIQUE_WORK_NAME)
+        }
     }
 }

@@ -122,6 +122,14 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
             )
         }
 
+        fun cancelSync(context: Context) {
+            cancelSync(WorkManager.getInstance(context))
+        }
+
+        internal fun cancelSync(workManager: WorkManager) {
+            workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+        }
+
         internal fun buildRequest(pushToken: String? = null): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<MLSPushTokenSyncWorker>()
                 .setInputData(inputDataFor(pushToken))

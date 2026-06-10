@@ -42,6 +42,14 @@ class MLSSyncWorker @AssistedInject constructor(
             )
         }
 
+        fun cancelPeriodicSync(context: Context) {
+            cancelPeriodicSync(WorkManager.getInstance(context))
+        }
+
+        internal fun cancelPeriodicSync(workManager: WorkManager) {
+            workManager.cancelUniqueWork(WORK_NAME)
+        }
+
         internal fun buildPeriodicRequest(): PeriodicWorkRequest =
             PeriodicWorkRequestBuilder<MLSSyncWorker>(
                 REPEAT_INTERVAL_MINUTES,
