@@ -11,16 +11,23 @@ import blue.catbird.data.repository.ProfileRepository
 import com.atproto.client.ATProtoClient
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Date
 import javax.inject.Provider
 
+// application = Application::class keeps Robolectric from instantiating the
+// real Hilt CatbirdApplication, whose onCreate now reaches SessionManager →
+// AndroidKeyStore (unavailable on the JVM) since the MLS lifecycle reconnect.
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class)
 class MLSPlatformLayerResetPersistenceTest {
 
     private fun mkLayer(conversationDao: ConversationDao): MLSPlatformLayer =
@@ -45,12 +52,17 @@ class MLSPlatformLayerResetPersistenceTest {
         val layer = mkLayer(conversationDao)
         val newGroupIdHex = "cafebabe".repeat(8)
 
-        layer.markResetPending(
-            conversationId = "convo-1",
-            newGroupIdHex = newGroupIdHex,
-            resetGeneration = 14,
-            notifiedAtMs = 1234L,
-        )
+        // Real Rust callbacks arrive on FFI background threads; the debug
+        // main-thread guard (assertMlsCallbackNotMainThread, c11ef8c) throws
+        // if we invoke from the Robolectric main thread, so hop off it.
+        withContext(Dispatchers.Default) {
+            layer.markResetPending(
+                conversationId = "convo-1",
+                newGroupIdHex = newGroupIdHex,
+                resetGeneration = 14,
+                notifiedAtMs = 1234L,
+            )
+        }
 
         coVerify {
             conversationDao.setResetPending(
