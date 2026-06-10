@@ -9,10 +9,14 @@ import blue.catbird.data.local.db.dao.MembershipEventDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.dao.OwnCommitDao
 import blue.catbird.data.local.db.dao.PendingMessageDao
+import blue.catbird.data.local.db.dao.RecoveryStateDao
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.data.local.db.entity.PendingLocalDeleteEntity
+import blue.catbird.data.local.db.entity.RecoveryBackoffEntity
+import blue.catbird.data.local.db.entity.RecoveryGlobalStateEntity
 import blue.catbird.data.repository.ProfileRepository
 import com.atproto.client.ATProtoClient
 import kotlinx.serialization.Serializable
@@ -179,6 +183,7 @@ class MLSPlatformLayer @Inject constructor(
     private val membershipEventDao: MembershipEventDao,
     private val pendingMessageDao: PendingMessageDao,
     private val ownCommitDao: OwnCommitDao,
+    private val recoveryStateDao: RecoveryStateDao,
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val profileRepository: ProfileRepository,
@@ -297,6 +302,81 @@ class MLSPlatformLayer @Inject constructor(
         // alone — the reconciler owns that; clearing here would cause a
         // re-flag on the next sync if the server's gen hasn't been reobserved.
         conversationDao.clearResetPending(conversationId)
+    }
+
+    // ── RecoveryTracker persistence (WS-5.4, invariant E7) ──────────────
+    // Durable write-through for the Rust orchestrator's rejoin backoff so an
+    // app restart cannot reset MAX_REJOIN_ATTEMPTS / MIN_REJOIN_INTERVAL.
+    // Same Room/SQLCipher layer as the reset-pending flags above.
+
+    override fun getRecoveryState(): FfiPersistedRecoveryState = runBlocking {
+        assertNotMain()
+        val entries = recoveryStateDao.getAllBackoffs().map { row ->
+            FfiPersistedRecoveryBackoff(
+                conversationId = row.conversationId,
+                failedRejoinCount = row.failedRejoinCount.toUInt(),
+                lastAttemptAtMs = row.lastAttemptAtMs,
+                quarantinedUntilMs = row.quarantinedUntilMs,
+            )
+        }
+        FfiPersistedRecoveryState(
+            entries = entries,
+            lastGlobalRejoinAttemptAtMs = recoveryStateDao.getLastGlobalRejoinAttemptAtMs(),
+        )
+    }
+
+    override fun setRecoveryBackoff(entry: FfiPersistedRecoveryBackoff) = runBlocking {
+        assertNotMain()
+        recoveryStateDao.upsertBackoff(
+            RecoveryBackoffEntity(
+                conversationId = entry.conversationId,
+                failedRejoinCount = entry.failedRejoinCount.toInt(),
+                lastAttemptAtMs = entry.lastAttemptAtMs,
+                quarantinedUntilMs = entry.quarantinedUntilMs,
+            )
+        )
+    }
+
+    override fun clearRecoveryBackoff(conversationId: String) = runBlocking {
+        assertNotMain()
+        recoveryStateDao.clearBackoff(conversationId)
+    }
+
+    override fun setLastGlobalRejoinAttemptAt(atMs: Long) = runBlocking {
+        assertNotMain()
+        recoveryStateDao.upsertGlobalState(
+            RecoveryGlobalStateEntity(lastGlobalRejoinAttemptAtMs = atMs)
+        )
+    }
+
+    // ── Pending local deletes (WS-5.3 crash-safe force_delete_local) ────
+
+    override fun markPendingLocalDelete(
+        conversationId: String,
+        groupIdHex: String?,
+    ) = runBlocking {
+        assertNotMain()
+        recoveryStateDao.upsertPendingLocalDelete(
+            PendingLocalDeleteEntity(
+                conversationId = conversationId,
+                groupIdHex = groupIdHex,
+            )
+        )
+    }
+
+    override fun clearPendingLocalDelete(conversationId: String) = runBlocking {
+        assertNotMain()
+        recoveryStateDao.clearPendingLocalDelete(conversationId)
+    }
+
+    override fun listPendingLocalDeletes(): List<FfiPendingLocalDelete> = runBlocking {
+        assertNotMain()
+        recoveryStateDao.listPendingLocalDeletes().map { row ->
+            FfiPendingLocalDelete(
+                conversationId = row.conversationId,
+                groupIdHex = row.groupIdHex,
+            )
+        }
     }
 
     override fun storeMessage(message: FfiMessage) = runBlocking {
