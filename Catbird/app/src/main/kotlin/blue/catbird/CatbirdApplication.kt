@@ -6,7 +6,6 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
-import blue.catbird.workers.MLSSyncWorker
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -51,9 +50,6 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
         Timber.i("Catbird application initialized (version ${BuildConfig.VERSION_NAME})")
 
         restoreSession()
-
-        // Schedule background work
-        scheduleBackgroundSync()
     }
 
     @javax.inject.Inject
@@ -95,11 +91,6 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
                 Timber.e(e, "Failed to restore gateway session")
             }
         }
-    }
-
-    private fun scheduleBackgroundSync() {
-        MLSSyncWorker.enqueuePeriodicSync(this)
-        Timber.i("Background MLS sync scheduled")
     }
 
     /**

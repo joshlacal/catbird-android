@@ -35,7 +35,11 @@ class MLSSyncWorker @AssistedInject constructor(
         const val FLEX_INTERVAL_MINUTES = 15L
 
         fun enqueuePeriodicSync(context: Context) {
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            enqueuePeriodicSync(WorkManager.getInstance(context))
+        }
+
+        internal fun enqueuePeriodicSync(workManager: WorkManager) {
+            workManager.enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
                 buildPeriodicRequest(),
