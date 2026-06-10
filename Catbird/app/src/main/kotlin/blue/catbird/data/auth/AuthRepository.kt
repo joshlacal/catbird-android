@@ -4,8 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
+import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.MLSSessionLifecycleEntryPoint
 import blue.catbird.workers.MLSPushTokenSyncWorker
+import blue.catbird.workers.MLSSyncWorker
 import com.atproto.auth.OAuthConfig
 import com.atproto.auth.oauth.SessionState
 import com.atproto.auth.token.TokenRefreshResult
@@ -16,7 +18,10 @@ import com.atproto.client.gatewayLogoutViaStrategy
 import com.atproto.client.gatewayRestoreSession
 import com.atproto.client.gatewayStartOAuthFlow
 import com.atproto.client.gatewayStrategy
+import dagger.hilt.EntryPoint
 import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +58,13 @@ class AuthRepository(
         ).mlsSessionLifecycle()
     }
 
+    private val mlsCredentialStore by lazy {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            MLSCredentialCleanupEntryPoint::class.java,
+        ).mlsCredentialStore()
+    }
+
     private fun resetGatewayClient() {
         atProtoClient.clearGatewaySession()
         atProtoClient.setAuthMode(AuthMode.Gateway)
@@ -71,6 +83,18 @@ class AuthRepository(
 
     private fun schedulePushTokenSync() {
         MLSPushTokenSyncWorker.enqueueSync(context)
+    }
+
+    private fun cancelMLSWork() {
+        MLSSyncWorker.cancelPeriodicSync(context)
+        MLSPushTokenSyncWorker.cancelSync(context)
+    }
+
+    private fun clearMLSData(userDid: String) {
+        runCatching { mlsCredentialStore.clearAll(userDid) }
+            .onFailure { Log.w(TAG, "MLS credential cleanup failed: ${it.message}") }
+        runCatching { databaseProvider.deleteDatabase(userDid) }
+            .onFailure { Log.w(TAG, "MLS database cleanup failed: ${it.message}") }
     }
 
     /**
@@ -310,6 +334,8 @@ class AuthRepository(
             ?: gatewaySessionStore.getCurrentDid()
             ?: sessionManager.getGatewaySession()?.did
         Log.i(TAG, "Logging out user: $currentDid")
+        runCatching { cancelMLSWork() }
+            .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
 
         try {
             // Logout from OAuth service if configured
@@ -328,8 +354,7 @@ class AuthRepository(
 
             // Clear local data
             currentDid?.let {
-                // TODO: reconnect MLSCoreManager.clearAllData(it)
-                databaseProvider.clearDatabase(it)
+                clearMLSData(it)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Logout error: ${e.message}")
@@ -339,6 +364,12 @@ class AuthRepository(
             _authState.value = AuthState.Unauthenticated
         }
     }
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface MLSCredentialCleanupEntryPoint {
+    fun mlsCredentialStore(): MLSCredentialStore
 }
 
 sealed class AuthState {
