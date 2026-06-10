@@ -1,6 +1,9 @@
 package blue.catbird.workers
 
 import androidx.work.NetworkType
+import androidx.work.WorkManager
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,5 +22,16 @@ class MLSSyncWorkerTest {
             NetworkType.CONNECTED,
             MLSSyncWorker.periodicConstraints().requiredNetworkType,
         )
+    }
+
+    @Test
+    fun `cancel periodic sync cancels unique work name`() {
+        val workManager = mockk<WorkManager>(relaxed = true)
+
+        MLSSyncWorker.cancelPeriodicSync(workManager)
+
+        verify(exactly = 1) {
+            workManager.cancelUniqueWork(MLSSyncWorker.WORK_NAME)
+        }
     }
 }
