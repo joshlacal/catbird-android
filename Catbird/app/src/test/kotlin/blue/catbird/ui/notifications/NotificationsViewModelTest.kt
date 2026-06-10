@@ -5,9 +5,9 @@ import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationPage
 import blue.catbird.domain.model.NotificationReason
+import blue.catbird.feature.notifications.NotificationsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -15,10 +15,20 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+/**
+ * Tests for [blue.catbird.feature.notifications.NotificationsViewModel].
+ *
+ * Repaired for the Apr 2026 M3 Expressive rebuild (N12): the pre-rebuild
+ * sealed NotificationsUiState (Loading/Success/Error) became a single data
+ * class, and the standalone unreadCount StateFlow + markSeen() were folded
+ * into the load path (markAllSeen fires after a successful reset load).
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationsViewModelTest {
 
@@ -44,33 +54,34 @@ class NotificationsViewModelTest {
   // ── Loading state ──────────────────────────────────────────────
 
   @Test
-  fun `initial state is Loading then transitions to Success`() = runTest {
+  fun `initial state is loading then transitions to loaded`() = runTest {
     fakeRepository.notificationsResult = Result.success(
       NotificationPage(notifications = emptyList(), cursor = null, hasMore = false)
     )
     val vm = createViewModel()
-    // Before advancing, the state should be Loading
-    assertTrue(vm.uiState.value is NotificationsUiState.Loading)
+    // Before advancing, the state should be loading
+    assertTrue(vm.uiState.value.isLoading)
     advanceUntilIdle()
-    assertTrue(vm.uiState.value is NotificationsUiState.Success)
+    assertFalse(vm.uiState.value.isLoading)
+    assertNull(vm.uiState.value.error)
   }
 
   // ── Error state ────────────────────────────────────────────────
 
   @Test
-  fun `error from repository shows Error state`() = runTest {
+  fun `error from repository shows error state`() = runTest {
     fakeRepository.notificationsResult = Result.failure(Exception("Network error"))
     val vm = createViewModel()
     advanceUntilIdle()
     val state = vm.uiState.value
-    assertTrue(state is NotificationsUiState.Error)
-    assertEquals("Network error", (state as NotificationsUiState.Error).message)
+    assertFalse(state.isLoading)
+    assertEquals("Network error", state.error)
   }
 
   // ── Grouping ───────────────────────────────────────────────────
 
   @Test
-  fun `notifications are grouped in Success state`() = runTest {
+  fun `notifications are grouped in loaded state`() = runTest {
     val subject = "at://did:plc:me/app.bsky.feed.post/abc"
     fakeRepository.notificationsResult = Result.success(
       NotificationPage(
@@ -86,7 +97,7 @@ class NotificationsViewModelTest {
     val vm = createViewModel()
     advanceUntilIdle()
 
-    val state = vm.uiState.value as NotificationsUiState.Success
+    val state = vm.uiState.value
     assertEquals(2, state.groups.size)
     assertEquals(2, state.groups[0].count)
     assertEquals(NotificationReason.LIKE, state.groups[0].reason)
@@ -94,23 +105,30 @@ class NotificationsViewModelTest {
   }
 
   // ── Mark seen ──────────────────────────────────────────────────
+  // Pre-rebuild the VM exposed markSeen() + an unreadCount StateFlow; the
+  // rebuilt VM marks all notifications seen automatically after a successful
+  // reset load. The unreadCount flow has no current counterpart.
 
   @Test
-  fun `markSeen calls repository and resets unread count`() = runTest {
+  fun `successful initial load marks notifications seen`() = runTest {
     fakeRepository.notificationsResult = Result.success(
       NotificationPage(notifications = emptyList(), cursor = null, hasMore = false)
     )
-    fakeRepository.unreadCountResult = Result.success(5)
     val vm = createViewModel()
-    advanceUntilIdle()
-
-    assertEquals(5, vm.unreadCount.value)
-
-    vm.markSeen()
+    assertFalse(fakeRepository.markSeenCalled)
     advanceUntilIdle()
 
     assertTrue(fakeRepository.markSeenCalled)
-    assertEquals(0, vm.unreadCount.value)
+    assertFalse(vm.uiState.value.isLoading)
+  }
+
+  @Test
+  fun `failed load does not mark notifications seen`() = runTest {
+    fakeRepository.notificationsResult = Result.failure(Exception("Network error"))
+    createViewModel()
+    advanceUntilIdle()
+
+    assertFalse(fakeRepository.markSeenCalled)
   }
 
   // ── Load more ──────────────────────────────────────────────────
@@ -138,9 +156,27 @@ class NotificationsViewModelTest {
     vm.loadMore()
     advanceUntilIdle()
 
-    val state = vm.uiState.value as NotificationsUiState.Success
+    val state = vm.uiState.value
     assertEquals(2, state.groups.size)
     assertEquals(false, state.hasMore)
+  }
+
+  @Test
+  fun `loadMore is a no-op when there are no more pages`() = runTest {
+    fakeRepository.notificationsResult = Result.success(
+      NotificationPage(
+        notifications = listOf(makeNotification("did:plc:a", NotificationReason.LIKE, "at://p1")),
+        cursor = null,
+        hasMore = false,
+      )
+    )
+    val vm = createViewModel()
+    advanceUntilIdle()
+
+    vm.loadMore()
+    advanceUntilIdle()
+
+    assertEquals(1, vm.uiState.value.groups.size)
   }
 
   // ── Helpers ────────────────────────────────────────────────────

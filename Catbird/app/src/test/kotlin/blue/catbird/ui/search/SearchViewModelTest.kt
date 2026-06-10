@@ -22,6 +22,10 @@ import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.SearchResults
+import blue.catbird.feature.search.SearchTab
+import blue.catbird.feature.search.SearchUiState
+import blue.catbird.feature.search.TrendingTopic
+import org.junit.Ignore
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
@@ -122,34 +126,42 @@ class SearchViewModelTest {
     }
 
     // ── SearchUiState tests ─────────────────────────────────────────────
+    // (Rebuilt SearchUiState in feature.search defaults to the TOP tab and
+    // replaced isSearchActive/typeaheadResults/hasSearched with
+    // isSearching/posts/people/feeds.)
 
     @Test
     fun `initial SearchUiState has correct defaults`() {
         val state = SearchUiState()
         assertEquals("", state.query)
-        assertFalse(state.isSearchActive)
-        assertEquals(SearchTab.POSTS, state.selectedTab)
-        assertTrue(state.typeaheadResults.isEmpty())
-        assertFalse(state.hasSearched)
+        assertFalse(state.isSearching)
+        assertEquals(SearchTab.TOP, state.selectedTab)
+        assertTrue(state.posts.isEmpty())
+        assertTrue(state.people.isEmpty())
+        assertTrue(state.feeds.isEmpty())
+        assertFalse(state.hasMore)
     }
 
     @Test
     fun `SearchTab has correct entries`() {
-        assertEquals(3, SearchTab.entries.size)
-        assertEquals(SearchTab.POSTS, SearchTab.entries[0])
-        assertEquals(SearchTab.PEOPLE, SearchTab.entries[1])
-        assertEquals(SearchTab.FEEDS, SearchTab.entries[2])
+        assertEquals(4, SearchTab.entries.size)
+        assertEquals(SearchTab.TOP, SearchTab.entries[0])
+        assertEquals(SearchTab.POSTS, SearchTab.entries[1])
+        assertEquals(SearchTab.PEOPLE, SearchTab.entries[2])
+        assertEquals(SearchTab.FEEDS, SearchTab.entries[3])
     }
 
     // ── HashtagUiState tests ────────────────────────────────────────────
 
+    @Ignore("HashtagUiState moved to _trash/ui_old in Apr 2026 M3 Expressive rebuild; rebuilt search has no hashtag screen state — 2026-06-09, N12")
     @Test
     fun `HashtagUiState defaults are correct`() {
-        val state = HashtagUiState()
-        assertEquals("", state.tag)
-        assertTrue(state.posts.isEmpty())
-        assertFalse(state.isLoading)
-        assertFalse(state.isRefreshing)
+        // Original assertions (pre-rebuild state class):
+        // val state = HashtagUiState()
+        // assertEquals("", state.tag)
+        // assertTrue(state.posts.isEmpty())
+        // assertFalse(state.isLoading)
+        // assertFalse(state.isRefreshing)
     }
 }
 
@@ -260,5 +272,10 @@ class FakeSearchRepository : SearchRepository {
     ): Result<SearchResults<FeedGenerator>> {
         if (shouldFail) return Result.failure(Exception("Network error"))
         return Result.success(SearchResults(listOf(fakeFeed), null, false))
+    }
+
+    override suspend fun getTrendingTopics(limit: Int): Result<List<TrendingTopic>> {
+        if (shouldFail) return Result.failure(Exception("Network error"))
+        return Result.success(emptyList())
     }
 }

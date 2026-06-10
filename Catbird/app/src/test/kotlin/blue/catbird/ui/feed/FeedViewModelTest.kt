@@ -1,12 +1,10 @@
 package blue.catbird.ui.feed
 
-import blue.catbird.data.auth.SessionData
-import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.*
-import blue.catbird.services.feed.FeedStateStore
-import blue.catbird.services.feed.PostShadowManager
-import blue.catbird.services.moderation.ContentFilterService
+import blue.catbird.feature.home.FeedViewModel
+import com.atproto.client.ATProtoClient
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -21,39 +19,38 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Ignore
 import org.junit.Test
 
+/**
+ * Tests for [blue.catbird.feature.home.FeedViewModel].
+ *
+ * Repaired for the Apr 2026 M3 Expressive rebuild (N12): the pre-rebuild
+ * FeedViewModel (FeedStateStore/slices/getPostViewModel/optimistic like &
+ * repost toggles) was moved to _trash; the rebuilt VM exposes a single
+ * data-class FeedUiState (posts/cursor/isLoading/error) with
+ * refresh()/loadMore(). Pagination is cursor-based (hasMore == cursor != null).
+ * Optimistic interaction tests are @Ignore'd until that layer is rebuilt.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedViewModelTest {
 
   private val testDispatcher = StandardTestDispatcher()
   private lateinit var fakeRepository: FakeFeedRepository
-  private lateinit var postShadowManager: PostShadowManager
-  private lateinit var feedStateStore: FeedStateStore
-  private lateinit var sessionManager: SessionManager
+  private lateinit var profileRepository: ProfileRepository
+  private lateinit var atProtoClient: ATProtoClient
   private lateinit var viewModel: FeedViewModel
 
   @Before
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
     fakeRepository = FakeFeedRepository()
-    postShadowManager = PostShadowManager()
-    feedStateStore = FeedStateStore(
-      feedRepository = fakeRepository,
-      contentFilterService = ContentFilterService(),
-      postShadowManager = postShadowManager,
-    )
-    sessionManager = mockk<SessionManager>(relaxed = true)
-    every { sessionManager.getSession() } returns SessionData(
-      did = "did:plc:test",
-      accessToken = null,
-      refreshToken = null,
-      gatewaySessionId = null,
-      email = null,
-      handle = "test.bsky.social",
-    )
+    profileRepository = mockk(relaxed = true)
+    // Unauthenticated client: loadUserAvatar() short-circuits, so the
+    // profile repository is never touched in these tests.
+    atProtoClient = mockk { every { getDid() } returns null }
   }
 
   @After
@@ -62,13 +59,14 @@ class FeedViewModelTest {
   }
 
   private fun createViewModel(): FeedViewModel {
-    return FeedViewModel(feedStateStore, fakeRepository, postShadowManager, sessionManager)
+    return FeedViewModel(fakeRepository, profileRepository, atProtoClient)
+      .also { viewModel = it }
   }
 
   // ── Loading ──────────────────────────────────────────────────────────
 
   @Test
-  fun `initial state is Loading then transitions to Success`() = runTest {
+  fun `initial load populates posts from timeline`() = runTest {
     val posts = listOf(makeFeedPost("1"), makeFeedPost("2"))
     fakeRepository.timelineResult = FeedState.Success(posts, cursor = "c1", hasMore = true)
 
@@ -76,9 +74,11 @@ class FeedViewModelTest {
     advanceUntilIdle()
 
     val state = viewModel.uiState.value
-    assertTrue(state is FeedUiState.Success)
-    assertEquals(2, (state as FeedUiState.Success).posts.size)
-    assertTrue(state.hasMore)
+    assertFalse(state.isLoading)
+    assertNull(state.error)
+    assertEquals(2, state.posts.size)
+    // hasMore is expressed as a non-null cursor in the rebuilt VM
+    assertEquals("c1", state.cursor)
   }
 
   @Test
@@ -89,8 +89,8 @@ class FeedViewModelTest {
     advanceUntilIdle()
 
     val state = viewModel.uiState.value
-    assertTrue(state is FeedUiState.Error)
-    assertEquals("Network error", (state as FeedUiState.Error).message)
+    assertFalse(state.isLoading)
+    assertEquals("Network error", state.error)
   }
 
   // ── Refresh ──────────────────────────────────────────────────────────
@@ -109,7 +109,7 @@ class FeedViewModelTest {
     viewModel.refresh()
     advanceUntilIdle()
 
-    val state = viewModel.uiState.value as FeedUiState.Success
+    val state = viewModel.uiState.value
     assertEquals(2, state.posts.size)
     assertEquals("at://test/post/new1", state.posts[0].uri)
   }
@@ -130,9 +130,10 @@ class FeedViewModelTest {
     viewModel.loadMore()
     advanceUntilIdle()
 
-    val state = viewModel.uiState.value as FeedUiState.Success
+    val state = viewModel.uiState.value
     assertEquals(2, state.posts.size)
-    assertFalse(state.hasMore)
+    // End of feed: cursor exhausted
+    assertNull(state.cursor)
   }
 
   @Test
@@ -146,88 +147,42 @@ class FeedViewModelTest {
     viewModel.loadMore()
     advanceUntilIdle()
 
-    val state = viewModel.uiState.value as FeedUiState.Success
+    val state = viewModel.uiState.value
     assertEquals(1, state.posts.size)
   }
 
-  // ── Optimistic like ──────────────────────────────────────────────────
+  // ── Optimistic interactions (removed from rebuilt VM) ────────────────
 
+  @Ignore("Optimistic like toggle (onLikeToggle/getPostViewModel) removed with pre-rebuild FeedViewModel; not yet rebuilt in feature.home — 2026-06-09, N12")
   @Test
-  fun `onLikeToggle optimistically likes post`() = runTest {
-    val post = makeFeedPost("1", isLiked = false, likeCount = 5)
-    fakeRepository.timelineResult =
-      FeedState.Success(listOf(post), cursor = null, hasMore = false)
-    fakeRepository.likeResult = Result.success("at://like/uri")
-
-    viewModel = createViewModel()
-    advanceUntilIdle()
-
-    viewModel.onLikeToggle(post)
-    advanceUntilIdle()
-
-    val vm = viewModel.getPostViewModel(post)
-    assertTrue(vm.isLiked)
-    assertEquals(6, vm.likeCount)
+  fun `onLikeToggle optimistically likes post`() {
+    // Original assertions (pre-rebuild VM):
+    // viewModel.onLikeToggle(post); vm = viewModel.getPostViewModel(post)
+    // assertTrue(vm.isLiked); assertEquals(6, vm.likeCount)
   }
 
+  @Ignore("Optimistic like toggle (onLikeToggle/getPostViewModel) removed with pre-rebuild FeedViewModel; not yet rebuilt in feature.home — 2026-06-09, N12")
   @Test
-  fun `onLikeToggle reverts on failure`() = runTest {
-    val post = makeFeedPost("1", isLiked = false, likeCount = 5)
-    fakeRepository.timelineResult =
-      FeedState.Success(listOf(post), cursor = null, hasMore = false)
-    fakeRepository.likeResult = Result.failure(RuntimeException("fail"))
-
-    viewModel = createViewModel()
-    advanceUntilIdle()
-
-    viewModel.onLikeToggle(post)
-    advanceUntilIdle()
-
-    val vm = viewModel.getPostViewModel(post)
-    assertFalse(vm.isLiked)
-    assertEquals(5, vm.likeCount)
+  fun `onLikeToggle reverts on failure`() {
+    // Original assertions (pre-rebuild VM):
+    // likeResult = failure; viewModel.onLikeToggle(post)
+    // assertFalse(vm.isLiked); assertEquals(5, vm.likeCount)
   }
 
-  // ── Optimistic repost ────────────────────────────────────────────────
-
+  @Ignore("Optimistic repost toggle removed with pre-rebuild FeedViewModel; not yet rebuilt in feature.home — 2026-06-09, N12")
   @Test
-  fun `onRepostToggle optimistically reposts`() = runTest {
-    val post = makeFeedPost("1", isReposted = false, repostCount = 3)
-    fakeRepository.timelineResult =
-      FeedState.Success(listOf(post), cursor = null, hasMore = false)
-    fakeRepository.repostResult = Result.success("at://repost/uri")
-
-    viewModel = createViewModel()
-    advanceUntilIdle()
-
-    viewModel.onRepostToggle(post)
-    advanceUntilIdle()
-
-    val vm = viewModel.getPostViewModel(post)
-    assertTrue(vm.isReposted)
-    assertEquals(4, vm.repostCount)
+  fun `onRepostToggle optimistically reposts`() {
+    // Original assertions (pre-rebuild VM):
+    // viewModel.onRepostToggle(post)
+    // assertTrue(vm.isReposted); assertEquals(4, vm.repostCount)
   }
 
-  // ── Delete post ──────────────────────────────────────────────────────
-
+  @Ignore("onDeletePost/slices removed with pre-rebuild FeedViewModel (slice-based feed state); not yet rebuilt in feature.home — 2026-06-09, N12")
   @Test
-  fun `onDeletePost removes post from slices`() = runTest {
-    val post1 = makeFeedPost("1")
-    val post2 = makeFeedPost("2")
-    fakeRepository.timelineResult =
-      FeedState.Success(listOf(post1, post2), cursor = null, hasMore = false)
-    fakeRepository.deleteResult = Result.success(Unit)
-
-    viewModel = createViewModel()
-    advanceUntilIdle()
-
-    viewModel.onDeletePost(post1)
-    advanceUntilIdle()
-
-    val slices = viewModel.slices.value
-    val allPosts = slices.flatMap { it.items.map { item -> item.post } }
-    assertEquals(1, allPosts.size)
-    assertEquals("at://test/post/2", allPosts.first().uri)
+  fun `onDeletePost removes post from slices`() {
+    // Original assertions (pre-rebuild VM):
+    // viewModel.onDeletePost(post1)
+    // slices.flatMap { it.items }.size == 1, remaining uri == at://test/post/2
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────
@@ -271,6 +226,7 @@ class FeedViewModelTest {
 
 private class FakeFeedRepository : FeedRepository {
   var timelineResult: FeedState = FeedState.Loading
+  var savedFeedsResult: Result<List<SavedFeed>> = Result.success(emptyList())
   var likeResult: Result<String> = Result.success("")
   var unlikeResult: Result<Unit> = Result.success(Unit)
   var repostResult: Result<String> = Result.success("")
@@ -289,6 +245,7 @@ private class FakeFeedRepository : FeedRepository {
     emit(timelineResult)
   }
 
+  override suspend fun getSavedFeeds(): Result<List<SavedFeed>> = savedFeedsResult
   override suspend fun likePost(uri: String, cid: String): Result<String> = likeResult
   override suspend fun unlikePost(likeUri: String): Result<Unit> = unlikeResult
   override suspend fun repost(uri: String, cid: String): Result<String> = repostResult

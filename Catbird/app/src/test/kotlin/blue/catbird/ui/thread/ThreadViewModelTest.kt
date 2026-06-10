@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
+import org.junit.Ignore
 import org.junit.Test
 import java.time.Instant
 
@@ -157,38 +158,43 @@ class ThreadViewModelTest {
   }
 
   // ─── extractPostText tests ───────────────────────────────────────────
+  // The public helpers extractPostText / formatRelativeTime from the
+  // pre-rebuild blue.catbird.ui.thread package were moved to _trash/ui_old
+  // in the Apr 2026 M3 Expressive rebuild and have no public counterpart
+  // (the rebuilt relative-time formatter is private in PostCard.kt).
 
+  @Ignore("extractPostText removed in M3 Expressive rebuild; no public counterpart — 2026-06-09, N12")
   @Test
   fun `extractPostText extracts text from record JSON`() {
-    val post = makePostView(
-      uri = "at://did:plc:abc/post/1",
-      text = "Hello world",
-    )
-    assertEquals("Hello world", extractPostText(post))
+    // Original assertions (pre-rebuild helper):
+    // val post = makePostView(uri = "at://did:plc:abc/post/1", text = "Hello world")
+    // assertEquals("Hello world", extractPostText(post))
   }
 
+  @Ignore("extractPostText removed in M3 Expressive rebuild; no public counterpart — 2026-06-09, N12")
   @Test
   fun `extractPostText returns empty string for missing text`() {
-    val post = makePostView(
-      uri = "at://did:plc:abc/post/1",
-      text = null,
-    )
-    assertEquals("", extractPostText(post))
+    // Original assertions (pre-rebuild helper):
+    // val post = makePostView(uri = "at://did:plc:abc/post/1", text = null)
+    // assertEquals("", extractPostText(post))
   }
 
   // ─── formatRelativeTime tests ────────────────────────────────────────
 
+  @Ignore("formatRelativeTime is no longer a public API; rebuilt equivalent is private in PostCard.kt — 2026-06-09, N12")
   @Test
   fun `formatRelativeTime handles valid ISO date`() {
-    val result = formatRelativeTime("2020-01-01T00:00:00Z")
-    // Should return some year-based format since it's old
-    assertTrue(result.endsWith("y") || result.isNotEmpty())
+    // Original assertions (pre-rebuild helper):
+    // val result = formatRelativeTime("2020-01-01T00:00:00Z")
+    // assertTrue(result.endsWith("y") || result.isNotEmpty())
   }
 
+  @Ignore("formatRelativeTime is no longer a public API; rebuilt equivalent is private in PostCard.kt — 2026-06-09, N12")
   @Test
   fun `formatRelativeTime returns input for invalid date`() {
-    val result = formatRelativeTime("not-a-date")
-    assertEquals("not-a-date", result)
+    // Original assertions (pre-rebuild helper):
+    // val result = formatRelativeTime("not-a-date")
+    // assertEquals("not-a-date", result)
   }
 
   // ─── Test helpers ────────────────────────────────────────────────────
