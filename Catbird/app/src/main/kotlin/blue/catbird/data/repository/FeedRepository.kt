@@ -17,6 +17,7 @@ import com.atproto.generated.AppBskyFeedDefsReasonRepost as StandaloneReasonRepo
 import com.atproto.generated.AppBskyEmbedRecordViewRecord as StandaloneRecordViewRecord
 import com.atproto.generated.AppBskyEmbedRecordViewNotFound as StandaloneRecordViewNotFound
 import com.atproto.generated.AppBskyEmbedRecordViewBlocked as StandaloneRecordViewBlocked
+import com.atproto.generated.AppBskyEmbedGalleryView as StandaloneGalleryView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.*
@@ -409,9 +410,28 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? = whe
     )
   }
 
+  is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedGalleryView -> {
+    val gv = value as StandaloneGalleryView
+    gv.toGalleryEmbed()
+  }
+
   is AppBskyFeedDefsPostViewEmbedUnion.Unexpected ->
     FeedEmbed.Unknown("unexpected")
 }
+
+private fun StandaloneGalleryView.toGalleryEmbed(): FeedEmbed.Gallery = FeedEmbed.Gallery(
+  images = items
+    .filterIsInstance<AppBskyEmbedGalleryViewItemsUnion.ViewImage>()
+    .map { item ->
+      val img = item.value
+      FeedImage(
+        thumb = img.thumbnail.toString(),
+        fullsize = img.fullsize.toString(),
+        alt = img.alt,
+        aspectRatio = img.aspectRatio.width to img.aspectRatio.height,
+      )
+    }
+)
 
 @Suppress("UNCHECKED_CAST")
 private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? = when (this) {
@@ -484,6 +504,10 @@ private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? 
       alt = vv.alt,
     )
   }
+  is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedGalleryView -> {
+    val gv = value as StandaloneGalleryView
+    gv.toGalleryEmbed()
+  }
   else -> null
 }
 
@@ -520,6 +544,10 @@ private fun AppBskyEmbedRecordWithMediaViewMediaUnion.toMediaEmbed(): FeedEmbed?
       playlist = vv.playlist.toString(),
       alt = vv.alt,
     )
+  }
+  is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedGalleryView -> {
+    val gv = value as StandaloneGalleryView
+    gv.toGalleryEmbed()
   }
   else -> null
 }
