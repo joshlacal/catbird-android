@@ -25,7 +25,14 @@ data class DraftPost(
     get() = images.size < MAX_IMAGES
 
   companion object {
-    const val MAX_IMAGES = 4
+    const val MAX_IMAGES = 10
+
+    /**
+     * Posts with more than this many images promote from app.bsky.embed.images
+     * to app.bsky.embed.gallery; at or below it the legacy images embed is kept
+     * so older clients can still render the post.
+     */
+    const val LEGACY_IMAGES_EMBED_MAX = 4
     const val MAX_TEXT_GRAPHEMES = 300
   }
 }
