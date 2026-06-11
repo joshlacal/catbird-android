@@ -58,6 +58,7 @@ sealed class FeedReason {
 /** Sealed hierarchy for post embeds. */
 sealed class FeedEmbed {
   data class Images(val images: List<FeedImage>) : FeedEmbed()
+  data class Gallery(val images: List<FeedImage>) : FeedEmbed()
   data class External(val link: ExternalLink) : FeedEmbed()
   data class Record(val post: QuotePost) : FeedEmbed()
   data class RecordWithMedia(val post: QuotePost, val media: FeedEmbed) : FeedEmbed()

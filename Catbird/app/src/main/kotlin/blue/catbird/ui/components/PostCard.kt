@@ -194,13 +194,18 @@ fun PostEmbed(
                 ImageEmbed(images = embed.images, modifier = modifier)
             }
         }
+        is FeedEmbed.Gallery -> {
+            if (embed.images.isNotEmpty()) {
+                GalleryEmbed(images = embed.images, modifier = modifier)
+            }
+        }
         is FeedEmbed.RecordWithMedia -> PostEmbed(embed = embed.media, modifier = modifier)
         else -> Unit
     }
 }
 
 @Composable
-private fun ImageEmbed(
+internal fun ImageEmbed(
     images: List<FeedImage>,
     modifier: Modifier = Modifier,
 ) {
