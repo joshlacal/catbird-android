@@ -241,16 +241,31 @@ class PostingService @Inject constructor(
                 cid = CID(draft.quoteTo!!.cid),
               )
             ),
-            media = AppBskyEmbedRecordWithMediaMediaUnion.Images(
-              buildImageEmbed(draft, imageBlobs)
-            ),
+            media = if (imageBlobs.size > DraftPost.LEGACY_IMAGES_EMBED_MAX) {
+              AppBskyEmbedRecordWithMediaMediaUnion.Gallery(
+                buildGalleryEmbed(draft, imageBlobs)
+              )
+            } else {
+              AppBskyEmbedRecordWithMediaMediaUnion.Images(
+                buildImageEmbed(draft, imageBlobs)
+              )
+            },
           )
         )
       }
       hasImages -> {
-        AppBskyFeedPostEmbedUnion.Images(
-          buildImageEmbed(draft, imageBlobs)
-        )
+        // More than LEGACY_IMAGES_EMBED_MAX images promotes to app.bsky.embed.gallery
+        // (matching the official client); otherwise keep the legacy images embed
+        // so older clients can still render the post.
+        if (imageBlobs.size > DraftPost.LEGACY_IMAGES_EMBED_MAX) {
+          AppBskyFeedPostEmbedUnion.Gallery(
+            buildGalleryEmbed(draft, imageBlobs)
+          )
+        } else {
+          AppBskyFeedPostEmbedUnion.Images(
+            buildImageEmbed(draft, imageBlobs)
+          )
+        }
       }
       hasQuote -> {
         AppBskyFeedPostEmbedUnion.Record(
@@ -280,6 +295,26 @@ class PostingService @Inject constructor(
       )
     }
     return AppBskyEmbedImages(images = images)
+  }
+
+  private fun buildGalleryEmbed(
+    draft: DraftPost,
+    imageBlobs: List<Blob>,
+  ): AppBskyEmbedGallery {
+    val items = draft.images.zip(imageBlobs).map { (postImage, blob) ->
+      AppBskyEmbedGalleryItemsUnion.Image(
+        AppBskyEmbedGalleryImage(
+          image = blob,
+          alt = postImage.altText,
+          // Gallery items require an aspect ratio; default to square when
+          // dimensions were unavailable (matches official client)
+          aspectRatio = postImage.aspectRatio?.let {
+            AppBskyEmbedDefsAspectRatio(width = it.width, height = it.height)
+          } ?: AppBskyEmbedDefsAspectRatio(width = 1, height = 1),
+        )
+      )
+    }
+    return AppBskyEmbedGallery(items = items)
   }
 
   /**
