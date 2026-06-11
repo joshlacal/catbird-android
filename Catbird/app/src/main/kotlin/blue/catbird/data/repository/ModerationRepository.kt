@@ -3,7 +3,7 @@ package blue.catbird.data.repository
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.domain.model.ProfilePage
 import blue.catbird.domain.model.ReportSubject
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

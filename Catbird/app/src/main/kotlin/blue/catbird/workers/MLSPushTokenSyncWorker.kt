@@ -17,11 +17,11 @@ import blue.catbird.data.auth.GatewaySessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.services.notifications.FirebaseMessagingSupport
-import com.atproto.client.ATProtoClient
-import com.atproto.client.gatewayRestoreSession
-import com.atproto.core.types.Bytes
-import com.atproto.generated.BlueCatbirdMlsChatRegisterDeviceInput
-import com.atproto.generated.registerDevice
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.gatewayRestoreSession
+import blue.catbird.petrel.core.types.Bytes
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
+import blue.catbird.petrel.generated.registerDevice
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber

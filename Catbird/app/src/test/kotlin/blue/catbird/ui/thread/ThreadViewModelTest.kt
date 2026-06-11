@@ -2,12 +2,12 @@ package blue.catbird.ui.thread
 
 import blue.catbird.data.repository.ThreadRepositoryImpl
 import blue.catbird.domain.model.ThreadPost
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.ATProtocolURI
-import com.atproto.core.types.CID
-import com.atproto.core.types.DID
-import com.atproto.core.types.Handle
-import com.atproto.generated.*
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.generated.*
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull

@@ -7,7 +7,7 @@ import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.domain.model.ThreadState
 import blue.catbird.domain.model.ThreadTree
 import blue.catbird.data.repository.ThreadNotFoundException
-import com.atproto.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.ATProtocolURI
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -149,7 +149,7 @@ class ThreadViewModel @Inject constructor(
  */
 private fun ThreadTree.withUpdatedPost(
   uri: String,
-  transform: (com.atproto.generated.AppBskyFeedDefsPostView) -> com.atproto.generated.AppBskyFeedDefsPostView,
+  transform: (blue.catbird.petrel.generated.AppBskyFeedDefsPostView) -> blue.catbird.petrel.generated.AppBskyFeedDefsPostView,
 ): ThreadTree {
   fun updateList(posts: List<blue.catbird.domain.model.ThreadPost>) =
     posts.map { tp ->

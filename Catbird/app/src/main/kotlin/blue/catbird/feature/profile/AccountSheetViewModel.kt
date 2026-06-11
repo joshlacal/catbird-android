@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

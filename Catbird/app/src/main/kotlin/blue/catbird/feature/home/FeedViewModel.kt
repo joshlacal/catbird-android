@@ -7,7 +7,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedState
 import blue.catbird.domain.model.SavedFeed
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

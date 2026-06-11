@@ -16,7 +16,7 @@ import blue.catbird.di.DatabaseProvider
 import blue.catbird.services.mls.MLSAPIClient
 import blue.catbird.services.mls.MLSClient
 import blue.catbird.services.mls.MLSSyncEngine
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay

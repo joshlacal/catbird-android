@@ -1,5 +1,5 @@
 package blue.catbird.services.mls
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 
 import android.content.Context
 import android.util.Log

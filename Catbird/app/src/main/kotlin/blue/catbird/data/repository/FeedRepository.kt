@@ -1,23 +1,23 @@
 package blue.catbird.data.repository
 
 import blue.catbird.domain.model.*
-import com.atproto.client.ATProtoClient
-import com.atproto.core.types.*
-import com.atproto.generated.*
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.*
+import blue.catbird.petrel.generated.*
 // Import aliases to disambiguate standalone types from self-referencing union wrappers.
 // The generated union wrappers (e.g. AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedImagesView)
 // have a `value` property whose type resolves to the wrapper itself (name collision), so we
 // cast through these aliases to reach the actual data-carrying standalone types.
-import com.atproto.generated.AppBskyEmbedImagesView as StandaloneImagesView
-import com.atproto.generated.AppBskyEmbedExternalView as StandaloneExternalView
-import com.atproto.generated.AppBskyEmbedVideoView as StandaloneVideoView
-import com.atproto.generated.AppBskyEmbedRecordView as StandaloneRecordView
-import com.atproto.generated.AppBskyEmbedRecordWithMediaView as StandaloneRecordWithMediaView
-import com.atproto.generated.AppBskyFeedDefsReasonRepost as StandaloneReasonRepost
-import com.atproto.generated.AppBskyEmbedRecordViewRecord as StandaloneRecordViewRecord
-import com.atproto.generated.AppBskyEmbedRecordViewNotFound as StandaloneRecordViewNotFound
-import com.atproto.generated.AppBskyEmbedRecordViewBlocked as StandaloneRecordViewBlocked
-import com.atproto.generated.AppBskyEmbedGalleryView as StandaloneGalleryView
+import blue.catbird.petrel.generated.AppBskyEmbedImagesView as StandaloneImagesView
+import blue.catbird.petrel.generated.AppBskyEmbedExternalView as StandaloneExternalView
+import blue.catbird.petrel.generated.AppBskyEmbedVideoView as StandaloneVideoView
+import blue.catbird.petrel.generated.AppBskyEmbedRecordView as StandaloneRecordView
+import blue.catbird.petrel.generated.AppBskyEmbedRecordWithMediaView as StandaloneRecordWithMediaView
+import blue.catbird.petrel.generated.AppBskyFeedDefsReasonRepost as StandaloneReasonRepost
+import blue.catbird.petrel.generated.AppBskyEmbedRecordViewRecord as StandaloneRecordViewRecord
+import blue.catbird.petrel.generated.AppBskyEmbedRecordViewNotFound as StandaloneRecordViewNotFound
+import blue.catbird.petrel.generated.AppBskyEmbedRecordViewBlocked as StandaloneRecordViewBlocked
+import blue.catbird.petrel.generated.AppBskyEmbedGalleryView as StandaloneGalleryView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.*

@@ -2,7 +2,7 @@ package blue.catbird.di
 
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.repository.ProfileRepository
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent

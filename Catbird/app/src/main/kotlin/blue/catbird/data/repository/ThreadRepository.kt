@@ -1,13 +1,13 @@
 package blue.catbird.data.repository
 
 import blue.catbird.domain.model.*
-import com.atproto.client.ATProtoClient
-import com.atproto.core.types.ATProtocolURI
-import com.atproto.generated.*
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.generated.*
 // The generated Petrel union wrappers have a `value` property whose type resolves to
 // the wrapper itself (name collision), so we cast through this alias to reach the actual
 // standalone ThreadViewPost data class.
-import com.atproto.generated.AppBskyFeedDefsThreadViewPost as StandaloneThreadViewPost
+import blue.catbird.petrel.generated.AppBskyFeedDefsThreadViewPost as StandaloneThreadViewPost
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton

@@ -6,7 +6,7 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.SearchResults
 import blue.catbird.feature.search.TrendingTopic
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull

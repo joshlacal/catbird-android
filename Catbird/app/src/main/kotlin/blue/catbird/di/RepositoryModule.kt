@@ -73,7 +73,7 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideSearchRepository(
-        atProtoClient: com.atproto.client.ATProtoClient
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient
     ): blue.catbird.data.repository.SearchRepository {
         return blue.catbird.data.repository.SearchRepositoryImpl(atProtoClient)
     }
@@ -84,7 +84,7 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideProfileRepository(
-        atProtoClient: com.atproto.client.ATProtoClient,
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
         memberDao: MemberDao
     ): blue.catbird.data.repository.ProfileRepository {
         return blue.catbird.data.repository.ProfileRepositoryImpl(atProtoClient, memberDao)
@@ -97,7 +97,7 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideThreadRepository(
-        atProtoClient: com.atproto.client.ATProtoClient
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient
     ): blue.catbird.data.repository.ThreadRepository {
         return blue.catbird.data.repository.ThreadRepositoryImpl(atProtoClient)
     }
@@ -105,7 +105,7 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideBlueskyConversationRepository(
-        atProtoClient: com.atproto.client.ATProtoClient,
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
         @IoDispatcher ioDispatcher: CoroutineDispatcher
     ): blue.catbird.data.repository.BlueskyConversationRepository {
         return blue.catbird.data.repository.BlueskyConversationRepositoryImpl(
@@ -117,7 +117,7 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideNotificationRepository(
-        atProtoClient: com.atproto.client.ATProtoClient
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient
     ): blue.catbird.data.repository.NotificationRepository {
         return blue.catbird.data.repository.NotificationRepositoryImpl(atProtoClient)
     }
@@ -125,7 +125,7 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideFeedRepository(
-        atProtoClient: com.atproto.client.ATProtoClient
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient
     ): blue.catbird.data.repository.FeedRepository {
         return blue.catbird.data.repository.FeedRepositoryImpl(atProtoClient)
     }
@@ -133,7 +133,7 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideListRepository(
-        atProtoClient: com.atproto.client.ATProtoClient,
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
         sessionManager: blue.catbird.data.auth.SessionManager
     ): blue.catbird.data.repository.ListRepository {
         return blue.catbird.data.repository.ListRepositoryImpl(atProtoClient, sessionManager)
@@ -152,7 +152,7 @@ object RepositoryModule {
     @Singleton
     fun provideAuthRepository(
         @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
-        atProtoClient: com.atproto.client.ATProtoClient,
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
         sessionManager: blue.catbird.data.auth.SessionManager,
         databaseProvider: DatabaseProvider,
         gatewaySessionStore: blue.catbird.data.auth.AndroidGatewaySessionStore,

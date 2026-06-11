@@ -8,14 +8,14 @@ import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.FacetFeature
 import blue.catbird.domain.model.PostImage
 import blue.catbird.domain.model.RichTextFacet
-import com.atproto.client.ATProtoClient
-import com.atproto.core.types.ATIdentifier
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.Blob
-import com.atproto.core.types.CID
-import com.atproto.core.types.Language
-import com.atproto.core.types.NSID
-import com.atproto.generated.*
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.ATIdentifier
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.Blob
+import blue.catbird.petrel.core.types.CID
+import blue.catbird.petrel.core.types.Language
+import blue.catbird.petrel.core.types.NSID
+import blue.catbird.petrel.generated.*
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -161,11 +161,11 @@ class PostingService @Inject constructor(
     val replyRef = draft.replyTo?.let { reply ->
       AppBskyFeedPostReplyRef(
         root = ComAtprotoRepoStrongRef(
-          uri = com.atproto.core.types.ATProtocolURI(reply.rootUri),
+          uri = blue.catbird.petrel.core.types.ATProtocolURI(reply.rootUri),
           cid = CID(reply.rootCid),
         ),
         parent = ComAtprotoRepoStrongRef(
-          uri = com.atproto.core.types.ATProtocolURI(reply.parentUri),
+          uri = blue.catbird.petrel.core.types.ATProtocolURI(reply.parentUri),
           cid = CID(reply.parentCid),
         ),
       )
@@ -185,12 +185,12 @@ class PostingService @Inject constructor(
           when (facet.feature) {
             is FacetFeature.Mention -> AppBskyRichtextFacetFeaturesUnion.Mention(
               AppBskyRichtextFacetMention(
-                did = com.atproto.core.types.DID.parse(facet.feature.did)
+                did = blue.catbird.petrel.core.types.DID.parse(facet.feature.did)
               )
             )
             is FacetFeature.Link -> AppBskyRichtextFacetFeaturesUnion.Link(
               AppBskyRichtextFacetLink(
-                uri = com.atproto.core.types.URI.parse(facet.feature.uri)
+                uri = blue.catbird.petrel.core.types.URI.parse(facet.feature.uri)
               )
             )
             is FacetFeature.Hashtag -> AppBskyRichtextFacetFeaturesUnion.Tag(
@@ -237,7 +237,7 @@ class PostingService @Inject constructor(
           AppBskyEmbedRecordWithMedia(
             record = AppBskyEmbedRecord(
               record = ComAtprotoRepoStrongRef(
-                uri = com.atproto.core.types.ATProtocolURI(draft.quoteTo!!.uri),
+                uri = blue.catbird.petrel.core.types.ATProtocolURI(draft.quoteTo!!.uri),
                 cid = CID(draft.quoteTo!!.cid),
               )
             ),
@@ -256,7 +256,7 @@ class PostingService @Inject constructor(
         AppBskyFeedPostEmbedUnion.Record(
           AppBskyEmbedRecord(
             record = ComAtprotoRepoStrongRef(
-              uri = com.atproto.core.types.ATProtocolURI(draft.quoteTo!!.uri),
+              uri = blue.catbird.petrel.core.types.ATProtocolURI(draft.quoteTo!!.uri),
               cid = CID(draft.quoteTo!!.cid),
             )
           )

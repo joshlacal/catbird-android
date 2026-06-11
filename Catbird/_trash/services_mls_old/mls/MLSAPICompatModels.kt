@@ -1,8 +1,8 @@
 package blue.catbird.services.mls
 
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.ATProtocolURI
-import com.atproto.core.types.DID
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.DID
 
 data class BlueCatbirdMlsGetCommitsCommitMessage(
   val epoch: Int = 0,

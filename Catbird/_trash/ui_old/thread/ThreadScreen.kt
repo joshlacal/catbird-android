@@ -38,7 +38,7 @@ import blue.catbird.ui.theme.CatbirdTextStyles
 import blue.catbird.ui.theme.CatbirdTheme
 import blue.catbird.ui.thread.components.PostContextMenu
 import blue.catbird.ui.thread.components.ThreadConnector
-import com.atproto.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 

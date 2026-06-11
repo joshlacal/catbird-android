@@ -13,7 +13,7 @@ import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.local.db.entity.MemberEntity
-import com.atproto.generated.BlueCatbirdMlsChatCreateConvoMetadataInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCreateConvoMetadataInput
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.util.Date

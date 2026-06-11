@@ -415,7 +415,7 @@ class MLSSyncEngine @Inject constructor(
                 Log.i(TAG, "[Sync] Found ${messages.size} new messages for $conversationId since seq $startingSeq")
 
                 val sortedMessages = messages.sortedWith(
-                    compareBy<com.atproto.generated.BlueCatbirdMlsChatDefsMessageView> { it.epoch }
+                    compareBy<blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsMessageView> { it.epoch }
                         .thenBy { it.seq }
                 )
 
