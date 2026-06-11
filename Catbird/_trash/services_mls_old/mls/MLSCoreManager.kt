@@ -5,7 +5,7 @@ import android.util.Log
 import androidx.room.Room
 import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.services.mls.SecureStorage
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

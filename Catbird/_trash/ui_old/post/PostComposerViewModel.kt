@@ -15,10 +15,10 @@ import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.domain.model.ComposerThreadPost
 import blue.catbird.services.posting.FacetDetector
 import blue.catbird.services.posting.PostingService
-import com.atproto.client.ATProtoClient
-import com.atproto.generated.AppBskyActorDefsProfileViewBasic
-import com.atproto.generated.AppBskyActorSearchActorsTypeaheadParameters
-import com.atproto.generated.searchActorsTypeahead
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
+import blue.catbird.petrel.generated.AppBskyActorSearchActorsTypeaheadParameters
+import blue.catbird.petrel.generated.searchActorsTypeahead
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job

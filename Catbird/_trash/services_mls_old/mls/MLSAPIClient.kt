@@ -1,15 +1,15 @@
 package blue.catbird.services.mls
 
 import android.util.Log
-import com.atproto.client.ATProtoClient
-import com.atproto.client.MlsChatRealtimeMessage
-import com.atproto.client.subscribeEvents
-import com.atproto.generated.*
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.MlsChatRealtimeMessage
+import blue.catbird.petrel.client.subscribeEvents
+import blue.catbird.petrel.generated.*
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
-import com.atproto.core.types.DID
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.Bytes
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.Bytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -2231,7 +2231,7 @@ class MLSAPIClient(
     suspend fun getPost(uri: String): Result<PostEmbed> {
         return try {
             val params = AppBskyFeedGetPostsParameters(
-                uris = listOf(com.atproto.core.types.ATProtocolURI(uri))
+                uris = listOf(blue.catbird.petrel.core.types.ATProtocolURI(uri))
             )
             val response = client.app.bsky.feed.getPosts(params)
             val postView = response.data?.posts?.firstOrNull()
@@ -2261,7 +2261,7 @@ class MLSAPIClient(
             val did = if (handleOrDid.startsWith("did:")) {
                 handleOrDid
             } else {
-                val resolveParams = ComAtprotoIdentityResolveHandleParameters(handle = com.atproto.core.types.Handle(handleOrDid))
+                val resolveParams = ComAtprotoIdentityResolveHandleParameters(handle = blue.catbird.petrel.core.types.Handle(handleOrDid))
                 val resolveResponse = client.com.atproto.identity.resolveHandle(resolveParams)
                 resolveResponse.data?.did?.toString()
                     ?: return Result.failure(Exception("Could not resolve handle: $handleOrDid"))

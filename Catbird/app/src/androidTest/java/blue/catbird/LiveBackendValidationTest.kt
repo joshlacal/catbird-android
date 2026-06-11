@@ -17,7 +17,7 @@ import blue.catbird.di.LiveValidationEntryPoint
 import blue.catbird.services.mls.MLSAPIClient
 import blue.catbird.services.mls.MLSClient
 import blue.catbird.ui.composer.NewConversationViewModel
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

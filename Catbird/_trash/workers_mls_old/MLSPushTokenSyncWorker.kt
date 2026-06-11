@@ -18,7 +18,7 @@ import blue.catbird.services.mls.MLSAPIError
 import blue.catbird.services.mls.MLSClient
 import blue.catbird.services.mls.MLSError
 import blue.catbird.services.notifications.FirebaseMessagingSupport
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 

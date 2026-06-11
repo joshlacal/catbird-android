@@ -3,8 +3,8 @@ package blue.catbird.data.auth
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import com.atproto.auth.gateway.CurrentAccount
-import com.atproto.auth.gateway.GatewaySessionStorage
+import blue.catbird.petrel.auth.gateway.CurrentAccount
+import blue.catbird.petrel.auth.gateway.GatewaySessionStorage
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 

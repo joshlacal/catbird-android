@@ -7,10 +7,10 @@ import android.security.keystore.KeyProperties
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import com.atproto.client.ATProtoClient
-import com.atproto.generated.*
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.Bytes
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.*
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.Bytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable

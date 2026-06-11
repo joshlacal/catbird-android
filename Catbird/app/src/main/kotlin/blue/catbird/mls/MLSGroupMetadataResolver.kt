@@ -2,9 +2,9 @@ package blue.catbird.mls
 
 import android.content.Context
 import android.net.Uri
-import com.atproto.client.ATProtoClient
-import com.atproto.generated.BlueCatbirdMlsChatGetGroupMetadataBlobParameters
-import com.atproto.generated.getGroupMetadataBlob
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupMetadataBlobParameters
+import blue.catbird.petrel.generated.getGroupMetadataBlob
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

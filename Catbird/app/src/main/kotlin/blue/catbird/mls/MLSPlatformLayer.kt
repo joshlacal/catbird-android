@@ -18,44 +18,44 @@ import blue.catbird.data.local.db.entity.PendingLocalDeleteEntity
 import blue.catbird.data.local.db.entity.RecoveryBackoffEntity
 import blue.catbird.data.local.db.entity.RecoveryGlobalStateEntity
 import blue.catbird.data.repository.ProfileRepository
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.Bytes
-import com.atproto.core.types.DID
-import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeInput
-import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
-import com.atproto.generated.BlueCatbirdMlsChatCreateConvoInput
-import com.atproto.generated.BlueCatbirdMlsChatDefsConvoView
-import com.atproto.generated.BlueCatbirdMlsChatGetConvosParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetGroupStateParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
-import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetMessagesParameters
-import com.atproto.generated.BlueCatbirdMlsChatLeaveConvoInput
-import com.atproto.generated.BlueCatbirdMlsChatListDevicesParameters
-import com.atproto.generated.BlueCatbirdMlsChatPublishKeyPackagesInput
-import com.atproto.generated.BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem
-import com.atproto.generated.BlueCatbirdMlsChatRegisterDeviceInput
-import com.atproto.generated.BlueCatbirdMlsChatRegisterDeviceKeyPackageItem
-import com.atproto.generated.BlueCatbirdMlsChatRemoveDeviceInput
-import com.atproto.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
-import com.atproto.generated.BlueCatbirdMlsChatSendMessageInput
-import com.atproto.generated.getConvos
-import com.atproto.generated.getGroupState
-import com.atproto.generated.getKeyPackages
-import com.atproto.generated.getMessages
-import com.atproto.generated.commitGroupChange
-import com.atproto.generated.createConvo
-import com.atproto.generated.leaveConvo
-import com.atproto.generated.listDevices
-import com.atproto.generated.publishKeyPackages
-import com.atproto.generated.registerDevice
-import com.atproto.generated.removeDevice
-import com.atproto.generated.reportRecoveryFailure
-import com.atproto.generated.sendMessage
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.Bytes
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCreateConvoInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetConvosParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupStateParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetMessagesParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatLeaveConvoInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatListDevicesParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceKeyPackageItem
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatRemoveDeviceInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatSendMessageInput
+import blue.catbird.petrel.generated.getConvos
+import blue.catbird.petrel.generated.getGroupState
+import blue.catbird.petrel.generated.getKeyPackages
+import blue.catbird.petrel.generated.getMessages
+import blue.catbird.petrel.generated.commitGroupChange
+import blue.catbird.petrel.generated.createConvo
+import blue.catbird.petrel.generated.leaveConvo
+import blue.catbird.petrel.generated.listDevices
+import blue.catbird.petrel.generated.publishKeyPackages
+import blue.catbird.petrel.generated.registerDevice
+import blue.catbird.petrel.generated.removeDevice
+import blue.catbird.petrel.generated.reportRecoveryFailure
+import blue.catbird.petrel.generated.sendMessage
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import android.util.Base64
@@ -1356,7 +1356,7 @@ class MLSPlatformLayer @Inject constructor(
      * exist first (it updates by DID without inserting).
      */
     private suspend fun upsertConversationFromServerInitial(
-        convo: com.atproto.generated.BlueCatbirdMlsChatDefsConvoView,
+        convo: blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView,
         myDid: String?,
     ) {
         val lastMessageAt = convo.lastMessageAt?.toString()?.toEpochMillisOrNull()?.let { Date(it) }
@@ -1483,7 +1483,7 @@ class MLSPlatformLayer @Inject constructor(
         currentUserDID: String,
         epoch: Long,
         existing: Map<String, MemberEntity>,
-        incoming: List<com.atproto.generated.BlueCatbirdMlsChatDefsMemberView>,
+        incoming: List<blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsMemberView>,
         timestamp: Date,
     ) {
         val incomingByDid = incoming.associateBy { it.userDid.toString() }
@@ -1549,7 +1549,7 @@ class MLSPlatformLayer @Inject constructor(
      * ConversationListScreen binding picks them up without any UI change.
      */
     private suspend fun finalizeConversationDisplay(
-        convo: com.atproto.generated.BlueCatbirdMlsChatDefsConvoView,
+        convo: blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView,
         myDid: String?,
     ) {
         val existing = conversationDao.getConversation(convo.conversationId) ?: return
@@ -1711,7 +1711,7 @@ private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConv
  * Minimal FFI view for when the conversation isn't in the DB yet. Used as
  * a fallback from createConversation before the DB upsert completes.
  */
-private fun com.atproto.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(): FfiConversationView =
+private fun blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(): FfiConversationView =
     FfiConversationView(
         groupId = groupId,
         conversationId = conversationId,

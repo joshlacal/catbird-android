@@ -15,7 +15,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.services.mls.MLSAPIClient
 import blue.catbird.services.mls.MLSClient
 import blue.catbird.services.mls.MLSError
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 

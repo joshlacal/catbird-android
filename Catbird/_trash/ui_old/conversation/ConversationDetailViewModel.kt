@@ -12,11 +12,11 @@ import blue.catbird.services.mls.LinkPreview
 import blue.catbird.services.mls.LinkPreviewService
 import blue.catbird.services.mls.MLSAPIClient
 import blue.catbird.services.mls.MLSEventStreamManager
-import com.atproto.client.MlsChatMessageEvent
-import com.atproto.client.MlsChatReactionEvent
-import com.atproto.client.MlsChatTypingEvent
-import com.atproto.client.MlsChatInfoEvent
-import com.atproto.client.MlsChatReadEvent
+import blue.catbird.petrel.client.MlsChatMessageEvent
+import blue.catbird.petrel.client.MlsChatReactionEvent
+import blue.catbird.petrel.client.MlsChatTypingEvent
+import blue.catbird.petrel.client.MlsChatInfoEvent
+import blue.catbird.petrel.client.MlsChatReadEvent
 import blue.catbird.services.mls.MLSImageCache
 import blue.catbird.services.mls.MLSImageSender
 import blue.catbird.services.mls.MLSSyncEngine

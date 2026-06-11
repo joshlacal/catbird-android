@@ -1,7 +1,7 @@
 package blue.catbird.services.mls
 
 import android.util.Log
-import com.atproto.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolDate
 import java.time.Instant
 import java.util.Date
 import java.util.UUID

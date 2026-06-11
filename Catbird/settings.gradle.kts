@@ -42,5 +42,5 @@ rootProject.name = "Catbird"
 include(":app")
 include(":mlsffi")
 include(":petrel-kotlin")
-project(":petrel-kotlin").projectDir = file("../../Petrel/petrel-kotlin")
+project(":petrel-kotlin").projectDir = file("../../Petrel/kotlin")
 

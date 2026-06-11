@@ -10,23 +10,23 @@ import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.ListWithMembers
 import blue.catbird.domain.model.ListsPage
-import com.atproto.client.ATProtoClient
-import com.atproto.core.types.ATIdentifier
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.ATProtocolURI
-import com.atproto.core.types.NSID
-import com.atproto.generated.AppBskyFeedGetListFeedParameters
-import com.atproto.generated.AppBskyGraphGetListParameters
-import com.atproto.generated.AppBskyGraphGetListsParameters
-import com.atproto.generated.ComAtprotoRepoCreateRecordInput
-import com.atproto.generated.ComAtprotoRepoDeleteRecordInput
-import com.atproto.generated.ComAtprotoRepoPutRecordInput
-import com.atproto.generated.createRecord
-import com.atproto.generated.deleteRecord
-import com.atproto.generated.getList
-import com.atproto.generated.getListFeed
-import com.atproto.generated.getLists
-import com.atproto.generated.putRecord
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.ATIdentifier
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.NSID
+import blue.catbird.petrel.generated.AppBskyFeedGetListFeedParameters
+import blue.catbird.petrel.generated.AppBskyGraphGetListParameters
+import blue.catbird.petrel.generated.AppBskyGraphGetListsParameters
+import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordInput
+import blue.catbird.petrel.generated.ComAtprotoRepoDeleteRecordInput
+import blue.catbird.petrel.generated.ComAtprotoRepoPutRecordInput
+import blue.catbird.petrel.generated.createRecord
+import blue.catbird.petrel.generated.deleteRecord
+import blue.catbird.petrel.generated.getList
+import blue.catbird.petrel.generated.getListFeed
+import blue.catbird.petrel.generated.getLists
+import blue.catbird.petrel.generated.putRecord
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -293,7 +293,7 @@ class ListRepositoryImpl @Inject constructor(
   }
 }
 
-private fun com.atproto.generated.AppBskyGraphDefsListView.toAppList(): AppList = AppList(
+private fun blue.catbird.petrel.generated.AppBskyGraphDefsListView.toAppList(): AppList = AppList(
   uri = uri.value,
   cid = cid.value,
   name = name,
