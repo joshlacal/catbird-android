@@ -2,6 +2,7 @@ package blue.catbird.mls
 
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.blue
 import blue.catbird.petrel.client.MlsChatGroupInfoRefreshRequestedEvent
 import blue.catbird.petrel.client.MlsChatGroupResetEvent
 import blue.catbird.petrel.client.MlsChatInfoEvent
@@ -99,7 +100,7 @@ class MLSEventStream @Inject constructor(
                 var receivedAny = false
                 try {
                     Timber.i("MLSEventStream: connecting (cursor=${cursor?.take(16) ?: "null"}…)")
-                    atProtoClient.blue.catbird.mlschat
+                    atProtoClient.blue.catbird.mlsChat
                         .subscribeEvents(convoIds = null, cursor = cursor)
                         .collect { message ->
                             dispatch(message, scope)

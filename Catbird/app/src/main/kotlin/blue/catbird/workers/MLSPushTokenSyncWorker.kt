@@ -18,6 +18,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.services.notifications.FirebaseMessagingSupport
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.blue
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.core.types.Bytes
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
@@ -76,7 +77,7 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
             ?: throw IllegalStateException("No persisted gateway session for ${session.did}")
         configureDefaultServiceDIDs()
 
-        val response = atProtoClient.blue.catbird.mlschat.registerDevice(
+        val response = atProtoClient.blue.catbird.mlsChat.registerDevice(
             BlueCatbirdMlsChatRegisterDeviceInput(
                 deviceName = deviceName(),
                 deviceUUID = deviceUuid,

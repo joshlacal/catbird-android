@@ -43,4 +43,6 @@ include(":app")
 include(":mlsffi")
 include(":petrel-kotlin")
 project(":petrel-kotlin").projectDir = file("../../Petrel/kotlin")
+include(":petrel-catbird-kotlin")
+project(":petrel-catbird-kotlin").projectDir = file("../../PetrelCatbird/kotlin")
 

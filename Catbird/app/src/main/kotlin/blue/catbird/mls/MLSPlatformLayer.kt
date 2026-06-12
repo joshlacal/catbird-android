@@ -19,6 +19,7 @@ import blue.catbird.data.local.db.entity.RecoveryBackoffEntity
 import blue.catbird.data.local.db.entity.RecoveryGlobalStateEntity
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.blue
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -520,7 +521,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.getConvos(
+        val response = atProtoClient.blue.catbird.mlsChat.getConvos(
             BlueCatbirdMlsChatGetConvosParameters(
                 limit = limit.toInt(),
                 cursor = cursor,
@@ -597,7 +598,7 @@ class MLSPlatformLayer @Inject constructor(
             invite = null,
             currentEpoch = null,
         )
-        val response = atProtoClient.blue.catbird.mlschat.createConvo(input)
+        val response = atProtoClient.blue.catbird.mlsChat.createConvo(input)
         val output = response.data
         if (output == null) {
             Timber.e("createConvo failed: HTTP ${response.responseCode} body=${response.errorBody}")
@@ -631,7 +632,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun leaveConversation(convoId: String) = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.leaveConvo(
+        val response = atProtoClient.blue.catbird.mlsChat.leaveConvo(
             BlueCatbirdMlsChatLeaveConvoInput(
                 convoId = convoId,
                 targetDid = null,
@@ -649,7 +650,7 @@ class MLSPlatformLayer @Inject constructor(
         commitData: ByteArray, welcomeData: ByteArray?,
     ): FfiAddMembersResult = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
+        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
             BlueCatbirdMlsChatCommitGroupChangeInput(
                 convoId = convoId,
                 action = "addMembers",
@@ -682,7 +683,7 @@ class MLSPlatformLayer @Inject constructor(
         // Remove is handled through leaveConvo with targetDid per member. The
         // server consolidates remove semantics there.
         memberDids.forEach { memberDid ->
-            val response = atProtoClient.blue.catbird.mlschat.leaveConvo(
+            val response = atProtoClient.blue.catbird.mlsChat.leaveConvo(
                 BlueCatbirdMlsChatLeaveConvoInput(
                     convoId = convoId,
                     targetDid = DID.parse(memberDid),
@@ -700,7 +701,7 @@ class MLSPlatformLayer @Inject constructor(
         assertNotMain()
         val msgId = UUID.randomUUID().toString()
         val paddedSize = nextPaddedSize(ciphertext.size)
-        val response = atProtoClient.blue.catbird.mlschat.sendMessage(
+        val response = atProtoClient.blue.catbird.mlsChat.sendMessage(
             BlueCatbirdMlsChatSendMessageInput(
                 convoId = convoId,
                 msgId = msgId,
@@ -742,7 +743,7 @@ class MLSPlatformLayer @Inject constructor(
             fromEpoch = fromEpoch,
             toEpoch = toEpoch,
         )
-        val response = atProtoClient.blue.catbird.mlschat.getMessages(
+        val response = atProtoClient.blue.catbird.mlsChat.getMessages(
             BlueCatbirdMlsChatGetMessagesParameters(
                 convoId = convoId,
                 limit = limit.toInt(),
@@ -788,7 +789,7 @@ class MLSPlatformLayer @Inject constructor(
                 "Cannot publish key package before MLS device registration",
             )
         }
-        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "publish",
                 keyPackages = listOf(
@@ -831,7 +832,7 @@ class MLSPlatformLayer @Inject constructor(
         // into repeated ?dids=…&dids=… pairs. (Pre-fix the generator
         // emitted toQueryParams() which dropped arrays outright; we
         // worked around it here with a raw performRequest.)
-        val response = atProtoClient.blue.catbird.mlschat.getKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.getKeyPackages(
             BlueCatbirdMlsChatGetKeyPackagesParameters(
                 dids = dids.map { DID.parse(it) },
                 cipherSuite = null,
@@ -862,7 +863,7 @@ class MLSPlatformLayer @Inject constructor(
             Timber.w("getKeyPackageStats skipped: no registered MLS device UUID")
             return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
         }
-        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "stats",
                 keyPackages = null,
@@ -886,7 +887,7 @@ class MLSPlatformLayer @Inject constructor(
         localHashes: List<String>, deviceId: String,
     ): FfiKeyPackageSyncResult = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "sync",
                 keyPackages = null,
@@ -914,7 +915,7 @@ class MLSPlatformLayer @Inject constructor(
         // Key packages come from the orchestrator already serialized with
         // default cipher suite and a 90-day expiry.
         val expiresAt = ATProtocolDate(nowIsoPlusDays(90))
-        val response = atProtoClient.blue.catbird.mlschat.registerDevice(
+        val response = atProtoClient.blue.catbird.mlsChat.registerDevice(
             BlueCatbirdMlsChatRegisterDeviceInput(
                 deviceName = deviceName,
                 deviceUUID = deviceUuid,
@@ -957,7 +958,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun listDevices(): List<FfiDeviceInfo> = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.listDevices(
+        val response = atProtoClient.blue.catbird.mlsChat.listDevices(
             BlueCatbirdMlsChatListDevicesParameters(deviceId = null)
         )
         val output = response.data
@@ -977,7 +978,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun removeDevice(deviceId: String) = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.removeDevice(
+        val response = atProtoClient.blue.catbird.mlsChat.removeDevice(
             BlueCatbirdMlsChatRemoveDeviceInput(deviceId = deviceId)
         )
         if (response.data == null) {
@@ -990,7 +991,7 @@ class MLSPlatformLayer @Inject constructor(
         assertNotMain()
         // Piggyback onto commitGroupChange with the processExternalCommit
         // action when the orchestrator wants to post a new GroupInfo blob.
-        val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
+        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
             BlueCatbirdMlsChatCommitGroupChangeInput(
                 convoId = convoId,
                 action = "refreshGroupInfo",
@@ -1013,7 +1014,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getGroupInfo(convoId: String): ByteArray = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.getGroupState(
+        val response = atProtoClient.blue.catbird.mlsChat.getGroupState(
             BlueCatbirdMlsChatGetGroupStateParameters(
                 convoId = convoId,
                 include = "groupInfo",
@@ -1066,7 +1067,7 @@ class MLSPlatformLayer @Inject constructor(
      */
     override fun getWelcome(convoId: String): ByteArray = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.getGroupState(
+        val response = atProtoClient.blue.catbird.mlsChat.getGroupState(
             BlueCatbirdMlsChatGetGroupStateParameters(
                 convoId = convoId,
                 include = "welcome",
@@ -1177,7 +1178,7 @@ class MLSPlatformLayer @Inject constructor(
         }
 
         val response = try {
-            atProtoClient.blue.catbird.mlschat.commitGroupChange(
+            atProtoClient.blue.catbird.mlsChat.commitGroupChange(
                 BlueCatbirdMlsChatCommitGroupChangeInput(
                     convoId = convoId,
                     action = "externalCommit",
@@ -1245,7 +1246,7 @@ class MLSPlatformLayer @Inject constructor(
     ) = runBlocking {
         assertNotMain()
         val response = try {
-            atProtoClient.blue.catbird.mlschat.reportRecoveryFailure(
+            atProtoClient.blue.catbird.mlsChat.reportRecoveryFailure(
                 BlueCatbirdMlsChatReportRecoveryFailureInput(
                     convoId = convoId,
                     failureType = failureType,

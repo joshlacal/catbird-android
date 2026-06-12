@@ -3,6 +3,7 @@ package blue.catbird.mls
 import android.content.Context
 import android.net.Uri
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.blue
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupMetadataBlobParameters
 import blue.catbird.petrel.generated.getGroupMetadataBlob
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -156,7 +157,7 @@ class MLSGroupMetadataResolver @Inject constructor(
         metadataVersion: ULong,
     ): GroupMetadataV1Json? {
         val ciphertext = try {
-            val response = atProtoClient.blue.catbird.mlschat.getGroupMetadataBlob(
+            val response = atProtoClient.blue.catbird.mlsChat.getGroupMetadataBlob(
                 BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
                     blobLocator = blobLocator,
                     groupId = groupIdHex,
@@ -211,7 +212,7 @@ class MLSGroupMetadataResolver @Inject constructor(
         metadataVersion: ULong,
     ): String? {
         val ciphertext = try {
-            val response = atProtoClient.blue.catbird.mlschat.getGroupMetadataBlob(
+            val response = atProtoClient.blue.catbird.mlsChat.getGroupMetadataBlob(
                 BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
                     blobLocator = avatarLocator,
                     groupId = groupIdHex,
