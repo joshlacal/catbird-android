@@ -103,12 +103,30 @@ internal class RateLimitedException(
     val body: String,
 ) : Exception("RateLimited: retry after ${retryAfterSeconds}s (scope=$scope)")
 
+/**
+ * Kotlin-side signal for an HTTP 423 `GroupFrozen` response. The server emits
+ * a typed body with `retryAfterSeconds`; Android consumes it so recovery and UI
+ * retry behavior honor the freeze window instead of polling at the generic
+ * 30-second recovery floor.
+ */
+internal class GroupFrozenException(
+    val retryAfterSeconds: Int,
+    val body: String,
+) : Exception("GroupFrozen: retry after ${retryAfterSeconds}s")
+
 @Serializable
 private data class RateLimitedBody(
     val error: String? = null,
     val message: String? = null,
     val retryAfterSeconds: Int? = null,
     val scope: String? = null,
+)
+
+@Serializable
+private data class GroupFrozenBody(
+    val error: String? = null,
+    val message: String? = null,
+    val retryAfterSeconds: Int? = null,
 )
 
 /**
@@ -143,6 +161,27 @@ internal fun parseRateLimitedException(body: String?): RateLimitedException? {
     } catch (e: IllegalArgumentException) {
         Timber.w(e, "parseRateLimitedException: invalid JSON, falling back to 6s default")
         RateLimitedException(retryAfterSeconds = 6, scope = "convo", body = body)
+    }
+}
+
+/**
+ * Best-effort parse of the typed 423 `GroupFrozen` body. Parse failures still
+ * return a conservative default so callers can pause instead of busy-looping.
+ */
+internal fun parseGroupFrozenException(body: String?): GroupFrozenException? {
+    if (body.isNullOrBlank()) return null
+    return try {
+        val parsed = rateLimitJson.decodeFromString(GroupFrozenBody.serializer(), body)
+        GroupFrozenException(
+            retryAfterSeconds = parsed.retryAfterSeconds ?: 300,
+            body = body,
+        )
+    } catch (e: SerializationException) {
+        Timber.w(e, "parseGroupFrozenException: JSON parse failed, falling back to 300s default")
+        GroupFrozenException(retryAfterSeconds = 300, body = body)
+    } catch (e: IllegalArgumentException) {
+        Timber.w(e, "parseGroupFrozenException: invalid JSON, falling back to 300s default")
+        GroupFrozenException(retryAfterSeconds = 300, body = body)
     }
 }
 
@@ -771,7 +810,16 @@ class MLSPlatformLayer @Inject constructor(
         val returnedCursor = output.lastSeq?.toString()
         if (shouldPersistCursor) {
             mlsLastSyncedSeqFromCursor(returnedCursor)?.let { lastSyncedSeq ->
-                conversationDao.updateLastSyncedSeq(convoId, lastSyncedSeq, Date())
+                // N27: fetched/decrypted app rows are ultimately stored through
+                // storeMessage(), but cursor advancement belongs on the same
+                // transactional DAO path used for any fetched-message batch so
+                // we cannot reintroduce split insert/cursor commits.
+                messageDao.insertMessagesAndUpdateLastSyncedSeq(
+                    messages = emptyList(),
+                    conversationID = convoId,
+                    lastSyncedSeq = lastSyncedSeq,
+                    updatedAt = Date(),
+                )
             }
         }
         FfiMessagesPage(envelopes = envelopes, cursor = returnedCursor)

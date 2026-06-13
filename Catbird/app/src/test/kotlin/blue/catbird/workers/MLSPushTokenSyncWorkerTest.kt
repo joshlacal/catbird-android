@@ -1,9 +1,12 @@
 package blue.catbird.workers
 
+import android.os.Build
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
+import blue.catbird.data.settings.MLSPushTokenTerminalFailureNotice
+import blue.catbird.data.settings.SettingsRepository
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -11,9 +14,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
 class MLSPushTokenSyncWorkerTest {
+
+    private lateinit var settingsRepository: SettingsRepository
+
+    @Before
+    fun setUp() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("catbird_settings", 0).edit().clear().commit()
+        settingsRepository = SettingsRepository(context)
+    }
 
     @Test
     fun `input data stores nonblank push token`() {
@@ -83,6 +102,28 @@ class MLSPushTokenSyncWorkerTest {
         assertEquals(
             NetworkType.CONNECTED,
             request.captured.workSpec.constraints.requiredNetworkType,
+        )
+    }
+
+    @Test
+    fun `terminal failure records diagnostic notice before returning failure`() {
+        val result = MLSPushTokenSyncWorker.recordTerminalFailure(
+            settingsRepository = settingsRepository,
+            responseCode = 401,
+            reason = "Unauthorized",
+            attempts = 3,
+            occurredAtMs = 1_700_000_123_000L,
+        )
+
+        assertEquals("Failure", result.javaClass.simpleName)
+        assertEquals(
+            MLSPushTokenTerminalFailureNotice(
+                responseCode = 401,
+                reason = "Unauthorized",
+                attempts = 3,
+                occurredAtMs = 1_700_000_123_000L,
+            ),
+            settingsRepository.mlsPushTokenTerminalFailureNotice,
         )
     }
 }

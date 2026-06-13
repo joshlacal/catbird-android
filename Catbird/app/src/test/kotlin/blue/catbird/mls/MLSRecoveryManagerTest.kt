@@ -105,6 +105,15 @@ class MLSRecoveryManagerTest {
         }
         """.trimIndent()
 
+    private fun groupFrozenBody(retryAfterSeconds: Int) =
+        """
+        {
+          "error": "GroupFrozen",
+          "message": "Conversation temporarily frozen.",
+          "retryAfterSeconds": $retryAfterSeconds
+        }
+        """.trimIndent()
+
     @Test
     fun `runDeferredRecovery passes pendingNewGroupId to handleGroupReset`() = runTest {
         val newGroupIdHex = "deadbeef".repeat(8)
@@ -232,6 +241,58 @@ class MLSRecoveryManagerTest {
                 dao.clearResetPendingAt(
                     conversationID = "convo-1",
                     generation = 9,
+                    updatedAt = any<Date>(),
+                )
+            }
+        }
+
+    @Test
+    fun `runDeferredRecovery keeps reset pending on 423 and retries after parsed groupFrozen retryAfterSeconds`() =
+        runTest {
+            val newGroupIdHex = "cafebabe".repeat(8)
+            val convo = mkConvo(
+                pendingNewGroupId = newGroupIdHex,
+                pendingResetGeneration = 10,
+                lastKnownResetGeneration = 9,
+            )
+            val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
+            var attempts = 0
+            every {
+                orchestrator.handleGroupReset("convo-1", newGroupIdHex, 10)
+            } answers {
+                attempts += 1
+                if (attempts == 1) {
+                    throw OrchestratorBridgeException.ServerException(
+                        423u,
+                        groupFrozenBody(retryAfterSeconds = 7),
+                    )
+                }
+                Unit
+            }
+
+            mgr.runDeferredRecovery()
+
+            assertEquals("initial recovery attempt should run once", 1, attempts)
+            coVerify(exactly = 0) {
+                dao.clearResetPendingAt(
+                    conversationID = any(),
+                    generation = any(),
+                    updatedAt = any<Date>(),
+                )
+            }
+
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertEquals(
+                "typed GroupFrozen retryAfterSeconds=7 should schedule the retry before the 30s fallback",
+                2,
+                attempts,
+            )
+            coVerify {
+                dao.clearResetPendingAt(
+                    conversationID = "convo-1",
+                    generation = 10,
                     updatedAt = any<Date>(),
                 )
             }

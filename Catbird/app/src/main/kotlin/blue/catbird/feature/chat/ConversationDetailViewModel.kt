@@ -17,6 +17,7 @@ import blue.catbird.mls.OrchestratorBridgeException
 import blue.catbird.mls.describe
 import blue.catbird.mls.mlsSystemMessageDisplayText
 import blue.catbird.mls.mlsSystemMessageKeyFromText
+import blue.catbird.mls.parseGroupFrozenException
 import blue.catbird.mls.reasonTagToFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -242,8 +243,14 @@ class ConversationDetailViewModel @Inject constructor(
         return when {
             status == 412 || body.contains("NoKeyPackagesPublished") ->
                 "Your device hasn't published its keys yet. Please wait a few seconds and try again."
-            status == 423 || body.contains("GroupFrozen") ->
-                "This conversation is being repaired. Try again in a few minutes."
+            status == 423 || body.contains("GroupFrozen") -> {
+                val retryAfterSeconds = parseGroupFrozenException(body)?.retryAfterSeconds
+                if (retryAfterSeconds != null) {
+                    "This conversation is being repaired. Try again in ${retryAfterSeconds}s."
+                } else {
+                    "This conversation is being repaired. Try again in a few minutes."
+                }
+            }
             status == 429 || body.contains("RateLimited") -> {
                 val isPerDevice = body.contains("\"device-convo\"")
                 if (isPerDevice) {
