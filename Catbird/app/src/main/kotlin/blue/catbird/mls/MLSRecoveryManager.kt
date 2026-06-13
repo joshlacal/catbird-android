@@ -171,14 +171,19 @@ class MLSRecoveryManager @Inject constructor(
                         // server asked for. Falls back to the regex result
                         // (already in ms via extractRetryAfterMs) when the
                         // body isn't JSON-shaped.
-                        val rateLimited = (e as? OrchestratorBridgeException.ServerException)?.let {
-                            parseRateLimitedException(it.body)
-                        }
-                        val retryAfterSeconds = rateLimited?.retryAfterSeconds
+                        val serverError = e as? OrchestratorBridgeException.ServerException
+                        val groupFrozen = serverError
+                            ?.takeIf { it.status.toInt() == 423 }
+                            ?.let { parseGroupFrozenException(it.body) }
+                        val rateLimited = serverError
+                            ?.takeIf { it.status.toInt() == 429 }
+                            ?.let { parseRateLimitedException(it.body) }
+                        val retryAfterSeconds = groupFrozen?.retryAfterSeconds
+                            ?: rateLimited?.retryAfterSeconds
                             ?: (retryAfterMs / 1000L).toInt().coerceAtLeast(1)
-                        val scope = rateLimited?.scope ?: "convo"
+                        val scope = rateLimited?.scope ?: if (groupFrozen != null) "group-frozen" else "convo"
                         Timber.w(
-                            "Reset recovery rate-limited for ${conversation.conversationID} — " +
+                            "Reset recovery paused for ${conversation.conversationID} — " +
                                 "server asked to wait ${retryAfterSeconds}s scope=$scope. " +
                                 "Leaving RESET_PENDING, scheduling targeted retry.",
                         )
@@ -245,10 +250,10 @@ class MLSRecoveryManager @Inject constructor(
      * milliseconds. Returns null for all other failure modes.
      *
      * Handles three shapes:
-     *   - `OrchestratorBridgeException.ServerException(status=429, body=...)`
-     *     — the typed 429 that surfaces when `commit_group_change` or another
-     *     endpoint returned 429 with a "Retry after N seconds." body
-     *     (mls-ds/.../commit_group_change.rs:797).
+     *   - `OrchestratorBridgeException.ServerException(status=429/423, body=...)`
+     *     — typed RateLimited or GroupFrozen responses from
+     *     `commit_group_change`, preferably with a structured
+     *     `retryAfterSeconds` body.
      *   - `OrchestratorBridgeException.Api(errorMessage="… status 429 …")` —
      *     429 wrapped as a generic API failure (older error path or a
      *     transport-layer rate-limit).
@@ -258,16 +263,38 @@ class MLSRecoveryManager @Inject constructor(
      *     bug back.
      */
     private fun extractRetryAfterMs(e: Throwable): Long? {
+        var statusCode: Int? = null
         val body = when (e) {
-            is OrchestratorBridgeException.ServerException ->
-                if (e.status.toInt() == 429) e.body else return null
+            is OrchestratorBridgeException.ServerException -> {
+                statusCode = e.status.toInt()
+                when (statusCode) {
+                    429, 423 -> e.body
+                    else -> return null
+                }
+            }
             is OrchestratorBridgeException.Api ->
-                if (e.errorMessage.contains("429")) e.errorMessage else return null
+                if (
+                    e.errorMessage.contains("429") ||
+                    e.errorMessage.contains("423") ||
+                    e.errorMessage.contains("RateLimited") ||
+                    e.errorMessage.contains("GroupFrozen")
+                ) e.errorMessage else return null
             else -> {
                 val msg = e.message ?: return null
-                if (!msg.contains("429") && !msg.contains("RateLimited")) return null
+                if (
+                    !msg.contains("429") &&
+                    !msg.contains("423") &&
+                    !msg.contains("RateLimited") &&
+                    !msg.contains("GroupFrozen")
+                ) return null
                 msg
             }
+        }
+        if (statusCode == 423 || body.contains("GroupFrozen")) {
+            parseGroupFrozenException(body)?.let { return it.retryAfterSeconds * 1000L }
+        }
+        if (statusCode == 429 || body.contains("RateLimited")) {
+            parseRateLimitedException(body)?.let { return it.retryAfterSeconds * 1000L }
         }
         val seconds = RETRY_AFTER_REGEX.find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
         return (seconds?.times(1000L) ?: DEFAULT_RETRY_AFTER_MS)

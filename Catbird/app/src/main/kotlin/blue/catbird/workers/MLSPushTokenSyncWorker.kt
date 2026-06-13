@@ -15,6 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import blue.catbird.data.auth.GatewaySessionData
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.services.notifications.FirebaseMessagingSupport
 import blue.catbird.petrel.client.ATProtoClient
@@ -36,6 +37,7 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
     private val sessionManager: SessionManager,
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
+    private val settingsRepository: SettingsRepository,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -57,14 +59,20 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
         val deviceUuid = credentialStore.getDeviceUuid(session.did)
         if (deviceUuid.isNullOrBlank()) {
             Timber.w("Cannot sync MLS push token before MLS device registration")
-            return retryOrFailure()
+            return retryOrTerminalFailure(
+                reason = "MLS device registration missing",
+                responseCode = null,
+            )
         }
 
         return try {
             syncPushToken(session, deviceUuid, pushToken)
         } catch (error: Exception) {
             Timber.e(error, "Failed to synchronize MLS push token")
-            retryOrFailure()
+            retryOrTerminalFailure(
+                reason = error.message ?: error.javaClass.simpleName,
+                responseCode = null,
+            )
         }
     }
 
@@ -88,6 +96,7 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
         )
 
         if (response.data != null) {
+            settingsRepository.clearMlsPushTokenTerminalFailure()
             Timber.i("Synchronized MLS push token for ${session.did.take(16)}...")
             return Result.success()
         }
@@ -96,7 +105,17 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
             "MLS push token sync failed: HTTP ${response.responseCode} " +
                 "body=${response.errorBody}"
         )
-        return if (shouldRetryResponse(response.responseCode)) retryOrFailure() else Result.failure()
+        val reason = "HTTP ${response.responseCode}: ${response.errorBody ?: "empty response"}"
+        return if (shouldRetryResponse(response.responseCode)) {
+            retryOrTerminalFailure(reason = reason, responseCode = response.responseCode)
+        } else {
+            recordTerminalFailure(
+                settingsRepository = settingsRepository,
+                responseCode = response.responseCode,
+                reason = reason,
+                attempts = runAttemptCount + 1,
+            )
+        }
     }
 
     private fun configureDefaultServiceDIDs() {
@@ -104,8 +123,20 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
         atProtoClient.setServiceDID(BSKY_CHAT_DID, "chat.bsky")
     }
 
-    private fun retryOrFailure(): Result =
-        if (runAttemptCount < MAX_RUN_ATTEMPTS) Result.retry() else Result.failure()
+    private fun retryOrTerminalFailure(
+        reason: String,
+        responseCode: Int?,
+    ): Result =
+        if (runAttemptCount < MAX_RUN_ATTEMPTS) {
+            Result.retry()
+        } else {
+            recordTerminalFailure(
+                settingsRepository = settingsRepository,
+                responseCode = responseCode,
+                reason = reason,
+                attempts = runAttemptCount + 1,
+            )
+        }
 
     companion object {
         const val KEY_PUSH_TOKEN = "push_token"
@@ -159,6 +190,26 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
 
         internal fun shouldRetryResponse(responseCode: Int): Boolean =
             responseCode == 0 || responseCode == 408 || responseCode == 429 || responseCode >= 500
+
+        internal fun recordTerminalFailure(
+            settingsRepository: SettingsRepository,
+            responseCode: Int?,
+            reason: String,
+            attempts: Int,
+            occurredAtMs: Long = System.currentTimeMillis(),
+        ): Result {
+            settingsRepository.recordMlsPushTokenTerminalFailure(
+                responseCode = responseCode,
+                reason = reason,
+                attempts = attempts,
+                occurredAtMs = occurredAtMs,
+            )
+            Timber.e(
+                "MLS push token sync terminal failure after $attempts attempts " +
+                    "(responseCode=${responseCode ?: "none"}): $reason",
+            )
+            return Result.failure()
+        }
 
         internal fun deviceName(): String =
             deviceNameFor(Build.MANUFACTURER, Build.MODEL)
