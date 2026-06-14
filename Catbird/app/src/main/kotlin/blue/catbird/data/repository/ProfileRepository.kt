@@ -9,8 +9,8 @@ import blue.catbird.domain.model.FeedReplyRef
 import blue.catbird.domain.model.FollowPage
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
-import com.atproto.client.ATProtoClient
-import com.atproto.generated.*
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.*
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -120,7 +120,7 @@ class ProfileRepositoryImpl @Inject constructor(
         if (isCurrentUser) {
             val response = atProtoClient.app.bsky.feed.getActorLikes(
                 AppBskyFeedGetActorLikesParameters(
-                    actor = com.atproto.core.types.ATIdentifier.parse(actor),
+                    actor = blue.catbird.petrel.core.types.ATIdentifier.parse(actor),
                     limit = 25,
                     cursor = cursor,
                 )
@@ -141,8 +141,8 @@ class ProfileRepositoryImpl @Inject constructor(
         val pdsClient = ATProtoClient(pdsUrl)
         val recordsResponse = pdsClient.com.atproto.repo.listRecords(
             ComAtprotoRepoListRecordsParameters(
-                repo = com.atproto.core.types.ATIdentifier.parse(actor),
-                collection = com.atproto.core.types.NSID.parse("app.bsky.feed.like"),
+                repo = blue.catbird.petrel.core.types.ATIdentifier.parse(actor),
+                collection = blue.catbird.petrel.core.types.NSID.parse("app.bsky.feed.like"),
                 limit = 25,
                 cursor = cursor,
                 reverse = true,
@@ -163,7 +163,7 @@ class ProfileRepositoryImpl @Inject constructor(
         likedUris.chunked(25).forEach { chunk ->
             val postsResponse = atProtoClient.app.bsky.feed.getPosts(
                 AppBskyFeedGetPostsParameters(
-                    uris = chunk.map { com.atproto.core.types.ATProtocolURI(it) }
+                    uris = chunk.map { blue.catbird.petrel.core.types.ATProtocolURI(it) }
                 )
             )
             if (postsResponse.responseCode in 200..299) {
@@ -517,7 +517,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private suspend fun resolveActorPdsUrl(actorDid: String): String {
         val response = atProtoClient.com.atproto.identity.resolveDid(
             ComAtprotoIdentityResolveDidParameters(
-                did = com.atproto.core.types.DID.parse(actorDid)
+                did = blue.catbird.petrel.core.types.DID.parse(actorDid)
             )
         )
         if (response.responseCode !in 200..299) {

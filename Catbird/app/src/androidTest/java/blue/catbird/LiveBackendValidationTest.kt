@@ -10,14 +10,15 @@ import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MessageEntity
-import blue.catbird.data.messaging.MessagingRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.repository.SearchRepository
+import blue.catbird.data.repository.TypeaheadProfile
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.di.LiveValidationEntryPoint
-import blue.catbird.services.mls.MLSAPIClient
-import blue.catbird.services.mls.MLSClient
-import blue.catbird.ui.composer.NewConversationViewModel
-import com.atproto.client.ATProtoClient
+import blue.catbird.feature.chat.NewConversationViewModel
+import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MLSMessageProcessor
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -29,16 +30,17 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Date
 
 @RunWith(AndroidJUnit4::class)
 class LiveBackendValidationTest {
     private lateinit var userDid: String
-    private lateinit var messagingRepository: MessagingRepository
+    private lateinit var messageProcessor: MLSMessageProcessor
     private lateinit var authRepository: AuthRepository
     private lateinit var atProtoClient: ATProtoClient
     private lateinit var profileRepository: ProfileRepository
+    private lateinit var searchRepository: SearchRepository
     private lateinit var mlsClient: MLSClient
-    private lateinit var mlsApiClient: MLSAPIClient
     private lateinit var conversationDao: ConversationDao
     private lateinit var messageDao: MessageDao
 
@@ -55,14 +57,14 @@ class LiveBackendValidationTest {
 
         val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
-            LiveValidationEntryPoint::class.java
+            LiveBackendValidationEntryPoint::class.java
         )
-        messagingRepository = entryPoint.messagingRepository()
+        messageProcessor = entryPoint.messageProcessor()
         authRepository = entryPoint.authRepository()
         atProtoClient = entryPoint.atProtoClient()
         profileRepository = entryPoint.profileRepository()
         mlsClient = entryPoint.mlsClient()
-        mlsApiClient = entryPoint.mlsApiClient()
+        searchRepository = entryPoint.searchRepository()
 
         val callbackUrl = "https://catbird.blue/oauth/callback#session_id=${session.gatewaySessionId}"
         runCatching { authRepository.completeGatewayLogin(callbackUrl) }
@@ -73,7 +75,7 @@ class LiveBackendValidationTest {
                 handle = session.handle
             )
         }
-        mlsClient.configure(mlsApiClient, atProtoClient)
+        mlsClient.ensureContext(userDid)
 
         val database = DatabaseProvider(context).getDatabase(userDid)
         conversationDao = database.conversationDao()
@@ -91,11 +93,12 @@ class LiveBackendValidationTest {
             assertFalse("Healthy conversation unexpectedly requires rejoin", conversation.needsRejoin)
 
             val message = "live-send-${System.currentTimeMillis()}"
-            val sendResult = messagingRepository.sendMessage(
-                userDID = userDid,
-                conversationId = conversation.conversationID,
-                text = message
-            )
+            val sendResult = runCatching {
+                messageProcessor.sendMessage(
+                    conversationId = conversation.conversationID,
+                    text = message
+                )
+            }
 
             if (sendResult.isFailure) {
                 failures += "${conversation.title ?: conversation.conversationID}: ${sendResult.exceptionOrNull()?.message}"
@@ -114,7 +117,7 @@ class LiveBackendValidationTest {
             return@runBlocking
         }
 
-        fail("MessagingRepository.sendMessage failed for all healthy conversations: ${failures.joinToString()}")
+        fail("MLSMessageProcessor.sendMessage failed for all healthy conversations: ${failures.joinToString()}")
     }
 
     @Test
@@ -124,21 +127,19 @@ class LiveBackendValidationTest {
             .toSet()
 
         val viewModel = NewConversationViewModel(
-            messagingRepository = messagingRepository,
-            authRepository = authRepository,
-            profileRepository = profileRepository,
-            savedStateHandle = SavedStateHandle()
+            searchRepository = searchRepository,
+            mlsClient = mlsClient,
+            ioDispatcher = kotlinx.coroutines.Dispatchers.IO
         )
-        viewModel.initialize(userDid)
 
         val uniqueTitle = "Live Validation ${System.currentTimeMillis()}"
-        viewModel.updateTitle(uniqueTitle)
-        viewModel.updateSearchQuery("josh.uno")
+        viewModel.updateGroupName(uniqueTitle)
+        viewModel.updateQuery("josh.uno")
 
-        val selectedDid = waitForSearchResult(viewModel, 20_000)
-        assertNotNull("Expected positive user search results for josh.uno", selectedDid)
+        val selectedProfile = waitForSearchResult(viewModel, 20_000)
+        assertNotNull("Expected positive user search results for josh.uno", selectedProfile)
 
-        viewModel.toggleMember(selectedDid!!)
+        viewModel.selectParticipant(selectedProfile!!)
         viewModel.createConversation()
 
         val createdConversation = waitForCreatedConversation(existingConversationIds, uniqueTitle, 30_000)
@@ -165,15 +166,15 @@ class LiveBackendValidationTest {
     private fun waitForSearchResult(
         viewModel: NewConversationViewModel,
         timeoutMs: Long
-    ): String? {
+    ): TypeaheadProfile? {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val state = viewModel.uiState.value
             if (state.searchResults.isNotEmpty()) {
-                return state.searchResults.first().did
+                return state.searchResults.first()
             }
             if (state.error != null) {
-                throw AssertionError("Search failed: ${state.error.displayMessage}")
+                throw AssertionError("Search failed: ${state.error}")
             }
             Thread.sleep(250)
         }

@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
-import com.atproto.client.ATProtoClient
+import blue.catbird.data.settings.MLSPushTokenTerminalFailureNotice
+import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -18,6 +21,7 @@ data class AccountSheetUiState(
     val displayName: String? = null,
     val avatarUrl: String? = null,
     val isLoggingOut: Boolean = false,
+    val pushTokenTerminalFailureNotice: MLSPushTokenTerminalFailureNotice? = null,
 )
 
 @HiltViewModel
@@ -26,6 +30,7 @@ class AccountSheetViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val sessionManager: SessionManager,
     private val authRepository: AuthRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountSheetUiState())
@@ -33,6 +38,7 @@ class AccountSheetViewModel @Inject constructor(
 
     init {
         hydrate()
+        observePushTokenFailure()
     }
 
     private fun hydrate() {
@@ -61,6 +67,18 @@ class AccountSheetViewModel @Inject constructor(
             authRepository.logout()
             _uiState.value = _uiState.value.copy(isLoggingOut = false)
             onLoggedOut()
+        }
+    }
+
+    fun dismissPushTokenWarning() {
+        settingsRepository.clearMlsPushTokenTerminalFailure()
+    }
+
+    private fun observePushTokenFailure() {
+        viewModelScope.launch {
+            settingsRepository.observeMlsPushTokenTerminalFailure().collect { notice ->
+                _uiState.update { it.copy(pushTokenTerminalFailureNotice = notice) }
+            }
         }
     }
 }

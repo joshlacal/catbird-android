@@ -2,10 +2,10 @@ package blue.catbird.services.posting
 
 import blue.catbird.domain.model.FacetFeature
 import blue.catbird.domain.model.RichTextFacet
-import com.atproto.client.ATProtoClient
-import com.atproto.core.types.Handle
-import com.atproto.generated.ComAtprotoIdentityResolveHandleParameters
-import com.atproto.generated.resolveHandle
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.generated.ComAtprotoIdentityResolveHandleParameters
+import blue.catbird.petrel.generated.resolveHandle
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton

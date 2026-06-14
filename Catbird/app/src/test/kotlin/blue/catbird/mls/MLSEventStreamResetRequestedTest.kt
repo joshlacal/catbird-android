@@ -1,8 +1,8 @@
 package blue.catbird.mls
 
 import blue.catbird.data.local.db.dao.ConversationDao
-import com.atproto.client.ATProtoClient
-import com.atproto.client.MlsChatResetRequestedEvent
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.MlsChatResetRequestedEvent
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk

@@ -1,6 +1,6 @@
 package blue.catbird.domain.model
 
-import com.atproto.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 
 /**
  * A single post within a flattened thread tree.

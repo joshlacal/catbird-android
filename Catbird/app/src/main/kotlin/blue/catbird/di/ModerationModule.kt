@@ -2,7 +2,7 @@ package blue.catbird.di
 
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.ModerationRepositoryImpl
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

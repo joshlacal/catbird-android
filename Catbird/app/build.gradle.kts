@@ -283,6 +283,7 @@ dependencies {
     // Module dependencies
     implementation(project(":mlsffi"))
     implementation(project(":petrel-kotlin"))
+    implementation(project(":petrel-catbird-kotlin"))
 
     // Kotlin
     implementation(libs.kotlin.stdlib)

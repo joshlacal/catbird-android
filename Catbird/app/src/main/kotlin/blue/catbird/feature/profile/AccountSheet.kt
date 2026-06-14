@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.settings.MLSPushTokenTerminalFailureNotice
 import blue.catbird.ui.components.AvatarImage
 import kotlinx.coroutines.launch
 
@@ -109,6 +112,16 @@ fun AccountSheet(
                         onViewProfile(did)
                     },
                 )
+            }
+
+            state.pushTokenTerminalFailureNotice?.let { notice ->
+                item { SectionSpacer() }
+                item {
+                    PushTokenFailureRow(
+                        notice = notice,
+                        onDismiss = viewModel::dismissPushTokenWarning,
+                    )
+                }
             }
 
             item { SectionSpacer() }
@@ -200,6 +213,55 @@ private val advancedGroup = listOf(
     AccountSheetRow.Advanced,
     AccountSheetRow.Diagnostics,
 )
+
+@Composable
+private fun PushTokenFailureRow(
+    notice: MLSPushTokenTerminalFailureNotice,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Messaging notification delivery failed",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = pushTokenFailureSummary(notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            Button(onClick = onDismiss) {
+                Text("Dismiss")
+            }
+        }
+    }
+}
+
+private fun pushTokenFailureSummary(notice: MLSPushTokenTerminalFailureNotice): String {
+    val code = notice.responseCode?.let { "HTTP $it, " } ?: ""
+    return "${code}${notice.reason}. Attempts: ${notice.attempts}."
+}
 
 @Composable
 private fun AccountHeaderRow(

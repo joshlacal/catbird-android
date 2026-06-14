@@ -100,6 +100,31 @@ interface MessageDao {
     suspend fun insertMessages(messages: List<MessageEntity>)
 
     /**
+     * Persist a fetched message batch and advance the per-conversation event
+     * cursor atomically. If either write fails, Room rolls both back so the
+     * next sync replays from the prior cursor.
+     */
+    @Transaction
+    suspend fun insertMessagesAndUpdateLastSyncedSeq(
+        messages: List<MessageEntity>,
+        conversationID: String,
+        lastSyncedSeq: Long,
+        updatedAt: java.util.Date,
+    ) {
+        if (messages.isNotEmpty()) {
+            insertMessages(messages)
+        }
+        updateConversationLastSyncedSeq(conversationID, lastSyncedSeq, updatedAt)
+    }
+
+    @Query("UPDATE conversations SET lastSyncedSeq = :lastSyncedSeq, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    suspend fun updateConversationLastSyncedSeq(
+        conversationID: String,
+        lastSyncedSeq: Long,
+        updatedAt: java.util.Date,
+    )
+
+    /**
      * Update an existing message
      */
     @Update

@@ -34,8 +34,8 @@ fun CatbirdScaffold(
     // Hide bottom bar on login screen
     val showBottomBar = currentRoute != Routes.LOGIN && isAuthenticated
 
-    LaunchedEffect(isAuthenticated) {
-        if (!isAuthenticated && currentRoute != Routes.LOGIN) {
+    LaunchedEffect(isAuthenticated, currentRoute) {
+        if (!isAuthenticated && currentRoute != null && currentRoute != Routes.LOGIN) {
             navController.navigate(Routes.LOGIN) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
