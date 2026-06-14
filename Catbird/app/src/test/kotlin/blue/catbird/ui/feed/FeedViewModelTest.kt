@@ -4,7 +4,7 @@ import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.*
 import blue.catbird.feature.home.FeedViewModel
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers

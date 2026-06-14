@@ -1,8 +1,8 @@
 package blue.catbird.mls
 
 import blue.catbird.data.local.db.dao.ConversationDao
-import com.atproto.client.ATProtoClient
-import com.atproto.client.MlsChatGroupResetEvent
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.MlsChatGroupResetEvent
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi

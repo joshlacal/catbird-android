@@ -10,16 +10,17 @@ import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
-import com.atproto.client.ATProtoClient
-import com.atproto.core.types.Bytes
-import com.atproto.core.types.DID
-import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeInput
-import com.atproto.generated.BlueCatbirdMlsChatPutGroupMetadataBlobInput
-import com.atproto.generated.BlueCatbirdMlsChatPutGroupMetadataBlobParameters
-import com.atproto.generated.BlueCatbirdMlsChatUpdateConvoInput
-import com.atproto.generated.commitGroupChange
-import com.atproto.generated.putGroupMetadataBlob
-import com.atproto.generated.updateConvo
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.blue
+import blue.catbird.petrel.core.types.Bytes
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatUpdateConvoInput
+import blue.catbird.petrel.generated.commitGroupChange
+import blue.catbird.petrel.generated.putGroupMetadataBlob
+import blue.catbird.petrel.generated.updateConvo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -198,7 +199,7 @@ class GroupDetailViewModel @Inject constructor(
                 // 2. Upload ciphertext first. If this fails the commit hasn't been
                 // sent to the DS, so clearing pending leaves us in a clean state.
                 try {
-                    val blobResp = atProtoClient.blue.catbird.mlschat.putGroupMetadataBlob(
+                    val blobResp = atProtoClient.blue.catbird.mlsChat.putGroupMetadataBlob(
                         input = BlueCatbirdMlsChatPutGroupMetadataBlobInput(
                             data = result.metadataBlobCiphertext,
                         ),
@@ -221,7 +222,7 @@ class GroupDetailViewModel @Inject constructor(
 
                 // 3. Submit the commit. Failure here also requires rollback.
                 val commitResp = try {
-                    atProtoClient.blue.catbird.mlschat.commitGroupChange(
+                    atProtoClient.blue.catbird.mlsChat.commitGroupChange(
                         BlueCatbirdMlsChatCommitGroupChangeInput(
                             convoId = conversationId,
                             action = "updateMetadata",
@@ -267,7 +268,7 @@ class GroupDetailViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
-                val response = atProtoClient.blue.catbird.mlschat.updateConvo(
+                val response = atProtoClient.blue.catbird.mlsChat.updateConvo(
                     BlueCatbirdMlsChatUpdateConvoInput(
                         convoId = conversationId,
                         action = action,

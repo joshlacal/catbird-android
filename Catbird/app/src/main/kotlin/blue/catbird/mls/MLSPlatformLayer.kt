@@ -18,44 +18,45 @@ import blue.catbird.data.local.db.entity.PendingLocalDeleteEntity
 import blue.catbird.data.local.db.entity.RecoveryBackoffEntity
 import blue.catbird.data.local.db.entity.RecoveryGlobalStateEntity
 import blue.catbird.data.repository.ProfileRepository
-import com.atproto.client.ATProtoClient
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.blue
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import com.atproto.core.types.ATProtocolDate
-import com.atproto.core.types.Bytes
-import com.atproto.core.types.DID
-import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeInput
-import com.atproto.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
-import com.atproto.generated.BlueCatbirdMlsChatCreateConvoInput
-import com.atproto.generated.BlueCatbirdMlsChatDefsConvoView
-import com.atproto.generated.BlueCatbirdMlsChatGetConvosParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetGroupStateParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
-import com.atproto.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
-import com.atproto.generated.BlueCatbirdMlsChatGetMessagesParameters
-import com.atproto.generated.BlueCatbirdMlsChatLeaveConvoInput
-import com.atproto.generated.BlueCatbirdMlsChatListDevicesParameters
-import com.atproto.generated.BlueCatbirdMlsChatPublishKeyPackagesInput
-import com.atproto.generated.BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem
-import com.atproto.generated.BlueCatbirdMlsChatRegisterDeviceInput
-import com.atproto.generated.BlueCatbirdMlsChatRegisterDeviceKeyPackageItem
-import com.atproto.generated.BlueCatbirdMlsChatRemoveDeviceInput
-import com.atproto.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
-import com.atproto.generated.BlueCatbirdMlsChatSendMessageInput
-import com.atproto.generated.getConvos
-import com.atproto.generated.getGroupState
-import com.atproto.generated.getKeyPackages
-import com.atproto.generated.getMessages
-import com.atproto.generated.commitGroupChange
-import com.atproto.generated.createConvo
-import com.atproto.generated.leaveConvo
-import com.atproto.generated.listDevices
-import com.atproto.generated.publishKeyPackages
-import com.atproto.generated.registerDevice
-import com.atproto.generated.removeDevice
-import com.atproto.generated.reportRecoveryFailure
-import com.atproto.generated.sendMessage
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.Bytes
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatCreateConvoInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetConvosParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupStateParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetMessagesParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatLeaveConvoInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatListDevicesParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceKeyPackageItem
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatRemoveDeviceInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatSendMessageInput
+import blue.catbird.petrel.generated.getConvos
+import blue.catbird.petrel.generated.getGroupState
+import blue.catbird.petrel.generated.getKeyPackages
+import blue.catbird.petrel.generated.getMessages
+import blue.catbird.petrel.generated.commitGroupChange
+import blue.catbird.petrel.generated.createConvo
+import blue.catbird.petrel.generated.leaveConvo
+import blue.catbird.petrel.generated.listDevices
+import blue.catbird.petrel.generated.publishKeyPackages
+import blue.catbird.petrel.generated.registerDevice
+import blue.catbird.petrel.generated.removeDevice
+import blue.catbird.petrel.generated.reportRecoveryFailure
+import blue.catbird.petrel.generated.sendMessage
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import android.util.Base64
@@ -102,12 +103,30 @@ internal class RateLimitedException(
     val body: String,
 ) : Exception("RateLimited: retry after ${retryAfterSeconds}s (scope=$scope)")
 
+/**
+ * Kotlin-side signal for an HTTP 423 `GroupFrozen` response. The server emits
+ * a typed body with `retryAfterSeconds`; Android consumes it so recovery and UI
+ * retry behavior honor the freeze window instead of polling at the generic
+ * 30-second recovery floor.
+ */
+internal class GroupFrozenException(
+    val retryAfterSeconds: Int,
+    val body: String,
+) : Exception("GroupFrozen: retry after ${retryAfterSeconds}s")
+
 @Serializable
 private data class RateLimitedBody(
     val error: String? = null,
     val message: String? = null,
     val retryAfterSeconds: Int? = null,
     val scope: String? = null,
+)
+
+@Serializable
+private data class GroupFrozenBody(
+    val error: String? = null,
+    val message: String? = null,
+    val retryAfterSeconds: Int? = null,
 )
 
 /**
@@ -142,6 +161,27 @@ internal fun parseRateLimitedException(body: String?): RateLimitedException? {
     } catch (e: IllegalArgumentException) {
         Timber.w(e, "parseRateLimitedException: invalid JSON, falling back to 6s default")
         RateLimitedException(retryAfterSeconds = 6, scope = "convo", body = body)
+    }
+}
+
+/**
+ * Best-effort parse of the typed 423 `GroupFrozen` body. Parse failures still
+ * return a conservative default so callers can pause instead of busy-looping.
+ */
+internal fun parseGroupFrozenException(body: String?): GroupFrozenException? {
+    if (body.isNullOrBlank()) return null
+    return try {
+        val parsed = rateLimitJson.decodeFromString(GroupFrozenBody.serializer(), body)
+        GroupFrozenException(
+            retryAfterSeconds = parsed.retryAfterSeconds ?: 300,
+            body = body,
+        )
+    } catch (e: SerializationException) {
+        Timber.w(e, "parseGroupFrozenException: JSON parse failed, falling back to 300s default")
+        GroupFrozenException(retryAfterSeconds = 300, body = body)
+    } catch (e: IllegalArgumentException) {
+        Timber.w(e, "parseGroupFrozenException: invalid JSON, falling back to 300s default")
+        GroupFrozenException(retryAfterSeconds = 300, body = body)
     }
 }
 
@@ -520,7 +560,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.getConvos(
+        val response = atProtoClient.blue.catbird.mlsChat.getConvos(
             BlueCatbirdMlsChatGetConvosParameters(
                 limit = limit.toInt(),
                 cursor = cursor,
@@ -597,7 +637,7 @@ class MLSPlatformLayer @Inject constructor(
             invite = null,
             currentEpoch = null,
         )
-        val response = atProtoClient.blue.catbird.mlschat.createConvo(input)
+        val response = atProtoClient.blue.catbird.mlsChat.createConvo(input)
         val output = response.data
         if (output == null) {
             Timber.e("createConvo failed: HTTP ${response.responseCode} body=${response.errorBody}")
@@ -631,7 +671,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun leaveConversation(convoId: String) = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.leaveConvo(
+        val response = atProtoClient.blue.catbird.mlsChat.leaveConvo(
             BlueCatbirdMlsChatLeaveConvoInput(
                 convoId = convoId,
                 targetDid = null,
@@ -649,7 +689,7 @@ class MLSPlatformLayer @Inject constructor(
         commitData: ByteArray, welcomeData: ByteArray?,
     ): FfiAddMembersResult = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
+        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
             BlueCatbirdMlsChatCommitGroupChangeInput(
                 convoId = convoId,
                 action = "addMembers",
@@ -682,7 +722,7 @@ class MLSPlatformLayer @Inject constructor(
         // Remove is handled through leaveConvo with targetDid per member. The
         // server consolidates remove semantics there.
         memberDids.forEach { memberDid ->
-            val response = atProtoClient.blue.catbird.mlschat.leaveConvo(
+            val response = atProtoClient.blue.catbird.mlsChat.leaveConvo(
                 BlueCatbirdMlsChatLeaveConvoInput(
                     convoId = convoId,
                     targetDid = DID.parse(memberDid),
@@ -700,7 +740,7 @@ class MLSPlatformLayer @Inject constructor(
         assertNotMain()
         val msgId = UUID.randomUUID().toString()
         val paddedSize = nextPaddedSize(ciphertext.size)
-        val response = atProtoClient.blue.catbird.mlschat.sendMessage(
+        val response = atProtoClient.blue.catbird.mlsChat.sendMessage(
             BlueCatbirdMlsChatSendMessageInput(
                 convoId = convoId,
                 msgId = msgId,
@@ -742,7 +782,7 @@ class MLSPlatformLayer @Inject constructor(
             fromEpoch = fromEpoch,
             toEpoch = toEpoch,
         )
-        val response = atProtoClient.blue.catbird.mlschat.getMessages(
+        val response = atProtoClient.blue.catbird.mlsChat.getMessages(
             BlueCatbirdMlsChatGetMessagesParameters(
                 convoId = convoId,
                 limit = limit.toInt(),
@@ -770,7 +810,16 @@ class MLSPlatformLayer @Inject constructor(
         val returnedCursor = output.lastSeq?.toString()
         if (shouldPersistCursor) {
             mlsLastSyncedSeqFromCursor(returnedCursor)?.let { lastSyncedSeq ->
-                conversationDao.updateLastSyncedSeq(convoId, lastSyncedSeq, Date())
+                // N27: fetched/decrypted app rows are ultimately stored through
+                // storeMessage(), but cursor advancement belongs on the same
+                // transactional DAO path used for any fetched-message batch so
+                // we cannot reintroduce split insert/cursor commits.
+                messageDao.insertMessagesAndUpdateLastSyncedSeq(
+                    messages = emptyList(),
+                    conversationID = convoId,
+                    lastSyncedSeq = lastSyncedSeq,
+                    updatedAt = Date(),
+                )
             }
         }
         FfiMessagesPage(envelopes = envelopes, cursor = returnedCursor)
@@ -788,7 +837,7 @@ class MLSPlatformLayer @Inject constructor(
                 "Cannot publish key package before MLS device registration",
             )
         }
-        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "publish",
                 keyPackages = listOf(
@@ -831,7 +880,7 @@ class MLSPlatformLayer @Inject constructor(
         // into repeated ?dids=…&dids=… pairs. (Pre-fix the generator
         // emitted toQueryParams() which dropped arrays outright; we
         // worked around it here with a raw performRequest.)
-        val response = atProtoClient.blue.catbird.mlschat.getKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.getKeyPackages(
             BlueCatbirdMlsChatGetKeyPackagesParameters(
                 dids = dids.map { DID.parse(it) },
                 cipherSuite = null,
@@ -862,7 +911,7 @@ class MLSPlatformLayer @Inject constructor(
             Timber.w("getKeyPackageStats skipped: no registered MLS device UUID")
             return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
         }
-        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "stats",
                 keyPackages = null,
@@ -886,7 +935,7 @@ class MLSPlatformLayer @Inject constructor(
         localHashes: List<String>, deviceId: String,
     ): FfiKeyPackageSyncResult = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.publishKeyPackages(
+        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
             BlueCatbirdMlsChatPublishKeyPackagesInput(
                 action = "sync",
                 keyPackages = null,
@@ -914,7 +963,7 @@ class MLSPlatformLayer @Inject constructor(
         // Key packages come from the orchestrator already serialized with
         // default cipher suite and a 90-day expiry.
         val expiresAt = ATProtocolDate(nowIsoPlusDays(90))
-        val response = atProtoClient.blue.catbird.mlschat.registerDevice(
+        val response = atProtoClient.blue.catbird.mlsChat.registerDevice(
             BlueCatbirdMlsChatRegisterDeviceInput(
                 deviceName = deviceName,
                 deviceUUID = deviceUuid,
@@ -957,7 +1006,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun listDevices(): List<FfiDeviceInfo> = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.listDevices(
+        val response = atProtoClient.blue.catbird.mlsChat.listDevices(
             BlueCatbirdMlsChatListDevicesParameters(deviceId = null)
         )
         val output = response.data
@@ -977,7 +1026,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun removeDevice(deviceId: String) = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.removeDevice(
+        val response = atProtoClient.blue.catbird.mlsChat.removeDevice(
             BlueCatbirdMlsChatRemoveDeviceInput(deviceId = deviceId)
         )
         if (response.data == null) {
@@ -990,7 +1039,7 @@ class MLSPlatformLayer @Inject constructor(
         assertNotMain()
         // Piggyback onto commitGroupChange with the processExternalCommit
         // action when the orchestrator wants to post a new GroupInfo blob.
-        val response = atProtoClient.blue.catbird.mlschat.commitGroupChange(
+        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
             BlueCatbirdMlsChatCommitGroupChangeInput(
                 convoId = convoId,
                 action = "refreshGroupInfo",
@@ -1013,7 +1062,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getGroupInfo(convoId: String): ByteArray = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.getGroupState(
+        val response = atProtoClient.blue.catbird.mlsChat.getGroupState(
             BlueCatbirdMlsChatGetGroupStateParameters(
                 convoId = convoId,
                 include = "groupInfo",
@@ -1066,7 +1115,7 @@ class MLSPlatformLayer @Inject constructor(
      */
     override fun getWelcome(convoId: String): ByteArray = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlschat.getGroupState(
+        val response = atProtoClient.blue.catbird.mlsChat.getGroupState(
             BlueCatbirdMlsChatGetGroupStateParameters(
                 convoId = convoId,
                 include = "welcome",
@@ -1177,7 +1226,7 @@ class MLSPlatformLayer @Inject constructor(
         }
 
         val response = try {
-            atProtoClient.blue.catbird.mlschat.commitGroupChange(
+            atProtoClient.blue.catbird.mlsChat.commitGroupChange(
                 BlueCatbirdMlsChatCommitGroupChangeInput(
                     convoId = convoId,
                     action = "externalCommit",
@@ -1245,7 +1294,7 @@ class MLSPlatformLayer @Inject constructor(
     ) = runBlocking {
         assertNotMain()
         val response = try {
-            atProtoClient.blue.catbird.mlschat.reportRecoveryFailure(
+            atProtoClient.blue.catbird.mlsChat.reportRecoveryFailure(
                 BlueCatbirdMlsChatReportRecoveryFailureInput(
                     convoId = convoId,
                     failureType = failureType,
@@ -1356,7 +1405,7 @@ class MLSPlatformLayer @Inject constructor(
      * exist first (it updates by DID without inserting).
      */
     private suspend fun upsertConversationFromServerInitial(
-        convo: com.atproto.generated.BlueCatbirdMlsChatDefsConvoView,
+        convo: blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView,
         myDid: String?,
     ) {
         val lastMessageAt = convo.lastMessageAt?.toString()?.toEpochMillisOrNull()?.let { Date(it) }
@@ -1483,7 +1532,7 @@ class MLSPlatformLayer @Inject constructor(
         currentUserDID: String,
         epoch: Long,
         existing: Map<String, MemberEntity>,
-        incoming: List<com.atproto.generated.BlueCatbirdMlsChatDefsMemberView>,
+        incoming: List<blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsMemberView>,
         timestamp: Date,
     ) {
         val incomingByDid = incoming.associateBy { it.userDid.toString() }
@@ -1549,7 +1598,7 @@ class MLSPlatformLayer @Inject constructor(
      * ConversationListScreen binding picks them up without any UI change.
      */
     private suspend fun finalizeConversationDisplay(
-        convo: com.atproto.generated.BlueCatbirdMlsChatDefsConvoView,
+        convo: blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView,
         myDid: String?,
     ) {
         val existing = conversationDao.getConversation(convo.conversationId) ?: return
@@ -1711,7 +1760,7 @@ private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConv
  * Minimal FFI view for when the conversation isn't in the DB yet. Used as
  * a fallback from createConversation before the DB upsert completes.
  */
-private fun com.atproto.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(): FfiConversationView =
+private fun blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(): FfiConversationView =
     FfiConversationView(
         groupId = groupId,
         conversationId = conversationId,

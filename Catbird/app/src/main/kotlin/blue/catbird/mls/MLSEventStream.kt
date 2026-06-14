@@ -1,20 +1,21 @@
 package blue.catbird.mls
 
 import blue.catbird.data.local.db.dao.ConversationDao
-import com.atproto.client.ATProtoClient
-import com.atproto.client.MlsChatGroupInfoRefreshRequestedEvent
-import com.atproto.client.MlsChatGroupResetEvent
-import com.atproto.client.MlsChatInfoEvent
-import com.atproto.client.MlsChatMembershipChangeEvent
-import com.atproto.client.MlsChatMessageEvent
-import com.atproto.client.MlsChatNewDeviceEvent
-import com.atproto.client.MlsChatReactionEvent
-import com.atproto.client.MlsChatReadditionRequestedEvent
-import com.atproto.client.MlsChatReadEvent
-import com.atproto.client.MlsChatRealtimeMessage
-import com.atproto.client.MlsChatResetRequestedEvent
-import com.atproto.client.MlsChatTypingEvent
-import com.atproto.client.subscribeEvents
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.blue
+import blue.catbird.petrel.client.MlsChatGroupInfoRefreshRequestedEvent
+import blue.catbird.petrel.client.MlsChatGroupResetEvent
+import blue.catbird.petrel.client.MlsChatInfoEvent
+import blue.catbird.petrel.client.MlsChatMembershipChangeEvent
+import blue.catbird.petrel.client.MlsChatMessageEvent
+import blue.catbird.petrel.client.MlsChatNewDeviceEvent
+import blue.catbird.petrel.client.MlsChatReactionEvent
+import blue.catbird.petrel.client.MlsChatReadditionRequestedEvent
+import blue.catbird.petrel.client.MlsChatReadEvent
+import blue.catbird.petrel.client.MlsChatRealtimeMessage
+import blue.catbird.petrel.client.MlsChatResetRequestedEvent
+import blue.catbird.petrel.client.MlsChatTypingEvent
+import blue.catbird.petrel.client.subscribeEvents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +100,7 @@ class MLSEventStream @Inject constructor(
                 var receivedAny = false
                 try {
                     Timber.i("MLSEventStream: connecting (cursor=${cursor?.take(16) ?: "null"}…)")
-                    atProtoClient.blue.catbird.mlschat
+                    atProtoClient.blue.catbird.mlsChat
                         .subscribeEvents(convoIds = null, cursor = cursor)
                         .collect { message ->
                             dispatch(message, scope)

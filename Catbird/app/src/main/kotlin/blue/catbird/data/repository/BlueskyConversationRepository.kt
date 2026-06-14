@@ -5,9 +5,9 @@ import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ConvoPage
 import blue.catbird.domain.model.MessagePage
-import com.atproto.client.ATProtoClient
-import com.atproto.core.types.DID
-import com.atproto.generated.*
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.generated.*
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -267,7 +267,7 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
   }
 
   private fun mapMessageView(
-    msg: com.atproto.generated.ChatBskyConvoDefsMessageView,
+    msg: blue.catbird.petrel.generated.ChatBskyConvoDefsMessageView,
     myDid: String?,
     isFromMe: Boolean? = null,
   ): BlueskyMessage = BlueskyMessage(
@@ -280,7 +280,7 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
   )
 
   private fun mapDeletedMessageView(
-    msg: com.atproto.generated.ChatBskyConvoDefsDeletedMessageView,
+    msg: blue.catbird.petrel.generated.ChatBskyConvoDefsDeletedMessageView,
     myDid: String?,
   ): BlueskyMessage = BlueskyMessage(
     id = msg.id,

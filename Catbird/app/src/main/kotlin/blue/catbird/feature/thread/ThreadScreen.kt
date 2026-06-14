@@ -52,7 +52,7 @@ import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostEmbed
 import blue.catbird.theme.accentTextColor
-import com.atproto.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive

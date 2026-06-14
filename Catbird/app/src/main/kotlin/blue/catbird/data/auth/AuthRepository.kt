@@ -6,16 +6,16 @@ import android.util.Log
 import blue.catbird.BuildConfig
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.MLSSessionLifecycleEntryPoint
-import com.atproto.auth.OAuthConfig
-import com.atproto.auth.oauth.SessionState
-import com.atproto.auth.token.TokenRefreshResult
-import com.atproto.client.AuthMode
-import com.atproto.client.ATProtoClient
-import com.atproto.client.gatewayHandleCallback
-import com.atproto.client.gatewayLogoutViaStrategy
-import com.atproto.client.gatewayRestoreSession
-import com.atproto.client.gatewayStartOAuthFlow
-import com.atproto.client.gatewayStrategy
+import blue.catbird.petrel.auth.OAuthConfig
+import blue.catbird.petrel.auth.oauth.SessionState
+import blue.catbird.petrel.auth.token.TokenRefreshResult
+import blue.catbird.petrel.client.AuthMode
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.gatewayHandleCallback
+import blue.catbird.petrel.client.gatewayLogoutViaStrategy
+import blue.catbird.petrel.client.gatewayRestoreSession
+import blue.catbird.petrel.client.gatewayStartOAuthFlow
+import blue.catbird.petrel.client.gatewayStrategy
 import dagger.hilt.EntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.InstallIn
@@ -30,7 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Repository for handling Authentication and initializing the MLS Core stack.
  *
  * Supports both gateway-based authentication (current production flow) and
- * full OAuth 2.0 with PKCE via Petrel's [com.atproto.auth.oauth.AuthenticationService].
+ * full OAuth 2.0 with PKCE via Petrel's [blue.catbird.petrel.auth.oauth.AuthenticationService].
  */
 class AuthRepository(
     private val context: Context,
