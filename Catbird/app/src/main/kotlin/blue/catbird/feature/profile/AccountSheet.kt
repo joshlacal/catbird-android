@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
@@ -175,6 +176,7 @@ enum class AccountSheetRow(
 ) {
     Account("Account", Icons.Outlined.Person),
     PrivacySecurity("Privacy & Security", Icons.Outlined.Shield),
+    Devices("Devices", Icons.Outlined.Devices),
     Moderation("Moderation", Icons.Outlined.Policy),
     ContentMedia("Content & Media", Icons.Outlined.Tune),
     DataBackup("Data & Backup", Icons.Outlined.CloudSync),
@@ -190,6 +192,7 @@ enum class AccountSheetRow(
 private val settingsGroup = listOf(
     AccountSheetRow.Account,
     AccountSheetRow.PrivacySecurity,
+    AccountSheetRow.Devices,
     AccountSheetRow.Moderation,
     AccountSheetRow.ContentMedia,
     AccountSheetRow.DataBackup,

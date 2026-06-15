@@ -38,6 +38,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.feature.profile.AccountSheet
+import blue.catbird.feature.profile.AccountSheetRow
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
@@ -49,6 +50,7 @@ fun FeedScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onOpenOwnProfile: (String) -> Unit = onAuthorClick,
+    onOpenDeviceManagement: () -> Unit = {},
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -198,6 +200,12 @@ fun FeedScreen(
             onLoggedOut = {
                 // MainActivity observes authState — flipping to Unauthenticated
                 // will rebuild the NavHost with Routes.LOGIN as start destination.
+            },
+            onRowSelected = { row ->
+                when (row) {
+                    AccountSheetRow.Devices -> onOpenDeviceManagement()
+                    else -> Unit
+                }
             },
         )
     }
