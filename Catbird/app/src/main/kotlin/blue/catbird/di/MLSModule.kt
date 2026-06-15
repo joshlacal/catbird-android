@@ -6,6 +6,8 @@ import blue.catbird.mls.ConvoSnapshot
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSGraphBlockPublisher
 import blue.catbird.mls.MLSGroupEnumerator
+import blue.catbird.feature.settings.DeviceManagementGateway
+import blue.catbird.feature.settings.MlsDeviceManagementGateway
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -33,6 +35,12 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object MLSModule {
+
+    @Provides
+    @Singleton
+    fun provideDeviceManagementGateway(
+        gateway: MlsDeviceManagementGateway,
+    ): DeviceManagementGateway = gateway
 
     /**
      * Adapts [MLSClient] + its CatbirdClientBridge to the narrow

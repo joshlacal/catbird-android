@@ -29,6 +29,7 @@ import blue.catbird.feature.profile.FollowListKind
 import blue.catbird.feature.profile.FollowListScreen
 import blue.catbird.feature.profile.ProfileScreen
 import blue.catbird.feature.search.SearchScreen
+import blue.catbird.feature.settings.DeviceManagementScreen
 import blue.catbird.feature.thread.ThreadScreen
 
 @Composable
@@ -51,6 +52,9 @@ fun CatbirdNavHost(
                 },
                 onAuthorClick = { did ->
                     navController.navigate(Routes.profile(did))
+                },
+                onOpenDeviceManagement = {
+                    navController.navigate(Routes.DEVICE_MANAGEMENT)
                 },
             )
         }
@@ -221,6 +225,12 @@ fun CatbirdNavHost(
                 onPosted = { uri ->
                     navController.popBackStack()
                 },
+            )
+        }
+
+        composable(Routes.DEVICE_MANAGEMENT) {
+            DeviceManagementScreen(
+                onBack = { navController.popBackStack() },
             )
         }
     }

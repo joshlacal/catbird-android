@@ -25,6 +25,7 @@ object Routes {
     const val MEMBER_HISTORY = "member_history/{conversationId}"
     const val POST_COMPOSER = "post_composer"
     const val FEED_PICKER = "feed_picker"
+    const val DEVICE_MANAGEMENT = "settings/devices"
 
     // Builders
     fun thread(postUri: String) = "thread/${URLEncoder.encode(postUri, "UTF-8")}"

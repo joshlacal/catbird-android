@@ -57,6 +57,7 @@ class NavigationTest {
       Routes.MEMBER_HISTORY,
       Routes.NEW_CONVERSATION,
       Routes.POST_COMPOSER,
+      Routes.DEVICE_MANAGEMENT,
     )
     for (detailRoute in detailRoutes) {
       assertFalse(
@@ -168,6 +169,11 @@ class NavigationTest {
   @Test
   fun `POST_COMPOSER is a bare route`() {
     assertEquals("post_composer", Routes.POST_COMPOSER)
+  }
+
+  @Test
+  fun `DEVICE_MANAGEMENT is a bare route`() {
+    assertEquals("settings/devices", Routes.DEVICE_MANAGEMENT)
   }
 
   @Ignore("Composer reply route params removed in Apr 2026 rebuild; Routes.POST_COMPOSER takes no arguments — 2026-06-09, N12")
