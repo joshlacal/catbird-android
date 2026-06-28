@@ -715,6 +715,42 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
+    override fun addMembersWithIdempotency(
+        convoId: String, memberDids: List<String>,
+        commitData: ByteArray, welcomeData: ByteArray?,
+        idempotencyKey: String,
+    ): FfiAddMembersResult = runBlocking {
+        assertNotMain()
+        // Mirrors addMembers, but forwards the caller-supplied idempotency key
+        // (used by the DS to mark a pending Welcome-reissue request answered)
+        // instead of minting a fresh one. Matches the iOS adapter
+        // (MLSOrchestratorAPIAdapter.addMembersWithIdempotency).
+        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
+            BlueCatbirdMlsChatCommitGroupChangeInput(
+                convoId = convoId,
+                action = "addMembers",
+                memberDids = memberDids.map { DID.parse(it) },
+                commit = Bytes(commitData),
+                welcome = welcomeData?.let { Bytes(it) },
+                groupInfo = null,
+                keyPackageHashes = null,
+                deviceId = null,
+                pendingAdditionId = null,
+                idempotencyKey = idempotencyKey,
+                confirmationTag = null,
+            )
+        )
+        val out = response.data
+        if (out == null) {
+            Timber.e("commitGroupChange(addMembersWithIdempotency) failed: HTTP ${response.responseCode} body=${response.errorBody}")
+            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL)
+        }
+        FfiAddMembersResult(
+            success = out.success,
+            newEpoch = out.newEpoch?.toULong() ?: 0uL,
+        )
+    }
+
     override fun removeMembers(
         convoId: String, memberDids: List<String>, commitData: ByteArray,
     ) = runBlocking {
@@ -827,9 +863,15 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun publishKeyPackage(
         keyPackage: ByteArray, cipherSuite: String, expiresAt: String,
+        deviceId: String?,
     ) = runBlocking {
         assertNotMain()
-        val deviceUuid = currentDeviceUuidOrNull()
+        // Rust owns the device identity and hands us the deviceId to scope this
+        // publish (the server rejects an unscoped publish with 403 for a fresh
+        // device). Prefer the Rust-resolved deviceId; fall back to the locally
+        // registered UUID for older call paths that pass null. Mirrors the iOS
+        // adapter (MLSOrchestratorAPIAdapter.publishKeyPackage).
+        val deviceUuid = deviceId?.takeUnless { it.isBlank() } ?: currentDeviceUuidOrNull()
         if (deviceUuid.isNullOrBlank()) {
             Timber.e("publishKeyPackages skipped: no registered MLS device UUID")
             throw OrchestratorBridgeException.ServerException(
@@ -1387,6 +1429,14 @@ class MLSPlatformLayer @Inject constructor(
     override fun clearAll(userDid: String) {
         assertNotMain()
         credentialStore.clearAll(userDid)
+    }
+
+    override fun getAuthorizedDeviceKeys(userDid: String): List<ByteArray>? {
+        // No authorized-device-key resolver is wired on Android yet, so report
+        // "unknown" (null) and let Rust fall back to its default handling.
+        // Mirrors the iOS adapter (MLSOrchestratorCredentialAdapter
+        // .getAuthorizedDeviceKeys), which returns nil when no resolver is set.
+        return null
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────
