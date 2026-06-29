@@ -777,9 +777,10 @@ class MLSPlatformLayer @Inject constructor(
         Unit
     }
 
-    override fun sendMessage(convoId: String, ciphertext: ByteArray, epoch: ULong) = runBlocking {
+    override fun sendMessage(
+        convoId: String, ciphertext: ByteArray, epoch: ULong, msgId: String,
+    ): FfiSendMessageResponse = runBlocking {
         assertNotMain()
-        val msgId = UUID.randomUUID().toString()
         val paddedSize = nextPaddedSize(ciphertext.size)
         val response = atProtoClient.blue.catbird.mlsChat.sendMessage(
             BlueCatbirdMlsChatSendMessageInput(
@@ -795,10 +796,15 @@ class MLSPlatformLayer @Inject constructor(
                 confirmationTag = null,
             )
         )
-        if (response.data == null) {
-            Timber.e("sendMessage failed: HTTP ${response.responseCode} body=${response.errorBody}")
-        }
-        Unit
+        val data = response.data
+            ?: throw OrchestratorBridgeException.Api(
+                "sendMessage failed: HTTP ${response.responseCode} body=${response.errorBody}"
+            )
+        FfiSendMessageResponse(
+            messageId = data.messageId,
+            seq = data.seq.toULong(),
+            epoch = data.epoch.toULong(),
+        )
     }
 
     override fun getMessages(
