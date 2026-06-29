@@ -31,6 +31,7 @@ import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPacka
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatCreateConvoInput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetConvosParameters
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupMetadataBlobParameters
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupStateParameters
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
@@ -38,6 +39,8 @@ import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetMessagesParameters
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatLeaveConvoInput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatListDevicesParameters
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobParameters
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceKeyPackageItem
@@ -45,7 +48,9 @@ import blue.catbird.petrel.generated.BlueCatbirdMlsChatRemoveDeviceInput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatSendMessageInput
 import blue.catbird.petrel.generated.getConvos
+import blue.catbird.petrel.generated.getGroupMetadataBlob
 import blue.catbird.petrel.generated.getGroupState
+import blue.catbird.petrel.generated.putGroupMetadataBlob
 import blue.catbird.petrel.generated.getKeyPackages
 import blue.catbird.petrel.generated.getMessages
 import blue.catbird.petrel.generated.commitGroupChange
@@ -1382,6 +1387,126 @@ class MLSPlatformLayer @Inject constructor(
             }
         }
         Unit
+    }
+
+    /**
+     * Upload an encrypted group metadata (or avatar) blob to the server.
+     *
+     * Called by the orchestrator after sealing a metadata blob at a new
+     * epoch. The server stores opaque ciphertext keyed by the
+     * client-generated [blobLocator] (which doubles as the idempotency
+     * key) — it never sees plaintext. Mirrors the fetch path in
+     * `MLSGroupMetadataResolver` but in the write direction.
+     *
+     * Error contract: any non-2xx surfaces as
+     * `OrchestratorBridgeException.ServerException` so the orchestrator
+     * can retry/observe the failure.
+     */
+    override fun putGroupMetadataBlob(
+        convoId: String,
+        groupIdHex: String,
+        blobLocator: String,
+        ciphertext: ByteArray,
+        kind: String,
+        metadataVersion: ULong,
+        resetGeneration: Int?,
+    ) = runBlocking {
+        assertNotMain()
+        val response = try {
+            atProtoClient.blue.catbird.mlsChat.putGroupMetadataBlob(
+                BlueCatbirdMlsChatPutGroupMetadataBlobInput(
+                    data = ciphertext,
+                ),
+                BlueCatbirdMlsChatPutGroupMetadataBlobParameters(
+                    blobLocator = blobLocator,
+                    groupId = groupIdHex,
+                    convoId = convoId,
+                    resetGeneration = resetGeneration,
+                    metadataVersion = metadataVersion.toInt(),
+                    kind = kind,
+                ),
+            )
+        } catch (e: Throwable) {
+            Timber.e(
+                e,
+                "putGroupMetadataBlob($convoId, kind=$kind) threw during HTTP call",
+            )
+            throw e
+        }
+
+        val output = response.data
+        if (output == null) {
+            val code = response.responseCode
+            Timber.e(
+                "putGroupMetadataBlob($convoId, kind=$kind, locator=${blobLocator.take(8)}…): " +
+                    "HTTP $code body=${response.errorBody}",
+            )
+            throw OrchestratorBridgeException.ServerException(
+                code.toUShort(),
+                response.errorBody ?: "",
+            )
+        }
+
+        Timber.i(
+            "putGroupMetadataBlob($convoId, kind=$kind): stored ${output.size}B " +
+                "locator=${output.blobLocator.take(8)}…",
+        )
+        Unit
+    }
+
+    /**
+     * Fetch an encrypted group metadata blob from the server.
+     *
+     * Called by the orchestrator when it needs the raw ciphertext for a
+     * metadata blob (kind = "metadata"); decryption happens in Rust. Scoped
+     * to [convoId] so it survives MLS group rotations, with [groupIdHex]
+     * supplied for the crypto context. Mirrors the read path in
+     * `MLSGroupMetadataResolver.fetchAndDecryptMetadataBlob`.
+     *
+     * Error contract: any non-2xx (or 200-with-empty-body) surfaces as
+     * `OrchestratorBridgeException.ServerException`.
+     */
+    override fun getGroupMetadataBlob(
+        convoId: String,
+        groupIdHex: String,
+        blobLocator: String,
+    ): ByteArray = runBlocking {
+        assertNotMain()
+        val response = try {
+            atProtoClient.blue.catbird.mlsChat.getGroupMetadataBlob(
+                BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
+                    blobLocator = blobLocator,
+                    convoId = convoId,
+                    groupId = groupIdHex,
+                    kind = "metadata",
+                )
+            )
+        } catch (e: Throwable) {
+            Timber.e(
+                e,
+                "getGroupMetadataBlob($convoId, locator=${blobLocator.take(8)}…) threw during HTTP call",
+            )
+            throw e
+        }
+
+        val bytes = response.data?.data
+        if (bytes == null) {
+            val code = response.responseCode
+            Timber.w(
+                "getGroupMetadataBlob($convoId, locator=${blobLocator.take(8)}…): " +
+                    "HTTP $code body=${response.errorBody}",
+            )
+            throw OrchestratorBridgeException.ServerException(
+                (if (code == 200) 404 else code).toUShort(),
+                response.errorBody ?: "",
+            )
+        }
+
+        Timber.i(
+            "getGroupMetadataBlob($convoId, locator=${blobLocator.take(8)}…): " +
+                "fetched ${bytes.size}B",
+        )
+        bytes
     }
 
     // ── OrchestratorCredentialCallback ──────────────────────────────────
