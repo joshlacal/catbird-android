@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -98,6 +99,11 @@ fun ThreadScreen(
     }
 
     Scaffold(
+        // CatbirdScaffold already insets the nav host above the bottom tab bar via its
+        // innerPadding (Modifier.padding does not consume window insets), so this nested
+        // Scaffold must not re-apply the system-bar bottom inset — that stacked padding
+        // left a gap between the list content and the tab bar.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
