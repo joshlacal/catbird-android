@@ -1,6 +1,7 @@
 package blue.catbird.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,12 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -22,6 +25,7 @@ import blue.catbird.ui.icons.CatbirdIcons
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,8 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import blue.catbird.domain.model.ExternalLink
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedImage
 import coil.compose.AsyncImage
@@ -246,6 +254,10 @@ fun PostEmbed(
                 ImageEmbed(images = embed.images, modifier = modifier)
             }
         }
+        is FeedEmbed.External -> ExternalEmbed(link = embed.link, modifier = modifier)
+        is FeedEmbed.Video -> VideoEmbed(video = embed, modifier = modifier)
+        // Quote-post record cards are handled separately (QA-4); render only the
+        // media half of a record-with-media embed here.
         is FeedEmbed.RecordWithMedia -> PostEmbed(embed = embed.media, modifier = modifier)
         else -> Unit
     }
@@ -258,6 +270,7 @@ private fun ImageEmbed(
 ) {
     val shape = RoundedCornerShape(12.dp)
     val ctx = LocalContext.current
+    var fullscreenImage by remember { mutableStateOf<FeedImage?>(null) }
     // Per-request RGB_565: image embeds are crop-clipped thumbnails — alpha not needed.
     // Halves the bitmap heap footprint vs ARGB_8888 (default). Do NOT apply this loader-wide
     // — avatars and stickers may carry alpha.
@@ -278,7 +291,8 @@ private fun ImageEmbed(
                 modifier = modifier
                     .fillMaxWidth()
                     .aspectRatio(ratio.coerceIn(0.5f, 3f))
-                    .clip(shape),
+                    .clip(shape)
+                    .clickable { fullscreenImage = img },
             )
         }
         else -> {
@@ -304,7 +318,8 @@ private fun ImageEmbed(
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
-                                    .clip(shape),
+                                    .clip(shape)
+                                    .clickable { fullscreenImage = img },
                             )
                         }
                         // Fill remaining space if odd count
@@ -316,6 +331,154 @@ private fun ImageEmbed(
             }
         }
     }
+
+    fullscreenImage?.let { img ->
+        FullscreenImageDialog(image = img, onDismiss = { fullscreenImage = null })
+    }
+}
+
+/**
+ * Placeholder fullscreen image viewer: dims the screen and shows the fullsize
+ * image, tap-to-dismiss. A richer viewer (pinch-zoom, pager across the grid) is
+ * a follow-up; this unblocks tapping a feed image to see it full-bleed.
+ */
+@Composable
+private fun FullscreenImageDialog(
+    image: FeedImage,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.92f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = image.fullsize,
+                contentDescription = image.alt.ifBlank { null },
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/**
+ * External link card: optional thumbnail, title, and source domain in an
+ * outlined card. Tapping opens the link in the system browser.
+ */
+@Composable
+private fun ExternalEmbed(
+    link: ExternalLink,
+    modifier: Modifier = Modifier,
+) {
+    val uriHandler = LocalUriHandler.current
+    val domain = remember(link.uri) { extractDomain(link.uri) }
+    OutlinedCard(
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { runCatching { uriHandler.openUri(link.uri) } },
+    ) {
+        Column {
+            if (!link.thumb.isNullOrBlank()) {
+                AsyncImage(
+                    model = link.thumb,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1.91f),
+                )
+            }
+            Column(modifier = Modifier.padding(12.dp)) {
+                if (domain.isNotBlank()) {
+                    Text(
+                        text = domain,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (link.title.isNotBlank()) {
+                    Text(
+                        text = link.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (link.description.isNotBlank()) {
+                    Text(
+                        text = link.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Video embed: thumbnail with a centered play badge. Playback is not wired yet
+ * (Media3 integration is a follow-up — QA-2 note); the badge is presentational
+ * and navigates nowhere.
+ */
+@Composable
+private fun VideoEmbed(
+    video: FeedEmbed.Video,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(shape)
+            .background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!video.thumbnail.isNullOrBlank()) {
+            AsyncImage(
+                model = video.thumbnail,
+                contentDescription = video.alt?.ifBlank { null },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color.Black.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = "Play video",
+                tint = Color.White,
+                modifier = Modifier.size(32.dp),
+            )
+        }
+    }
+}
+
+/** Extracts a display domain (host without leading www.) from a URL. */
+private fun extractDomain(uri: String): String = try {
+    java.net.URI(uri).host?.removePrefix("www.") ?: ""
+} catch (_: Exception) {
+    ""
 }
 
 private fun formatRelativeTime(isoTimestamp: String): String {

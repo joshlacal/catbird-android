@@ -78,6 +78,36 @@ class FeedRepositoryTest {
   }
 
   @Test
+  fun `FeedEmbed Video holds playlist thumbnail and alt`() {
+    val embed = FeedEmbed.Video(
+      thumbnail = "https://cdn.example.com/thumb.jpg",
+      playlist = "https://cdn.example.com/playlist.m3u8",
+      alt = "A short clip",
+    )
+    assertEquals("https://cdn.example.com/playlist.m3u8", embed.playlist)
+    assertEquals("https://cdn.example.com/thumb.jpg", embed.thumbnail)
+    assertEquals("A short clip", embed.alt)
+  }
+
+  @Test
+  fun `FeedEmbed RecordWithMedia carries quote post and media`() {
+    val quote = QuotePost(
+      uri = "at://did:plc:abc/app.bsky.feed.post/tid",
+      cid = "bafy...",
+      author = FeedAuthor("did:plc:abc", "quoted.bsky.social", "Quoted", null),
+      text = "Quoted body",
+      indexedAt = "2024-06-15T12:00:00.000Z",
+      embed = null,
+    )
+    val media: FeedEmbed = FeedEmbed.Images(listOf(FeedImage("t", "f", "alt", 1 to 1)))
+    val embed = FeedEmbed.RecordWithMedia(post = quote, media = media)
+    assertEquals("Quoted body", embed.post.text)
+    val embedMedia = embed.media
+    assertTrue(embedMedia is FeedEmbed.Images)
+    assertEquals(1, (embedMedia as FeedEmbed.Images).images.size)
+  }
+
+  @Test
   fun `QuotePost can be marked as not found`() {
     val post = QuotePost(
       uri = "at://x",
