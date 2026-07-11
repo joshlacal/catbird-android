@@ -15,8 +15,14 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.data.settings.ThemeMode
 import blue.catbird.mls.MLSInitializer
 import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.theme.CatbirdTheme
@@ -42,6 +48,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var mlsInitializer: MLSInitializer
+    @Inject lateinit var settingsRepository: SettingsRepository
 
     private var navController: NavHostController? = null
     private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
@@ -74,7 +81,23 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            CatbirdTheme {
+            val themeMode by settingsRepository.observeTheme()
+                .collectAsStateWithLifecycle(initialValue = settingsRepository.themeMode)
+            val textSize by settingsRepository.observeTextSize()
+                .collectAsStateWithLifecycle(initialValue = settingsRepository.textSize)
+            val darkTheme = when (themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+            CatbirdTheme(darkTheme = darkTheme) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = baseDensity.density,
+                        fontScale = baseDensity.fontScale * textSize.scale,
+                    )
+                ) {
                 val controller = rememberNavController()
                 val authState by authRepository.authState.collectAsStateWithLifecycle()
                 val isAuthenticated = authState is AuthState.Authenticated
@@ -95,6 +118,7 @@ class MainActivity : ComponentActivity() {
                         DeepLinkHandler.navigate(controller, route)
                     }
                     pendingDeepLink = null
+                }
                 }
             }
         }
