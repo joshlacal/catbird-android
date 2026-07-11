@@ -68,7 +68,7 @@ class FeedRepositoryImpl @Inject constructor(
       }
       emit(
         FeedState.Success(
-          posts = data.feed.mapNotNull { it.toDomainModel() },
+          posts = mapFeedPage(data.feed),
           cursor = data.cursor,
           hasMore = data.cursor != null,
         )
@@ -98,7 +98,7 @@ class FeedRepositoryImpl @Inject constructor(
       }
       emit(
         FeedState.Success(
-          posts = data.feed.mapNotNull { it.toDomainModel() },
+          posts = mapFeedPage(data.feed),
           cursor = data.cursor,
           hasMore = data.cursor != null,
         )
@@ -128,7 +128,7 @@ class FeedRepositoryImpl @Inject constructor(
       }
       emit(
         FeedState.Success(
-          posts = data.feed.mapNotNull { it.toDomainModel() },
+          posts = mapFeedPage(data.feed),
           cursor = data.cursor,
           hasMore = data.cursor != null,
         )
@@ -296,6 +296,24 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
     val record = pv.record
     val text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
 
+    // Thread-context extraction (QA-3). Only hydrated PostView parents/roots can
+    // be rendered as stacked slices; NotFound/Blocked unions fall back to SINGLE.
+    val parentPv = (reply?.parent as? AppBskyFeedDefsReplyRefParentUnion.PostView)?.value
+    val rootPv = (reply?.root as? AppBskyFeedDefsReplyRefRootUnion.PostView)?.value
+    // The parent's own reply-parent URI decides whether the root→parent hop is
+    // contiguous or truncated (mirrors iOS FeedTuner.isIncompleteThread).
+    val parentReplyParentUri = parentPv?.record?.jsonObject
+      ?.get("reply")?.jsonObject
+      ?.get("parent")?.jsonObject
+      ?.get("uri")?.jsonPrimitive?.contentOrNull
+
+    val sliceKind = determineSliceKind(
+      isRepostOrPin = reason != null,
+      parentUri = parentPv?.uri?.value,
+      rootUri = rootPv?.uri?.value,
+      parentReplyParentUri = parentReplyParentUri,
+    )
+
     FeedPost(
       uri = pv.uri.value,
       cid = pv.cid.value,
@@ -315,11 +333,78 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
       labels = pv.labels?.map { it.`val` } ?: emptyList(),
       reason = reason?.toDomainModel(),
       reply = reply?.toDomainModel(),
+      parentPost = if (sliceKind != ThreadSliceKind.SINGLE) parentPv?.toThreadContext() else null,
+      rootPost = if (sliceKind == ThreadSliceKind.ROOT_PARENT_REPLY ||
+        sliceKind == ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY
+      ) rootPv?.toThreadContext() else null,
+      sliceKind = sliceKind,
     )
   } catch (e: Exception) {
     Timber.e(e, "Failed to map FeedViewPost")
     null
   }
+}
+
+/** Builds a lightweight thread-context copy from a hydrated PostView. */
+internal fun AppBskyFeedDefsPostView.toThreadContext(): ThreadContextPost {
+  val text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+  return ThreadContextPost(
+    uri = uri.value,
+    cid = cid.value,
+    author = author.toDomainModel(),
+    text = text,
+    indexedAt = indexedAt.value,
+  )
+}
+
+/**
+ * Decides how a feed reply renders its surrounding thread context. Pure logic,
+ * mirrors iOS `FeedTuner.createSlice`:
+ *  - reposts/pins never stack (they keep their reason header instead);
+ *  - no viewable parent → standalone;
+ *  - root == parent (or no distinct root) → 2-stack parent+reply;
+ *  - distinct root → 3-stack, truncated when the parent's parent isn't the root.
+ */
+internal fun determineSliceKind(
+  isRepostOrPin: Boolean,
+  parentUri: String?,
+  rootUri: String?,
+  parentReplyParentUri: String?,
+): ThreadSliceKind {
+  if (isRepostOrPin) return ThreadSliceKind.SINGLE
+  if (parentUri == null) return ThreadSliceKind.SINGLE
+  if (rootUri == null || rootUri == parentUri) return ThreadSliceKind.PARENT_REPLY
+  // Distinct root: contiguous only when we know the parent replies directly to
+  // the root. Unknown parent-parent (null) is treated as contiguous, matching iOS.
+  val truncated = parentReplyParentUri != null && parentReplyParentUri != rootUri
+  return if (truncated) ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY else ThreadSliceKind.ROOT_PARENT_REPLY
+}
+
+/**
+ * Maps a feed page to domain posts and dedupes thread context within the page:
+ * a post shown as parent/root context inside another row's slice is dropped as a
+ * standalone row so it doesn't appear twice on the same page.
+ */
+internal fun mapFeedPage(feed: List<AppBskyFeedDefsFeedViewPost>): List<FeedPost> =
+  dedupeThreadSlices(feed.mapNotNull { it.toDomainModel() })
+
+/** Pure page-level dedupe (see [mapFeedPage]). Preserves feed order. */
+internal fun dedupeThreadSlices(posts: List<FeedPost>): List<FeedPost> {
+  val embeddedUris = HashSet<String>()
+  for (p in posts) {
+    when (p.sliceKind) {
+      ThreadSliceKind.SINGLE -> {}
+      ThreadSliceKind.PARENT_REPLY -> p.parentPost?.let { embeddedUris.add(it.uri) }
+      ThreadSliceKind.ROOT_PARENT_REPLY,
+      ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY,
+      -> {
+        p.parentPost?.let { embeddedUris.add(it.uri) }
+        p.rootPost?.let { embeddedUris.add(it.uri) }
+      }
+    }
+  }
+  if (embeddedUris.isEmpty()) return posts
+  return posts.filterNot { it.uri in embeddedUris }
 }
 
 internal fun AppBskyActorDefsProfileViewBasic.toDomainModel(): FeedAuthor = FeedAuthor(

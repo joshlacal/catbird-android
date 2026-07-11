@@ -172,4 +172,164 @@ class FeedRepositoryTest {
     val state = FeedState.Error("timeout")
     assertEquals("timeout", state.message)
   }
+
+  // ── Thread slice kind detection (QA-3) ──────────────────────────────
+
+  @Test
+  fun `determineSliceKind returns SINGLE with no parent`() {
+    assertEquals(
+      ThreadSliceKind.SINGLE,
+      determineSliceKind(
+        isRepostOrPin = false,
+        parentUri = null,
+        rootUri = null,
+        parentReplyParentUri = null,
+      ),
+    )
+  }
+
+  @Test
+  fun `determineSliceKind returns SINGLE for reposts even with reply context`() {
+    // Reposts keep their reason header instead of stacking a thread slice.
+    assertEquals(
+      ThreadSliceKind.SINGLE,
+      determineSliceKind(
+        isRepostOrPin = true,
+        parentUri = "at://did/app.bsky.feed.post/parent",
+        rootUri = "at://did/app.bsky.feed.post/root",
+        parentReplyParentUri = "at://did/app.bsky.feed.post/root",
+      ),
+    )
+  }
+
+  @Test
+  fun `determineSliceKind returns PARENT_REPLY when root equals parent`() {
+    val uri = "at://did/app.bsky.feed.post/parent"
+    assertEquals(
+      ThreadSliceKind.PARENT_REPLY,
+      determineSliceKind(
+        isRepostOrPin = false,
+        parentUri = uri,
+        rootUri = uri,
+        parentReplyParentUri = null,
+      ),
+    )
+  }
+
+  @Test
+  fun `determineSliceKind returns PARENT_REPLY when root missing`() {
+    assertEquals(
+      ThreadSliceKind.PARENT_REPLY,
+      determineSliceKind(
+        isRepostOrPin = false,
+        parentUri = "at://did/app.bsky.feed.post/parent",
+        rootUri = null,
+        parentReplyParentUri = null,
+      ),
+    )
+  }
+
+  @Test
+  fun `determineSliceKind returns ROOT_PARENT_REPLY when parent replies directly to root`() {
+    val root = "at://did/app.bsky.feed.post/root"
+    assertEquals(
+      ThreadSliceKind.ROOT_PARENT_REPLY,
+      determineSliceKind(
+        isRepostOrPin = false,
+        parentUri = "at://did/app.bsky.feed.post/parent",
+        rootUri = root,
+        parentReplyParentUri = root, // parent's parent IS the root → contiguous
+      ),
+    )
+  }
+
+  @Test
+  fun `determineSliceKind treats unknown parent-parent as contiguous`() {
+    assertEquals(
+      ThreadSliceKind.ROOT_PARENT_REPLY,
+      determineSliceKind(
+        isRepostOrPin = false,
+        parentUri = "at://did/app.bsky.feed.post/parent",
+        rootUri = "at://did/app.bsky.feed.post/root",
+        parentReplyParentUri = null, // unknown → assume no gap (matches iOS)
+      ),
+    )
+  }
+
+  @Test
+  fun `determineSliceKind returns TRUNCATED when parent-parent is not the root`() {
+    assertEquals(
+      ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY,
+      determineSliceKind(
+        isRepostOrPin = false,
+        parentUri = "at://did/app.bsky.feed.post/parent",
+        rootUri = "at://did/app.bsky.feed.post/root",
+        parentReplyParentUri = "at://did/app.bsky.feed.post/middle", // gap → truncated
+      ),
+    )
+  }
+
+  // ── Page-level thread-slice dedupe (QA-3) ──────────────────────────
+
+  private fun feedPost(
+    uri: String,
+    sliceKind: ThreadSliceKind = ThreadSliceKind.SINGLE,
+    parentUri: String? = null,
+    rootUri: String? = null,
+  ): FeedPost {
+    val author = FeedAuthor("did:plc:a", "a.bsky.social", "A", null)
+    fun ctx(u: String) = ThreadContextPost(u, "cid", author, "text", "2024-01-01T00:00:00Z")
+    return FeedPost(
+      uri = uri,
+      cid = "cid",
+      author = author,
+      text = "leaf",
+      indexedAt = "2024-01-01T00:00:00Z",
+      replyCount = 0, repostCount = 0, likeCount = 0, quoteCount = 0,
+      isLiked = false, isReposted = false, isBookmarked = false,
+      likeUri = null, repostUri = null, embed = null, labels = emptyList(),
+      reason = null, reply = null,
+      parentPost = parentUri?.let { ctx(it) },
+      rootPost = rootUri?.let { ctx(it) },
+      sliceKind = sliceKind,
+    )
+  }
+
+  @Test
+  fun `dedupeThreadSlices drops standalone row shown as parent context elsewhere`() {
+    val parentUri = "at://did/app.bsky.feed.post/parent"
+    val leafUri = "at://did/app.bsky.feed.post/leaf"
+    val posts = listOf(
+      feedPost(parentUri), // standalone parent row
+      feedPost(leafUri, ThreadSliceKind.PARENT_REPLY, parentUri = parentUri),
+    )
+    val result = dedupeThreadSlices(posts)
+    assertEquals(1, result.size)
+    assertEquals(leafUri, result[0].uri)
+  }
+
+  @Test
+  fun `dedupeThreadSlices drops standalone root and parent rows for a truncated slice`() {
+    val rootUri = "at://did/app.bsky.feed.post/root"
+    val parentUri = "at://did/app.bsky.feed.post/parent"
+    val leafUri = "at://did/app.bsky.feed.post/leaf"
+    val posts = listOf(
+      feedPost(rootUri),
+      feedPost(parentUri),
+      feedPost(leafUri, ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY, parentUri = parentUri, rootUri = rootUri),
+    )
+    val result = dedupeThreadSlices(posts)
+    assertEquals(listOf(leafUri), result.map { it.uri })
+  }
+
+  @Test
+  fun `dedupeThreadSlices keeps unrelated posts and preserves order`() {
+    val posts = listOf(
+      feedPost("at://a"),
+      feedPost("at://b"),
+      feedPost("at://c"),
+    )
+    val result = dedupeThreadSlices(posts)
+    assertEquals(listOf("at://a", "at://b", "at://c"), result.map { it.uri })
+  }
 }

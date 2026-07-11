@@ -45,8 +45,8 @@ import blue.catbird.feature.profile.AccountSheet
 import blue.catbird.feature.profile.AccountSheetRow
 import blue.catbird.navigation.Routes
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.components.ThreadSliceCard
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -206,14 +206,17 @@ fun FeedScreen(
                             val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post) } }
                             val handleReply = remember(post.uri) { { onReplyToPost(post.uri) } }
                             val handleQuote = remember(post.uri) { { onQuotePost(post.uri) } }
-                            PostCard(
-                                post = cardData,
+                            ThreadSliceCard(
+                                post = post,
+                                cardData = cardData,
                                 onPostClick = handlePostClick,
                                 onAuthorClick = handleAuthor,
                                 onLikeClick = handleLike,
                                 onRepostClick = handleRepost,
                                 onReplyClick = handleReply,
                                 onQuoteClick = handleQuote,
+                                onContextPostClick = onPostClick,
+                                onViewFullThread = onPostClick,
                             )
                         }
 
