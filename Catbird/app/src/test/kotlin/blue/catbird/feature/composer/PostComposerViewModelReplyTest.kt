@@ -1,6 +1,7 @@
 package blue.catbird.feature.composer
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.domain.model.*
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -70,7 +71,13 @@ class PostComposerViewModelReplyTest {
         coEvery { threadRepository.getThread(targetUri) } returns Result.success(threadTree)
 
         val savedStateHandle = SavedStateHandle(mapOf("replyToUri" to targetUri))
-        val viewModel = PostComposerViewModel(savedStateHandle, threadRepository, postingService, mockk(relaxed = true))
+        val viewModel = PostComposerViewModel(
+            savedStateHandle = savedStateHandle,
+            threadRepository = threadRepository,
+            postingService = postingService,
+            searchRepository = mockk(relaxed = true),
+            context = mockk(relaxed = true)
+        )
 
         // loading starts
         assertTrue(viewModel.uiState.value.isLoadingTarget)
@@ -149,7 +156,13 @@ class PostComposerViewModelReplyTest {
         coEvery { threadRepository.getThread(targetUri) } returns Result.success(threadTree)
 
         val savedStateHandle = SavedStateHandle(mapOf("replyToUri" to targetUri))
-        val viewModel = PostComposerViewModel(savedStateHandle, threadRepository, postingService, mockk(relaxed = true))
+        val viewModel = PostComposerViewModel(
+            savedStateHandle = savedStateHandle,
+            threadRepository = threadRepository,
+            postingService = postingService,
+            searchRepository = mockk(relaxed = true),
+            context = mockk(relaxed = true)
+        )
 
         advanceUntilIdle()
 

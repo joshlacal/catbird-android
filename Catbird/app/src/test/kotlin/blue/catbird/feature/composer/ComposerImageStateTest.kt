@@ -2,6 +2,7 @@ package blue.catbird.feature.composer
 
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.services.posting.PostingService
 import io.mockk.mockk
@@ -17,11 +18,13 @@ class ComposerImageStateTest {
         val savedStateHandle = SavedStateHandle()
         val threadRepository = mockk<ThreadRepository>(relaxed = true)
         val postingService = mockk<PostingService>(relaxed = true)
+        val searchRepository = mockk<SearchRepository>(relaxed = true)
 
         val viewModel = PostComposerViewModel(
             savedStateHandle = savedStateHandle,
             threadRepository = threadRepository,
             postingService = postingService,
+            searchRepository = searchRepository,
             context = context
         )
 

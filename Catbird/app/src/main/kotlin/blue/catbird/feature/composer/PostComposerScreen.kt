@@ -53,6 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +74,25 @@ fun PostComposerScreen(
 
     var editingImageId by remember { mutableStateOf<String?>(null) }
     var editingAltText by remember { mutableStateOf("") }
+
+    var textFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = uiState.text,
+                selection = TextRange(uiState.selectionStart, uiState.selectionEnd)
+            )
+        )
+    }
+
+    LaunchedEffect(uiState.text, uiState.selectionStart, uiState.selectionEnd) {
+        val currentSelection = TextRange(uiState.selectionStart, uiState.selectionEnd)
+        if (uiState.text != textFieldValue.text || currentSelection != textFieldValue.selection) {
+            textFieldValue = TextFieldValue(
+                text = uiState.text,
+                selection = currentSelection
+            )
+        }
+    }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(4)
@@ -171,8 +195,11 @@ fun PostComposerScreen(
             }
 
             TextField(
-                value = uiState.text,
-                onValueChange = viewModel::updateText,
+                value = textFieldValue,
+                onValueChange = { newValue ->
+                    textFieldValue = newValue
+                    viewModel.onTextChanged(newValue.text, newValue.selection.start)
+                },
                 placeholder = {
                     val hint = when {
                         uiState.isReplying -> "Write your reply..."
@@ -193,6 +220,64 @@ fun PostComposerScreen(
                 ),
                 textStyle = MaterialTheme.typography.bodyLarge,
             )
+
+            if (uiState.mentionSuggestions.isNotEmpty()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 2.dp
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        uiState.mentionSuggestions.take(6).forEach { suggestion ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.acceptMention(suggestion.handle)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AvatarImage(
+                                    avatarUrl = suggestion.avatarUrl,
+                                    displayName = suggestion.displayName,
+                                    size = 32.dp
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (!suggestion.displayName.isNullOrBlank()) {
+                                        Text(
+                                            text = suggestion.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "@${suggestion.handle}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // LazyRow of 80.dp thumbnails
             if (uiState.images.isNotEmpty()) {
