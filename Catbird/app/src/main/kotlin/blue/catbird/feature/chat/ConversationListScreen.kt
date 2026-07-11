@@ -51,20 +51,23 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.TitleMediumEmphasized
 import blue.catbird.ui.components.AvatarImage
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import blue.catbird.domain.model.UnifiedConversation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationListScreen(
     onConversationClick: (String) -> Unit,
     onNewConversation: () -> Unit,
+    onBlueskyConversationClick: (String) -> Unit = {},
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    var actionTarget by remember { mutableStateOf<ConversationListItem?>(null) }
-    var muteTarget by remember { mutableStateOf<ConversationListItem?>(null) }
-    var leaveTarget by remember { mutableStateOf<ConversationListItem?>(null) }
+    var actionTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
+    var muteTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
+    var leaveTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -80,47 +83,62 @@ fun ConversationListScreen(
             }
         },
     ) { padding ->
-        if (uiState.conversations.isEmpty() && !uiState.isLoading) {
-            Box(
-                Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier.fillMaxSize().padding(padding)
+        ) {
+            if (uiState.conversations.isEmpty() && !uiState.isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        Icons.Default.ChatBubbleOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    )
-                    Text(
-                        "No conversations yet",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Start one!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.ChatBubbleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        )
+                        Text(
+                            "No conversations yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Start one!",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        )
+                    }
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-            ) {
-                items(
-                    uiState.conversations,
-                    key = { it.conversationId },
-                    contentType = { "conversation" },
-                ) { convo ->
-                    ConversationRow(
-                        conversation = convo,
-                        onClick = { onConversationClick(convo.conversationId) },
-                        onLongClick = { actionTarget = convo },
-                    )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(
+                        uiState.conversations,
+                        key = { it.id },
+                        contentType = { "conversation" },
+                    ) { convo ->
+                        ConversationRow(
+                            conversation = convo,
+                            onClick = {
+                                when (convo) {
+                                    is UnifiedConversation.Mls -> onConversationClick(convo.id)
+                                    is UnifiedConversation.Bluesky -> onBlueskyConversationClick(convo.id)
+                                }
+                            },
+                            onLongClick = {
+                                if (convo is UnifiedConversation.Mls) {
+                                    actionTarget = convo
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -136,7 +154,7 @@ fun ConversationListScreen(
                 muteTarget = target
             },
             onMarkRead = {
-                viewModel.markAllRead(target.conversationId)
+                viewModel.markAllRead(target.id)
                 actionTarget = null
             },
             onLeave = {
@@ -149,10 +167,10 @@ fun ConversationListScreen(
     // Mute duration picker
     muteTarget?.let { target ->
         MuteDurationSheet(
-            isCurrentlyMuted = isMutedNow(target.mutedUntil),
+            isCurrentlyMuted = target.isMuted,
             onDismiss = { muteTarget = null },
             onSelect = { mutedUntil ->
-                viewModel.setMuted(target.conversationId, mutedUntil)
+                viewModel.setMuted(target.id, mutedUntil)
                 muteTarget = null
             },
         )
@@ -171,7 +189,7 @@ fun ConversationListScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.leaveConversation(target.conversationId)
+                        viewModel.leaveConversation(target.id)
                         leaveTarget = null
                     },
                 ) {
@@ -193,12 +211,12 @@ fun ConversationListScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationRow(
-    conversation: ConversationListItem,
+    conversation: UnifiedConversation,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val hasUnread = conversation.unreadCount > 0
-    val isMuted = isMutedNow(conversation.mutedUntil)
+    val isMuted = conversation.isMuted
 
     Row(
         modifier = Modifier
@@ -225,12 +243,14 @@ private fun ConversationRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(
-                        Icons.Default.Lock,
-                        contentDescription = "Encrypted",
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    )
+                    if (conversation is UnifiedConversation.Mls) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = "Encrypted",
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
                         text = conversation.title,
                         style = if (hasUnread && !isMuted) TitleMediumEmphasized
@@ -248,9 +268,9 @@ private fun ConversationRow(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                conversation.lastMessageAt?.let { time ->
+                conversation.lastActivityAt.takeIf { it > 0 }?.let { epochMs ->
                     Text(
-                        text = time,
+                        text = formatTimestamp(epochMs),
                         style = MaterialTheme.typography.labelMedium,
                         color = when {
                             isMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
@@ -290,17 +310,32 @@ private fun ConversationRow(
     }
 }
 
+private fun formatTimestamp(epochMs: Long): String {
+    val now = System.currentTimeMillis()
+    val diff = now - epochMs
+    return when {
+        diff < 60_000 -> "now"
+        diff < 3_600_000 -> "${diff / 60_000}m"
+        diff < 86_400_000 -> "${diff / 3_600_000}h"
+        diff < 604_800_000 -> "${diff / 86_400_000}d"
+        else -> {
+            val date = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+            date.format(java.util.Date(epochMs))
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationActionSheet(
-    conversation: ConversationListItem,
+    conversation: UnifiedConversation.Mls,
     onDismiss: () -> Unit,
     onMute: () -> Unit,
     onMarkRead: () -> Unit,
     onLeave: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isMuted = isMutedNow(conversation.mutedUntil)
+    val isMuted = conversation.isMuted
     val hasUnread = conversation.unreadCount > 0
 
     ModalBottomSheet(
