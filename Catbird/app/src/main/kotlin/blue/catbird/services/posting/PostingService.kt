@@ -89,7 +89,7 @@ class PostingService @Inject constructor(
     )
 
     val output = response.data
-      ?: throw Exception("Failed to create post: no response data (HTTP ${response.responseCode})")
+      ?: throw Exception("Failed to create post: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
 
     val threadgate = draft.threadgate
     if (threadgate != null) {

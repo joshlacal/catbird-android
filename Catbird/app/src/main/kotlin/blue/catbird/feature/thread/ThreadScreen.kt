@@ -31,6 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -89,6 +92,20 @@ fun ThreadScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Surface action failures (like/repost) as a transient snackbar once the
+    // thread is loaded, so an interaction error doesn't replace the whole thread.
+    // A genuine load failure (root == null) still renders full-screen below.
+    LaunchedEffect(uiState.error) {
+        val error = uiState.error
+        if (error != null && uiState.root != null) {
+            snackbarHostState.showSnackbar(
+                message = error,
+                duration = SnackbarDuration.Short,
+            )
+        }
+    }
 
     // Scroll to root post on load
     LaunchedEffect(uiState.root, uiState.isLoading) {
@@ -104,6 +121,7 @@ fun ThreadScreen(
         // Scaffold must not re-apply the system-bar bottom inset — that stacked padding
         // left a gap between the list content and the tab bar.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -126,7 +144,9 @@ fun ThreadScreen(
                     CircularProgressIndicator()
                 }
             }
-            uiState.error != null -> {
+            // Only a genuine load failure (no thread content) takes over the screen.
+            // Action errors on an already-loaded thread go to the snackbar above.
+            uiState.error != null && uiState.root == null && uiState.parents.isEmpty() -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     Text(
                         uiState.error!!,
