@@ -120,10 +120,19 @@ class FeedDetailViewModel @Inject constructor(
         }
     }
 
-    fun toggleLike(post: FeedPost) {
+    /**
+     * Toggles the like state of the post identified by [postUri].
+     *
+     * Takes a URI (not a [FeedPost]) so we always resolve the *current* post
+     * from state rather than a snapshot the caller captured earlier. A memoized
+     * Compose lambda can otherwise close over a stale post from before the
+     * previous toggle, making [wasLiked] read false when the post is already
+     * liked — which would create a duplicate like record on the PDS instead of
+     * unliking (QA: repeated heart taps kept incrementing the like count).
+     */
+    fun toggleLike(postUri: String) {
         val currentPosts = _uiState.value.posts
-        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
-        if (postIndex < 0) return
+        val post = currentPosts.firstOrNull { it.uri == postUri } ?: return
 
         val wasLiked = post.likeUri != null
         val newLikeUri = if (wasLiked) null else "optimistic_temp_uri"
@@ -162,10 +171,10 @@ class FeedDetailViewModel @Inject constructor(
         }
     }
 
-    fun toggleRepost(post: FeedPost) {
+    /** Toggles repost state for [postUri]; resolves the live post — see [toggleLike]. */
+    fun toggleRepost(postUri: String) {
         val currentPosts = _uiState.value.posts
-        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
-        if (postIndex < 0) return
+        val post = currentPosts.firstOrNull { it.uri == postUri } ?: return
 
         val wasReposted = post.repostUri != null
         val newRepostUri = if (wasReposted) null else "optimistic_temp_uri"

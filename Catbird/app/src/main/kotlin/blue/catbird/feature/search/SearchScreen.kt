@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AssistChip
@@ -51,6 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -179,10 +183,9 @@ fun SearchScreen(
                 // Trending section
                 if (uiState.trendingTopics.isNotEmpty()) {
                     item {
-                        Text(
-                            "Trending",
-                            style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        SectionHeader(
+                            title = "Trending",
+                            icon = Icons.Default.TrendingUp,
                         )
                     }
                     items(
@@ -200,11 +203,10 @@ fun SearchScreen(
                 // Suggested follows
                 if (uiState.suggestions.isNotEmpty()) {
                     item {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Suggested Follows",
-                            style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        SectionHeader(
+                            title = "Suggested Follows",
+                            icon = Icons.Default.People,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                     item {
@@ -229,11 +231,10 @@ fun SearchScreen(
                 // Suggested feeds
                 if (uiState.suggestedFeeds.isNotEmpty()) {
                     item {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Discover Feeds",
-                            style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        SectionHeader(
+                            title = "Discover Feeds",
+                            icon = Icons.Default.RssFeed,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                     items(
@@ -387,6 +388,38 @@ fun SearchScreen(
 }
 
 // ── Discovery composables ───────────────────────────────────────────────
+
+/// Compact section header modeled on iOS DiscoveryView: accent-tinted leading
+/// icon + titleMedium title, 16dp horizontal padding.
+@Composable
+private fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
 
 @Composable
 private fun TrendingRow(
