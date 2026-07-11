@@ -135,6 +135,7 @@ data class QuotePost(
   val embed: FeedEmbed?,
   val isNotFound: Boolean = false,
   val isBlocked: Boolean = false,
+  val isDetached: Boolean = false,
 )
 
 // ---------------------------------------------------------------------------

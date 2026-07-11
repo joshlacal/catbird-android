@@ -17,6 +17,7 @@ import blue.catbird.petrel.generated.AppBskyFeedDefsReasonRepost as StandaloneRe
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewRecord as StandaloneRecordViewRecord
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewNotFound as StandaloneRecordViewNotFound
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewBlocked as StandaloneRecordViewBlocked
+import blue.catbird.petrel.generated.AppBskyEmbedRecordViewDetached as StandaloneRecordViewDetached
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.*
@@ -554,6 +555,17 @@ private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? = when 
       )
     )
   }
+  is AppBskyEmbedRecordViewRecordUnion.ViewDetached -> {
+    val dt = value as StandaloneRecordViewDetached
+    FeedEmbed.Record(
+      post = QuotePost(
+        uri = dt.uri.value, cid = "", author = FeedAuthor("", "", null, null),
+        text = "", indexedAt = "", embed = null, isDetached = true,
+      )
+    )
+  }
+  // GeneratorView / ListView / LabelerView / StarterPack quote embeds are not
+  // rendered as post quote cards yet — drop them so we don't show a broken card.
   else -> null
 }
 

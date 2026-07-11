@@ -52,6 +52,7 @@ import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedImage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
+import blue.catbird.domain.model.QuotePost
 import blue.catbird.domain.model.ThreadContextPost
 import blue.catbird.domain.model.ThreadSliceKind
 import coil.compose.AsyncImage
@@ -85,6 +86,8 @@ fun PostCard(
     onRepostClick: () -> Unit = {},
     onQuoteClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
+    // Navigate to a quoted post's thread when its embedded quote card is tapped.
+    onQuotePostClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     // When this card is the leaf of a thread slice, draw a short connector line
     // above the avatar so it visually joins the parent context row above it.
@@ -163,9 +166,10 @@ fun PostCard(
                     )
                 }
 
-                // Image embeds
+                // Media + quote embeds
                 PostEmbed(
                     embed = post.embed,
+                    onQuotePostClick = onQuotePostClick,
                     modifier = Modifier.padding(top = 8.dp),
                 )
 
@@ -263,6 +267,7 @@ fun ThreadSliceCard(
     onLikeClick: () -> Unit = {},
     onContextPostClick: (String) -> Unit = {},
     onViewFullThread: (String) -> Unit = {},
+    onQuotePostClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -332,6 +337,7 @@ fun ThreadSliceCard(
             onRepostClick = onRepostClick,
             onQuoteClick = onQuoteClick,
             onLikeClick = onLikeClick,
+            onQuotePostClick = onQuotePostClick,
             threadConnectorAbove = post.sliceKind != ThreadSliceKind.SINGLE,
         )
     }
@@ -523,6 +529,7 @@ private fun ActionButton(
 fun PostEmbed(
     embed: FeedEmbed?,
     modifier: Modifier = Modifier,
+    onQuotePostClick: (String) -> Unit = {},
 ) {
     when (embed) {
         is FeedEmbed.Images -> {
@@ -532,9 +539,158 @@ fun PostEmbed(
         }
         is FeedEmbed.External -> ExternalEmbed(link = embed.link, modifier = modifier)
         is FeedEmbed.Video -> VideoEmbed(video = embed, modifier = modifier)
-        // Quote-post record cards are handled separately (QA-4); render only the
-        // media half of a record-with-media embed here.
-        is FeedEmbed.RecordWithMedia -> PostEmbed(embed = embed.media, modifier = modifier)
+        is FeedEmbed.Record -> QuoteEmbedCard(
+            quote = embed.post,
+            onClick = { onQuotePostClick(embed.post.uri) },
+            modifier = modifier,
+        )
+        // record-with-media: media on top, then the nested quote card below it.
+        is FeedEmbed.RecordWithMedia -> {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PostEmbed(embed = embed.media, onQuotePostClick = onQuotePostClick)
+                QuoteEmbedCard(
+                    quote = embed.post,
+                    onClick = { onQuotePostClick(embed.post.uri) },
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
+/**
+ * Quote-post card (QA-4): a nested outlined card showing the quoted post's author,
+ * text (up to 6 lines), and a compact media thumbnail row when the quoted post
+ * itself carries media. Blocked / not-found / detached quotes render a muted
+ * placeholder instead. Tapping a viewable quote opens its thread.
+ */
+@Composable
+private fun QuoteEmbedCard(
+    quote: QuotePost,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val placeholder = when {
+        quote.isNotFound -> "Post not found"
+        quote.isBlocked -> "Blocked post"
+        quote.isDetached -> "Removed by author"
+        else -> null
+    }
+    if (placeholder != null) {
+        OutlinedCard(
+            shape = RoundedCornerShape(12.dp),
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+        return
+    }
+
+    OutlinedCard(
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AvatarImage(
+                    avatarUrl = quote.author.avatarUrl,
+                    displayName = quote.author.displayName ?: quote.author.handle,
+                    size = 20.dp,
+                )
+                Text(
+                    text = quote.author.displayName ?: quote.author.handle,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                )
+                Text(
+                    text = " @${quote.author.handle}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            if (quote.text.isNotBlank()) {
+                Text(
+                    text = quote.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            QuoteMediaThumbnails(
+                embed = quote.embed,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Compact media preview shown inside a [QuoteEmbedCard]: a row of small rounded
+ * thumbnails for image embeds, or a single thumbnail with a play badge for video.
+ * Other embed kinds (external, nested quotes) are omitted to keep the card small.
+ */
+@Composable
+private fun QuoteMediaThumbnails(
+    embed: FeedEmbed?,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    when (embed) {
+        is FeedEmbed.Images -> {
+            if (embed.images.isEmpty()) return
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (img in embed.images.take(4)) {
+                    AsyncImage(
+                        model = img.thumb,
+                        contentDescription = img.alt.ifBlank { null },
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(shape),
+                    )
+                }
+            }
+        }
+        is FeedEmbed.Video -> {
+            Box(
+                modifier = modifier
+                    .size(96.dp)
+                    .clip(shape)
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!embed.thumbnail.isNullOrBlank()) {
+                    AsyncImage(
+                        model = embed.thumbnail,
+                        contentDescription = embed.alt?.ifBlank { null },
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = "Play video",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
         else -> Unit
     }
 }
