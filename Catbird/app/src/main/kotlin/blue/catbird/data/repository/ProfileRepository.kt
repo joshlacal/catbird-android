@@ -24,12 +24,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
 import java.util.Date
+import blue.catbird.petrel.core.types.*
 
 data class ActorSearchProfile(
     val did: String,
     val handle: String,
     val displayName: String?,
     val avatarUrl: String?
+)
+
+data class SelfProfileRecord(
+    val cid: String?,
+    val record: JsonObject?
 )
 
 interface ProfileRepository {
@@ -56,6 +62,9 @@ interface ProfileRepository {
         avatar: ByteArray?,
         banner: ByteArray?
     ): Result<Unit>
+    suspend fun getSelfProfileRecord(): Result<SelfProfileRecord>
+    suspend fun uploadBlob(data: ByteArray): Result<Blob>
+    suspend fun updateProfileRecord(record: JsonObject, swapRecord: String?): Result<Unit>
 }
 
 @Singleton
@@ -392,6 +401,60 @@ class ProfileRepositoryImpl @Inject constructor(
         )
         if (response.responseCode !in 200..299) {
             throw IllegalStateException("updateProfile failed with HTTP ${response.responseCode}")
+        }
+    }
+
+    override suspend fun getSelfProfileRecord(): Result<SelfProfileRecord> = runCatching {
+        val myDid = atProtoClient.networkService.getDid()
+            ?: throw IllegalStateException("Not authenticated")
+        val response = atProtoClient.com.atproto.repo.getRecord(
+            ComAtprotoRepoGetRecordParameters(
+                repo = ATIdentifier.parse(myDid),
+                collection = NSID.parse("app.bsky.actor.profile"),
+                rkey = "self"
+            )
+        )
+        if (response.responseCode == 404 || response.responseCode == 400) {
+            return@runCatching SelfProfileRecord(null, null)
+        }
+        if (response.responseCode !in 200..299) {
+            throw IllegalStateException("getSelfProfileRecord failed with HTTP ${response.responseCode}")
+        }
+        val output = response.data
+            ?: throw IllegalStateException("getSelfProfileRecord returned null body")
+        SelfProfileRecord(
+            cid = output.cid?.value,
+            record = output.value.jsonObject
+        )
+    }
+
+    override suspend fun uploadBlob(data: ByteArray): Result<Blob> = runCatching {
+        val response = atProtoClient.com.atproto.repo.uploadBlob(
+            ComAtprotoRepoUploadBlobInput(data = data)
+        )
+        if (response.responseCode !in 200..299) {
+            throw IllegalStateException("uploadBlob failed with HTTP ${response.responseCode}")
+        }
+        response.data?.blob ?: throw IllegalStateException("uploadBlob returned no blob in response")
+    }
+
+    override suspend fun updateProfileRecord(
+        record: JsonObject,
+        swapRecord: String?
+    ): Result<Unit> = runCatching {
+        val myDid = atProtoClient.networkService.getDid()
+            ?: throw IllegalStateException("Not authenticated")
+        val response = atProtoClient.com.atproto.repo.putRecord(
+            ComAtprotoRepoPutRecordInput(
+                repo = ATIdentifier.parse(myDid),
+                collection = NSID.parse("app.bsky.actor.profile"),
+                rkey = "self",
+                record = record,
+                swapRecord = swapRecord?.let { CID(it) }
+            )
+        )
+        if (response.responseCode !in 200..299) {
+            throw IllegalStateException("updateProfileRecord failed with HTTP ${response.responseCode}")
         }
     }
 

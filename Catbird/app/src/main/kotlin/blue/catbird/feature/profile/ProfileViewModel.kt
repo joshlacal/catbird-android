@@ -18,16 +18,29 @@ import javax.inject.Inject
 
 data class ProfileUiState(
     val profile: ProfileDetailed? = null,
-    val posts: List<FeedPost> = emptyList(),
+    val posts: Map<ProfileTab, List<FeedPost>> = emptyMap(),
     val isLoading: Boolean = true,
-    val isLoadingMore: Boolean = false,
     val isOwnProfile: Boolean = false,
     val selectedTab: ProfileTab = ProfileTab.POSTS,
-    val cursor: String? = null,
-    val hasMore: Boolean = false,
+    val cursors: Map<ProfileTab, String?> = emptyMap(),
+    val hasMore: Map<ProfileTab, Boolean> = emptyMap(),
+    val tabLoadStates: Map<ProfileTab, Boolean> = emptyMap(),
     val error: String? = null,
     val knownFollowers: List<ProfileView> = emptyList(),
-)
+) {
+    val currentPosts: List<FeedPost>
+        get() = posts[selectedTab] ?: emptyList()
+
+    val isLoadingMore: Boolean
+        get() = tabLoadStates[selectedTab] ?: false
+
+    val tabs: List<ProfileTab>
+        get() = if (isOwnProfile) {
+            ProfileTab.entries
+        } else {
+            ProfileTab.entries.filter { it != ProfileTab.LIKES }
+        }
+}
 
 enum class ProfileTab(val label: String, val filter: String?) {
     POSTS("Posts", "posts_no_replies"),
@@ -48,7 +61,7 @@ class ProfileViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ProfileUiState())
     val uiState: StateFlow<ProfileUiState> = _uiState
     private var profileJob: Job? = null
-    private var feedJob: Job? = null
+    private val feedJobs = mutableMapOf<ProfileTab, Job>()
     private var knownFollowersJob: Job? = null
 
     init {
@@ -82,32 +95,37 @@ class ProfileViewModel @Inject constructor(
 
     fun selectTab(tab: ProfileTab) {
         if (tab == _uiState.value.selectedTab) return
-        _uiState.value = _uiState.value.copy(
-            selectedTab = tab,
-            posts = emptyList(),
-            cursor = null,
-            hasMore = false,
-        )
-        loadFeed(reset = true)
+        _uiState.value = _uiState.value.copy(selectedTab = tab)
+        val tabPosts = _uiState.value.posts[tab]
+        if (tabPosts == null) {
+            loadFeed(reset = true)
+        }
     }
 
     fun loadMore() {
         val state = _uiState.value
-        if (state.isLoadingMore || !state.hasMore) return
+        val tab = state.selectedTab
+        val isLoading = state.tabLoadStates[tab] ?: false
+        val hasMore = state.hasMore[tab] ?: false
+        if (isLoading || !hasMore) return
         loadFeed(reset = false)
     }
 
     private fun loadFeed(reset: Boolean) {
         val tab = _uiState.value.selectedTab
+        val job = feedJobs[tab]
         if (reset) {
-            feedJob?.cancel()
-        } else if (feedJob?.isActive == true) {
+            job?.cancel()
+        } else if (job?.isActive == true) {
             return
         }
 
-        feedJob = viewModelScope.launch {
-            val cursor = if (reset) null else _uiState.value.cursor
-            _uiState.value = _uiState.value.copy(isLoadingMore = !reset)
+        feedJobs[tab] = viewModelScope.launch {
+            val cursor = if (reset) null else _uiState.value.cursors[tab]
+            
+            _uiState.value = _uiState.value.copy(
+                tabLoadStates = _uiState.value.tabLoadStates + (tab to true)
+            )
 
             val result = if (tab == ProfileTab.LIKES) {
                 profileRepository.getActorLikes(did, cursor, _uiState.value.isOwnProfile)
@@ -117,15 +135,18 @@ class ProfileViewModel @Inject constructor(
 
             result
                 .onSuccess { page ->
+                    val existingPosts = _uiState.value.posts[tab] ?: emptyList()
                     _uiState.value = _uiState.value.copy(
-                        posts = if (reset) page.posts else _uiState.value.posts + page.posts,
-                        cursor = page.cursor,
-                        hasMore = page.hasMore,
-                        isLoadingMore = false,
+                        posts = _uiState.value.posts + (tab to (if (reset) page.posts else existingPosts + page.posts)),
+                        cursors = _uiState.value.cursors + (tab to page.cursor),
+                        hasMore = _uiState.value.hasMore + (tab to page.hasMore),
+                        tabLoadStates = _uiState.value.tabLoadStates + (tab to false),
                     )
                 }
                 .onFailure {
-                    _uiState.value = _uiState.value.copy(isLoadingMore = false)
+                    _uiState.value = _uiState.value.copy(
+                        tabLoadStates = _uiState.value.tabLoadStates + (tab to false)
+                    )
                 }
         }
     }
