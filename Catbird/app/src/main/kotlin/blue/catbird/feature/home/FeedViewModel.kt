@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.repository.dedupeThreadSlices
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
@@ -85,10 +86,15 @@ class FeedViewModel @Inject constructor(
         }
     }
 
-    /** Recomputes [FeedUiState.posts] from [rawPosts] under [currentFilter]. */
+    /**
+     * Recomputes [FeedUiState.posts] from [rawPosts] under [currentFilter].
+     * Filter FIRST, then dedupe thread context — so a top-level post folded
+     * into a reply's slice re-expands as its own row when "hide replies"
+     * removes the host reply, instead of vanishing from the feed entirely.
+     */
     private fun republishPosts() {
         _uiState.value = _uiState.value.copy(
-            posts = applyFilter(rawPosts, currentFilter),
+            posts = dedupeThreadSlices(applyFilter(rawPosts, currentFilter)),
             filter = currentFilter,
         )
     }
@@ -194,8 +200,18 @@ class FeedViewModel @Inject constructor(
         settingsRepository.feedHideQuotePosts = hide
     }
 
-    fun toggleLike(post: FeedPost) {
-        if (rawPosts.none { it.uri == post.uri }) return
+    /**
+     * Toggles the like state of the post identified by [postUri].
+     *
+     * Takes a URI (not a [FeedPost]) so we always resolve the *current* post
+     * from [rawPosts] rather than a snapshot the caller captured earlier. A
+     * memoized Compose lambda can otherwise close over a stale post from before
+     * the previous toggle, making [wasLiked] read false when the post is already
+     * liked — which would create a duplicate like record on the PDS instead of
+     * unliking (QA: repeated heart taps kept incrementing the like count).
+     */
+    fun toggleLike(postUri: String) {
+        val post = rawPosts.firstOrNull { it.uri == postUri } ?: return
 
         val wasLiked = post.likeUri != null
         val newLikeUri = if (wasLiked) null else "optimistic_temp_uri"
@@ -234,8 +250,9 @@ class FeedViewModel @Inject constructor(
         }
     }
 
-    fun toggleRepost(post: FeedPost) {
-        if (rawPosts.none { it.uri == post.uri }) return
+    /** Toggles repost state for [postUri]; resolves the live post — see [toggleLike]. */
+    fun toggleRepost(postUri: String) {
+        val post = rawPosts.firstOrNull { it.uri == postUri } ?: return
 
         val wasReposted = post.repostUri != null
         val newRepostUri = if (wasReposted) null else "optimistic_temp_uri"

@@ -254,10 +254,13 @@ fun FeedScreen(
                             }
                             // Stable lambdas — keyed by the identifiers the lambda closes over,
                             // so they survive recomposition unless the post identity changes.
+                            // Like/repost dispatch by URI (not the FeedPost) so the ViewModel
+                            // always reads live state; closing over the whole `post` here would
+                            // let a memoized lambda act on a stale like/repost snapshot.
                             val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
                             val handleAuthor = remember(post.author.did) { { onAuthorClick(post.author.did) } }
-                            val handleLike = remember(post.uri) { { viewModel.toggleLike(post) } }
-                            val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post) } }
+                            val handleLike = remember(post.uri) { { viewModel.toggleLike(post.uri) } }
+                            val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post.uri) } }
                             val handleReply = remember(post.uri) { { onReplyToPost(post.uri) } }
                             val handleQuote = remember(post.uri) { { onQuotePost(post.uri) } }
                             ThreadSliceCard(
