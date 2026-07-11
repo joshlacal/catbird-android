@@ -52,6 +52,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material.icons.filled.Block
+import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.domain.model.ReportSubject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,6 +110,9 @@ fun ConversationDetailScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showLearnMoreDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showReportSheet by remember { mutableStateOf(false) }
+    var showBlockConfirmDialog by remember { mutableStateOf(false) }
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     val context = LocalContext.current
@@ -121,6 +129,27 @@ fun ConversationDetailScreen(
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) onBack()
+    }
+
+    LaunchedEffect(uiState.blockSuccess) {
+        if (uiState.blockSuccess) {
+            snackbarHostState.showSnackbar("Blocked sender successfully")
+            viewModel.clearBlockSuccess()
+        }
+    }
+
+    LaunchedEffect(uiState.reportSuccess) {
+        if (uiState.reportSuccess) {
+            snackbarHostState.showSnackbar("Reported sender successfully")
+            viewModel.clearReportSuccess()
+        }
+    }
+
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { error ->
+            snackbarHostState.showSnackbar(error)
+            viewModel.clearError()
+        }
     }
 
     Scaffold(
@@ -210,6 +239,30 @@ fun ConversationDetailScreen(
                                         showLeaveDialog = true
                                     },
                                 )
+                                if (!uiState.isGroup && uiState.peerDid != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Report spam") },
+                                        leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            showReportSheet = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Block sender", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Block,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        onClick = {
+                                            showOverflow = false
+                                            showBlockConfirmDialog = true
+                                        },
+                                    )
+                                }
                             }
                         }
                     },
@@ -268,6 +321,7 @@ fun ConversationDetailScreen(
                 isQuarantined = uiState.quarantine != null,
             )
         },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         modifier = Modifier.imePadding(),
     ) { padding ->
         if (uiState.isLoading) {
@@ -416,6 +470,39 @@ fun ConversationDetailScreen(
         QuarantineResetConfirmDialog(
             onConfirm = { viewModel.userConfirmedManualReset() },
             onDismiss = { showResetConfirmDialog = false },
+        )
+    }
+
+    if (showBlockConfirmDialog && uiState.peerDid != null) {
+        AlertDialog(
+            onDismissRequest = { showBlockConfirmDialog = false },
+            title = { Text("Block sender?") },
+            text = {
+                Text("They will not be able to message you, and you will leave all shared conversations.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBlockConfirmDialog = false
+                        uiState.peerDid?.let { viewModel.blockUser(it) }
+                    },
+                ) {
+                    Text("Block", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    val reportPeerDid = uiState.peerDid
+    if (showReportSheet && reportPeerDid != null) {
+        ReportSheet(
+            subject = ReportSubject.Account(reportPeerDid),
+            onDismiss = { showReportSheet = false }
         )
     }
 

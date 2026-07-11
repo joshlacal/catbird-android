@@ -28,6 +28,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -68,10 +71,26 @@ fun GroupDetailScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showMuteSheet by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var blockTargetDid by remember { mutableStateOf<String?>(null) }
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) onLeft()
+    }
+
+    LaunchedEffect(uiState.blockSuccess) {
+        if (uiState.blockSuccess) {
+            snackbarHostState.showSnackbar("Blocked member successfully")
+            viewModel.clearBlockSuccess()
+        }
+    }
+
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { error ->
+            snackbarHostState.showSnackbar(error)
+            viewModel.clearError()
+        }
     }
 
     Scaffold(
@@ -85,6 +104,7 @@ fun GroupDetailScreen(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { padding ->
         if (uiState.isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -247,6 +267,7 @@ fun GroupDetailScreen(
                         onRemove = { viewModel.removeMember(member.did) },
                         onPromote = { viewModel.promoteAdmin(member.did) },
                         onDemote = { viewModel.demoteAdmin(member.did) },
+                        onBlock = { blockTargetDid = member.did },
                     )
                 }
 
@@ -371,6 +392,32 @@ fun GroupDetailScreen(
             },
         )
     }
+
+    if (blockTargetDid != null) {
+        AlertDialog(
+            onDismissRequest = { blockTargetDid = null },
+            title = { Text("Block member?") },
+            text = {
+                Text("They will not be able to message you, and you will leave all shared conversations.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val did = blockTargetDid!!
+                        blockTargetDid = null
+                        viewModel.blockMember(did)
+                    },
+                ) {
+                    Text("Block", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { blockTargetDid = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -380,6 +427,7 @@ private fun MemberRow(
     onRemove: () -> Unit,
     onPromote: () -> Unit,
     onDemote: () -> Unit,
+    onBlock: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val isAdmin = member.role == MemberEntity.ROLE_ADMIN
@@ -435,7 +483,7 @@ private fun MemberRow(
             }
         }
 
-        if (canManage) {
+        if (!member.isCurrentUser) {
             Box {
                 IconButton(onClick = { showMenu = true }) {
                     Icon(
@@ -447,46 +495,67 @@ private fun MemberRow(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
                 ) {
-                    if (isAdmin) {
+                    if (canManage) {
+                        if (isAdmin) {
+                            DropdownMenuItem(
+                                text = { Text("Demote from admin") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.ArrowDownward, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onDemote()
+                                },
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text("Promote to admin") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.ArrowUpward, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onPromote()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text("Demote from admin") },
+                            text = {
+                                Text(
+                                    "Remove from group",
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
                             leadingIcon = {
-                                Icon(Icons.Default.ArrowDownward, contentDescription = null)
+                                Icon(
+                                    Icons.Default.PersonRemove,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
                             },
                             onClick = {
                                 showMenu = false
-                                onDemote()
-                            },
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text("Promote to admin") },
-                            leadingIcon = {
-                                Icon(Icons.Default.ArrowUpward, contentDescription = null)
-                            },
-                            onClick = {
-                                showMenu = false
-                                onPromote()
+                                onRemove()
                             },
                         )
                     }
                     DropdownMenuItem(
                         text = {
                             Text(
-                                "Remove from group",
+                                "Block",
                                 color = MaterialTheme.colorScheme.error,
                             )
                         },
                         leadingIcon = {
                             Icon(
-                                Icons.Default.PersonRemove,
+                                Icons.Default.Block,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         },
                         onClick = {
                             showMenu = false
-                            onRemove()
+                            onBlock()
                         },
                     )
                 }

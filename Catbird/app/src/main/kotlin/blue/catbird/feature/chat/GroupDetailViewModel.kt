@@ -10,6 +10,7 @@ import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.blue
 import blue.catbird.petrel.core.types.Bytes
@@ -48,6 +49,7 @@ data class GroupDetailUiState(
     val didLeave: Boolean = false,
     val mutedUntil: Long? = null,
     val isRenaming: Boolean = false,
+    val blockSuccess: Boolean = false,
 )
 
 @HiltViewModel
@@ -58,6 +60,7 @@ class GroupDetailViewModel @Inject constructor(
     private val sessionManager: SessionManager,
     private val mlsClient: MLSClient,
     private val atProtoClient: ATProtoClient,
+    private val blockCoordinator: MLSBlockCoordinator,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
@@ -296,4 +299,24 @@ class GroupDetailViewModel @Inject constructor(
         role = role,
         isCurrentUser = did == userDid,
     )
+
+    fun blockMember(did: String) {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(error = null, blockSuccess = false)
+            try {
+                blockCoordinator.block(did)
+                _uiState.value = _uiState.value.copy(blockSuccess = true)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to block member")
+            }
+        }
+    }
+
+    fun clearBlockSuccess() {
+        _uiState.value = _uiState.value.copy(blockSuccess = false)
+    }
+
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
+    }
 }

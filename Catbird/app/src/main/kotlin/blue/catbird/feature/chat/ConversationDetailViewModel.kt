@@ -21,6 +21,9 @@ import blue.catbird.mls.parseGroupFrozenException
 import blue.catbird.mls.reasonTagToFfi
 import blue.catbird.data.local.db.dao.ReactionDao
 import blue.catbird.data.local.db.entity.ReactionEntity
+import blue.catbird.mls.MLSBlockCoordinator
+import blue.catbird.data.repository.ModerationRepository
+import blue.catbird.domain.model.ReportSubject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -81,6 +84,9 @@ data class ConversationDetailUiState(
     /** Set while the user-confirmed manual reset is in flight. */
     val isResettingQuarantine: Boolean = false,
     val reactions: Map<String, List<ReactionEntity>> = emptyMap(),
+    val peerDid: String? = null,
+    val blockSuccess: Boolean = false,
+    val reportSuccess: Boolean = false,
 )
 
 @HiltViewModel
@@ -95,6 +101,8 @@ class ConversationDetailViewModel @Inject constructor(
     private val mlsClient: MLSClient,
     private val mlsImageSender: MLSImageSender,
     private val mlsImageCache: MLSImageCache,
+    private val blockCoordinator: MLSBlockCoordinator,
+    private val moderationRepository: ModerationRepository,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
@@ -159,13 +167,17 @@ class ConversationDetailViewModel @Inject constructor(
     private fun loadConversationInfo() {
         viewModelScope.launch {
             conversationDao.getConversation(conversationId)?.let { convo ->
-                val memberCount = memberDao.getActiveMemberCount(conversationId)
+                val activeMembers = memberDao.getActiveMembersList(conversationId)
+                val memberCount = activeMembers.size
                 val isGroup = memberCount > 2
+                val userDid = sessionManager.getSession()?.did
+                val peerDid = if (!isGroup) {
+                    activeMembers.firstOrNull { it.did != userDid }?.did
+                } else null
 
                 // Pre-load sender names for group chats
                 if (isGroup) {
-                    val members = memberDao.getActiveMembersList(conversationId)
-                    members.forEach { member ->
+                    activeMembers.forEach { member ->
                         val name = member.displayName ?: member.handle ?: member.did
                         senderNames[member.did] = name
                     }
@@ -176,6 +188,7 @@ class ConversationDetailViewModel @Inject constructor(
                     isGroup = isGroup,
                     memberCount = memberCount,
                     mutedUntil = convo.mutedUntil,
+                    peerDid = peerDid,
                 )
             }
         }
@@ -415,6 +428,44 @@ class ConversationDetailViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun blockUser(did: String) {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(error = null, blockSuccess = false)
+            try {
+                blockCoordinator.block(did)
+                _uiState.value = _uiState.value.copy(blockSuccess = true)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to block user")
+            }
+        }
+    }
+
+    fun reportSpam(did: String) {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(error = null, reportSuccess = false)
+            moderationRepository.createReport(
+                reasonType = "com.atproto.moderation.defs#reasonSpam",
+                subject = ReportSubject.Account(did),
+                reason = "Spam reported from chat conversation"
+            ).fold(
+                onSuccess = {
+                    _uiState.value = _uiState.value.copy(reportSuccess = true)
+                },
+                onFailure = { e ->
+                    _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to report spam")
+                }
+            )
+        }
+    }
+
+    fun clearBlockSuccess() {
+        _uiState.value = _uiState.value.copy(blockSuccess = false)
+    }
+
+    fun clearReportSuccess() {
+        _uiState.value = _uiState.value.copy(reportSuccess = false)
     }
 
     private fun MessageEntity.toChatItem(
