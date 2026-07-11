@@ -2,6 +2,7 @@ package blue.catbird.services.notifications
 
 import android.util.Log
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.workers.MLSPushTokenSyncWorker
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -29,6 +30,9 @@ class MLSNotificationHandler : FirebaseMessagingService() {
     @Inject
     lateinit var databaseProvider: DatabaseProvider
 
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
     override fun onNewToken(token: String) {
         super.onNewToken(token)
 
@@ -50,19 +54,78 @@ class MLSNotificationHandler : FirebaseMessagingService() {
             return
         }
 
-        when (data["type"]) {
-            TYPE_NEW_MESSAGE, LEGACY_TYPE_NEW_MESSAGE -> runBlocking {
-                handleNewMessage(data)
+        val type = data["type"]
+        when (type) {
+            TYPE_NEW_MESSAGE, LEGACY_TYPE_NEW_MESSAGE -> {
+                if (!settingsRepository.notifyDirectMessages) {
+                    Log.i(TAG, "Suppressing MLS message notification due to user preference")
+                    return
+                }
+                runBlocking {
+                    handleNewMessage(data)
+                }
             }
 
             TYPE_KEY_PACKAGE_LOW, LEGACY_TYPE_KEY_PACKAGE_LOW -> handleKeyPackageLow()
 
+            "like" -> {
+                if (!settingsRepository.notifyLikes) {
+                    Log.i(TAG, "Suppressing like notification due to user preference")
+                    return
+                }
+                Log.d(TAG, "Like push notification ignored as it is not rendered on Android")
+            }
+
+            "repost" -> {
+                if (!settingsRepository.notifyReposts) {
+                    Log.i(TAG, "Suppressing repost notification due to user preference")
+                    return
+                }
+                Log.d(TAG, "Repost push notification ignored as it is not rendered on Android")
+            }
+
+            "follow" -> {
+                if (!settingsRepository.notifyFollows) {
+                    Log.i(TAG, "Suppressing follow notification due to user preference")
+                    return
+                }
+                Log.d(TAG, "Follow push notification ignored as it is not rendered on Android")
+            }
+
+            "mention" -> {
+                if (!settingsRepository.notifyMentions) {
+                    Log.i(TAG, "Suppressing mention notification due to user preference")
+                    return
+                }
+                Log.d(TAG, "Mention push notification ignored as it is not rendered on Android")
+            }
+
+            "reply" -> {
+                if (!settingsRepository.notifyReplies) {
+                    Log.i(TAG, "Suppressing reply notification due to user preference")
+                    return
+                }
+                Log.d(TAG, "Reply push notification ignored as it is not rendered on Android")
+            }
+
+            "quote" -> {
+                if (!settingsRepository.notifyQuotes) {
+                    Log.i(TAG, "Suppressing quote notification due to user preference")
+                    return
+                }
+                Log.d(TAG, "Quote push notification ignored as it is not rendered on Android")
+            }
+
             null -> Log.w(TAG, "Ignoring push without type: $data")
-            else -> Log.w(TAG, "Unknown MLS push type: ${data["type"]}")
+            else -> Log.w(TAG, "Unknown MLS push type: $type")
         }
     }
 
     private suspend fun handleNewMessage(data: Map<String, String>) {
+        if (!settingsRepository.notifyDirectMessages) {
+            Log.i(TAG, "Suppressing MLS message notification due to user preference")
+            return
+        }
         val userDid = sessionManager.getGatewaySession()?.did
         if (userDid.isNullOrBlank()) {
             Log.i(TAG, "Ignoring MLS message push because no active session is available")
