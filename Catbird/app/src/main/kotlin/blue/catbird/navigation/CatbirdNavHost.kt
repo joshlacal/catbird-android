@@ -361,6 +361,8 @@ fun CatbirdNavHost(
             FeedDetailScreen(
                 feedUri = decodedFeedUri,
                 onBack = { navController.popBackStack() },
+                onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
             )
         }
 

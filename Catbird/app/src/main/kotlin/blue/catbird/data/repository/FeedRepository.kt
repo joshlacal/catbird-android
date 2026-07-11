@@ -40,6 +40,8 @@ interface FeedRepository {
   suspend fun repost(uri: String, cid: String): Result<String>
   suspend fun deleteRepost(repostUri: String): Result<Unit>
   suspend fun deletePost(uri: String): Result<Unit>
+  suspend fun getFeedGenerator(feedUri: String): Result<AppBskyFeedDefsGeneratorView>
+  suspend fun getPopularFeedGenerators(limit: Int = 50, cursor: String? = null): Result<Pair<List<AppBskyFeedDefsGeneratorView>, String?>>
 }
 
 @Singleton
@@ -265,6 +267,23 @@ class FeedRepositoryImpl @Inject constructor(
     sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
     return sdf.format(java.util.Date())
   }
+
+  override suspend fun getFeedGenerator(feedUri: String): Result<AppBskyFeedDefsGeneratorView> = runCatching {
+    val response = atProtoClient.app.bsky.feed.getFeedGenerator(
+      AppBskyFeedGetFeedGeneratorParameters(feed = ATProtocolURI(feedUri))
+    )
+    response.data?.view
+      ?: throw IllegalStateException("Failed to load feed generator (code ${response.responseCode})")
+  }.onFailure { Timber.e(it, "getFeedGenerator failed") }
+
+  override suspend fun getPopularFeedGenerators(limit: Int, cursor: String?): Result<Pair<List<AppBskyFeedDefsGeneratorView>, String?>> = runCatching {
+    val response = atProtoClient.app.bsky.unspecced.getPopularFeedGenerators(
+      AppBskyUnspeccedGetPopularFeedGeneratorsParameters(limit = limit, cursor = cursor)
+    )
+    val data = response.data
+      ?: throw IllegalStateException("Failed to get popular feed generators (code ${response.responseCode})")
+    data.feeds to data.cursor
+  }.onFailure { Timber.e(it, "getPopularFeedGenerators failed") }
 }
 
 // ==========================================================================
