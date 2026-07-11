@@ -12,6 +12,8 @@ import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.FfiQuarantineReason
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.guardFfi
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.OrchestratorBridgeException
 import blue.catbird.mls.describe
@@ -341,8 +343,16 @@ class ConversationDetailViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(isResettingQuarantine = true, error = null)
             try {
-                mlsClient.getOrchestrator().userConfirmedManualReset(conversationId)
+                val orchestrator = mlsClient.getOrchestrator()
+                guardFfi("Orchestrator.userConfirmedManualReset") {
+                    orchestrator.userConfirmedManualReset(conversationId)
+                }
                 _uiState.value = _uiState.value.copy(isResettingQuarantine = false)
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(
+                    isResettingQuarantine = false,
+                    error = "Secure messaging engine error",
+                )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isResettingQuarantine = false,
@@ -407,8 +417,14 @@ class ConversationDetailViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(error = null)
             try {
                 val bridge = mlsClient.getClientBridge()
-                bridge.leaveConversation(conversationId)
+                guardFfi("CatbirdClientBridge.leaveConversation") {
+                    bridge.leaveConversation(conversationId)
+                }
                 _uiState.value = _uiState.value.copy(didLeave = true)
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(
+                    error = "Secure messaging engine error",
+                )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Failed to leave conversation",
@@ -525,7 +541,20 @@ class ConversationDetailViewModel @Inject constructor(
 
             try {
                 val bridge = mlsClient.getOrchestrator()
-                bridge.sendReaction(conversationId, messageId, emoji, action)
+                guardFfi("Orchestrator.sendReaction") {
+                    bridge.sendReaction(conversationId, messageId, emoji, action)
+                }
+            } catch (e: MlsFfiPanicException) {
+                if (action == "add") {
+                    reactionDao.deleteReaction(messageId, userDid, emoji)
+                } else {
+                    if (ownReaction != null) {
+                        reactionDao.insertReaction(ownReaction)
+                    }
+                }
+                _uiState.value = _uiState.value.copy(
+                    error = "Secure messaging engine error"
+                )
             } catch (e: Exception) {
                 Timber.w(e, "FFI sendReaction failed for $messageId ($action)")
                 if (action == "add") {
@@ -552,8 +581,9 @@ class ConversationDetailViewModel @Inject constructor(
         val encrypted = payloadEncrypted
         if (ctx != null && encrypted != null && encrypted.isNotEmpty()) {
             try {
-                return ctx.decryptMessagePayload(conversationID, encrypted)
-                    .toString(Charsets.UTF_8)
+                return guardFfi("MlsContext.decryptMessagePayload") {
+                    ctx.decryptMessagePayload(conversationID, encrypted)
+                }.toString(Charsets.UTF_8)
             } catch (t: Throwable) {
                 // Fall through to legacy plaintext / [Encrypted]
             }

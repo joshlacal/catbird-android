@@ -11,6 +11,8 @@ import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -72,9 +74,15 @@ class ConversationListViewModel @Inject constructor(
                 // Refresh MLS conversations
                 if (mlsClient.isInitialized) {
                     kotlinx.coroutines.withContext(ioDispatcher) {
-                        mlsClient.getClientBridge().sync(false)
+                        guardFfi("CatbirdClientBridge.sync") {
+                            mlsClient.getClientBridge().sync(false)
+                        }
                     }
                 }
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(
+                    error = "Secure messaging engine error",
+                )
             } catch (e: Exception) {
                 Timber.e(e, "Refresh failed")
                 _uiState.value = _uiState.value.copy(
@@ -96,7 +104,13 @@ class ConversationListViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(error = null)
             try {
                 val bridge = mlsClient.getClientBridge()
-                bridge.leaveConversation(conversationId)
+                guardFfi("CatbirdClientBridge.leaveConversation") {
+                    bridge.leaveConversation(conversationId)
+                }
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(
+                    error = "Secure messaging engine error",
+                )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Failed to leave conversation",

@@ -258,14 +258,16 @@ class MLSEventStream @Inject constructor(
         //    pendingNewGroupId.
         try {
             withContext(Dispatchers.IO) {
-                mlsClient.getOrchestrator().recordResetRequested(
-                    convoId = payload.convoId,
-                    cryptoSessionId = payload.cryptoSessionId,
-                    resetGeneration = payload.generation,
-                    trigger = payload.trigger,
-                    requestEventId = payload.requestEventId,
-                    expectedNewMlsGroupIdHex = candidateGroupIdHex,
-                )
+                guardFfi("Orchestrator.recordResetRequested") {
+                    mlsClient.getOrchestrator().recordResetRequested(
+                        convoId = payload.convoId,
+                        cryptoSessionId = payload.cryptoSessionId,
+                        resetGeneration = payload.generation,
+                        trigger = payload.trigger,
+                        requestEventId = payload.requestEventId,
+                        expectedNewMlsGroupIdHex = candidateGroupIdHex,
+                    )
+                }
             }
         } catch (e: Exception) {
             // Don't propagate — the DAO write below still gives the recovery

@@ -6,6 +6,8 @@ import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.TypeaheadProfile
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -96,10 +98,17 @@ class NewConversationViewModel @Inject constructor(
                 val bridge = mlsClient.getClientBridge()
                 val name = state.groupName.takeIf { it.isNotBlank() }
                 val participantDids = state.selectedParticipants.map { it.did }
-                val conversation = bridge.createConversation(name, participantDids)
+                val conversation = guardFfi("CatbirdClientBridge.createConversation") {
+                    bridge.createConversation(name, participantDids)
+                }
                 _uiState.value = _uiState.value.copy(
                     isCreating = false,
                     createdConversationId = conversation.id,
+                )
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(
+                    isCreating = false,
+                    error = "Secure messaging engine error",
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(

@@ -140,11 +140,13 @@ class MLSRecoveryManager @Inject constructor(
                         "gen=$resetGeneration " +
                         "(pendingNewGroupId=${conversation.pendingNewGroupId != null})",
                 )
-                orchestrator.handleGroupReset(
-                    conversation.conversationID,
-                    newGroupIdHex,
-                    resetGeneration,
-                )
+                guardFfi("Orchestrator.handleGroupReset") {
+                    orchestrator.handleGroupReset(
+                        conversation.conversationID,
+                        newGroupIdHex,
+                        resetGeneration,
+                    )
+                }
                 conversationDao.clearResetPendingAt(
                     conversationID = conversation.conversationID,
                     generation = resetGeneration,
@@ -395,7 +397,9 @@ class MLSRecoveryManager @Inject constructor(
                         "$attempt/$EXTERNAL_COMMIT_RETRY_CAP → group " +
                         "${newGroupIdHex.take(16)}… gen=$resetGeneration",
                 )
-                orchestrator.handleGroupReset(convoId, newGroupIdHex, resetGeneration)
+                guardFfi("Orchestrator.handleGroupReset") {
+                    orchestrator.handleGroupReset(convoId, newGroupIdHex, resetGeneration)
+                }
                 // Success: clear the retry budget and let the next sync tick
                 // observe the cleared resetPending state.
                 externalCommitRetryCount.remove(convoId)

@@ -74,7 +74,9 @@ class MLSImageSender @Inject constructor(
 
         // 5. Send message payload via OrchestratorBridge
         val orchestrator = mlsClient.getOrchestrator()
-        val result = orchestrator.sendPayloadResultJson(conversationId, payloadJson)
+        val result = guardFfi("Orchestrator.sendPayloadResultJson") {
+            orchestrator.sendPayloadResultJson(conversationId, payloadJson)
+        }
 
         // 6. Track in PendingMessageDao for self-deduplication
         val plaintextHash = MLSBlobCrypto.bytesToHex(
