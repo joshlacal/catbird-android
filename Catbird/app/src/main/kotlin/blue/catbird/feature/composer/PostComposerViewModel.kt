@@ -27,6 +27,10 @@ import kotlinx.serialization.json.contentOrNull
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.io.File
+import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.model.ProfileView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import java.util.UUID
 import javax.inject.Inject
 
@@ -58,6 +62,8 @@ data class ComposerImage(
 
 data class ComposerUiState(
     val text: String = "",
+    val selectionStart: Int = 0,
+    val selectionEnd: Int = 0,
     val images: List<ComposerImage> = emptyList(),
     val isPosting: Boolean = false,
     val error: String? = null,
@@ -68,6 +74,8 @@ data class ComposerUiState(
     val targetError: String? = null,
     val isReplying: Boolean = false,
     val isQuoting: Boolean = false,
+    val mentionSuggestions: List<ProfileView> = emptyList(),
+    val mentionQueryActive: Boolean = false,
 ) {
     val charCount: Int get() = text.graphemeLength()
     val canPost: Boolean get() = (text.isNotBlank() || images.isNotEmpty()) && charCount <= 300 && !isPosting && !isLoadingTarget
@@ -78,6 +86,7 @@ class PostComposerViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val threadRepository: ThreadRepository,
     private val postingService: PostingService,
+    private val searchRepository: SearchRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -94,6 +103,9 @@ class PostComposerViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<ComposerUiState> = _uiState
+
+    private var searchJob: Job? = null
+    private var activeMentionToken: MentionToken? = null
 
     init {
         val targetUri = replyToUri ?: quoteUri
@@ -165,7 +177,89 @@ class PostComposerViewModel @Inject constructor(
     }
 
     fun updateText(text: String) {
-        _uiState.update { it.copy(text = text, error = null) }
+        onTextChanged(text, text.length)
+    }
+
+    fun onTextChanged(text: String, cursorPos: Int) {
+        _uiState.update {
+            it.copy(
+                text = text,
+                selectionStart = cursorPos,
+                selectionEnd = cursorPos,
+                error = null
+            )
+        }
+
+        val token = detectMentionToken(text, cursorPos)
+        activeMentionToken = token
+
+        searchJob?.cancel()
+
+        if (token != null && token.query.isNotEmpty()) {
+            _uiState.update { it.copy(mentionQueryActive = true) }
+            searchJob = viewModelScope.launch {
+                delay(250)
+                searchRepository.searchActorsTypeahead(token.query, limit = 6)
+                    .onSuccess { list ->
+                        val mappedList = list.map { typeahead ->
+                            ProfileView(
+                                did = typeahead.did,
+                                handle = typeahead.handle,
+                                displayName = typeahead.displayName,
+                                avatarUrl = typeahead.avatarUrl,
+                                description = null,
+                                isFollowing = false,
+                                followUri = null,
+                                isFollowedBy = false
+                            )
+                        }
+                        _uiState.update {
+                            it.copy(
+                                mentionSuggestions = mappedList,
+                                mentionQueryActive = false
+                            )
+                        }
+                    }
+                    .onFailure { e ->
+                        Timber.e(e, "Failed to search actors typeahead for query: ${token.query}")
+                        _uiState.update {
+                            it.copy(
+                                mentionSuggestions = emptyList(),
+                                mentionQueryActive = false
+                            )
+                        }
+                    }
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    mentionSuggestions = emptyList(),
+                    mentionQueryActive = false
+                )
+            }
+        }
+    }
+
+    fun acceptMention(handle: String) {
+        val token = activeMentionToken ?: return
+        val originalText = _uiState.value.text
+
+        if (token.startIndex >= 0 && token.endIndex <= originalText.length && token.startIndex <= token.endIndex) {
+            val replacement = "@$handle "
+            val newText = originalText.substring(0, token.startIndex) + replacement + originalText.substring(token.endIndex)
+            val newCursorPos = token.startIndex + replacement.length
+
+            _uiState.update {
+                it.copy(
+                    text = newText,
+                    selectionStart = newCursorPos,
+                    selectionEnd = newCursorPos,
+                    mentionSuggestions = emptyList(),
+                    mentionQueryActive = false
+                )
+            }
+        }
+        activeMentionToken = null
     }
 
     fun addImages(uris: List<Uri>, contentResolver: ContentResolver) {
@@ -318,4 +412,27 @@ class PostComposerViewModel @Inject constructor(
 private fun String.graphemeLength(): Int {
     // Bluesky counts grapheme clusters; for a close approximation use code point count
     return codePointCount(0, length)
+}
+
+internal data class MentionToken(
+    val query: String,
+    val startIndex: Int,
+    val endIndex: Int
+)
+
+internal fun detectMentionToken(text: String, cursor: Int): MentionToken? {
+    if (cursor < 0 || cursor > text.length) return null
+    val atIndex = text.lastIndexOf('@', startIndex = cursor - 1)
+    if (atIndex == -1) return null
+
+    val isValidStart = atIndex == 0 || text[atIndex - 1].isWhitespace()
+    if (!isValidStart) return null
+
+    val query = text.substring(atIndex + 1, cursor)
+    val isValidChar: (Char) -> Boolean = { char ->
+        char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '.' || char == '-'
+    }
+    if (!query.all(isValidChar)) return null
+
+    return MentionToken(query, atIndex, cursor)
 }
