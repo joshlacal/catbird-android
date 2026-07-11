@@ -18,6 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -65,6 +68,19 @@ fun FeedScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showAccountSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Surface action failures (like/repost) as a transient snackbar when the feed
+    // already has content. The full-screen error path below handles the empty case.
+    LaunchedEffect(uiState.error) {
+        val error = uiState.error
+        if (error != null && uiState.posts.isNotEmpty()) {
+            snackbarHostState.showSnackbar(
+                message = error,
+                duration = SnackbarDuration.Short,
+            )
+        }
+    }
 
     // Load more when near the end
     LaunchedEffect(listState) {
@@ -101,6 +117,7 @@ fun FeedScreen(
         },
     ) {
         Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 // Compact single-row app bar (matches iOS's compact feed header).
                 // exitUntilCollapsed keeps the collapse-on-scroll behavior without

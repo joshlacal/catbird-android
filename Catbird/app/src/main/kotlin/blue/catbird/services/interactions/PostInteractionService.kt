@@ -1,15 +1,13 @@
 package blue.catbird.services.interactions
 
 import blue.catbird.data.auth.SessionManager
-import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.core.types.ATIdentifier
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.core.types.CID
-import blue.catbird.petrel.core.types.NSID
 import blue.catbird.petrel.generated.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
@@ -20,10 +18,16 @@ import javax.inject.Singleton
 
 /**
  * Handles liking/unliking and reposting/unreposting actions via the AT Protocol.
+ *
+ * Record writes go through [AtprotoRecordClient] (raw XRPC with `repo` as a
+ * plain string) instead of the generated typed endpoints, because the
+ * petrel-kotlin `ATIdentifier` serializer emits the data-class `toString()`
+ * ("DIDIdentifier(did=...)"), which the PDS rejects with HTTP 400
+ * InvalidRequest at `$.repo`. See [AtprotoRecordClient] for details.
  */
 @Singleton
 class PostInteractionService @Inject constructor(
-    private val atProtoClient: ATProtoClient,
+    private val recordClient: AtprotoRecordClient,
     private val sessionManager: SessionManager,
     private val json: Json,
 ) {
@@ -50,12 +54,10 @@ class PostInteractionService @Inject constructor(
         val recordJson = json.encodeToJsonElement(like)
         val recordWithType = addTypeField(recordJson, COLLECTION_FEED_LIKE)
 
-        val response = atProtoClient.com.atproto.repo.createRecord(
-            ComAtprotoRepoCreateRecordInput(
-                repo = ATIdentifier.parse(session.did),
-                collection = NSID.parse(COLLECTION_FEED_LIKE),
-                record = recordWithType,
-            )
+        val response = recordClient.createRecord(
+            repo = session.did,
+            collection = COLLECTION_FEED_LIKE,
+            record = recordWithType,
         )
 
         val output = response.data
@@ -71,18 +73,14 @@ class PostInteractionService @Inject constructor(
         val session = sessionManager.getSession()
             ?: throw IllegalStateException("Not authenticated")
 
-        val rkey = extractRkey(likeUri)
-
-        val response = atProtoClient.com.atproto.repo.deleteRecord(
-            ComAtprotoRepoDeleteRecordInput(
-                repo = ATIdentifier.parse(session.did),
-                collection = NSID.parse(COLLECTION_FEED_LIKE),
-                rkey = rkey,
-            )
+        val response = recordClient.deleteRecord(
+            repo = session.did,
+            collection = COLLECTION_FEED_LIKE,
+            rkey = extractRkey(likeUri),
         )
 
         if (response.responseCode !in 200..299) {
-            throw Exception("Failed to unlike post: HTTP ${response.responseCode}")
+            throw Exception("Failed to unlike post: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
         }
     }
 
@@ -104,12 +102,10 @@ class PostInteractionService @Inject constructor(
         val recordJson = json.encodeToJsonElement(repost)
         val recordWithType = addTypeField(recordJson, COLLECTION_FEED_REPOST)
 
-        val response = atProtoClient.com.atproto.repo.createRecord(
-            ComAtprotoRepoCreateRecordInput(
-                repo = ATIdentifier.parse(session.did),
-                collection = NSID.parse(COLLECTION_FEED_REPOST),
-                record = recordWithType,
-            )
+        val response = recordClient.createRecord(
+            repo = session.did,
+            collection = COLLECTION_FEED_REPOST,
+            record = recordWithType,
         )
 
         val output = response.data
@@ -125,24 +121,28 @@ class PostInteractionService @Inject constructor(
         val session = sessionManager.getSession()
             ?: throw IllegalStateException("Not authenticated")
 
-        val rkey = extractRkey(repostUri)
-
-        val response = atProtoClient.com.atproto.repo.deleteRecord(
-            ComAtprotoRepoDeleteRecordInput(
-                repo = ATIdentifier.parse(session.did),
-                collection = NSID.parse(COLLECTION_FEED_REPOST),
-                rkey = rkey,
-            )
+        val response = recordClient.deleteRecord(
+            repo = session.did,
+            collection = COLLECTION_FEED_REPOST,
+            rkey = extractRkey(repostUri),
         )
 
         if (response.responseCode !in 200..299) {
-            throw Exception("Failed to unrepost: HTTP ${response.responseCode}")
+            throw Exception("Failed to unrepost: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
         }
     }
 
+    /**
+     * Stamps the `$type` field onto the record and drops explicit nulls.
+     *
+     * The injected [Json] serializes optional fields left at their `null`
+     * default (e.g. AppBskyFeedLike.via) as literal `"via": null`, which the
+     * PDS lexicon validator rejects with HTTP 400
+     * ("Expected object value type (got null) at $.record.via").
+     */
     private fun addTypeField(element: JsonElement, type: String): JsonElement {
         if (element is JsonObject) {
-            val mutable = element.toMutableMap()
+            val mutable = element.filterValues { it !is JsonNull }.toMutableMap()
             mutable["\$type"] = JsonPrimitive(type)
             return JsonObject(mutable)
         }
