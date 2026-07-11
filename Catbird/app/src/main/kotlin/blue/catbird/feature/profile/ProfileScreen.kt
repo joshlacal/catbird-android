@@ -71,6 +71,7 @@ fun ProfileScreen(
     onFollowersClick: (String) -> Unit,
     onFollowingClick: (String) -> Unit,
     onKnownFollowersClick: (String) -> Unit,
+    onEditProfile: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -204,7 +205,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (uiState.isOwnProfile) {
-                            FilledTonalButton(onClick = { /* TODO: edit profile */ }) {
+                            FilledTonalButton(onClick = onEditProfile) {
                                 Icon(
                                     Icons.Filled.Edit,
                                     contentDescription = null,

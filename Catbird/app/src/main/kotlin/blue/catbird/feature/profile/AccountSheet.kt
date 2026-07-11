@@ -20,8 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Code
@@ -179,6 +181,8 @@ enum class AccountSheetRow(
     Notifications("Notifications", Icons.Outlined.Notifications),
     Help("Help", Icons.AutoMirrored.Outlined.HelpOutline),
     About("About", Icons.Outlined.Info),
+    Lists("Lists", Icons.AutoMirrored.Outlined.List),
+    Bookmarks("Bookmarks", Icons.Outlined.BookmarkBorder),
 }
 
 private val settingsGroup = listOf(
@@ -188,6 +192,8 @@ private val settingsGroup = listOf(
     AccountSheetRow.Devices,
     AccountSheetRow.Moderation,
     AccountSheetRow.ContentMedia,
+    AccountSheetRow.Lists,
+    AccountSheetRow.Bookmarks,
 )
 
 private val presentationGroup = listOf(

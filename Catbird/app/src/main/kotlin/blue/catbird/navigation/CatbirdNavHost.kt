@@ -28,6 +28,7 @@ import blue.catbird.feature.notifications.NotificationsScreen
 import blue.catbird.feature.profile.FollowListKind
 import blue.catbird.feature.profile.FollowListScreen
 import blue.catbird.feature.profile.ProfileScreen
+import blue.catbird.feature.profile.EditProfileScreen
 import blue.catbird.feature.search.SearchScreen
 import blue.catbird.feature.settings.DeviceManagementScreen
 import blue.catbird.feature.settings.SettingsHomeScreen
@@ -39,6 +40,11 @@ import blue.catbird.feature.settings.AccountSettingsScreen
 import blue.catbird.feature.settings.AboutScreen
 import blue.catbird.feature.thread.ThreadScreen
 import blue.catbird.feature.chat.bluesky.BskyConversationScreen
+import blue.catbird.feature.feeds.FeedDetailScreen
+import blue.catbird.feature.feeds.FeedDiscoveryScreen
+import blue.catbird.feature.lists.ListsScreen
+import blue.catbird.feature.lists.ListDetailScreen
+import blue.catbird.feature.bookmarks.BookmarksScreen
 
 @Composable
 fun CatbirdNavHost(
@@ -71,12 +77,16 @@ fun CatbirdNavHost(
                     navController.navigate(Routes.DEVICE_MANAGEMENT)
                 },
                 onNavigateToRoute = navController::navigate,
+                onDiscoverFeeds = {
+                    navController.navigate(Routes.FEED_DISCOVERY)
+                },
             )
         }
         composable(Routes.SEARCH) {
             SearchScreen(
                 onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
+                onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
             )
         }
         composable(Routes.NOTIFICATIONS) {
@@ -146,6 +156,7 @@ fun CatbirdNavHost(
                 onFollowersClick = { did -> navController.navigate(Routes.profileFollowers(did)) },
                 onFollowingClick = { did -> navController.navigate(Routes.profileFollowing(did)) },
                 onKnownFollowersClick = { did -> navController.navigate(Routes.profileKnownFollowers(did)) },
+                onEditProfile = { navController.navigate(Routes.EDIT_PROFILE) },
             )
         }
 
@@ -338,6 +349,66 @@ fun CatbirdNavHost(
         composable(Routes.SETTINGS_ABOUT) {
             AboutScreen(
                 onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Routes.FEED_DETAIL,
+            arguments = listOf(navArgument("feedUri") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val encodedFeedUri = backStackEntry.arguments?.getString("feedUri").orEmpty()
+            val decodedFeedUri = runCatching { Routes.decodeFeedUri(encodedFeedUri) }.getOrDefault(encodedFeedUri)
+            FeedDetailScreen(
+                feedUri = decodedFeedUri,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.FEED_DISCOVERY) {
+            FeedDiscoveryScreen(
+                onBack = { navController.popBackStack() },
+                onFeedClick = { feedUri ->
+                    navController.navigate(Routes.feedDetail(feedUri))
+                },
+            )
+        }
+
+        composable(Routes.EDIT_PROFILE) {
+            EditProfileScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.LISTS) {
+            ListsScreen(
+                onBack = { navController.popBackStack() },
+                onListClick = { listUri ->
+                    navController.navigate(Routes.listDetail(listUri))
+                },
+            )
+        }
+
+        composable(
+            route = Routes.LIST_DETAIL,
+            arguments = listOf(navArgument("listUri") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val encodedListUri = backStackEntry.arguments?.getString("listUri").orEmpty()
+            val decodedListUri = runCatching { Routes.decodeListUri(encodedListUri) }.getOrDefault(encodedListUri)
+            ListDetailScreen(
+                listUri = decodedListUri,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.BOOKMARKS) {
+            BookmarksScreen(
+                onBack = { navController.popBackStack() },
+                onPostClick = { postUri ->
+                    navController.navigate(Routes.thread(postUri))
+                },
+                onAuthorClick = { did ->
+                    navController.navigate(Routes.profile(did))
+                },
             )
         }
     }
