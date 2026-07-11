@@ -14,58 +14,15 @@ import javax.inject.Singleton
  * This module is installed in the SingletonComponent, meaning all provided
  * dependencies will be singletons scoped to the application lifecycle.
  *
- * Provides:
- * - ConversationRepository: Manages conversation data and MLS groups
- * - MessageRepository: Manages message encryption, decryption, and storage
- * - KeyPackageRepository: Manages key package generation and distribution
- *
- * Repository Pattern:
- * Repositories act as the single source of truth for data, abstracting away
- * the details of data sources (network, database, cache). They:
- * - Coordinate between local (Room) and remote (API) data sources
- * - Handle caching strategies
- * - Provide a clean API to the UI layer
- * - Manage data synchronization
- *
- * Note: Repository implementations are placeholders and need to be created.
- * See IMPLEMENTATION_PLAN.md for detailed architecture.
+ * Repositories act as the single source of truth for data, coordinating
+ * between local (Room) and remote (Petrel ATProto client) data sources and
+ * exposing a clean API to the UI layer. MLS conversation data does not go
+ * through this module — it flows through the Rust orchestrator's storage
+ * callbacks (see blue.catbird.mls.MLSPlatformLayer) into MLSDatabase DAOs.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object RepositoryModule {
-
-    /**
-     * Provides ConversationRepository singleton
-     *
-     * The ConversationRepository manages all conversation-related data:
-     * - Creating and joining MLS groups
-     * - Fetching conversation list and details
-     * - Adding/removing members
-     * - Syncing conversation state with server
-     * - Caching conversation data locally
-     * - Handling conversation-level notifications
-     *
-     * Data flow:
-     * 1. UI requests conversations from ViewModel
-     * 2. ViewModel calls ConversationRepository
-     * 3. Repository checks local cache (Room)
-     * 4. If stale/missing, fetches from network
-     * 5. Updates local cache and emits to UI
-     *
-     * TODO: Implement ConversationRepository class
-     * Location: blue.catbird.data.repository.ConversationRepository
-     * Reference: iOS Catbird repository pattern
-     *
-     * @param conversationDao DAO for conversation database operations
-     * @param memberDao DAO for member database operations
-     * @param mlsClient MLS client for group operations
-     * @param conversationManager Manager for high-level conversation logic
-     * @param ioDispatcher Dispatcher for IO operations
-     * @return Singleton ConversationRepository instance
-     */
-    // TODO: reconnect — provideConversationRepository (depends on MLSClient, MLSConversationManager)
-    // TODO: reconnect — provideMessageRepository (depends on MLSClient, MLSConversationManager)
-    // TODO: reconnect — provideKeyPackageRepository (depends on MLSClient, MLSAPIClient)
 
     /**
      * Provides SearchRepository singleton
@@ -147,7 +104,6 @@ object RepositoryModule {
         return blue.catbird.data.auth.SessionManager(context)
     }
 
-    // TODO: reconnect — provideAuthRepository (depends on MLSAPIClient, MLSClient, MLSRecoveryManager)
     @Provides
     @Singleton
     fun provideAuthRepository(

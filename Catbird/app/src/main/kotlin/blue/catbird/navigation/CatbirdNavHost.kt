@@ -44,7 +44,7 @@ fun CatbirdNavHost(
         startDestination = startDestination,
         modifier = modifier,
     ) {
-        // Tab roots — placeholder screens, replaced in Phase 4
+        // Tab roots
         composable(Routes.HOME) {
             FeedScreen(
                 onPostClick = { uri ->
@@ -233,12 +233,5 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
             )
         }
-    }
-}
-
-@Composable
-private fun PlaceholderScreen(name: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(name, style = MaterialTheme.typography.headlineLarge)
     }
 }
