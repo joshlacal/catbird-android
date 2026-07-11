@@ -22,6 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +78,9 @@ fun PostComposerScreen(
 
     var editingImageId by remember { mutableStateOf<String?>(null) }
     var editingAltText by remember { mutableStateOf("") }
+    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
+    var showSelfLabelSheet by rememberSaveable { mutableStateOf(false) }
+    var showThreadgateSheet by rememberSaveable { mutableStateOf(false) }
 
     var textFieldValue by remember {
         mutableStateOf(
@@ -357,7 +364,7 @@ fun PostComposerScreen(
                 }
             }
 
-            // Bottom bar with image-picker and char count
+            // Bottom bar with image-picker, options, and char count
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -365,21 +372,81 @@ fun PostComposerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Image picker button
-                IconButton(
-                    onClick = {
-                        launcher.launch(
-                            PickVisualMediaRequest(
-                                ActivityResultContracts.PickVisualMedia.ImageOnly
-                            )
-                        )
-                    },
-                    enabled = uiState.images.size < 4
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Image,
-                        contentDescription = "Add image"
-                    )
+                    // Image picker button
+                    IconButton(
+                        onClick = {
+                            launcher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        enabled = uiState.images.size < 4
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = "Add image"
+                        )
+                    }
+
+                    // Globe (Language) button
+                    IconButton(onClick = { showLanguageSheet = true }) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = "Language"
+                            )
+                            val defaultLang = listOf(java.util.Locale.getDefault().language)
+                            if (uiState.languages != defaultLang) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                )
+                            }
+                        }
+                    }
+
+                    // Shield/Warning (SelfLabel) button
+                    IconButton(onClick = { showSelfLabelSheet = true }) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Content Warning"
+                            )
+                            if (uiState.labels.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                )
+                            }
+                        }
+                    }
+
+                    // Lock (Threadgate) button
+                    IconButton(onClick = { showThreadgateSheet = true }) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Reply Restriction"
+                            )
+                            if (uiState.threadgate != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 val charCount = uiState.charCount
@@ -415,6 +482,39 @@ fun PostComposerScreen(
             onDismissRequest = {
                 editingImageId = null
             }
+        )
+    }
+
+    if (showLanguageSheet) {
+        LanguageSheet(
+            current = uiState.languages,
+            onSave = { selectedLangs ->
+                viewModel.setLanguages(selectedLangs)
+                showLanguageSheet = false
+            },
+            onDismiss = { showLanguageSheet = false }
+        )
+    }
+
+    if (showSelfLabelSheet) {
+        SelfLabelSheet(
+            current = uiState.labels,
+            onSave = { selectedLabels ->
+                viewModel.setLabels(selectedLabels)
+                showSelfLabelSheet = false
+            },
+            onDismiss = { showSelfLabelSheet = false }
+        )
+    }
+
+    if (showThreadgateSheet) {
+        ThreadgateSheet(
+            current = uiState.threadgate,
+            onSave = { selectedThreadgate ->
+                viewModel.setThreadgate(selectedThreadgate)
+                showThreadgateSheet = false
+            },
+            onDismiss = { showThreadgateSheet = false }
         )
     }
 }

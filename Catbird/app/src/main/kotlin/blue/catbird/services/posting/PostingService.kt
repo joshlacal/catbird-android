@@ -91,6 +91,40 @@ class PostingService @Inject constructor(
     val output = response.data
       ?: throw Exception("Failed to create post: no response data (HTTP ${response.responseCode})")
 
+    val threadgate = draft.threadgate
+    if (threadgate != null) {
+      try {
+        val postUri = output.uri
+        val rkey = extractRkey(postUri.toString())
+        val mappedRules = threadgate.mapNotNull { rule ->
+          when (rule) {
+            "mention" -> AppBskyFeedThreadgateAllowUnion.MentionRule(AppBskyFeedThreadgateMentionRule())
+            "follower" -> AppBskyFeedThreadgateAllowUnion.FollowerRule(AppBskyFeedThreadgateFollowerRule())
+            "following" -> AppBskyFeedThreadgateAllowUnion.FollowingRule(AppBskyFeedThreadgateFollowingRule())
+            else -> null
+          }
+        }
+        val threadgateRecord = AppBskyFeedThreadgate(
+          post = postUri,
+          allow = mappedRules,
+          createdAt = ATProtocolDate(nowISO8601())
+        )
+        val threadgateJson = json.encodeToJsonElement(threadgateRecord)
+        val threadgateWithType = addTypeField(threadgateJson, "app.bsky.feed.threadgate")
+        
+        atProtoClient.com.atproto.repo.createRecord(
+          ComAtprotoRepoCreateRecordInput(
+            repo = ATIdentifier.parse(did),
+            collection = NSID.parse("app.bsky.feed.threadgate"),
+            rkey = rkey,
+            record = threadgateWithType,
+          )
+        )
+      } catch (e: Exception) {
+        Timber.e(e, "Failed to create threadgate record for post ${output.uri}")
+      }
+    }
+
     output
   }
 

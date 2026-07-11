@@ -76,6 +76,9 @@ data class ComposerUiState(
     val isQuoting: Boolean = false,
     val mentionSuggestions: List<ProfileView> = emptyList(),
     val mentionQueryActive: Boolean = false,
+    val threadgate: List<String>? = null,
+    val languages: List<String> = listOf(java.util.Locale.getDefault().language),
+    val labels: List<String> = emptyList(),
 ) {
     val charCount: Int get() = text.graphemeLength()
     val canPost: Boolean get() = (text.isNotBlank() || images.isNotEmpty()) && charCount <= 300 && !isPosting && !isLoadingTarget
@@ -361,6 +364,18 @@ class PostComposerViewModel @Inject constructor(
         }
     }
 
+    fun setThreadgate(threadgate: List<String>?) {
+        _uiState.update { it.copy(threadgate = threadgate) }
+    }
+
+    fun setLanguages(languages: List<String>) {
+        _uiState.update { it.copy(languages = languages) }
+    }
+
+    fun setLabels(labels: List<String>) {
+        _uiState.update { it.copy(labels = labels) }
+    }
+
     fun post() {
         val state = _uiState.value
         if (!state.canPost) return
@@ -386,7 +401,10 @@ class PostComposerViewModel @Inject constructor(
                 text = state.text,
                 images = postImages,
                 replyTo = replyRef,
-                quoteTo = quoteRef
+                quoteTo = quoteRef,
+                languages = state.languages,
+                labels = state.labels,
+                threadgate = state.threadgate
             )
             postingService.createPost(draft)
                 .onSuccess { uri ->
