@@ -1,5 +1,10 @@
 package blue.catbird.feature.composer
 
+import android.content.ContentResolver
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,18 +12,53 @@ import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.ReplyRef
 import blue.catbird.domain.model.QuoteRef
+import blue.catbird.domain.model.PostImage
 import blue.catbird.services.posting.PostingService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import timber.log.Timber
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
 import javax.inject.Inject
+
+data class ComposerImage(
+    val id: String,
+    val bytes: ByteArray,
+    val altText: String = "",
+    val previewUri: Uri? = null
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+        other as ComposerImage
+        if (id != other.id) return false
+        if (!bytes.contentEquals(other.bytes)) return false
+        if (altText != other.altText) return false
+        if (previewUri != other.previewUri) return false
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + bytes.contentHashCode()
+        result = 31 * result + altText.hashCode()
+        result = 31 * result + (previewUri?.hashCode() ?: 0)
+        return result
+    }
+}
 
 data class ComposerUiState(
     val text: String = "",
+    val images: List<ComposerImage> = emptyList(),
     val isPosting: Boolean = false,
     val error: String? = null,
     val postedUri: String? = null,
@@ -30,7 +70,7 @@ data class ComposerUiState(
     val isQuoting: Boolean = false,
 ) {
     val charCount: Int get() = text.graphemeLength()
-    val canPost: Boolean get() = text.isNotBlank() && charCount <= 300 && !isPosting && !isLoadingTarget
+    val canPost: Boolean get() = (text.isNotBlank() || images.isNotEmpty()) && charCount <= 300 && !isPosting && !isLoadingTarget
 }
 
 @HiltViewModel
@@ -38,6 +78,7 @@ class PostComposerViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val threadRepository: ThreadRepository,
     private val postingService: PostingService,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val replyToUri: String? = savedStateHandle["replyToUri"]
@@ -63,7 +104,7 @@ class PostComposerViewModel @Inject constructor(
 
     private fun fetchTargetPost(uri: String) {
         // Set loading synchronously so canPost is false before the fetch coroutine runs.
-        _uiState.value = _uiState.value.copy(isLoadingTarget = true, targetError = null)
+        _uiState.update { it.copy(isLoadingTarget = true, targetError = null) }
         viewModelScope.launch {
             threadRepository.getThread(uri)
                 .onSuccess { threadTree ->
@@ -104,23 +145,126 @@ class PostComposerViewModel @Inject constructor(
                         )
                     }
 
-                    _uiState.value = _uiState.value.copy(
-                        isLoadingTarget = false,
-                        targetAuthorHandle = authorHandle,
-                        targetText = text,
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isLoadingTarget = false,
+                            targetAuthorHandle = authorHandle,
+                            targetText = text,
+                        )
+                    }
                 }
                 .onFailure { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoadingTarget = false,
-                        targetError = e.message ?: "Failed to fetch post",
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isLoadingTarget = false,
+                            targetError = e.message ?: "Failed to fetch post",
+                        )
+                    }
                 }
         }
     }
 
     fun updateText(text: String) {
-        _uiState.value = _uiState.value.copy(text = text, error = null)
+        _uiState.update { it.copy(text = text, error = null) }
+    }
+
+    fun addImages(uris: List<Uri>, contentResolver: ContentResolver) {
+        viewModelScope.launch(Dispatchers.Default) {
+            for (uri in uris) {
+                if (_uiState.value.images.size >= 4) {
+                    break
+                }
+                try {
+                    val options = BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+                    contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, options)
+                    }
+
+                    val srcWidth = options.outWidth
+                    val srcHeight = options.outHeight
+                    if (srcWidth <= 0 || srcHeight <= 0) continue
+
+                    val longestEdge = maxOf(srcWidth, srcHeight)
+                    val maxEdge = 2048
+                    var sampleSize = 1
+                    while (longestEdge / sampleSize > maxEdge) {
+                        sampleSize *= 2
+                    }
+
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                    }
+                    val bitmap = contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, decodeOptions)
+                    } ?: continue
+
+                    val currentWidth = bitmap.width
+                    val currentHeight = bitmap.height
+                    val scaledBitmap = if (currentWidth > maxEdge || currentHeight > maxEdge) {
+                        val ratio = currentWidth.toFloat() / currentHeight.toFloat()
+                        val (targetWidth, targetHeight) = if (currentWidth > currentHeight) {
+                            maxEdge to (maxEdge / ratio).toInt().coerceAtLeast(1)
+                        } else {
+                            (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
+                        }
+                        Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true).also {
+                            if (it != bitmap) {
+                                bitmap.recycle()
+                            }
+                        }
+                    } else {
+                        bitmap
+                    }
+
+                    var quality = 90
+                    var compressedBytes: ByteArray? = null
+                    while (quality >= 0) {
+                        val bos = ByteArrayOutputStream()
+                        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, bos)
+                        val bytes = bos.toByteArray()
+                        if (bytes.size <= 1_000_000) {
+                            compressedBytes = bytes
+                            break
+                        }
+                        quality -= 10
+                    }
+                    scaledBitmap.recycle()
+
+                    if (compressedBytes != null) {
+                        val newImage = ComposerImage(
+                            id = UUID.randomUUID().toString(),
+                            bytes = compressedBytes,
+                            previewUri = uri
+                        )
+                        _uiState.update { state ->
+                            if (state.images.size < 4) {
+                                state.copy(images = state.images + newImage)
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to process image: $uri")
+                }
+            }
+        }
+    }
+
+    fun removeImage(id: String) {
+        _uiState.update { state ->
+            state.copy(images = state.images.filterNot { it.id == id })
+        }
+    }
+
+    fun setAltText(id: String, text: String) {
+        _uiState.update { state ->
+            state.copy(images = state.images.map { img ->
+                if (img.id == id) img.copy(altText = text) else img
+            })
+        }
     }
 
     fun post() {
@@ -128,24 +272,44 @@ class PostComposerViewModel @Inject constructor(
         if (!state.canPost) return
 
         viewModelScope.launch {
-            _uiState.value = state.copy(isPosting = true, error = null)
+            _uiState.update { it.copy(isPosting = true, error = null) }
+            
+            // Map attachments to PostImages using cached files
+            val postImages = state.images.map { composerImage ->
+                val file = File(context.cacheDir, "compressed_image_${composerImage.id}.jpg")
+                try {
+                    file.writeBytes(composerImage.bytes)
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to write compressed image bytes to cache file")
+                }
+                PostImage(
+                    uri = Uri.fromFile(file),
+                    altText = composerImage.altText
+                )
+            }
+
             val draft = DraftPost(
                 text = state.text,
+                images = postImages,
                 replyTo = replyRef,
                 quoteTo = quoteRef
             )
             postingService.createPost(draft)
                 .onSuccess { uri ->
-                    _uiState.value = _uiState.value.copy(
-                        isPosting = false,
-                        postedUri = uri,
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isPosting = false,
+                            postedUri = uri,
+                        )
+                    }
                 }
                 .onFailure { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isPosting = false,
-                        error = e.message ?: "Failed to post",
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isPosting = false,
+                            error = e.message ?: "Failed to post",
+                        )
+                    }
                 }
         }
     }
