@@ -19,12 +19,15 @@ import blue.catbird.mls.mlsSystemMessageDisplayText
 import blue.catbird.mls.mlsSystemMessageKeyFromText
 import blue.catbird.mls.parseGroupFrozenException
 import blue.catbird.mls.reasonTagToFfi
+import blue.catbird.data.local.db.dao.ReactionDao
+import blue.catbird.data.local.db.entity.ReactionEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class ChatMessageItem(
@@ -67,6 +70,7 @@ data class ConversationDetailUiState(
     val quarantine: QuarantineState? = null,
     /** Set while the user-confirmed manual reset is in flight. */
     val isResettingQuarantine: Boolean = false,
+    val reactions: Map<String, List<ReactionEntity>> = emptyMap(),
 )
 
 @HiltViewModel
@@ -75,6 +79,7 @@ class ConversationDetailViewModel @Inject constructor(
     private val messageDao: MessageDao,
     private val conversationDao: ConversationDao,
     private val memberDao: MemberDao,
+    private val reactionDao: ReactionDao,
     private val sessionManager: SessionManager,
     private val messageProcessor: MLSMessageProcessor,
     private val mlsClient: MLSClient,
@@ -87,6 +92,8 @@ class ConversationDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ConversationDetailUiState(conversationId = conversationId))
     val uiState: StateFlow<ConversationDetailUiState> = _uiState
 
+    val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
+
     // Cache sender DID -> display name
     private val senderNames = mutableMapOf<String, String>()
 
@@ -94,6 +101,7 @@ class ConversationDetailViewModel @Inject constructor(
         loadConversationInfo()
         observeMessages()
         observeConversation()
+        observeReactions()
     }
 
     private fun observeMessages() {
@@ -310,6 +318,56 @@ class ConversationDetailViewModel @Inject constructor(
         )
     }
 
+    private fun observeReactions() {
+        viewModelScope.launch {
+            reactionDao.getReactionsForConversation(conversationId).collect { list ->
+                val grouped = groupReactions(list)
+                _uiState.value = _uiState.value.copy(reactions = grouped)
+            }
+        }
+    }
+
+    fun toggleReaction(messageId: String, emoji: String) {
+        val userDid = sessionManager.getSession()?.did ?: return
+        viewModelScope.launch(ioDispatcher) {
+            val reactions = reactionDao.getReactionsForMessageSnapshot(messageId)
+            val ownReaction = reactions.find { it.senderDid == userDid && it.emoji == emoji }
+            val action = if (ownReaction != null) "remove" else "add"
+
+            val optimisticEntity = ReactionEntity(
+                messageId = messageId,
+                conversationId = conversationId,
+                senderDid = userDid,
+                emoji = emoji,
+                action = action,
+                createdAt = java.util.Date()
+            )
+
+            if (action == "add") {
+                reactionDao.insertReaction(optimisticEntity)
+            } else {
+                reactionDao.deleteReaction(messageId, userDid, emoji)
+            }
+
+            try {
+                val bridge = mlsClient.getOrchestrator()
+                bridge.sendReaction(conversationId, messageId, emoji, action)
+            } catch (e: Exception) {
+                Timber.w(e, "FFI sendReaction failed for $messageId ($action)")
+                if (action == "add") {
+                    reactionDao.deleteReaction(messageId, userDid, emoji)
+                } else {
+                    if (ownReaction != null) {
+                        reactionDao.insertReaction(ownReaction)
+                    }
+                }
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Failed to update reaction"
+                )
+            }
+        }
+    }
+
     /**
      * Prefer field-encrypted payload (Task 14) over legacy plaintext column.
      * Returns the same fallback strings as [MessageEntity.displayText] when
@@ -327,5 +385,25 @@ class ConversationDetailViewModel @Inject constructor(
             }
         }
         return plaintext ?: "[Encrypted]"
+    }
+}
+
+data class EmojiReactionGroup(
+    val emoji: String,
+    val count: Int,
+    val hasReacted: Boolean
+)
+
+internal fun groupReactions(list: List<ReactionEntity>): Map<String, List<ReactionEntity>> {
+    return list.groupBy { it.messageId }
+}
+
+internal fun groupReactionsByEmoji(reactions: List<ReactionEntity>, ownDid: String): List<EmojiReactionGroup> {
+    return reactions.groupBy { it.emoji }.map { (emoji, list) ->
+        EmojiReactionGroup(
+            emoji = emoji,
+            count = list.size,
+            hasReacted = list.any { it.senderDid == ownDid }
+        )
     }
 }
