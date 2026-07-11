@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -45,6 +50,10 @@ import androidx.compose.ui.window.DialogProperties
 import blue.catbird.domain.model.ExternalLink
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedImage
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.FeedReason
+import blue.catbird.domain.model.ThreadContextPost
+import blue.catbird.domain.model.ThreadSliceKind
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import java.time.Duration
@@ -77,6 +86,12 @@ fun PostCard(
     onQuoteClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    // When this card is the leaf of a thread slice, draw a short connector line
+    // above the avatar so it visually joins the parent context row above it.
+    threadConnectorAbove: Boolean = false,
+    // Suppress the trailing divider when embedded in a slice container that draws
+    // its own separator.
+    showDivider: Boolean = true,
 ) {
     // Memoize the relative-time string so Instant.parse + Duration.between only
     // runs when the source timestamp changes (not on every recomposition).
@@ -90,12 +105,26 @@ fun PostCard(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AvatarImage(
-                avatarUrl = post.authorAvatarUrl,
-                displayName = post.authorName,
-                size = 40.dp,
-                onClick = onAuthorClick,
-            )
+            val connectorColor = MaterialTheme.colorScheme.outlineVariant
+            Box(contentAlignment = Alignment.TopCenter) {
+                if (threadConnectorAbove) {
+                    // Span the Row's 12dp top padding so the line meets the parent row.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = (-12).dp)
+                            .width(2.dp)
+                            .height(12.dp)
+                            .background(connectorColor),
+                    )
+                }
+                AvatarImage(
+                    avatarUrl = post.authorAvatarUrl,
+                    displayName = post.authorName,
+                    size = 40.dp,
+                    onClick = onAuthorClick,
+                )
+            }
 
             Column(modifier = Modifier.weight(1f)) {
                 // Author line: name · handle · time
@@ -204,9 +233,256 @@ fun PostCard(
             }
         }
 
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            thickness = 0.5.dp,
+        if (showDivider) {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                thickness = 0.5.dp,
+            )
+        }
+    }
+}
+
+/**
+ * Thread-context container (QA-3). Renders the iOS-style reply slice: parent (and
+ * optionally root) context rows stacked above the leaf [PostCard], joined by a
+ * vertical connector line through the avatars. For truncated threads it inserts a
+ * "⋯ View full thread" row between the root and the parent.
+ *
+ * Pass the domain [post] (for slice metadata) alongside the flattened [cardData]
+ * that the leaf card renders.
+ */
+@Composable
+fun ThreadSliceCard(
+    post: FeedPost,
+    cardData: PostCardData,
+    onPostClick: () -> Unit = {},
+    onAuthorClick: () -> Unit = {},
+    onReplyClick: () -> Unit = {},
+    onRepostClick: () -> Unit = {},
+    onQuoteClick: () -> Unit = {},
+    onLikeClick: () -> Unit = {},
+    onContextPostClick: (String) -> Unit = {},
+    onViewFullThread: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        (post.reason as? FeedReason.Repost)?.let { RepostHeader(it) }
+
+        when (post.sliceKind) {
+            ThreadSliceKind.SINGLE -> Unit
+
+            ThreadSliceKind.PARENT_REPLY -> {
+                post.parentPost?.let { parent ->
+                    ThreadContextRow(
+                        context = parent,
+                        lineAbove = false,
+                        lineBelow = true,
+                        onClick = { onContextPostClick(parent.uri) },
+                        onAuthorClick = { onAuthorClick() },
+                    )
+                }
+            }
+
+            ThreadSliceKind.ROOT_PARENT_REPLY -> {
+                post.rootPost?.let { root ->
+                    ThreadContextRow(
+                        context = root,
+                        lineAbove = false,
+                        lineBelow = true,
+                        onClick = { onContextPostClick(root.uri) },
+                    )
+                }
+                post.parentPost?.let { parent ->
+                    ThreadContextRow(
+                        context = parent,
+                        lineAbove = true,
+                        lineBelow = true,
+                        onClick = { onContextPostClick(parent.uri) },
+                    )
+                }
+            }
+
+            ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY -> {
+                post.rootPost?.let { root ->
+                    ThreadContextRow(
+                        context = root,
+                        lineAbove = false,
+                        lineBelow = true,
+                        onClick = { onContextPostClick(root.uri) },
+                    )
+                }
+                val fullThreadUri = post.rootPost?.uri ?: post.parentPost?.uri
+                ViewFullThreadRow(onClick = { fullThreadUri?.let(onViewFullThread) })
+                post.parentPost?.let { parent ->
+                    ThreadContextRow(
+                        context = parent,
+                        lineAbove = true,
+                        lineBelow = true,
+                        onClick = { onContextPostClick(parent.uri) },
+                    )
+                }
+            }
+        }
+
+        PostCard(
+            post = cardData,
+            onPostClick = onPostClick,
+            onAuthorClick = onAuthorClick,
+            onReplyClick = onReplyClick,
+            onRepostClick = onRepostClick,
+            onQuoteClick = onQuoteClick,
+            onLikeClick = onLikeClick,
+            threadConnectorAbove = post.sliceKind != ThreadSliceKind.SINGLE,
+        )
+    }
+}
+
+/** "Reposted by …" header shown above a reposted feed row. */
+@Composable
+private fun RepostHeader(repost: FeedReason.Repost) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = CatbirdIcons.repeat2,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "Reposted by ${repost.by.displayName ?: repost.by.handle}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * A compact thread-context row (parent or root of the leaf reply). A 40dp leading
+ * gutter matches the leaf avatar column, drawing a 2dp connector line through the
+ * avatar center; [lineAbove]/[lineBelow] gate which halves are painted so
+ * consecutive rows form one continuous line.
+ */
+@Composable
+private fun ThreadContextRow(
+    context: ThreadContextPost,
+    lineAbove: Boolean,
+    lineBelow: Boolean,
+    onClick: () -> Unit,
+    onAuthorClick: () -> Unit = onClick,
+) {
+    val connectorColor = MaterialTheme.colorScheme.outlineVariant
+    val avatarSize = 32.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Leading gutter: connector line (behind) + avatar (on top, hides the seam).
+        Box(
+            modifier = Modifier
+                .width(40.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Top segment ends exactly at the avatar center (8dp top pad + 16dp radius).
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .height(24.dp)
+                        .background(if (lineAbove) connectorColor else Color.Transparent),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .background(if (lineBelow) connectorColor else Color.Transparent),
+                )
+            }
+            AvatarImage(
+                avatarUrl = context.author.avatarUrl,
+                displayName = context.author.displayName ?: context.author.handle,
+                size = avatarSize,
+                modifier = Modifier.padding(top = 8.dp),
+                onClick = onAuthorClick,
+            )
+        }
+
+        Column(modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = context.author.displayName ?: context.author.handle,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    text = " @${context.author.handle}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            if (context.text.isNotBlank()) {
+                Text(
+                    text = context.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** "⋯ View full thread" row shown between a root and a parent with elided posts. */
+@Composable
+private fun ViewFullThreadRow(onClick: () -> Unit) {
+    val connectorColor = MaterialTheme.colorScheme.outlineVariant
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(40.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Continuous line through the row.
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(connectorColor),
+            )
+        }
+        Text(
+            text = "View full thread",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(vertical = 8.dp),
         )
     }
 }

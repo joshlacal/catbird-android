@@ -27,7 +27,54 @@ data class FeedPost(
   val labels: List<String>,
   val reason: FeedReason?,
   val reply: FeedReplyRef?,
+  /**
+   * Light copy of the immediate parent post, when this post appeared in the
+   * feed as a reply and the parent was hydrated as a viewable post. Rendered as
+   * thread context above this post (see [sliceKind]).
+   */
+  val parentPost: ThreadContextPost? = null,
+  /**
+   * Light copy of the thread root post, when distinct from [parentPost]. Rendered
+   * at the top of a 3-stack thread slice.
+   */
+  val rootPost: ThreadContextPost? = null,
+  /** How the feed row should render surrounding thread context. */
+  val sliceKind: ThreadSliceKind = ThreadSliceKind.SINGLE,
 )
+
+/**
+ * A lightweight copy of a post shown as thread context (parent/root) above a
+ * feed reply. Carries only what the stacked context rows need to render.
+ */
+data class ThreadContextPost(
+  val uri: String,
+  val cid: String,
+  val author: FeedAuthor,
+  val text: String,
+  val indexedAt: String,
+)
+
+/**
+ * How a feed row renders the reply thread it belongs to. Mirrors the iOS
+ * feed-tuner slices (see Catbird `FeedTuner.createSlice`).
+ */
+enum class ThreadSliceKind {
+  /** Standalone post — no reply context, or a repost/pin (reason present). */
+  SINGLE,
+
+  /** parent → reply. The parent is also the thread root (root == parent). */
+  PARENT_REPLY,
+
+  /** root → parent → reply, contiguous (parent's parent IS the root). */
+  ROOT_PARENT_REPLY,
+
+  /**
+   * root → "⋯ View full thread" → parent → reply. There is a gap between the
+   * root and the parent (parent's parent is NOT the root), so intermediate
+   * posts are elided behind the "View full thread" affordance.
+   */
+  ROOT_TRUNCATED_PARENT_REPLY,
+}
 
 /** Author information for a post. */
 data class FeedAuthor(
