@@ -6,6 +6,8 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.model.ConversationWithUnreadCount
+import blue.catbird.data.repository.UnifiedChatRepository
+import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
@@ -16,29 +18,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class ConversationListItem(
-    val conversationId: String,
-    val title: String,
-    val avatarUrl: String?,
-    val lastMessagePreview: String?,
-    val lastMessageAt: String?,
-    val unreadCount: Int,
-    val isActive: Boolean,
-    val needsRejoin: Boolean,
-    val isGroup: Boolean,
-    val memberCount: Int,
-    val mutedUntil: Long?,
-)
+import timber.log.Timber
 
 data class ConversationListUiState(
-    val conversations: List<ConversationListItem> = emptyList(),
+    val conversations: List<UnifiedConversation> = emptyList(),
     val isLoading: Boolean = true,
     val error: String? = null,
 )
 
 @HiltViewModel
 class ConversationListViewModel @Inject constructor(
+    private val unifiedChatRepository: UnifiedChatRepository,
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
     private val sessionManager: SessionManager,
@@ -52,21 +42,46 @@ class ConversationListViewModel @Inject constructor(
 
     init {
         observeConversations()
+        refresh()
     }
 
     private fun observeConversations() {
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch {
-            conversationDao.getConversationsWithDetails(userDid).collect { details ->
+            unifiedChatRepository.conversations(userDid).collect { unifiedList ->
                 _uiState.value = ConversationListUiState(
-                    conversations = details
-                        .filter { it.conversation.isActive }
-                        .sortedByDescending {
-                            it.conversation.lastMessageAt?.time ?: it.conversation.createdAt.time
-                        }
-                        .map { it.toListItem() },
+                    conversations = unifiedList,
                     isLoading = false,
                 )
+            }
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            try {
+                // Refresh Bluesky DMs
+                val blueskyResult = unifiedChatRepository.refreshBluesky()
+                if (blueskyResult.isFailure) {
+                    _uiState.value = _uiState.value.copy(
+                        error = blueskyResult.exceptionOrNull()?.message ?: "Failed to refresh Bluesky DMs"
+                    )
+                }
+
+                // Refresh MLS conversations
+                if (mlsClient.isInitialized) {
+                    kotlinx.coroutines.withContext(ioDispatcher) {
+                        mlsClient.getClientBridge().sync(false)
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Refresh failed")
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Failed to refresh chats",
+                )
+            } finally {
+                _uiState.value = _uiState.value.copy(isLoading = false)
             }
         }
     }
@@ -97,8 +112,7 @@ class ConversationListViewModel @Inject constructor(
      * Dispatched on [applicationScope] so the write survives the bottom sheet's
      * synchronous dismiss + a screen pop or process backgrounding mid-write.
      *
-     * @param mutedUntil resolved epoch-ms timestamp, or null to unmute. Use
-     *   [MUTE_UNTIL_FOREVER] for indefinite.
+     * @param mutedUntil resolved epoch-ms timestamp, or null to unmute.
      */
     fun setMuted(conversationId: String, mutedUntil: Long?) {
         applicationScope.launch(ioDispatcher) {
@@ -120,35 +134,6 @@ class ConversationListViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Failed to mark as read",
                 )
-            }
-        }
-    }
-
-    private fun ConversationWithUnreadCount.toListItem() = ConversationListItem(
-        conversationId = conversation.conversationID,
-        title = conversation.title ?: "Conversation",
-        avatarUrl = conversation.avatarURL,
-        lastMessagePreview = lastMessagePreview,
-        lastMessageAt = conversation.lastMessageAt?.let { formatTimestamp(it.time) },
-        unreadCount = unreadCount,
-        isActive = conversation.isActive,
-        needsRejoin = conversation.needsRejoin,
-        isGroup = members.size > 2,
-        memberCount = members.size,
-        mutedUntil = conversation.mutedUntil,
-    )
-
-    private fun formatTimestamp(epochMs: Long): String {
-        val now = System.currentTimeMillis()
-        val diff = now - epochMs
-        return when {
-            diff < 60_000 -> "now"
-            diff < 3_600_000 -> "${diff / 60_000}m"
-            diff < 86_400_000 -> "${diff / 3_600_000}h"
-            diff < 604_800_000 -> "${diff / 86_400_000}d"
-            else -> {
-                val date = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
-                date.format(java.util.Date(epochMs))
             }
         }
     }
