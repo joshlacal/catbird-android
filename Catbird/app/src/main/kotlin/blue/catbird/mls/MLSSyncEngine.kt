@@ -91,7 +91,9 @@ class MLSSyncEngine @Inject constructor(
 
             // Delegate to orchestrator which handles conversation
             // reconciliation and per-conversation sync internally
-            mlsClient.getClientBridge().sync(fullSync)
+            guardFfi("CatbirdClientBridge.sync") {
+                mlsClient.getClientBridge().sync(fullSync)
+            }
 
             // Deferred recovery (spec §8.5)
             recoveryManager.runDeferredRecovery()

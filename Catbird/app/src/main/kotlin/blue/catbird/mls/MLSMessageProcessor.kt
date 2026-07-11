@@ -37,7 +37,9 @@ class MLSMessageProcessor @Inject constructor(
         val bridge = mlsClient.getClientBridge()
 
         return try {
-            val message = bridge.sendMessage(conversationId, text)
+            val message = guardFfi("CatbirdClientBridge.sendMessage") {
+                bridge.sendMessage(conversationId, text)
+            }
 
             // Track as pending for self-dedup (spec §5.2)
             pendingMessageDao.insert(

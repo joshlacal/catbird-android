@@ -26,7 +26,9 @@ class MLSKeyPackageManager @Inject constructor(
         if (!mlsClient.isInitialized) return
 
         try {
-            mlsClient.getClientBridge().sync(false)
+            guardFfi("CatbirdClientBridge.sync") {
+                mlsClient.getClientBridge().sync(false)
+            }
             Timber.d("Key package replenishment check complete")
         } catch (e: Exception) {
             Timber.e(e, "Key package replenishment failed")

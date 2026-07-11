@@ -10,6 +10,8 @@ import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.guardFfi
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.blue
@@ -112,7 +114,11 @@ class GroupDetailViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(error = null)
             try {
                 val bridge = mlsClient.getClientBridge()
-                bridge.removeParticipants(conversationId, listOf(did))
+                guardFfi("CatbirdClientBridge.removeParticipants") {
+                    bridge.removeParticipants(conversationId, listOf(did))
+                }
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(error = "Secure messaging engine error")
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(error = e.message)
             }
@@ -127,8 +133,12 @@ class GroupDetailViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(error = null)
             try {
                 val bridge = mlsClient.getClientBridge()
-                bridge.leaveConversation(conversationId)
+                guardFfi("CatbirdClientBridge.leaveConversation") {
+                    bridge.leaveConversation(conversationId)
+                }
                 _uiState.value = _uiState.value.copy(didLeave = true)
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(error = "Secure messaging engine error")
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(error = e.message)
             }
@@ -191,13 +201,15 @@ class GroupDetailViewModel @Inject constructor(
 
             try {
                 // 1. Atomic FFI: stages commit + encrypts new metadata blob.
-                val result = ctx.updateGroupMetadataEncrypted(
-                    groupId = groupIdBytes,
-                    title = trimmed,
-                    description = convo.description,
-                    avatarBlobLocator = null,
-                    avatarContentType = null,
-                )
+                val result = guardFfi("MlsContext.updateGroupMetadataEncrypted") {
+                    ctx.updateGroupMetadataEncrypted(
+                        groupId = groupIdBytes,
+                        title = trimmed,
+                        description = convo.description,
+                        avatarBlobLocator = null,
+                        avatarContentType = null,
+                    )
+                }
 
                 // 2. Upload ciphertext first. If this fails the commit hasn't been
                 // sent to the DS, so clearing pending leaves us in a clean state.
@@ -215,11 +227,19 @@ class GroupDetailViewModel @Inject constructor(
                         ),
                     )
                     if (blobResp.responseCode !in 200..299) {
-                        runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                        runCatching {
+                            guardFfi("MlsContext.clearPendingCommit") {
+                                ctx.clearPendingCommit(groupIdBytes)
+                            }
+                        }
                         throw IllegalStateException("Blob upload failed (HTTP ${blobResp.responseCode})")
                     }
                 } catch (e: Exception) {
-                    runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                    runCatching {
+                        guardFfi("MlsContext.clearPendingCommit") {
+                            ctx.clearPendingCommit(groupIdBytes)
+                        }
+                    }
                     throw e
                 }
 
@@ -233,18 +253,28 @@ class GroupDetailViewModel @Inject constructor(
                         ),
                     )
                 } catch (e: Exception) {
-                    runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                    runCatching {
+                        guardFfi("MlsContext.clearPendingCommit") {
+                            ctx.clearPendingCommit(groupIdBytes)
+                        }
+                    }
                     throw e
                 }
                 if (commitResp.responseCode != 200 || commitResp.data == null) {
-                    runCatching { ctx.clearPendingCommit(groupIdBytes) }
+                    runCatching {
+                        guardFfi("MlsContext.clearPendingCommit") {
+                            ctx.clearPendingCommit(groupIdBytes)
+                        }
+                    }
                     throw IllegalStateException(
                         "Server rejected metadata commit (HTTP ${commitResp.responseCode})",
                     )
                 }
 
                 // 4. Merge locally — advances epoch.
-                ctx.mergePendingCommit(groupIdBytes)
+                guardFfi("MlsContext.mergePendingCommit") {
+                    ctx.mergePendingCommit(groupIdBytes)
+                }
 
                 // 5. Reflect the new title in the local DB so the UI updates.
                 conversationDao.updateTitle(conversationId, trimmed, Date())
@@ -252,6 +282,11 @@ class GroupDetailViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(
                     isRenaming = false,
                     conversationName = trimmed,
+                )
+            } catch (e: MlsFfiPanicException) {
+                _uiState.value = _uiState.value.copy(
+                    isRenaming = false,
+                    error = "Secure messaging engine error",
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
