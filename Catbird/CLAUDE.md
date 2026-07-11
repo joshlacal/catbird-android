@@ -111,7 +111,9 @@ cd android/Catbird && ./gradlew :mlsffi:assembleDebug
 
 ## Known Issues / Current State
 
-- **MLS init is currently disconnected from the auth path.** `AuthRepository.initializeMLSCore()` is stubbed (`// TODO: reconnect MLS initialization`, logs "MLS initialization skipped during rebuild"); push-token sync is likewise `TODO`. Login/session restore work and reach `AuthState.Authenticated(did)`, but MLS messaging is not wired into the live login flow yet. Re-enable these before claiming end-to-end MLS works on device. (This supersedes the older session-memory note "Nest handle resolution broken; DID-based login works" — login now goes through the gateway OAuth flow described above.)
+- **MLS init IS wired into auth** (verified 2026-07-11): `AuthRepository.initializeMLSCore()` calls `mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)` and runs on all four auth paths (restore, OAuth, gateway login, callback), plus `scheduleAuthenticatedMLSWork()`. Ignore any older note claiming it is stubbed.
+- **PostCard interactions (like/repost/reply) are not implemented** — `ui/components/PostCard.kt` renders counts only (`onPostClick`/`onAuthorClick` are the only callbacks). See `docs/superpowers/plans/2026-07-11-android-ios-parity-implementation.md` (workspace root docs/) for the parity work plan.
+- **Composer UI is text-only** even though `services/posting/PostingService.kt` supports replies, quotes, images, facets, and threads; the composer route takes no arguments. Same parity plan covers this.
 - Release signing is stubbed (`:app` reuses `~/.android/debug.keystore`). Configure a real keystore before shipping.
 - Firebase/FCM is optional and injected via `~/.gradle/gradle.properties` or env (`CATBIRD_FIREBASE_*` BuildConfig fields); absent config is tolerated.
 - `:petrel-kotlin` is a cross-repo include — regenerate it in the Petrel repo (`cd Petrel && python run.py ... --language both`); never hand-edit generated ATProto types.
