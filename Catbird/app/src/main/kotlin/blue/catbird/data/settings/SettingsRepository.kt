@@ -99,6 +99,8 @@ class SettingsRepository(context: Context) {
     get() = prefs.getBoolean(KEY_ADULT_CONTENT, false)
     set(value) = prefs.edit().putBoolean(KEY_ADULT_CONTENT, value).apply()
 
+  fun observeAdultContent(): Flow<Boolean> = observeKey(KEY_ADULT_CONTENT) { adultContentEnabled }
+
   var threadSort: ThreadSort
     get() = ThreadSort.fromOrdinal(prefs.getInt(KEY_THREAD_SORT, ThreadSort.OLDEST.ordinal))
     set(value) = prefs.edit().putInt(KEY_THREAD_SORT, value.ordinal).apply()
@@ -110,6 +112,9 @@ class SettingsRepository(context: Context) {
 
   fun setContentLabelPref(label: String, pref: ContentLabelPref) =
     prefs.edit().putInt("$KEY_CONTENT_LABEL_PREFIX$label", pref.ordinal).apply()
+
+  fun observeContentLabelPref(label: String): Flow<ContentLabelPref> =
+    observeKey("$KEY_CONTENT_LABEL_PREFIX$label") { getContentLabelPref(label) }
 
   // -- Notification preferences ---------------------------------------------
 
@@ -140,6 +145,14 @@ class SettingsRepository(context: Context) {
   var notifyDirectMessages: Boolean
     get() = prefs.getBoolean(KEY_NOTIFY_DMS, true)
     set(value) = prefs.edit().putBoolean(KEY_NOTIFY_DMS, value).apply()
+
+  fun observeNotifyLikes(): Flow<Boolean> = observeKey(KEY_NOTIFY_LIKES) { notifyLikes }
+  fun observeNotifyReposts(): Flow<Boolean> = observeKey(KEY_NOTIFY_REPOSTS) { notifyReposts }
+  fun observeNotifyFollows(): Flow<Boolean> = observeKey(KEY_NOTIFY_FOLLOWS) { notifyFollows }
+  fun observeNotifyMentions(): Flow<Boolean> = observeKey(KEY_NOTIFY_MENTIONS) { notifyMentions }
+  fun observeNotifyReplies(): Flow<Boolean> = observeKey(KEY_NOTIFY_REPLIES) { notifyReplies }
+  fun observeNotifyQuotes(): Flow<Boolean> = observeKey(KEY_NOTIFY_QUOTES) { notifyQuotes }
+  fun observeNotifyDirectMessages(): Flow<Boolean> = observeKey(KEY_NOTIFY_DMS) { notifyDirectMessages }
 
   val mlsPushTokenTerminalFailureNotice: MLSPushTokenTerminalFailureNotice?
     get() {
