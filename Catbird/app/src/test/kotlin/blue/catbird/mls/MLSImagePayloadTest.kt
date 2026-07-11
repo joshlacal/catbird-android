@@ -1,0 +1,100 @@
+package blue.catbird.mls
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import kotlinx.serialization.json.Json
+import java.security.MessageDigest
+
+class MLSImagePayloadTest {
+
+    @Test
+    fun testPayloadJsonSerialization() {
+        val jsonString = """{"version":1,"messageType":"text","text":"hello image","embed":{"type":"image","data":{"blob_id":"8902d2aa-873b-4860-93a8-43d99fae5e6e","key":"c29tZS1rZXktYmFzZTY0","iv":"c29tZS1pdi1iYXNlNjQ=","sha256":"4392a9","content_type":"image/jpeg","size":12345,"width":100,"height":200,"alt_text":"Alt text description","blurhash":"some_blurhash"}}}"""
+        
+        val parsed = Json.decodeFromString<MLSMessagePayload>(jsonString)
+        assertEquals(1, parsed.version)
+        assertEquals("text", parsed.messageType)
+        assertEquals("hello image", parsed.text)
+        val embed = parsed.embed!!
+        assertEquals("image", embed.type)
+        assertEquals("8902d2aa-873b-4860-93a8-43d99fae5e6e", embed.data.blobId)
+        assertEquals("c29tZS1rZXktYmFzZTY0", embed.data.key)
+        assertEquals("c29tZS1pdi1iYXNlNjQ=", embed.data.iv)
+        assertEquals("4392a9", embed.data.sha256)
+        assertEquals("image/jpeg", embed.data.contentType)
+        assertEquals(12345, embed.data.size)
+        assertEquals(100, embed.data.width)
+        assertEquals(200, embed.data.height)
+        assertEquals("Alt text description", embed.data.altText)
+        assertEquals("some_blurhash", embed.data.blurhash)
+
+        // Serialize back and verify keys are serialized with snake_case names
+        val serialized = Json.encodeToString(MLSMessagePayload.serializer(), parsed)
+        assertTrue(serialized.contains("\"blob_id\":"))
+        assertTrue(serialized.contains("\"content_type\":"))
+        assertTrue(serialized.contains("\"alt_text\":"))
+    }
+
+    @Test
+    fun testRoundTripEncryptDecrypt() {
+        val plaintext = "Hello secure MLS world!".toByteArray(Charsets.UTF_8)
+        val (ciphertext, key, iv) = MLSBlobCrypto.encrypt(plaintext)
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        val sha256Hex = MLSBlobCrypto.bytesToHex(digest.digest(ciphertext))
+
+        // Valid decrypt
+        val recovered = MLSBlobCrypto.decrypt(ciphertext, key, iv, sha256Hex)
+        assertArrayEquals(plaintext, recovered)
+
+        // Tampered ciphertext should fail SHA-256 verification (throws IllegalArgumentException)
+        val tamperedCiphertext = ciphertext.clone()
+        tamperedCiphertext[0] = (tamperedCiphertext[0] + 1).toByte()
+
+        try {
+            MLSBlobCrypto.decrypt(tamperedCiphertext, key, iv, sha256Hex)
+            fail("Should have thrown exception on SHA-256 mismatch")
+        } catch (e: IllegalArgumentException) {
+            // expected!
+        }
+
+        // Correct hash but tampered ciphertext (fails AEAD integrity verification)
+        val correctHashForTampered = MLSBlobCrypto.bytesToHex(digest.digest(tamperedCiphertext))
+        try {
+            MLSBlobCrypto.decrypt(tamperedCiphertext, key, iv, correctHashForTampered)
+            fail("Should have thrown exception on tag verification failure")
+        } catch (e: Exception) {
+            // expected
+        }
+    }
+
+    @Test
+    fun testParseImageEmbed() {
+        // 1. Valid image payload -> ImageMessage
+        val imagePayloadJson = """{"version":1,"messageType":"text","text":"caption here","embed":{"type":"image","data":{"blob_id":"123","key":"key","iv":"iv","sha256":"sha","content_type":"image/jpeg","size":100,"width":10,"height":20,"alt_text":"alt","blurhash":null}}}"""
+        val result1 = parseImageEmbed(imagePayloadJson)
+        assertTrue(result1 is ParsedMlsMessage.ImageMessage)
+        val imageMsg = result1 as ParsedMlsMessage.ImageMessage
+        assertEquals("caption here", imageMsg.caption)
+        assertEquals("123", imageMsg.embed.blobId)
+
+        // 2. Plain text -> PlainText
+        val result2 = parseImageEmbed("Hello there!")
+        assertTrue(result2 is ParsedMlsMessage.PlainText)
+        assertEquals("Hello there!", (result2 as ParsedMlsMessage.PlainText).text)
+
+        // 3. JSON without embed -> PlainText with the payload's text field
+        val jsonNoEmbed = """{"version":1,"messageType":"text","text":"Only text here"}"""
+        val result3 = parseImageEmbed(jsonNoEmbed)
+        assertTrue(result3 is ParsedMlsMessage.PlainText)
+        assertEquals("Only text here", (result3 as ParsedMlsMessage.PlainText).text)
+
+        // 4. Invalid JSON resembling JSON -> PlainText with raw input
+        val result4 = parseImageEmbed("{\"version\":1, text:")
+        assertTrue(result4 is ParsedMlsMessage.PlainText)
+        assertEquals("{\"version\":1, text:", (result4 as ParsedMlsMessage.PlainText).text)
+    }
+}

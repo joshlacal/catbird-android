@@ -30,6 +30,15 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import blue.catbird.mls.MLSImageSender
+import blue.catbird.mls.MLSImageCache
+import blue.catbird.mls.MLSImageEmbedData
+import blue.catbird.mls.MLSBlobCrypto
+import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.parseImageEmbed
+
 data class ChatMessageItem(
     val id: String,
     val senderDid: String,
@@ -39,6 +48,7 @@ data class ChatMessageItem(
     val isOwn: Boolean,
     val isDelivered: Boolean,
     val isSystem: Boolean = false,
+    val parsedMessage: ParsedMlsMessage = ParsedMlsMessage.PlainText(text),
 )
 
 data class QuarantineState(
@@ -83,6 +93,8 @@ class ConversationDetailViewModel @Inject constructor(
     private val sessionManager: SessionManager,
     private val messageProcessor: MLSMessageProcessor,
     private val mlsClient: MLSClient,
+    private val mlsImageSender: MLSImageSender,
+    private val mlsImageCache: MLSImageCache,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
@@ -197,6 +209,111 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
+    fun sendImageMessage(
+        uri: android.net.Uri,
+        contentResolver: android.content.ContentResolver,
+        altText: String?,
+        caption: String
+    ) {
+        if (_uiState.value.quarantine != null) {
+            _uiState.value = _uiState.value.copy(
+                error = "Conversation paused. Reset to continue.",
+            )
+            return
+        }
+
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(isSending = true, error = null)
+            try {
+                val options = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                }
+
+                val srcWidth = options.outWidth
+                val srcHeight = options.outHeight
+                if (srcWidth <= 0 || srcHeight <= 0) {
+                    throw IllegalArgumentException("Invalid image dimensions")
+                }
+
+                val longestEdge = maxOf(srcWidth, srcHeight)
+                val maxEdge = 2048
+                var sampleSize = 1
+                while (longestEdge / sampleSize > maxEdge) {
+                    sampleSize *= 2
+                }
+
+                val decodeOptions = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                }
+                val bitmap = contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, decodeOptions)
+                } ?: throw IllegalArgumentException("Could not decode image bitmap")
+
+                val currentWidth = bitmap.width
+                val currentHeight = bitmap.height
+                val scaledBitmap = if (currentWidth > maxEdge || currentHeight > maxEdge) {
+                    val ratio = currentWidth.toFloat() / currentHeight.toFloat()
+                    val (targetWidth, targetHeight) = if (currentWidth > currentHeight) {
+                        maxEdge to (maxEdge / ratio).toInt().coerceAtLeast(1)
+                    } else {
+                        (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
+                    }
+                    Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true).also {
+                        if (it !== bitmap) {
+                            bitmap.recycle()
+                        }
+                    }
+                } else {
+                    bitmap
+                }
+
+                val finalWidth = scaledBitmap.width
+                val finalHeight = scaledBitmap.height
+
+                var quality = 90
+                var compressedBytes: ByteArray? = null
+                while (quality >= 0) {
+                    val bos = java.io.ByteArrayOutputStream()
+                    scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, bos)
+                    val bytes = bos.toByteArray()
+                    if (bytes.size <= 1_000_000) {
+                        compressedBytes = bytes
+                        break
+                    }
+                    quality -= 10
+                }
+                scaledBitmap.recycle()
+
+                val finalBytes = compressedBytes ?: throw IllegalArgumentException("Failed to compress image to <= 1MB")
+
+                mlsImageSender.sendImage(
+                    conversationId = conversationId,
+                    imageBytes = finalBytes,
+                    width = finalWidth,
+                    height = finalHeight,
+                    altText = altText,
+                    caption = caption
+                )
+
+                _uiState.value = _uiState.value.copy(isSending = false)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isSending = false,
+                    error = userFriendlySendError(e),
+                )
+            }
+        }
+    }
+
+    suspend fun loadImageBytes(embed: MLSImageEmbedData): ByteArray {
+        val keyBytes = MLSBlobCrypto.base64Decode(embed.key)
+        val ivBytes = MLSBlobCrypto.base64Decode(embed.iv)
+        return mlsImageCache.getImageBytes(embed.blobId, keyBytes, ivBytes, embed.sha256)
+    }
+
     /**
      * User-confirmed manual reset (Layer 3 quarantine exit path #3).
      *
@@ -306,15 +423,21 @@ class ConversationDetailViewModel @Inject constructor(
     ): ChatMessageItem {
         val displayText = decryptedDisplayText(ctx)
         val resolvedSystemType = systemMessageType ?: mlsSystemMessageKeyFromText(displayText)
+        val finalText = mlsSystemMessageDisplayText(resolvedSystemType, displayText)
         return ChatMessageItem(
             id = messageID,
             senderDid = senderDID,
             senderName = senderNames[senderDID],
-            text = mlsSystemMessageDisplayText(resolvedSystemType, displayText),
+            text = finalText,
             timestamp = sentAt.time,
             isOwn = senderDID == userDid || isSent,
             isDelivered = isDelivered,
             isSystem = resolvedSystemType != null,
+            parsedMessage = if (resolvedSystemType == null) {
+                parseImageEmbed(displayText)
+            } else {
+                ParsedMlsMessage.PlainText(finalText)
+            }
         )
     }
 

@@ -67,6 +67,17 @@ import blue.catbird.theme.ReceivedBubbleShape
 import blue.catbird.theme.SentBubble
 import blue.catbird.theme.SentBubbleShape
 import blue.catbird.data.local.db.entity.ReactionEntity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material.icons.filled.Warning
+import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.MLSImageEmbedData
+import coil.compose.AsyncImage
+import timber.log.Timber
+
 
 private val SenderColors = listOf(
     0xFF6366F1, // Indigo
@@ -95,6 +106,18 @@ fun ConversationDetailScreen(
     var showLearnMoreDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     val isMuted = isMutedNow(uiState.mutedUntil)
+
+    val context = LocalContext.current
+    var fullScreenImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    val singlePhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri ->
+            if (uri != null) {
+                viewModel.sendImageMessage(uri, context.contentResolver, altText = null, caption = "")
+            }
+        }
+    )
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) onBack()
@@ -236,6 +259,11 @@ fun ConversationDetailScreen(
                     viewModel.sendMessage(inputText)
                     inputText = ""
                 },
+                onAttachClick = {
+                    singlePhotoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
                 isSending = uiState.isSending,
                 isQuarantined = uiState.quarantine != null,
             )
@@ -306,6 +334,12 @@ fun ConversationDetailScreen(
                             ownDid = viewModel.currentUserDid,
                             onToggleReaction = { emoji ->
                                 viewModel.toggleReaction(message.id, emoji)
+                            },
+                            onImageClick = { bytes ->
+                                fullScreenImageBytes = bytes
+                            },
+                            loadImageBytes = { embed ->
+                                viewModel.loadImageBytes(embed)
                             }
                         )
                     }
@@ -384,6 +418,27 @@ fun ConversationDetailScreen(
             onDismiss = { showResetConfirmDialog = false },
         )
     }
+
+    if (fullScreenImageBytes != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { fullScreenImageBytes = null }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color.Black)
+                    .clickable { fullScreenImageBytes = null },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = fullScreenImageBytes,
+                    contentDescription = "Full screen image",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -410,6 +465,8 @@ private fun MessageBubble(
     reactions: List<ReactionEntity>,
     ownDid: String,
     onToggleReaction: (String) -> Unit,
+    onImageClick: (ByteArray) -> Unit,
+    loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
 ) {
     val isOwn = message.isOwn
     val senderColor = remember(message.senderDid) {
@@ -449,12 +506,25 @@ private fun MessageBubble(
                     )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                Text(
-                    text = message.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isOwn) androidx.compose.ui.graphics.Color.White
-                    else MaterialTheme.colorScheme.onSurface,
-                )
+                when (val parsed = message.parsedMessage) {
+                    is ParsedMlsMessage.ImageMessage -> {
+                        DecryptedImageBubble(
+                            embed = parsed.embed,
+                            caption = parsed.caption,
+                            isOwn = isOwn,
+                            onImageClick = onImageClick,
+                            loadImageBytes = loadImageBytes
+                        )
+                    }
+                    is ParsedMlsMessage.PlainText -> {
+                        Text(
+                            text = parsed.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (isOwn) androidx.compose.ui.graphics.Color.White
+                            else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
             }
 
             DropdownMenu(
@@ -543,6 +613,7 @@ private fun MessageInputBar(
     text: String,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
+    onAttachClick: () -> Unit,
     isSending: Boolean,
     isQuarantined: Boolean = false,
 ) {
@@ -555,7 +626,7 @@ private fun MessageInputBar(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         IconButton(
-            onClick = { /* TODO: attachment picker */ },
+            onClick = onAttachClick,
             enabled = !isQuarantined,
         ) {
             Icon(
@@ -791,4 +862,89 @@ internal fun QuarantineResetConfirmDialog(
             )
         },
     )
+}
+
+@Composable
+private fun DecryptedImageBubble(
+    embed: MLSImageEmbedData,
+    caption: String,
+    isOwn: Boolean,
+    onImageClick: (ByteArray) -> Unit,
+    loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
+    modifier: Modifier = Modifier
+) {
+    var imageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(embed.blobId) {
+        isLoading = true
+        isError = false
+        try {
+            imageBytes = loadImageBytes(embed)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to load decrypted image for blob=${embed.blobId}")
+            isError = true
+        } finally {
+            isLoading = false
+        }
+    }
+
+    Column(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .sizeIn(maxWidth = 260.dp, maxHeight = 360.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(enabled = imageBytes != null) {
+                    imageBytes?.let { onImageClick(it) }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.size(120.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                }
+            } else if (isError) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = "Error loading image",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Failed to load image",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            } else {
+                imageBytes?.let { bytes ->
+                    AsyncImage(
+                        model = bytes,
+                        contentDescription = embed.altText ?: "Image attachment",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+        if (caption.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isOwn) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+    }
 }
