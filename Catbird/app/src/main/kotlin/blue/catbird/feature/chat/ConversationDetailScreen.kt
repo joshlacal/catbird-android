@@ -7,8 +7,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,13 +60,18 @@ import androidx.compose.material.icons.filled.Block
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.domain.model.ReportSubject
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -82,6 +89,7 @@ import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.MLSImageEmbedData
 import coil.compose.AsyncImage
 import timber.log.Timber
+import kotlin.math.roundToInt
 
 
 private val SenderColors = listOf(
@@ -151,6 +159,15 @@ fun ConversationDetailScreen(
             viewModel.clearError()
         }
     }
+
+    // QA-7: CatbirdScaffold already insets the nav host above the bottom tab bar via its
+    // innerPadding, but Modifier.padding does not consume window insets — so a bare
+    // imePadding() on this nested Scaffold lifted the composer by the full keyboard
+    // height and left a tab-bar-sized gap between the input bar and the tab bar / IME.
+    // Measure how much bottom space the outer scaffold already reserves below this
+    // screen and consume it, so imePadding() only adds the keyboard's actual overlap.
+    val density = LocalDensity.current
+    var consumedBottomPx by remember { mutableIntStateOf(0) }
 
     Scaffold(
         topBar = {
@@ -322,7 +339,17 @@ fun ConversationDetailScreen(
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        modifier = Modifier.imePadding(),
+        modifier = Modifier
+            .onGloballyPositioned { coordinates ->
+                // Distance from the bottom of this screen to the bottom of the window —
+                // i.e. the tab bar (plus system nav inset) the outer scaffold has
+                // already padded us above. Constant while this screen is visible.
+                val rootHeight = coordinates.findRootCoordinates().size.height
+                val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
+                consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
+            }
+            .consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
+            .imePadding(),
     ) { padding ->
         if (uiState.isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
