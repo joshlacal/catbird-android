@@ -8,6 +8,7 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedState
 import blue.catbird.domain.model.SavedFeed
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,7 @@ class FeedViewModel @Inject constructor(
     private val feedRepository: FeedRepository,
     private val profileRepository: ProfileRepository,
     private val atProtoClient: ATProtoClient,
+    private val postInteractionService: PostInteractionService,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedUiState())
@@ -125,6 +127,92 @@ class FeedViewModel @Inject constructor(
                 .onSuccess { profile ->
                     _uiState.value = _uiState.value.copy(userAvatarUrl = profile.avatarUrl)
                 }
+        }
+    }
+
+    fun toggleLike(post: FeedPost) {
+        val currentPosts = _uiState.value.posts
+        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
+        if (postIndex < 0) return
+
+        val wasLiked = post.likeUri != null
+        val newLikeUri = if (wasLiked) null else "optimistic_temp_uri"
+        val newLikeCount = if (wasLiked) (post.likeCount - 1).coerceAtLeast(0) else post.likeCount + 1
+
+        val updatedPost = post.copy(
+            likeUri = newLikeUri,
+            likeCount = newLikeCount
+        )
+
+        // Apply optimistic update
+        _uiState.value = _uiState.value.copy(
+            posts = currentPosts.map { if (it.uri == post.uri) updatedPost else it }
+        )
+
+        viewModelScope.launch {
+            val result = if (wasLiked) {
+                postInteractionService.unlike(post.likeUri!!).map { "" }
+            } else {
+                postInteractionService.like(post.uri, post.cid)
+            }
+
+            result.onSuccess { uriString ->
+                if (!wasLiked) {
+                    _uiState.value = _uiState.value.copy(
+                        posts = _uiState.value.posts.map {
+                            if (it.uri == post.uri) it.copy(likeUri = uriString) else it
+                        }
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    posts = _uiState.value.posts.map { if (it.uri == post.uri) post else it },
+                    error = error.message ?: "Failed to update like status"
+                )
+            }
+        }
+    }
+
+    fun toggleRepost(post: FeedPost) {
+        val currentPosts = _uiState.value.posts
+        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
+        if (postIndex < 0) return
+
+        val wasReposted = post.repostUri != null
+        val newRepostUri = if (wasReposted) null else "optimistic_temp_uri"
+        val newRepostCount = if (wasReposted) (post.repostCount - 1).coerceAtLeast(0) else post.repostCount + 1
+
+        val updatedPost = post.copy(
+            repostUri = newRepostUri,
+            repostCount = newRepostCount
+        )
+
+        // Apply optimistic update
+        _uiState.value = _uiState.value.copy(
+            posts = currentPosts.map { if (it.uri == post.uri) updatedPost else it }
+        )
+
+        viewModelScope.launch {
+            val result = if (wasReposted) {
+                postInteractionService.unrepost(post.repostUri!!).map { "" }
+            } else {
+                postInteractionService.repost(post.uri, post.cid)
+            }
+
+            result.onSuccess { uriString ->
+                if (!wasReposted) {
+                    _uiState.value = _uiState.value.copy(
+                        posts = _uiState.value.posts.map {
+                            if (it.uri == post.uri) it.copy(repostUri = uriString) else it
+                        }
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    posts = _uiState.value.posts.map { if (it.uri == post.uri) post else it },
+                    error = error.message ?: "Failed to update repost status"
+                )
+            }
         }
     }
 }

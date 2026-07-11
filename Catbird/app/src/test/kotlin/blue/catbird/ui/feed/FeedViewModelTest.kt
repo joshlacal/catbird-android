@@ -5,6 +5,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.*
 import blue.catbird.feature.home.FeedViewModel
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.services.interactions.PostInteractionService
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,7 @@ class FeedViewModelTest {
   private lateinit var fakeRepository: FakeFeedRepository
   private lateinit var profileRepository: ProfileRepository
   private lateinit var atProtoClient: ATProtoClient
+  private lateinit var postInteractionService: PostInteractionService
   private lateinit var viewModel: FeedViewModel
 
   @Before
@@ -51,6 +53,7 @@ class FeedViewModelTest {
     // Unauthenticated client: loadUserAvatar() short-circuits, so the
     // profile repository is never touched in these tests.
     atProtoClient = mockk { every { getDid() } returns null }
+    postInteractionService = mockk(relaxed = true)
   }
 
   @After
@@ -59,7 +62,7 @@ class FeedViewModelTest {
   }
 
   private fun createViewModel(): FeedViewModel {
-    return FeedViewModel(fakeRepository, profileRepository, atProtoClient)
+    return FeedViewModel(fakeRepository, profileRepository, atProtoClient, postInteractionService)
       .also { viewModel = it }
   }
 

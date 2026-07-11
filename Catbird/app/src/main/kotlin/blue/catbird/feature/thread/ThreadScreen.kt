@@ -18,12 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -36,7 +35,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.ui.icons.CatbirdIcons
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -144,6 +146,8 @@ fun ThreadScreen(
                                 showLineBelow = showLineBelow,
                                 onPostClick = { onPostClick(item.uri) },
                                 onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
+                                onLikeClick = { viewModel.toggleLike(item.post) },
+                                onRepostClick = { viewModel.toggleRepost(item.post) },
                             )
                         } else {
                             UnavailablePostItem(item)
@@ -159,6 +163,8 @@ fun ThreadScreen(
                                     post = root.post,
                                     showLineAbove = hasParents,
                                     onAuthorClick = { onAuthorClick(root.post.author.did.toString()) },
+                                    onLikeClick = { viewModel.toggleLike(root.post) },
+                                    onRepostClick = { viewModel.toggleRepost(root.post) },
                                 )
                             } else {
                                 UnavailablePostItem(root)
@@ -179,6 +185,8 @@ fun ThreadScreen(
                             slice = slice,
                             onPostClick = onPostClick,
                             onAuthorClick = onAuthorClick,
+                            onLikeClick = { viewModel.toggleLike(it) },
+                            onRepostClick = { viewModel.toggleRepost(it) },
                         )
                         HorizontalDivider()
                     }
@@ -213,6 +221,8 @@ private fun ParentPostItem(
     showLineBelow: Boolean,
     onPostClick: () -> Unit,
     onAuthorClick: () -> Unit,
+    onLikeClick: () -> Unit = {},
+    onRepostClick: () -> Unit = {},
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -295,6 +305,10 @@ private fun ParentPostItem(
                 replyCount = post.replyCount ?: 0,
                 repostCount = post.repostCount ?: 0,
                 likeCount = post.likeCount ?: 0,
+                isLiked = post.viewer?.like != null,
+                isReposted = post.viewer?.repost != null,
+                onLikeClick = onLikeClick,
+                onRepostClick = onRepostClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -312,6 +326,8 @@ private fun RootPostItem(
     post: AppBskyFeedDefsPostView,
     showLineAbove: Boolean,
     onAuthorClick: () -> Unit,
+    onLikeClick: () -> Unit = {},
+    onRepostClick: () -> Unit = {},
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -424,6 +440,10 @@ private fun RootPostItem(
                 replyCount = post.replyCount ?: 0,
                 repostCount = post.repostCount ?: 0,
                 likeCount = post.likeCount ?: 0,
+                isLiked = post.viewer?.like != null,
+                isReposted = post.viewer?.repost != null,
+                onLikeClick = onLikeClick,
+                onRepostClick = onRepostClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
@@ -457,6 +477,8 @@ private fun ReplySliceItem(
     slice: ReplySlice,
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onLikeClick: (AppBskyFeedDefsPostView) -> Unit = {},
+    onRepostClick: (AppBskyFeedDefsPostView) -> Unit = {},
 ) {
     Column {
         slice.replies.forEachIndexed { index, item ->
@@ -470,6 +492,8 @@ private fun ReplySliceItem(
                     showLineBelow = connectsToNext,
                     onPostClick = { onPostClick(item.uri) },
                     onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
+                    onLikeClick = { onLikeClick(item.post) },
+                    onRepostClick = { onRepostClick(item.post) },
                 )
             } else {
                 UnavailablePostItem(item)
@@ -500,6 +524,8 @@ private fun ReplyPostItem(
     showLineBelow: Boolean,
     onPostClick: () -> Unit,
     onAuthorClick: () -> Unit,
+    onLikeClick: () -> Unit = {},
+    onRepostClick: () -> Unit = {},
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -581,6 +607,10 @@ private fun ReplyPostItem(
                 replyCount = post.replyCount ?: 0,
                 repostCount = post.repostCount ?: 0,
                 likeCount = post.likeCount ?: 0,
+                isLiked = post.viewer?.like != null,
+                isReposted = post.viewer?.repost != null,
+                onLikeClick = onLikeClick,
+                onRepostClick = onRepostClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -607,6 +637,11 @@ private fun ThreadActionRow(
     replyCount: Int,
     repostCount: Int,
     likeCount: Int,
+    isLiked: Boolean,
+    isReposted: Boolean,
+    onReplyClick: () -> Unit = {},
+    onRepostClick: () -> Unit = {},
+    onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -614,19 +649,30 @@ private fun ThreadActionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         ThreadActionButton(
-            icon = Icons.Outlined.ChatBubbleOutline,
+            icon = CatbirdIcons.messageSquare,
             count = replyCount,
             contentDescription = "Reply",
+            onClick = onReplyClick,
         )
+        val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
         ThreadActionButton(
-            icon = Icons.Outlined.Repeat,
+            icon = CatbirdIcons.repeat2,
             count = repostCount,
             contentDescription = "Repost",
+            tint = repostColor,
+            onClick = onRepostClick,
         )
+        val (likeIcon, likeColor) = if (isLiked) {
+            Icons.Filled.Favorite to Color(0xFFE5484D)
+        } else {
+            CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+        }
         ThreadActionButton(
-            icon = Icons.Outlined.FavoriteBorder,
+            icon = likeIcon,
             count = likeCount,
             contentDescription = "Like",
+            tint = likeColor,
+            onClick = onLikeClick,
         )
         ThreadActionButton(
             icon = Icons.Outlined.BookmarkBorder,
@@ -641,22 +687,28 @@ private fun ThreadActionButton(
     icon: ImageVector,
     count: Int,
     contentDescription: String,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit = {},
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
         )
         if (count > 0) {
             Text(
                 text = formatCount(count),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tint,
             )
         }
     }

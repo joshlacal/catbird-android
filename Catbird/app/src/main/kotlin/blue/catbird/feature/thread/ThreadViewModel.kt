@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.domain.model.ThreadItemV2
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedDefsViewerState
+import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +36,7 @@ data class ThreadUiState(
 class ThreadViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val threadRepository: ThreadRepository,
+    private val postInteractionService: PostInteractionService,
 ) : ViewModel() {
 
     private val postUri: String = URLDecoder.decode(
@@ -91,6 +96,141 @@ class ThreadViewModel @Inject constructor(
                     )
                 }
         }
+    }
+
+    fun toggleLike(post: AppBskyFeedDefsPostView) {
+        val postUri = post.uri.value
+        val wasLiked = post.viewer?.like != null
+        val originalLikeUri = post.viewer?.like
+        val originalLikeCount = post.likeCount ?: 0
+
+        val newLikeUri = if (wasLiked) null else ATProtocolURI("optimistic_temp_uri")
+        val newLikeCount = if (wasLiked) (originalLikeCount - 1).coerceAtLeast(0) else originalLikeCount + 1
+
+        val updatedViewer = (post.viewer ?: AppBskyFeedDefsViewerState()).copy(like = newLikeUri)
+
+        updatePostInState(postUri) {
+            it.copy(
+                viewer = updatedViewer,
+                likeCount = newLikeCount
+            )
+        }
+
+        viewModelScope.launch {
+            val result = if (wasLiked) {
+                postInteractionService.unlike(originalLikeUri!!.value).map { "" }
+            } else {
+                postInteractionService.like(postUri, post.cid.value)
+            }
+
+            result.onSuccess { uriString ->
+                if (!wasLiked) {
+                    val actualLikeUri = ATProtocolURI(uriString)
+                    updatePostInState(postUri) {
+                        it.copy(
+                            viewer = (it.viewer ?: AppBskyFeedDefsViewerState()).copy(like = actualLikeUri)
+                        )
+                    }
+                }
+            }.onFailure { error ->
+                updatePostInState(postUri) {
+                    it.copy(
+                        viewer = (it.viewer ?: AppBskyFeedDefsViewerState()).copy(like = originalLikeUri),
+                        likeCount = originalLikeCount
+                    )
+                }
+                _uiState.value = _uiState.value.copy(
+                    error = error.message ?: "Failed to update like status"
+                )
+            }
+        }
+    }
+
+    fun toggleRepost(post: AppBskyFeedDefsPostView) {
+        val postUri = post.uri.value
+        val wasReposted = post.viewer?.repost != null
+        val originalRepostUri = post.viewer?.repost
+        val originalRepostCount = post.repostCount ?: 0
+
+        val newRepostUri = if (wasReposted) null else ATProtocolURI("optimistic_temp_uri")
+        val newRepostCount = if (wasReposted) (originalRepostCount - 1).coerceAtLeast(0) else originalRepostCount + 1
+
+        val updatedViewer = (post.viewer ?: AppBskyFeedDefsViewerState()).copy(repost = newRepostUri)
+
+        updatePostInState(postUri) {
+            it.copy(
+                viewer = updatedViewer,
+                repostCount = newRepostCount
+            )
+        }
+
+        viewModelScope.launch {
+            val result = if (wasReposted) {
+                postInteractionService.unrepost(originalRepostUri!!.value).map { "" }
+            } else {
+                postInteractionService.repost(postUri, post.cid.value)
+            }
+
+            result.onSuccess { uriString ->
+                if (!wasReposted) {
+                    val actualRepostUri = ATProtocolURI(uriString)
+                    updatePostInState(postUri) {
+                        it.copy(
+                            viewer = (it.viewer ?: AppBskyFeedDefsViewerState()).copy(repost = actualRepostUri)
+                        )
+                    }
+                }
+            }.onFailure { error ->
+                updatePostInState(postUri) {
+                    it.copy(
+                        viewer = (it.viewer ?: AppBskyFeedDefsViewerState()).copy(repost = originalRepostUri),
+                        repostCount = originalRepostCount
+                    )
+                }
+                _uiState.value = _uiState.value.copy(
+                    error = error.message ?: "Failed to update repost status"
+                )
+            }
+        }
+    }
+
+    private fun updatePostInState(
+        postUri: String,
+        update: (AppBskyFeedDefsPostView) -> AppBskyFeedDefsPostView
+    ) {
+        val current = _uiState.value
+
+        val newParents = current.parents.map { parent ->
+            if (parent.uri == postUri && parent.post != null) {
+                parent.copy(post = update(parent.post))
+            } else {
+                parent
+            }
+        }
+
+        val newRoot = if (current.root?.uri == postUri && current.root.post != null) {
+            current.root.copy(post = update(current.root.post))
+        } else {
+            current.root
+        }
+
+        val newReplySlices = current.replySlices.map { slice ->
+            slice.copy(
+                replies = slice.replies.map { reply ->
+                    if (reply.uri == postUri && reply.post != null) {
+                        reply.copy(post = update(reply.post))
+                    } else {
+                        reply
+                    }
+                }
+            )
+        }
+
+        _uiState.value = current.copy(
+            parents = newParents,
+            root = newRoot,
+            replySlices = newReplySlices
+        )
     }
 
     companion object {
