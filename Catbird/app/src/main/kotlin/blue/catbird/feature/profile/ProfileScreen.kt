@@ -311,6 +311,9 @@ fun ProfileScreen(
                 post.repostCount,
                 post.replyCount,
                 post.embed,
+                post.cid,
+                post.likeUri,
+                post.repostUri,
             ) {
                 PostCardData(
                     authorName = post.author.displayName ?: post.author.handle,
@@ -324,6 +327,9 @@ fun ProfileScreen(
                     timeAgo = post.indexedAt,
                     postUri = post.uri,
                     embed = post.embed,
+                    cid = post.cid,
+                    likeUri = post.likeUri,
+                    repostUri = post.repostUri,
                 )
             }
             val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }

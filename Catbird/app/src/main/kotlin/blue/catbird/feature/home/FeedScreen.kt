@@ -139,15 +139,15 @@ fun FeedScreen(
                             key = { it.uri },
                             contentType = { it.embed?.javaClass?.simpleName ?: "text" },
                         ) { post ->
-                            // Cache PostCardData so it's only re-allocated when the fields it
-                            // depends on change. Otherwise a fresh allocation happens per item
-                            // per recompose, defeating Compose skipping.
                             val cardData = remember(
                                 post.uri,
                                 post.likeCount,
                                 post.repostCount,
                                 post.replyCount,
                                 post.embed,
+                                post.cid,
+                                post.likeUri,
+                                post.repostUri,
                             ) {
                                 PostCardData(
                                     authorName = post.author.displayName ?: post.author.handle,
@@ -161,16 +161,23 @@ fun FeedScreen(
                                     timeAgo = post.indexedAt,
                                     postUri = post.uri,
                                     embed = post.embed,
+                                    cid = post.cid,
+                                    likeUri = post.likeUri,
+                                    repostUri = post.repostUri,
                                 )
                             }
                             // Stable lambdas — keyed by the identifiers the lambda closes over,
                             // so they survive recomposition unless the post identity changes.
                             val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
                             val handleAuthor = remember(post.author.did) { { onAuthorClick(post.author.did) } }
+                            val handleLike = remember(post.uri) { { viewModel.toggleLike(post) } }
+                            val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post) } }
                             PostCard(
                                 post = cardData,
                                 onPostClick = handlePostClick,
                                 onAuthorClick = handleAuthor,
+                                onLikeClick = handleLike,
+                                onRepostClick = handleRepost,
                             )
                         }
 

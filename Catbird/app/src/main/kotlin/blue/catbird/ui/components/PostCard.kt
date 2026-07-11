@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.ui.graphics.Color
+import blue.catbird.ui.icons.CatbirdIcons
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +48,9 @@ data class PostCardData(
     val timeAgo: String = "",
     val postUri: String = "",
     val embed: FeedEmbed? = null,
+    val cid: String = "",
+    val likeUri: String? = null,
+    val repostUri: String? = null,
 )
 
 @Composable
@@ -55,6 +58,9 @@ fun PostCard(
     post: PostCardData,
     onPostClick: () -> Unit = {},
     onAuthorClick: () -> Unit = {},
+    onReplyClick: () -> Unit = {},
+    onRepostClick: () -> Unit = {},
+    onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // Memoize the relative-time string so Instant.parse + Duration.between only
@@ -127,19 +133,30 @@ fun PostCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     ActionButton(
-                        icon = Icons.Outlined.ChatBubbleOutline,
+                        icon = CatbirdIcons.messageSquare,
                         count = post.replyCount,
                         contentDescription = "Reply",
+                        onClick = onReplyClick,
                     )
+                    val repostColor = if (post.repostUri != null) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
                     ActionButton(
-                        icon = Icons.Outlined.Repeat,
+                        icon = CatbirdIcons.repeat2,
                         count = post.repostCount,
                         contentDescription = "Repost",
+                        tint = repostColor,
+                        onClick = onRepostClick,
                     )
+                    val (likeIcon, likeColor) = if (post.likeUri != null) {
+                        Icons.Filled.Favorite to Color(0xFFE5484D)
+                    } else {
+                        CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     ActionButton(
-                        icon = Icons.Outlined.FavoriteBorder,
+                        icon = likeIcon,
                         count = post.likeCount,
                         contentDescription = "Like",
+                        tint = likeColor,
+                        onClick = onLikeClick,
                     )
                     ActionButton(
                         icon = Icons.Outlined.BookmarkBorder,
@@ -162,22 +179,28 @@ private fun ActionButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     count: Int,
     contentDescription: String,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit = {},
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
         )
         if (count > 0) {
             Text(
                 text = formatCount(count),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tint,
             )
         }
     }
