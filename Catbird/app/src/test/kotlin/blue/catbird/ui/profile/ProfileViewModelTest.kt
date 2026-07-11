@@ -165,14 +165,13 @@ class ProfileViewModelTest {
     val state = ProfileUiState(
       profile = profile,
       isOwnProfile = true,
-      posts = posts,
+      posts = mapOf(ProfileTab.POSTS to posts),
       selectedTab = ProfileTab.POSTS,
       isLoading = false,
-      isLoadingMore = false,
-      hasMore = false,
+      hasMore = mapOf(ProfileTab.POSTS to false),
     )
     assertEquals("did:plc:alice", state.profile?.did)
-    assertEquals(1, state.posts.size)
+    assertEquals(1, state.currentPosts.size)
     assertTrue(state.isOwnProfile)
     assertEquals(ProfileTab.POSTS, state.selectedTab)
   }
@@ -314,4 +313,13 @@ private class FakeProfileRepository : ProfileRepository {
     avatar: ByteArray?,
     banner: ByteArray?,
   ): Result<Unit> = Result.success(Unit)
+
+  override suspend fun getSelfProfileRecord(): Result<blue.catbird.data.repository.SelfProfileRecord> =
+    Result.success(blue.catbird.data.repository.SelfProfileRecord(null, null))
+
+  override suspend fun uploadBlob(data: ByteArray): Result<blue.catbird.petrel.core.types.Blob> =
+    Result.failure(Exception("Not implemented"))
+
+  override suspend fun updateProfileRecord(record: kotlinx.serialization.json.JsonObject, swapRecord: String?): Result<Unit> =
+    Result.success(Unit)
 }

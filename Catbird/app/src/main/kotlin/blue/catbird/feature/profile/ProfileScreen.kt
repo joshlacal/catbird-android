@@ -35,7 +35,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +63,7 @@ import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
 import coil.compose.AsyncImage
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     onBack: () -> Unit,
@@ -96,7 +97,7 @@ fun ProfileScreen(
 
     val profile = uiState.profile ?: return
 
-    val tabs = ProfileTab.entries
+    val tabs = uiState.tabs
 
     val listState = rememberLazyListState()
 
@@ -285,9 +286,9 @@ fun ProfileScreen(
         // Sticky tabs
         stickyHeader(key = "tabs") {
             val selectedIndex = tabs.indexOf(uiState.selectedTab)
-            ScrollableTabRow(
+            SecondaryTabRow(
                 selectedTabIndex = selectedIndex,
-                edgePadding = 16.dp,
+                modifier = Modifier.fillMaxWidth(),
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
                 tabs.forEach { tab ->
@@ -302,7 +303,7 @@ fun ProfileScreen(
 
         // Pager content — render current tab's posts inline
         items(
-            uiState.posts,
+            uiState.currentPosts,
             key = { it.uri },
             contentType = { it.embed?.javaClass?.simpleName ?: "text" },
         ) { post ->
@@ -343,7 +344,7 @@ fun ProfileScreen(
         }
 
         // Empty state for any selected tab
-        if (uiState.posts.isEmpty() && !uiState.isLoadingMore) {
+        if (uiState.currentPosts.isEmpty() && !uiState.isLoadingMore) {
             item {
                 Box(
                     Modifier.fillMaxWidth().padding(32.dp),
