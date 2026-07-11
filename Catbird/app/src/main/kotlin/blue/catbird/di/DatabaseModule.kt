@@ -177,6 +177,12 @@ object DatabaseModule {
 
     @Provides
     @Singleton
+    fun provideReactionDao(database: MLSDatabase): ReactionDao {
+        return database.reactionDao()
+    }
+
+    @Provides
+    @Singleton
     fun provideOwnCommitDao(database: MLSDatabase): OwnCommitDao {
         return database.ownCommitDao()
     }

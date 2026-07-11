@@ -1,7 +1,9 @@
 package blue.catbird.feature.chat
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.theme.ReceivedBubbleShape
 import blue.catbird.theme.SentBubble
 import blue.catbird.theme.SentBubbleShape
+import blue.catbird.data.local.db.entity.ReactionEntity
 
 private val SenderColors = listOf(
     0xFF6366F1, // Indigo
@@ -299,6 +302,11 @@ fun ConversationDetailScreen(
                             isGroup = uiState.isGroup,
                             showSenderName = uiState.isGroup && !message.isOwn && !isSameSenderAsPrev,
                             tightSpacing = isSameSenderAsPrev,
+                            reactions = uiState.reactions[message.id] ?: emptyList(),
+                            ownDid = viewModel.currentUserDid,
+                            onToggleReaction = { emoji ->
+                                viewModel.toggleReaction(message.id, emoji)
+                            }
                         )
                     }
 
@@ -391,6 +399,7 @@ private fun SystemMessage(message: ChatMessageItem) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     message: ChatMessageItem,
@@ -398,11 +407,15 @@ private fun MessageBubble(
     isGroup: Boolean,
     showSenderName: Boolean,
     tightSpacing: Boolean,
+    reactions: List<ReactionEntity>,
+    ownDid: String,
+    onToggleReaction: (String) -> Unit,
 ) {
     val isOwn = message.isOwn
     val senderColor = remember(message.senderDid) {
         SenderColors[message.senderDid.hashCode().let { (it % SenderColors.size + SenderColors.size) % SenderColors.size }]
     }
+    var showReactionsPopup by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -421,23 +434,107 @@ private fun MessageBubble(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .widthIn(max = maxWidth)
-                .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
-                .background(
-                    if (isOwn) SentBubble
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+        Box {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = maxWidth)
+                    .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
+                    .background(
+                        if (isOwn) SentBubble
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { showReactionsPopup = true }
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = message.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isOwn) androidx.compose.ui.graphics.Color.White
+                    else MaterialTheme.colorScheme.onSurface,
                 )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = message.text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (isOwn) androidx.compose.ui.graphics.Color.White
-                else MaterialTheme.colorScheme.onSurface,
-            )
+            }
+
+            DropdownMenu(
+                expanded = showReactionsPopup,
+                onDismissRequest = { showReactionsPopup = false },
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
+                    quickEmojis.forEach { emoji ->
+                        Text(
+                            text = emoji,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    onToggleReaction(emoji)
+                                    showReactionsPopup = false
+                                }
+                                .padding(8.dp)
+                        )
+                    }
+                }
+            }
         }
+
+        val grouped = remember(reactions, ownDid) {
+            groupReactionsByEmoji(reactions, ownDid)
+        }
+        if (grouped.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .padding(top = 4.dp, start = if (isOwn) 0.dp else 8.dp, end = if (isOwn) 8.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                grouped.forEach { group ->
+                    ReactionChip(
+                        emoji = group.emoji,
+                        count = group.count,
+                        hasReacted = group.hasReacted,
+                        onClick = { onToggleReaction(group.emoji) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReactionChip(
+    emoji: String,
+    count: Int,
+    hasReacted: Boolean,
+    onClick: () -> Unit
+) {
+    val containerColor = if (hasReacted) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    }
+    val contentColor = if (hasReacted) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(text = emoji, style = MaterialTheme.typography.bodySmall)
+        Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
     }
 }
 

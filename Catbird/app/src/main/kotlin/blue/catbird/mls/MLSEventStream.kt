@@ -1,6 +1,9 @@
 package blue.catbird.mls
 
 import blue.catbird.data.local.db.dao.ConversationDao
+import blue.catbird.data.local.db.dao.ReactionDao
+import blue.catbird.data.local.db.entity.ReactionEntity
+import java.util.Date
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.blue
 import blue.catbird.petrel.client.MlsChatGroupInfoRefreshRequestedEvent
@@ -62,6 +65,7 @@ import kotlin.random.Random
 class MLSEventStream @Inject constructor(
     private val atProtoClient: ATProtoClient,
     private val conversationDao: ConversationDao,
+    private val reactionDao: ReactionDao,
     private val syncEngine: MLSSyncEngine,
     private val mlsClient: MLSClient,
 ) {
@@ -396,13 +400,26 @@ class MLSEventStream @Inject constructor(
                 cursor = payload.cursor
             }
             is MlsChatReactionEvent -> {
-                // TODO(POST-OPTION-A): wire to reaction store + UI StateFlow
-                // once ConversationDetailScreen consumes reactions.
-                Timber.d(
-                    "MLSEventStream: reactionEvent convo=${payload.convoId} " +
-                        "msg=${payload.messageId} ${payload.action} ${payload.reaction} — dropped (no consumer yet)",
-                )
                 cursor = payload.cursor
+                val senderDid = payload.did.toString()
+                if (payload.action == "add") {
+                    reactionDao.insertReaction(
+                        ReactionEntity(
+                            messageId = payload.messageId,
+                            conversationId = payload.convoId,
+                            senderDid = senderDid,
+                            emoji = payload.reaction,
+                            action = payload.action,
+                            createdAt = Date()
+                        )
+                    )
+                } else if (payload.action == "remove") {
+                    reactionDao.deleteReaction(
+                        messageId = payload.messageId,
+                        senderDid = senderDid,
+                        emoji = payload.reaction
+                    )
+                }
             }
             is MlsChatTypingEvent -> {
                 // TODO(POST-OPTION-A): expose via a transient StateFlow when

@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import blue.catbird.data.local.db.dao.ConversationDao
+import blue.catbird.data.local.db.dao.ReactionDao
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.MlsChatResetRequestedEvent
 import io.mockk.coVerify
@@ -55,6 +56,7 @@ class MLSEventStreamResetRequestedTest {
             val stream = MLSEventStream(
                 atProtoClient = mockk<ATProtoClient>(relaxed = true),
                 conversationDao = convoDao,
+                reactionDao = mockk<ReactionDao>(relaxed = true),
                 syncEngine = mockk<MLSSyncEngine>(relaxed = true),
                 mlsClient = mlsClient,
             )
@@ -136,6 +138,7 @@ class MLSEventStreamResetRequestedTest {
             val stream = MLSEventStream(
                 atProtoClient = mockk<ATProtoClient>(relaxed = true),
                 conversationDao = convoDao,
+                reactionDao = mockk<ReactionDao>(relaxed = true),
                 syncEngine = mockk<MLSSyncEngine>(relaxed = true),
                 mlsClient = mlsClient,
             )
