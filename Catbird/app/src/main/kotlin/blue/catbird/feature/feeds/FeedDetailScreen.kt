@@ -199,8 +199,10 @@ fun FeedDetailScreen(
 
                         val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
                         val handleAuthor = remember(post.author.did) { { onAuthorClick(post.author.did) } }
-                        val handleLike = remember(post.uri) { { viewModel.toggleLike(post) } }
-                        val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post) } }
+                        // Dispatch by URI so the ViewModel reads live like/repost
+                        // state rather than this memoized lambda's stale snapshot.
+                        val handleLike = remember(post.uri) { { viewModel.toggleLike(post.uri) } }
+                        val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post.uri) } }
                         val handleReply = remember(post.uri) { { onReplyToPost(post.uri) } }
                         val handleQuote = remember(post.uri) { { onQuotePost(post.uri) } }
 
