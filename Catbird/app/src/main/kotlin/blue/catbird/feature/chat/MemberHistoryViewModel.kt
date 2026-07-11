@@ -48,7 +48,7 @@ class MemberHistoryViewModel @Inject constructor(
             membershipEventDao.observeForConversation(conversationId).collect { events ->
                 // Resolve member display names from the (active or removed) member rows.
                 // We pull both active and historic rows by reading without an isActive filter.
-                val members = memberDao.getActiveMembersList(conversationId)
+                val members = memberDao.getMembersList(conversationId)
                     .associateBy { it.did }
                 _uiState.value = MemberHistoryUiState(
                     isLoading = false,
