@@ -177,7 +177,7 @@ class MLSNotificationHandler : FirebaseMessagingService() {
         }
 
         Log.i(TAG, "Scheduling key package replenishment from push request")
-        // TODO: reconnect — MLSKeyPackageRefreshWorker.enqueue(applicationContext)
+        blue.catbird.workers.MLSKeyPackageRefreshWorker.enqueue(applicationContext)
         NotificationHelper.showSystemNotification(
             context = applicationContext,
             notificationId = TYPE_KEY_PACKAGE_LOW.hashCode(),
