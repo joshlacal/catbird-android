@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -93,14 +95,33 @@ android {
 
     signingConfigs {
         create("release") {
-            // TODO: Configure release signing
-            // For now, use debug keystore
-            val userKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
-            if (userKeystore.exists()) {
-                storeFile = userKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+            // Real release signing comes from keystore.properties (gitignored)
+            // or CATBIRD_RELEASE_* env vars. Falls back to the debug keystore
+            // ONLY so local release builds compile — never ship that artifact.
+            val props = Properties()
+            val propsFile = rootProject.file("keystore.properties")
+            if (propsFile.exists()) {
+                propsFile.inputStream().use { props.load(it) }
+            }
+            val storePath = props.getProperty("storeFile")
+                ?: System.getenv("CATBIRD_RELEASE_STORE_FILE")
+            if (storePath != null) {
+                storeFile = File(storePath)
+                storePassword = props.getProperty("storePassword")
+                    ?: System.getenv("CATBIRD_RELEASE_STORE_PASSWORD")
+                keyAlias = props.getProperty("keyAlias")
+                    ?: System.getenv("CATBIRD_RELEASE_KEY_ALIAS")
+                keyPassword = props.getProperty("keyPassword")
+                    ?: System.getenv("CATBIRD_RELEASE_KEY_PASSWORD")
+            } else {
+                logger.warn("Release signing: no keystore.properties or CATBIRD_RELEASE_* env — falling back to debug keystore (DO NOT SHIP)")
+                val userKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
+                if (userKeystore.exists()) {
+                    storeFile = userKeystore
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
             }
         }
     }
