@@ -171,7 +171,7 @@ fun ThreadScreen(
                     val slices = uiState.replySlices
                     items(
                         slices.size,
-                        key = { slices[it].replies.first().uri },
+                        key = { threadSliceKey(slices[it], it) },
                         contentType = { "reply" },
                     ) { sliceIndex ->
                         val slice = slices[sliceIndex]
@@ -699,4 +699,8 @@ private fun formatRootTimestamp(post: AppBskyFeedDefsPostView): String? {
     } catch (_: Exception) {
         createdAt
     }
+}
+
+internal fun threadSliceKey(slice: ReplySlice, index: Int): String {
+    return slice.replies.firstOrNull()?.uri ?: "slice-$index"
 }
