@@ -217,6 +217,7 @@ fun FeedScreen(
                                 onQuoteClick = handleQuote,
                                 onContextPostClick = onPostClick,
                                 onViewFullThread = onPostClick,
+                                onQuotePostClick = onPostClick,
                             )
                         }
 

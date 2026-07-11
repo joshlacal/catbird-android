@@ -108,6 +108,23 @@ class FeedRepositoryTest {
   }
 
   @Test
+  fun `FeedEmbed Record carries quoted post`() {
+    val quote = QuotePost(
+      uri = "at://did:plc:abc/app.bsky.feed.post/tid",
+      cid = "bafyquote",
+      author = FeedAuthor("did:plc:abc", "quoted.bsky.social", "Quoted", "https://cdn/av.jpg"),
+      text = "Quoted body",
+      indexedAt = "2024-06-15T12:00:00.000Z",
+      embed = FeedEmbed.Images(listOf(FeedImage("t", "f", "alt", 1 to 1))),
+    )
+    val embed = FeedEmbed.Record(post = quote)
+    assertEquals("Quoted body", embed.post.text)
+    assertEquals("quoted.bsky.social", embed.post.author.handle)
+    assertEquals(1, (embed.post.embed as FeedEmbed.Images).images.size)
+    assertTrue(!embed.post.isNotFound && !embed.post.isBlocked && !embed.post.isDetached)
+  }
+
+  @Test
   fun `QuotePost can be marked as not found`() {
     val post = QuotePost(
       uri = "at://x",
@@ -119,6 +136,36 @@ class FeedRepositoryTest {
       isNotFound = true,
     )
     assertTrue(post.isNotFound)
+  }
+
+  @Test
+  fun `QuotePost can be marked as blocked`() {
+    val post = QuotePost(
+      uri = "at://blocked",
+      cid = "",
+      author = FeedAuthor("", "", null, null),
+      text = "",
+      indexedAt = "",
+      embed = null,
+      isBlocked = true,
+    )
+    assertTrue(post.isBlocked)
+    assertTrue(!post.isNotFound && !post.isDetached)
+  }
+
+  @Test
+  fun `QuotePost can be marked as detached`() {
+    val post = QuotePost(
+      uri = "at://detached",
+      cid = "",
+      author = FeedAuthor("", "", null, null),
+      text = "",
+      indexedAt = "",
+      embed = null,
+      isDetached = true,
+    )
+    assertTrue(post.isDetached)
+    assertTrue(!post.isNotFound && !post.isBlocked)
   }
 
   @Test
