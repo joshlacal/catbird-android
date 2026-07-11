@@ -30,6 +30,13 @@ import blue.catbird.feature.profile.FollowListScreen
 import blue.catbird.feature.profile.ProfileScreen
 import blue.catbird.feature.search.SearchScreen
 import blue.catbird.feature.settings.DeviceManagementScreen
+import blue.catbird.feature.settings.SettingsHomeScreen
+import blue.catbird.feature.settings.AppearanceSettingsScreen
+import blue.catbird.feature.settings.ContentMediaSettingsScreen
+import blue.catbird.feature.settings.ModerationSettingsScreen
+import blue.catbird.feature.settings.NotificationSettingsScreen
+import blue.catbird.feature.settings.AccountSettingsScreen
+import blue.catbird.feature.settings.AboutScreen
 import blue.catbird.feature.thread.ThreadScreen
 
 @Composable
@@ -62,6 +69,7 @@ fun CatbirdNavHost(
                 onOpenDeviceManagement = {
                     navController.navigate(Routes.DEVICE_MANAGEMENT)
                 },
+                onNavigateToRoute = navController::navigate,
             )
         }
         composable(Routes.SEARCH) {
@@ -268,6 +276,49 @@ fun CatbirdNavHost(
 
         composable(Routes.DEVICE_MANAGEMENT) {
             DeviceManagementScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS) {
+            SettingsHomeScreen(
+                onBack = { navController.popBackStack() },
+                onNavigate = navController::navigate,
+            )
+        }
+
+        composable(Routes.SETTINGS_APPEARANCE) {
+            AppearanceSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_CONTENT) {
+            ContentMediaSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_MODERATION) {
+            ModerationSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_NOTIFICATIONS) {
+            NotificationSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_ACCOUNT) {
+            AccountSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SETTINGS_ABOUT) {
+            AboutScreen(
                 onBack = { navController.popBackStack() },
             )
         }

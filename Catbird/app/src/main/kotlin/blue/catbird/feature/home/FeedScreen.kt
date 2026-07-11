@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.feature.profile.AccountSheet
 import blue.catbird.feature.profile.AccountSheetRow
+import blue.catbird.navigation.Routes
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
@@ -53,6 +54,7 @@ fun FeedScreen(
     onQuotePost: (String) -> Unit,
     onOpenOwnProfile: (String) -> Unit = onAuthorClick,
     onOpenDeviceManagement: () -> Unit = {},
+    onNavigateToRoute: (String) -> Unit = {},
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -216,8 +218,19 @@ fun FeedScreen(
             },
             onRowSelected = { row ->
                 when (row) {
-                    AccountSheetRow.Devices -> onOpenDeviceManagement()
-                    else -> Unit
+                    AccountSheetRow.Settings -> onNavigateToRoute(Routes.SETTINGS)
+                    AccountSheetRow.Account -> onNavigateToRoute(Routes.SETTINGS_ACCOUNT)
+                    AccountSheetRow.PrivacySecurity -> {
+                        // Temporary mapping to MODERATION until separate privacy screen exists
+                        onNavigateToRoute(Routes.SETTINGS_MODERATION)
+                    }
+                    AccountSheetRow.Devices -> onNavigateToRoute(Routes.DEVICE_MANAGEMENT)
+                    AccountSheetRow.Moderation -> onNavigateToRoute(Routes.SETTINGS_MODERATION)
+                    AccountSheetRow.ContentMedia -> onNavigateToRoute(Routes.SETTINGS_CONTENT)
+                    AccountSheetRow.Appearance -> onNavigateToRoute(Routes.SETTINGS_APPEARANCE)
+                    AccountSheetRow.Notifications -> onNavigateToRoute(Routes.SETTINGS_NOTIFICATIONS)
+                    AccountSheetRow.Help -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
+                    AccountSheetRow.About -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
                 }
             },
         )
