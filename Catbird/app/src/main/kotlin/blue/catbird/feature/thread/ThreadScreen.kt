@@ -40,7 +40,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.ui.icons.CatbirdIcons
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -78,6 +82,8 @@ fun ThreadScreen(
     onBack: () -> Unit,
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onReplyToPost: (String) -> Unit,
+    onQuotePost: (String) -> Unit,
     viewModel: ThreadViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -146,8 +152,10 @@ fun ThreadScreen(
                                 showLineBelow = showLineBelow,
                                 onPostClick = { onPostClick(item.uri) },
                                 onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
+                                onReplyClick = { onReplyToPost(item.uri) },
                                 onLikeClick = { viewModel.toggleLike(item.post) },
                                 onRepostClick = { viewModel.toggleRepost(item.post) },
+                                onQuoteClick = { onQuotePost(item.uri) },
                             )
                         } else {
                             UnavailablePostItem(item)
@@ -163,8 +171,10 @@ fun ThreadScreen(
                                     post = root.post,
                                     showLineAbove = hasParents,
                                     onAuthorClick = { onAuthorClick(root.post.author.did.toString()) },
+                                    onReplyClick = { onReplyToPost(root.uri) },
                                     onLikeClick = { viewModel.toggleLike(root.post) },
                                     onRepostClick = { viewModel.toggleRepost(root.post) },
+                                    onQuoteClick = { onQuotePost(root.uri) },
                                 )
                             } else {
                                 UnavailablePostItem(root)
@@ -185,8 +195,10 @@ fun ThreadScreen(
                             slice = slice,
                             onPostClick = onPostClick,
                             onAuthorClick = onAuthorClick,
+                            onReplyClick = onReplyToPost,
                             onLikeClick = { viewModel.toggleLike(it) },
                             onRepostClick = { viewModel.toggleRepost(it) },
+                            onQuoteClick = onQuotePost,
                         )
                         HorizontalDivider()
                     }
@@ -221,8 +233,10 @@ private fun ParentPostItem(
     showLineBelow: Boolean,
     onPostClick: () -> Unit,
     onAuthorClick: () -> Unit,
+    onReplyClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
+    onQuoteClick: () -> Unit = {},
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -307,8 +321,10 @@ private fun ParentPostItem(
                 likeCount = post.likeCount ?: 0,
                 isLiked = post.viewer?.like != null,
                 isReposted = post.viewer?.repost != null,
+                onReplyClick = onReplyClick,
                 onLikeClick = onLikeClick,
                 onRepostClick = onRepostClick,
+                onQuoteClick = onQuoteClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -326,8 +342,10 @@ private fun RootPostItem(
     post: AppBskyFeedDefsPostView,
     showLineAbove: Boolean,
     onAuthorClick: () -> Unit,
+    onReplyClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
+    onQuoteClick: () -> Unit = {},
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -442,8 +460,10 @@ private fun RootPostItem(
                 likeCount = post.likeCount ?: 0,
                 isLiked = post.viewer?.like != null,
                 isReposted = post.viewer?.repost != null,
+                onReplyClick = onReplyClick,
                 onLikeClick = onLikeClick,
                 onRepostClick = onRepostClick,
+                onQuoteClick = onQuoteClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
@@ -477,8 +497,10 @@ private fun ReplySliceItem(
     slice: ReplySlice,
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onReplyClick: (String) -> Unit = {},
     onLikeClick: (AppBskyFeedDefsPostView) -> Unit = {},
     onRepostClick: (AppBskyFeedDefsPostView) -> Unit = {},
+    onQuoteClick: (String) -> Unit = {},
 ) {
     Column {
         slice.replies.forEachIndexed { index, item ->
@@ -492,8 +514,10 @@ private fun ReplySliceItem(
                     showLineBelow = connectsToNext,
                     onPostClick = { onPostClick(item.uri) },
                     onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
+                    onReplyClick = { onReplyClick(item.uri) },
                     onLikeClick = { onLikeClick(item.post) },
                     onRepostClick = { onRepostClick(item.post) },
+                    onQuoteClick = { onQuoteClick(item.uri) },
                 )
             } else {
                 UnavailablePostItem(item)
@@ -524,8 +548,10 @@ private fun ReplyPostItem(
     showLineBelow: Boolean,
     onPostClick: () -> Unit,
     onAuthorClick: () -> Unit,
+    onReplyClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
+    onQuoteClick: () -> Unit = {},
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -609,8 +635,10 @@ private fun ReplyPostItem(
                 likeCount = post.likeCount ?: 0,
                 isLiked = post.viewer?.like != null,
                 isReposted = post.viewer?.repost != null,
+                onReplyClick = onReplyClick,
                 onLikeClick = onLikeClick,
                 onRepostClick = onRepostClick,
+                onQuoteClick = onQuoteClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -641,6 +669,7 @@ private fun ThreadActionRow(
     isReposted: Boolean,
     onReplyClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
+    onQuoteClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -655,13 +684,35 @@ private fun ThreadActionRow(
             onClick = onReplyClick,
         )
         val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
-        ThreadActionButton(
-            icon = CatbirdIcons.repeat2,
-            count = repostCount,
-            contentDescription = "Repost",
-            tint = repostColor,
-            onClick = onRepostClick,
-        )
+        var showRepostMenu by remember { mutableStateOf(false) }
+        Box {
+            ThreadActionButton(
+                icon = CatbirdIcons.repeat2,
+                count = repostCount,
+                contentDescription = "Repost",
+                tint = repostColor,
+                onClick = { showRepostMenu = true },
+            )
+            DropdownMenu(
+                expanded = showRepostMenu,
+                onDismissRequest = { showRepostMenu = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Repost") },
+                    onClick = {
+                        showRepostMenu = false
+                        onRepostClick()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Quote") },
+                    onClick = {
+                        showRepostMenu = false
+                        onQuoteClick()
+                    }
+                )
+            }
+        }
         val (likeIcon, likeColor) = if (isLiked) {
             Icons.Filled.Favorite to Color(0xFFE5484D)
         } else {

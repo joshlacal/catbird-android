@@ -167,8 +167,21 @@ class NavigationTest {
   // ── Composer routes ───────────────────────────────────────────────────
 
   @Test
-  fun `POST_COMPOSER is a bare route`() {
-    assertEquals("post_composer", Routes.POST_COMPOSER)
+  fun `POST_COMPOSER carries optional reply and quote args`() {
+    assertEquals("post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}", Routes.POST_COMPOSER)
+  }
+
+  @Test
+  fun `composer builder appends only present params`() {
+    assertEquals("post_composer", Routes.composer())
+    assertEquals(
+      "post_composer?replyToUri=at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.bsky.feed.post%2F1",
+      Routes.composer(replyToUri = "at://did:plc:a/app.bsky.feed.post/1"),
+    )
+    assertEquals(
+      "post_composer?quoteUri=at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.bsky.feed.post%2F1",
+      Routes.composer(quoteUri = "at://did:plc:a/app.bsky.feed.post/1"),
+    )
   }
 
   @Test

@@ -23,7 +23,7 @@ object Routes {
     const val GROUP_DETAIL = "group_detail/{conversationId}"
     const val ADD_MEMBER = "add_member/{conversationId}"
     const val MEMBER_HISTORY = "member_history/{conversationId}"
-    const val POST_COMPOSER = "post_composer"
+    const val POST_COMPOSER = "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}"
     const val FEED_PICKER = "feed_picker"
     const val DEVICE_MANAGEMENT = "settings/devices"
 
@@ -37,6 +37,21 @@ object Routes {
     fun groupDetail(conversationId: String) = "group_detail/$conversationId"
     fun addMember(conversationId: String) = "add_member/$conversationId"
     fun memberHistory(conversationId: String) = "member_history/$conversationId"
+
+    fun composer(replyToUri: String? = null, quoteUri: String? = null): String {
+        val params = mutableListOf<String>()
+        if (replyToUri != null) {
+            params.add("replyToUri=${URLEncoder.encode(replyToUri, "UTF-8")}")
+        }
+        if (quoteUri != null) {
+            params.add("quoteUri=${URLEncoder.encode(quoteUri, "UTF-8")}")
+        }
+        return if (params.isEmpty()) {
+            "post_composer"
+        } else {
+            "post_composer?${params.joinToString("&")}"
+        }
+    }
 
     // Extractors
     fun decodePostUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")

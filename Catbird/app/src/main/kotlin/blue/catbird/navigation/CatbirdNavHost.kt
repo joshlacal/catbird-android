@@ -53,6 +53,12 @@ fun CatbirdNavHost(
                 onAuthorClick = { did ->
                     navController.navigate(Routes.profile(did))
                 },
+                onReplyToPost = { uri ->
+                    navController.navigate(Routes.composer(replyToUri = uri))
+                },
+                onQuotePost = { uri ->
+                    navController.navigate(Routes.composer(quoteUri = uri))
+                },
                 onOpenDeviceManagement = {
                     navController.navigate(Routes.DEVICE_MANAGEMENT)
                 },
@@ -108,6 +114,12 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
+                onReplyToPost = { uri ->
+                    navController.navigate(Routes.composer(replyToUri = uri))
+                },
+                onQuotePost = { uri ->
+                    navController.navigate(Routes.composer(quoteUri = uri))
+                },
             )
         }
 
@@ -219,12 +231,38 @@ fun CatbirdNavHost(
             )
         }
 
-        composable(Routes.POST_COMPOSER) {
+        composable(
+            route = Routes.POST_COMPOSER,
+            arguments = listOf(
+                navArgument("replyToUri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("quoteUri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            val replyToUri = backStackEntry.arguments?.getString("replyToUri")?.let {
+                if (it == "{replyToUri}") null else runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+            }
+            val quoteUri = backStackEntry.arguments?.getString("quoteUri")?.let {
+                if (it == "{quoteUri}") null else runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+            }
+
+            backStackEntry.arguments?.putString("replyToUri", replyToUri)
+            backStackEntry.arguments?.putString("quoteUri", quoteUri)
+
             PostComposerScreen(
                 onClose = { navController.popBackStack() },
                 onPosted = { uri ->
                     navController.popBackStack()
                 },
+                replyToUri = replyToUri,
+                quoteUri = quoteUri,
             )
         }
 
