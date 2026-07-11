@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Policy
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -149,12 +150,6 @@ fun AccountSheet(
             }
 
             item { SectionSpacer() }
-            item { SectionTitle("Advanced") }
-            items(advancedGroup) { row ->
-                AccountRow(row = row, onClick = { onRowSelected(row); close() })
-            }
-
-            item { SectionSpacer() }
             item {
                 LogOutRow(
                     isLoggingOut = state.isLoggingOut,
@@ -174,33 +169,29 @@ enum class AccountSheetRow(
     val title: String,
     val icon: ImageVector,
 ) {
+    Settings("Settings", Icons.Outlined.Settings),
     Account("Account", Icons.Outlined.Person),
     PrivacySecurity("Privacy & Security", Icons.Outlined.Shield),
     Devices("Devices", Icons.Outlined.Devices),
     Moderation("Moderation", Icons.Outlined.Policy),
     ContentMedia("Content & Media", Icons.Outlined.Tune),
-    DataBackup("Data & Backup", Icons.Outlined.CloudSync),
     Appearance("Appearance", Icons.Outlined.Palette),
-    Accessibility("Accessibility", Icons.Outlined.Accessibility),
     Notifications("Notifications", Icons.Outlined.Notifications),
     Help("Help", Icons.AutoMirrored.Outlined.HelpOutline),
     About("About", Icons.Outlined.Info),
-    Advanced("Advanced", Icons.Outlined.Build),
-    Diagnostics("Diagnostics", Icons.Outlined.Code),
 }
 
 private val settingsGroup = listOf(
+    AccountSheetRow.Settings,
     AccountSheetRow.Account,
     AccountSheetRow.PrivacySecurity,
     AccountSheetRow.Devices,
     AccountSheetRow.Moderation,
     AccountSheetRow.ContentMedia,
-    AccountSheetRow.DataBackup,
 )
 
 private val presentationGroup = listOf(
     AccountSheetRow.Appearance,
-    AccountSheetRow.Accessibility,
 )
 
 private val notificationsGroup = listOf(
@@ -210,11 +201,6 @@ private val notificationsGroup = listOf(
 private val supportGroup = listOf(
     AccountSheetRow.Help,
     AccountSheetRow.About,
-)
-
-private val advancedGroup = listOf(
-    AccountSheetRow.Advanced,
-    AccountSheetRow.Diagnostics,
 )
 
 @Composable

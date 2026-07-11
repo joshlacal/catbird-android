@@ -26,6 +26,13 @@ object Routes {
     const val POST_COMPOSER = "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}"
     const val FEED_PICKER = "feed_picker"
     const val DEVICE_MANAGEMENT = "settings/devices"
+    const val SETTINGS = "settings"
+    const val SETTINGS_APPEARANCE = "settings/appearance"
+    const val SETTINGS_MODERATION = "settings/moderation"
+    const val SETTINGS_CONTENT = "settings/content"
+    const val SETTINGS_NOTIFICATIONS = "settings/notifications"
+    const val SETTINGS_ACCOUNT = "settings/account"
+    const val SETTINGS_ABOUT = "settings/about"
 
     // Builders
     fun thread(postUri: String) = "thread/${URLEncoder.encode(postUri, "UTF-8")}"

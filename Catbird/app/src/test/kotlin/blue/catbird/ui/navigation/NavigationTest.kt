@@ -189,6 +189,17 @@ class NavigationTest {
     assertEquals("settings/devices", Routes.DEVICE_MANAGEMENT)
   }
 
+  @Test
+  fun `new settings routes match expected values`() {
+    assertEquals("settings", Routes.SETTINGS)
+    assertEquals("settings/appearance", Routes.SETTINGS_APPEARANCE)
+    assertEquals("settings/moderation", Routes.SETTINGS_MODERATION)
+    assertEquals("settings/content", Routes.SETTINGS_CONTENT)
+    assertEquals("settings/notifications", Routes.SETTINGS_NOTIFICATIONS)
+    assertEquals("settings/account", Routes.SETTINGS_ACCOUNT)
+    assertEquals("settings/about", Routes.SETTINGS_ABOUT)
+  }
+
   @Ignore("Composer reply route params removed in Apr 2026 rebuild; Routes.POST_COMPOSER takes no arguments — 2026-06-09, N12")
   @Test
   fun `PostComposer createReplyRoute includes all reply params`() {
