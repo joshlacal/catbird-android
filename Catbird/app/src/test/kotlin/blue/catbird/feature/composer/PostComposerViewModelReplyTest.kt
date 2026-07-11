@@ -70,7 +70,7 @@ class PostComposerViewModelReplyTest {
         coEvery { threadRepository.getThread(targetUri) } returns Result.success(threadTree)
 
         val savedStateHandle = SavedStateHandle(mapOf("replyToUri" to targetUri))
-        val viewModel = PostComposerViewModel(savedStateHandle, threadRepository, postingService)
+        val viewModel = PostComposerViewModel(savedStateHandle, threadRepository, postingService, mockk(relaxed = true))
 
         // loading starts
         assertTrue(viewModel.uiState.value.isLoadingTarget)
@@ -149,7 +149,7 @@ class PostComposerViewModelReplyTest {
         coEvery { threadRepository.getThread(targetUri) } returns Result.success(threadTree)
 
         val savedStateHandle = SavedStateHandle(mapOf("replyToUri" to targetUri))
-        val viewModel = PostComposerViewModel(savedStateHandle, threadRepository, postingService)
+        val viewModel = PostComposerViewModel(savedStateHandle, threadRepository, postingService, mockk(relaxed = true))
 
         advanceUntilIdle()
 
