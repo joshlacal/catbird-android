@@ -924,6 +924,55 @@ class MLSPlatformLayer @Inject constructor(
         Unit
     }
 
+    override fun publishKeyPackages(
+        keyPackages: List<ByteArray>,
+        cipherSuite: String,
+        expiresAt: String,
+        deviceId: String?,
+    ) = runBlocking {
+        assertNotMain()
+        val deviceUuid = deviceId?.takeUnless { it.isBlank() } ?: currentDeviceUuidOrNull()
+        if (deviceUuid.isNullOrBlank()) {
+            Timber.e("publishKeyPackages skipped: no registered MLS device UUID")
+            throw OrchestratorBridgeException.ServerException(
+                400u,
+                "Cannot publish key packages before MLS device registration",
+            )
+        }
+        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
+            BlueCatbirdMlsChatPublishKeyPackagesInput(
+                action = "publish",
+                keyPackages = keyPackages.map { kp ->
+                    BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem(
+                        keyPackage = Bytes(kp),
+                        cipherSuite = cipherSuite,
+                        expires = ATProtocolDate(expiresAt),
+                    )
+                },
+                localHashes = null,
+                deviceId = deviceUuid,
+            )
+        )
+        val output = response.data
+        if (output == null) {
+            Timber.e("publishKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
+            throw OrchestratorBridgeException.ServerException(
+                response.responseCode.toUShort(),
+                response.errorBody ?: "publishKeyPackages failed",
+            )
+        }
+        val publishResult = output.publishResult
+        if (publishResult == null || publishResult.failed > 0 || publishResult.succeeded < 1) {
+            val body = publishResult?.errors?.joinToString { it.error } ?: "missing publishResult"
+            Timber.e("publishKeyPackages failed: $body")
+            throw OrchestratorBridgeException.ServerException(
+                500u,
+                "publishKeyPackages did not store all key packages: $body",
+            )
+        }
+        Unit
+    }
+
     override fun getKeyPackages(dids: List<String>): List<FfiKeyPackageRef> = runBlocking {
         assertNotMain()
         if (dids.isEmpty()) return@runBlocking emptyList()
@@ -1513,6 +1562,57 @@ class MLSPlatformLayer @Inject constructor(
                 "fetched ${bytes.size}B",
         )
         bytes
+    }
+
+    override fun commitGroupChange(
+        convoId: String,
+        commitData: ByteArray,
+        action: String,
+        confirmationTag: String?,
+    ) = runBlocking {
+        assertNotMain()
+        Timber.i("commitGroupChange($convoId, action=$action) commit=${commitData.size}B confTag=${confirmationTag?.length ?: 0}")
+
+        val confTagBytes = confirmationTag?.let { tag ->
+            try {
+                android.util.Base64.decode(tag, android.util.Base64.NO_WRAP)
+            } catch (e: IllegalArgumentException) {
+                Timber.w("commitGroupChange($convoId): invalid base64 confirmation tag, dropping")
+                null
+            }
+        }
+
+        val response = try {
+            atProtoClient.blue.catbird.mlsChat.commitGroupChange(
+                BlueCatbirdMlsChatCommitGroupChangeInput(
+                    convoId = convoId,
+                    action = action,
+                    memberDids = null,
+                    commit = Bytes(commitData),
+                    welcome = null,
+                    groupInfo = null,
+                    keyPackageHashes = null,
+                    deviceId = null,
+                    pendingAdditionId = null,
+                    idempotencyKey = UUID.randomUUID().toString(),
+                    confirmationTag = confTagBytes?.let { Bytes(it) },
+                )
+            )
+        } catch (e: Throwable) {
+            Timber.e(e, "commitGroupChange($convoId, action=$action) threw during HTTP call")
+            throw e
+        }
+
+        val code = response.responseCode
+        if (code != 200) {
+            val errorBody = response.errorBody ?: ""
+            Timber.e("commitGroupChange($convoId, action=$action) failed: HTTP $code body=$errorBody")
+            throw OrchestratorBridgeException.ServerException(
+                code.toUShort(),
+                errorBody,
+            )
+        }
+        Timber.i("commitGroupChange($convoId, action=$action) success")
     }
 
     // ── OrchestratorCredentialCallback ──────────────────────────────────

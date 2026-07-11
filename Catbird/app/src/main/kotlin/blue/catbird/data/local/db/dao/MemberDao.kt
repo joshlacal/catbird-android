@@ -31,6 +31,12 @@ interface MemberDao {
     suspend fun getActiveMembersList(conversationID: String): List<MemberEntity>
 
     /**
+     * Get all members (active and inactive) for a conversation (suspend version)
+     */
+    @Query("SELECT * FROM members WHERE conversationID = :conversationID ORDER BY addedAt ASC")
+    suspend fun getMembersList(conversationID: String): List<MemberEntity>
+
+    /**
      * Get a specific member by ID
      */
     @Query("SELECT * FROM members WHERE memberID = :memberID LIMIT 1")
