@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.FeedReason
 import blue.catbird.domain.model.FeedState
 import blue.catbird.domain.model.SavedFeed
 import blue.catbird.petrel.client.ATProtoClient
@@ -12,9 +15,17 @@ import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** Post-fetch feed filter toggles (QA-10, mirrors iOS FeedFilterSettings). */
+data class FeedFilterState(
+    val hideReplies: Boolean = false,
+    val hideReposts: Boolean = false,
+    val hideQuotePosts: Boolean = false,
+)
 
 data class FeedUiState(
     val posts: List<FeedPost> = emptyList(),
@@ -26,6 +37,7 @@ data class FeedUiState(
     val cursor: String? = null,
     val savedFeeds: List<SavedFeed> = emptyList(),
     val userAvatarUrl: String? = null,
+    val filter: FeedFilterState = FeedFilterState(),
 )
 
 @HiltViewModel
@@ -34,6 +46,7 @@ class FeedViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val atProtoClient: ATProtoClient,
     private val postInteractionService: PostInteractionService,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedUiState())
@@ -41,10 +54,43 @@ class FeedViewModel @Inject constructor(
     private var feedJob: Job? = null
     private var loadMoreJob: Job? = null
 
+    /**
+     * Canonical, unfiltered list of fetched posts. [FeedUiState.posts] is the
+     * filtered projection of this list under [currentFilter]; keeping the raw
+     * list lets us re-apply the filter reactively when a toggle changes without
+     * refetching, and preserves optimistic like/repost state across re-filters.
+     */
+    private var rawPosts: List<FeedPost> = emptyList()
+    private var currentFilter = FeedFilterState()
+
     init {
+        observeFilterSettings()
         loadFeed(null)
         loadSavedFeeds()
         loadUserAvatar()
+    }
+
+    private fun observeFilterSettings() {
+        viewModelScope.launch {
+            combine(
+                settingsRepository.observeFeedHideReplies(),
+                settingsRepository.observeFeedHideReposts(),
+                settingsRepository.observeFeedHideQuotePosts(),
+            ) { hideReplies, hideReposts, hideQuotePosts ->
+                FeedFilterState(hideReplies, hideReposts, hideQuotePosts)
+            }.collect { filter ->
+                currentFilter = filter
+                republishPosts()
+            }
+        }
+    }
+
+    /** Recomputes [FeedUiState.posts] from [rawPosts] under [currentFilter]. */
+    private fun republishPosts() {
+        _uiState.value = _uiState.value.copy(
+            posts = applyFilter(rawPosts, currentFilter),
+            filter = currentFilter,
+        )
     }
 
     fun loadFeed(feedUri: String?, feedName: String = "Following") {
@@ -63,12 +109,14 @@ class FeedViewModel @Inject constructor(
                 when (state) {
                     is FeedState.Loading ->
                         _uiState.value = _uiState.value.copy(isLoading = true)
-                    is FeedState.Success ->
+                    is FeedState.Success -> {
+                        rawPosts = state.posts
                         _uiState.value = _uiState.value.copy(
-                            posts = state.posts,
                             cursor = state.cursor,
                             isLoading = false,
                         )
+                        republishPosts()
+                    }
                     is FeedState.Error ->
                         _uiState.value = _uiState.value.copy(
                             isLoading = false, error = state.message,
@@ -98,12 +146,14 @@ class FeedViewModel @Inject constructor(
             flow.collect { state ->
                 when (state) {
                     is FeedState.Loading -> {}
-                    is FeedState.Success ->
+                    is FeedState.Success -> {
+                        rawPosts = rawPosts + state.posts
                         _uiState.value = _uiState.value.copy(
-                            posts = _uiState.value.posts + state.posts,
                             cursor = state.cursor,
                             isLoadingMore = false,
                         )
+                        republishPosts()
+                    }
                     is FeedState.Error ->
                         _uiState.value = _uiState.value.copy(isLoadingMore = false)
                 }
@@ -130,10 +180,22 @@ class FeedViewModel @Inject constructor(
         }
     }
 
+    // -- Feed filtering (QA-10) ----------------------------------------------
+
+    fun setHideReplies(hide: Boolean) {
+        settingsRepository.feedHideReplies = hide
+    }
+
+    fun setHideReposts(hide: Boolean) {
+        settingsRepository.feedHideReposts = hide
+    }
+
+    fun setHideQuotePosts(hide: Boolean) {
+        settingsRepository.feedHideQuotePosts = hide
+    }
+
     fun toggleLike(post: FeedPost) {
-        val currentPosts = _uiState.value.posts
-        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
-        if (postIndex < 0) return
+        if (rawPosts.none { it.uri == post.uri }) return
 
         val wasLiked = post.likeUri != null
         val newLikeUri = if (wasLiked) null else "optimistic_temp_uri"
@@ -144,10 +206,9 @@ class FeedViewModel @Inject constructor(
             likeCount = newLikeCount
         )
 
-        // Apply optimistic update
-        _uiState.value = _uiState.value.copy(
-            posts = currentPosts.map { if (it.uri == post.uri) updatedPost else it }
-        )
+        // Apply optimistic update to the canonical list, then re-filter.
+        rawPosts = rawPosts.map { if (it.uri == post.uri) updatedPost else it }
+        republishPosts()
 
         viewModelScope.launch {
             val result = if (wasLiked) {
@@ -158,25 +219,23 @@ class FeedViewModel @Inject constructor(
 
             result.onSuccess { uriString ->
                 if (!wasLiked) {
-                    _uiState.value = _uiState.value.copy(
-                        posts = _uiState.value.posts.map {
-                            if (it.uri == post.uri) it.copy(likeUri = uriString) else it
-                        }
-                    )
+                    rawPosts = rawPosts.map {
+                        if (it.uri == post.uri) it.copy(likeUri = uriString) else it
+                    }
+                    republishPosts()
                 }
             }.onFailure { error ->
+                rawPosts = rawPosts.map { if (it.uri == post.uri) post else it }
                 _uiState.value = _uiState.value.copy(
-                    posts = _uiState.value.posts.map { if (it.uri == post.uri) post else it },
                     error = error.message ?: "Failed to update like status"
                 )
+                republishPosts()
             }
         }
     }
 
     fun toggleRepost(post: FeedPost) {
-        val currentPosts = _uiState.value.posts
-        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
-        if (postIndex < 0) return
+        if (rawPosts.none { it.uri == post.uri }) return
 
         val wasReposted = post.repostUri != null
         val newRepostUri = if (wasReposted) null else "optimistic_temp_uri"
@@ -187,10 +246,9 @@ class FeedViewModel @Inject constructor(
             repostCount = newRepostCount
         )
 
-        // Apply optimistic update
-        _uiState.value = _uiState.value.copy(
-            posts = currentPosts.map { if (it.uri == post.uri) updatedPost else it }
-        )
+        // Apply optimistic update to the canonical list, then re-filter.
+        rawPosts = rawPosts.map { if (it.uri == post.uri) updatedPost else it }
+        republishPosts()
 
         viewModelScope.launch {
             val result = if (wasReposted) {
@@ -201,18 +259,45 @@ class FeedViewModel @Inject constructor(
 
             result.onSuccess { uriString ->
                 if (!wasReposted) {
-                    _uiState.value = _uiState.value.copy(
-                        posts = _uiState.value.posts.map {
-                            if (it.uri == post.uri) it.copy(repostUri = uriString) else it
-                        }
-                    )
+                    rawPosts = rawPosts.map {
+                        if (it.uri == post.uri) it.copy(repostUri = uriString) else it
+                    }
+                    republishPosts()
                 }
             }.onFailure { error ->
+                rawPosts = rawPosts.map { if (it.uri == post.uri) post else it }
                 _uiState.value = _uiState.value.copy(
-                    posts = _uiState.value.posts.map { if (it.uri == post.uri) post else it },
                     error = error.message ?: "Failed to update repost status"
                 )
+                republishPosts()
             }
         }
+    }
+
+    companion object {
+        /**
+         * Post-fetch filter mirroring iOS `FeedFilterSettings`.
+         *  - Reposts are detected via the [FeedReason.Repost] reason.
+         *  - Replies are detected via the reply/parent ref ([FeedPost.reply]),
+         *    but a repost is only ever subject to the repost toggle (a reposted
+         *    reply is not additionally hidden by "hide replies").
+         *  - Quote posts are detected via a record embed
+         *    ([FeedEmbed.Record] / [FeedEmbed.RecordWithMedia]).
+         */
+        internal fun applyFilter(posts: List<FeedPost>, filter: FeedFilterState): List<FeedPost> {
+            if (!filter.hideReplies && !filter.hideReposts && !filter.hideQuotePosts) {
+                return posts
+            }
+            return posts.filter { post ->
+                val isRepost = post.reason is FeedReason.Repost
+                if (filter.hideReposts && isRepost) return@filter false
+                if (filter.hideReplies && !isRepost && post.reply != null) return@filter false
+                if (filter.hideQuotePosts && isQuotePost(post)) return@filter false
+                true
+            }
+        }
+
+        private fun isQuotePost(post: FeedPost): Boolean =
+            post.embed is FeedEmbed.Record || post.embed is FeedEmbed.RecordWithMedia
     }
 }

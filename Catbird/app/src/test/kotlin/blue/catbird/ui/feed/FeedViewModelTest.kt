@@ -2,6 +2,7 @@ package blue.catbird.ui.feed
 
 import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.*
 import blue.catbird.feature.home.FeedViewModel
 import blue.catbird.petrel.client.ATProtoClient
@@ -13,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -44,6 +46,7 @@ class FeedViewModelTest {
   private lateinit var profileRepository: ProfileRepository
   private lateinit var atProtoClient: ATProtoClient
   private lateinit var postInteractionService: PostInteractionService
+  private lateinit var settingsRepository: SettingsRepository
   private lateinit var viewModel: FeedViewModel
 
   @Before
@@ -55,6 +58,12 @@ class FeedViewModelTest {
     // profile repository is never touched in these tests.
     atProtoClient = mockk { every { getDid() } returns null }
     postInteractionService = mockk(relaxed = true)
+    // Filter toggles all off — no post-fetch filtering in these tests.
+    settingsRepository = mockk(relaxed = true) {
+      every { observeFeedHideReplies() } returns flowOf(false)
+      every { observeFeedHideReposts() } returns flowOf(false)
+      every { observeFeedHideQuotePosts() } returns flowOf(false)
+    }
   }
 
   @After
@@ -63,8 +72,9 @@ class FeedViewModelTest {
   }
 
   private fun createViewModel(): FeedViewModel {
-    return FeedViewModel(fakeRepository, profileRepository, atProtoClient, postInteractionService)
-      .also { viewModel = it }
+    return FeedViewModel(
+      fakeRepository, profileRepository, atProtoClient, postInteractionService, settingsRepository,
+    ).also { viewModel = it }
   }
 
   // ── Loading ──────────────────────────────────────────────────────────
