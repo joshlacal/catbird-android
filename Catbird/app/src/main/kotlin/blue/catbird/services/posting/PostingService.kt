@@ -52,7 +52,12 @@ class PostingService @Inject constructor(
   suspend fun createPost(
     draft: DraftPost,
     facets: List<RichTextFacet> = emptyList(),
-  ): Result<String> = runCatching {
+  ): Result<String> = createPostInternal(draft, facets).map { it.uri.toString() }
+
+  internal suspend fun createPostInternal(
+    draft: DraftPost,
+    facets: List<RichTextFacet> = emptyList(),
+  ): Result<ComAtprotoRepoCreateRecordOutput> = runCatching {
     val session = sessionManager.getSession()
       ?: throw IllegalStateException("Not authenticated")
     val did = session.did
@@ -86,7 +91,7 @@ class PostingService @Inject constructor(
     val output = response.data
       ?: throw Exception("Failed to create post: no response data (HTTP ${response.responseCode})")
 
-    output.uri.toString()
+    output
   }
 
   /**
@@ -119,16 +124,16 @@ class PostingService @Inject constructor(
         draft
       }
 
-      val uri = createPost(threadDraft, facets).getOrThrow()
+      val response = createPostInternal(threadDraft, facets).getOrThrow()
+      val uri = response.uri.toString()
+      val cid = response.cid.toString()
 
-      // Extract CID from response — we need to fetch it
-      // For simplicity, parse the CID from the create response
       if (index == 0) {
         rootUri = uri
-        rootCid = extractRkey(uri) // Placeholder; real impl gets CID from response
+        rootCid = cid
       }
       parentUri = uri
-      parentCid = extractRkey(uri)
+      parentCid = cid
     }
 
     rootUri ?: throw Exception("Failed to create thread")
