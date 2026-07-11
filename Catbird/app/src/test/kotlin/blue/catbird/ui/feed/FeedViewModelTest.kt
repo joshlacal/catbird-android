@@ -6,6 +6,7 @@ import blue.catbird.domain.model.*
 import blue.catbird.feature.home.FeedViewModel
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.petrel.generated.*
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -254,4 +255,10 @@ private class FakeFeedRepository : FeedRepository {
   override suspend fun repost(uri: String, cid: String): Result<String> = repostResult
   override suspend fun deleteRepost(repostUri: String): Result<Unit> = deleteRepostResult
   override suspend fun deletePost(uri: String): Result<Unit> = deleteResult
+
+  var feedGeneratorResult: Result<AppBskyFeedDefsGeneratorView> = Result.failure(Exception("Not implemented"))
+  var popularFeedGeneratorsResult: Result<Pair<List<AppBskyFeedDefsGeneratorView>, String?>> = Result.success(emptyList<AppBskyFeedDefsGeneratorView>() to null)
+
+  override suspend fun getFeedGenerator(feedUri: String): Result<AppBskyFeedDefsGeneratorView> = feedGeneratorResult
+  override suspend fun getPopularFeedGenerators(limit: Int, cursor: String?): Result<Pair<List<AppBskyFeedDefsGeneratorView>, String?>> = popularFeedGeneratorsResult
 }
