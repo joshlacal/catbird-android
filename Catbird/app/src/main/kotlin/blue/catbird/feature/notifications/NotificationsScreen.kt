@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AlternateEmail
@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -167,11 +168,11 @@ fun NotificationsScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(
+                    itemsIndexed(
                         uiState.groups,
-                        key = { "${it.reason}:${it.subjectUri}:${it.indexedAt}" },
-                        contentType = { it.reason },
-                    ) { group ->
+                        key = { _, group -> "${group.reason}:${group.subjectUri}:${group.indexedAt}" },
+                        contentType = { _, group -> group.reason },
+                    ) { index, group ->
                         NotificationRow(
                             group = group,
                             onClick = {
@@ -179,6 +180,12 @@ fun NotificationsScreen(
                             },
                             onAuthorClick = { did -> onAuthorClick(did) },
                         )
+                        if (index < uiState.groups.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                        }
                     }
 
                     if (uiState.isLoadingMore) {
@@ -218,28 +225,28 @@ private fun NotificationRow(
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        // Notification type icon
+        // Leading notification type icon in its own start column (iOS-style)
         val (icon, iconTint) = reasonIcon(group.reason)
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier
-                .size(20.dp)
-                .offset(y = 2.dp),
-        )
-
-        Spacer(Modifier.width(8.dp))
-
-        // Stacked avatars
-        AvatarStack(
-            authors = group.authors,
-            onAuthorClick = onAuthorClick,
+                .padding(top = 8.dp)
+                .size(20.dp),
         )
 
         Spacer(Modifier.width(12.dp))
 
+        // Content column: avatars on top, text underneath, left-aligned with the avatars
         Column(modifier = Modifier.weight(1f)) {
+            AvatarStack(
+                authors = group.authors,
+                onAuthorClick = onAuthorClick,
+            )
+
+            Spacer(Modifier.height(6.dp))
+
             // "Alice liked your post" or "Alice, Bob, and 3 others liked your post"
             val actionText = buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
