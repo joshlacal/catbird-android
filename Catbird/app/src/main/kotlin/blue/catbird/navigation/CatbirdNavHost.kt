@@ -38,6 +38,7 @@ import blue.catbird.feature.settings.NotificationSettingsScreen
 import blue.catbird.feature.settings.AccountSettingsScreen
 import blue.catbird.feature.settings.AboutScreen
 import blue.catbird.feature.thread.ThreadScreen
+import blue.catbird.feature.chat.bluesky.BskyConversationScreen
 
 @Composable
 fun CatbirdNavHost(
@@ -91,6 +92,9 @@ fun CatbirdNavHost(
                 },
                 onNewConversation = {
                     navController.navigate(Routes.NEW_CONVERSATION)
+                },
+                onBlueskyConversationClick = { id ->
+                    navController.navigate(Routes.bskyConversation(id))
                 },
             )
         }
@@ -187,6 +191,15 @@ fun CatbirdNavHost(
                 onGroupDetailClick = { id ->
                     navController.navigate(Routes.groupDetail(id))
                 },
+            )
+        }
+
+        composable(
+            route = Routes.BSKY_CONVERSATION,
+            arguments = listOf(navArgument("convoId") { type = NavType.StringType }),
+        ) {
+            BskyConversationScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 
@@ -314,6 +327,11 @@ fun CatbirdNavHost(
         composable(Routes.SETTINGS_ACCOUNT) {
             AccountSettingsScreen(
                 onBack = { navController.popBackStack() },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
             )
         }
 
