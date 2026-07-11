@@ -199,6 +199,24 @@ class SettingsRepository(context: Context) {
   fun observeMlsPushTokenTerminalFailure(): Flow<MLSPushTokenTerminalFailureNotice?> =
     observeKey(KEY_MLS_PUSH_TOKEN_FAILURE_PRESENT) { mlsPushTokenTerminalFailureNotice }
 
+  // -- Feed filtering -------------------------------------------------------
+
+  var feedHideReplies: Boolean
+    get() = prefs.getBoolean(KEY_FEED_HIDE_REPLIES, false)
+    set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPLIES, value).apply()
+
+  var feedHideReposts: Boolean
+    get() = prefs.getBoolean(KEY_FEED_HIDE_REPOSTS, false)
+    set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPOSTS, value).apply()
+
+  var feedHideQuotePosts: Boolean
+    get() = prefs.getBoolean(KEY_FEED_HIDE_QUOTE_POSTS, false)
+    set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_QUOTE_POSTS, value).apply()
+
+  fun observeFeedHideReplies(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_REPLIES) { feedHideReplies }
+  fun observeFeedHideReposts(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_REPOSTS) { feedHideReposts }
+  fun observeFeedHideQuotePosts(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_QUOTE_POSTS) { feedHideQuotePosts }
+
   // -- Privacy --------------------------------------------------------------
 
   var hideReadReceipts: Boolean
@@ -240,6 +258,10 @@ class SettingsRepository(context: Context) {
     private const val KEY_MLS_PUSH_TOKEN_FAILURE_ATTEMPTS = "mls_push_token_failure_attempts"
     private const val KEY_MLS_PUSH_TOKEN_FAILURE_OCCURRED_AT = "mls_push_token_failure_occurred_at"
     private const val NO_RESPONSE_CODE = -1
+
+    private const val KEY_FEED_HIDE_REPLIES = "feed_hide_replies"
+    private const val KEY_FEED_HIDE_REPOSTS = "feed_hide_reposts"
+    private const val KEY_FEED_HIDE_QUOTE_POSTS = "feed_hide_quote_posts"
 
     private const val KEY_HIDE_READ_RECEIPTS = "hide_read_receipts"
 

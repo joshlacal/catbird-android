@@ -9,8 +9,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +72,7 @@ fun FeedScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showAccountSheet by remember { mutableStateOf(false) }
+    var showFilterMenu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Surface action failures (like/repost) as a transient snackbar when the feed
@@ -140,6 +145,55 @@ fun FeedScreen(
                         }
                     },
                     actions = {
+                        Box {
+                            IconButton(onClick = { showFilterMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.FilterList,
+                                    contentDescription = "Filter feed",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showFilterMenu,
+                                onDismissRequest = { showFilterMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Hide replies") },
+                                    onClick = {
+                                        viewModel.setHideReplies(!uiState.filter.hideReplies)
+                                    },
+                                    trailingIcon = {
+                                        Checkbox(
+                                            checked = uiState.filter.hideReplies,
+                                            onCheckedChange = { viewModel.setHideReplies(it) },
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Hide reposts") },
+                                    onClick = {
+                                        viewModel.setHideReposts(!uiState.filter.hideReposts)
+                                    },
+                                    trailingIcon = {
+                                        Checkbox(
+                                            checked = uiState.filter.hideReposts,
+                                            onCheckedChange = { viewModel.setHideReposts(it) },
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Hide quote posts") },
+                                    onClick = {
+                                        viewModel.setHideQuotePosts(!uiState.filter.hideQuotePosts)
+                                    },
+                                    trailingIcon = {
+                                        Checkbox(
+                                            checked = uiState.filter.hideQuotePosts,
+                                            onCheckedChange = { viewModel.setHideQuotePosts(it) },
+                                        )
+                                    },
+                                )
+                            }
+                        }
                         AvatarImage(
                             avatarUrl = uiState.userAvatarUrl,
                             displayName = null,
