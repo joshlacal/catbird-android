@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -17,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
@@ -38,6 +41,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 fun PostComposerScreen(
     onClose: () -> Unit,
     onPosted: (String) -> Unit,
+    replyToUri: String? = null,
+    quoteUri: String? = null,
     viewModel: PostComposerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -54,7 +59,16 @@ fun PostComposerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { },
+                title = {
+                    val titleText = when {
+                        uiState.isReplying -> "Reply"
+                        uiState.isQuoting -> "Quote"
+                        else -> ""
+                    }
+                    if (titleText.isNotEmpty()) {
+                        Text(titleText)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.Default.Close, contentDescription = "Close")
@@ -86,10 +100,57 @@ fun PostComposerScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            if ((uiState.isReplying || uiState.isQuoting) && (uiState.isLoadingTarget || uiState.targetAuthorHandle != null || uiState.targetError != null)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        if (uiState.isLoadingTarget) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .align(Alignment.CenterHorizontally),
+                                strokeWidth = 2.dp
+                            )
+                        } else if (uiState.targetError != null) {
+                            Text(
+                                text = uiState.targetError ?: "Error loading target post",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        } else {
+                            Text(
+                                text = "@${uiState.targetAuthorHandle}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            Text(
+                                text = uiState.targetText.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
             TextField(
                 value = uiState.text,
                 onValueChange = viewModel::updateText,
-                placeholder = { Text("What's up?") },
+                placeholder = {
+                    val hint = when {
+                        uiState.isReplying -> "Write your reply..."
+                        uiState.isQuoting -> "Write your quote..."
+                        else -> "What's up?"
+                    }
+                    Text(hint)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)

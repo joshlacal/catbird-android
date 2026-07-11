@@ -49,6 +49,8 @@ import kotlinx.coroutines.launch
 fun FeedScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onReplyToPost: (String) -> Unit,
+    onQuotePost: (String) -> Unit,
     onOpenOwnProfile: (String) -> Unit = onAuthorClick,
     onOpenDeviceManagement: () -> Unit = {},
     viewModel: FeedViewModel = hiltViewModel(),
@@ -172,12 +174,16 @@ fun FeedScreen(
                             val handleAuthor = remember(post.author.did) { { onAuthorClick(post.author.did) } }
                             val handleLike = remember(post.uri) { { viewModel.toggleLike(post) } }
                             val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post) } }
+                            val handleReply = remember(post.uri) { { onReplyToPost(post.uri) } }
+                            val handleQuote = remember(post.uri) { { onQuotePost(post.uri) } }
                             PostCard(
                                 post = cardData,
                                 onPostClick = handlePostClick,
                                 onAuthorClick = handleAuthor,
                                 onLikeClick = handleLike,
                                 onRepostClick = handleRepost,
+                                onReplyClick = handleReply,
+                                onQuoteClick = handleQuote,
                             )
                         }
 
