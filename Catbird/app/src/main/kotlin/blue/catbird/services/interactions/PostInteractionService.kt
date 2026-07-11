@@ -59,7 +59,7 @@ class PostInteractionService @Inject constructor(
         )
 
         val output = response.data
-            ?: throw Exception("Failed to like post: no response data (HTTP ${response.responseCode})")
+            ?: throw Exception("Failed to like post: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
 
         output.uri.toString()
     }
@@ -113,7 +113,7 @@ class PostInteractionService @Inject constructor(
         )
 
         val output = response.data
-            ?: throw Exception("Failed to repost: no response data (HTTP ${response.responseCode})")
+            ?: throw Exception("Failed to repost: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
 
         output.uri.toString()
     }
