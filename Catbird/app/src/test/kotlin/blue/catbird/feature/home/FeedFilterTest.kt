@@ -146,6 +146,34 @@ class FeedFilterTest {
     assertEquals(listOf(URI_NORMAL), uris)
   }
 
+  @Test
+  fun `no filter folds a parent into its reply slice`() = runTest {
+    // P is a standalone top-level post; R is a reply to P on the same page,
+    // carrying P as PARENT_REPLY context. Dedupe must fold P into R's slice.
+    fakeRepository.posts = listOf(makePost(URI_NORMAL), foldedReplyToNormal())
+
+    val vm = createViewModel()
+    advanceUntilIdle()
+
+    val uris = vm.uiState.value.posts.map { it.uri }
+    assertEquals("P is folded into R's slice, not a separate row", listOf(URI_REPLY), uris)
+  }
+
+  @Test
+  fun `hide replies re-expands a parent that was folded into a filtered reply`() = runTest {
+    // Regression: with hide-replies on, R is filtered out — but P (a legitimate
+    // top-level, non-reply post) must NOT vanish just because it had been folded
+    // into R's slice. Filtering runs before dedupe so P re-expands.
+    fakeRepository.posts = listOf(makePost(URI_NORMAL), foldedReplyToNormal())
+
+    val vm = createViewModel(hideReplies = true)
+    advanceUntilIdle()
+
+    val uris = vm.uiState.value.posts.map { it.uri }
+    assertFalse("reply is hidden", uris.contains(URI_REPLY))
+    assertEquals("parent P survives on its own", listOf(URI_NORMAL), uris)
+  }
+
   // ── Helpers ──────────────────────────────────────────────────────────
 
   private fun authorA() = FeedAuthor("did:plc:a", "a.bsky.social", "Alice", null)
@@ -182,6 +210,18 @@ class FeedFilterTest {
     labels = emptyList(),
     reason = reason,
     reply = reply,
+  )
+
+  /** A reply to URI_NORMAL that folds URI_NORMAL in as PARENT_REPLY context. */
+  private fun foldedReplyToNormal() = makePost(URI_REPLY, reply = replyRef()).copy(
+    sliceKind = blue.catbird.domain.model.ThreadSliceKind.PARENT_REPLY,
+    parentPost = blue.catbird.domain.model.ThreadContextPost(
+      uri = URI_NORMAL,
+      cid = "cid-$URI_NORMAL",
+      author = authorA(),
+      text = "text for $URI_NORMAL",
+      indexedAt = "2024-01-01T00:00:00.000Z",
+    ),
   )
 
   private fun quoteEmbed() = FeedEmbed.Record(

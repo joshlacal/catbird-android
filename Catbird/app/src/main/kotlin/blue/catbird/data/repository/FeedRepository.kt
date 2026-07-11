@@ -382,12 +382,14 @@ internal fun determineSliceKind(
 }
 
 /**
- * Maps a feed page to domain posts and dedupes thread context within the page:
- * a post shown as parent/root context inside another row's slice is dropped as a
- * standalone row so it doesn't appear twice on the same page.
+ * Maps a feed page to domain posts, preserving feed order. Thread-context
+ * dedupe is intentionally NOT applied here: it must run AFTER feed filtering
+ * (in the ViewModel), otherwise a top-level post folded into a reply's slice
+ * would be silently dropped when "hide replies" removes its host reply. See
+ * [dedupeThreadSlices].
  */
 internal fun mapFeedPage(feed: List<AppBskyFeedDefsFeedViewPost>): List<FeedPost> =
-  dedupeThreadSlices(feed.mapNotNull { it.toDomainModel() })
+  feed.mapNotNull { it.toDomainModel() }
 
 /** Pure page-level dedupe (see [mapFeedPage]). Preserves feed order. */
 internal fun dedupeThreadSlices(posts: List<FeedPost>): List<FeedPost> {

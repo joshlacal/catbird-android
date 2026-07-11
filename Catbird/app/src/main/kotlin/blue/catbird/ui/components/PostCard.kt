@@ -282,8 +282,11 @@ fun ThreadSliceCard(
                         context = parent,
                         lineAbove = false,
                         lineBelow = true,
+                        // No onAuthorClick override: the outer onAuthorClick is the
+                        // LEAF post's author, so routing the parent's avatar there
+                        // opened the wrong profile. Default (= onClick) opens the
+                        // context post, matching the ROOT_PARENT_REPLY branches.
                         onClick = { onContextPostClick(parent.uri) },
-                        onAuthorClick = { onAuthorClick() },
                     )
                 }
             }
