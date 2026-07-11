@@ -23,6 +23,7 @@ fun FeedPickerDrawerContent(
     savedFeeds: List<SavedFeed>,
     currentFeedUri: String?,
     onFeedSelected: (SavedFeed?) -> Unit,
+    onDiscoverFeeds: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val pinned = savedFeeds.filter { it.pinned }
@@ -70,6 +71,17 @@ fun FeedPickerDrawerContent(
                     avatarUrl = feed.avatarUrl,
                     selected = feed.value == currentFeedUri,
                     onClick = { onFeedSelected(feed) },
+                )
+            }
+
+            item {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                FeedDrawerItem(
+                    name = "Discover more feeds",
+                    selected = false,
+                    onClick = onDiscoverFeeds,
                 )
             }
         }

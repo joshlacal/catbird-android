@@ -55,6 +55,7 @@ fun FeedScreen(
     onOpenOwnProfile: (String) -> Unit = onAuthorClick,
     onOpenDeviceManagement: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {},
+    onDiscoverFeeds: () -> Unit = {},
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -89,6 +90,10 @@ fun FeedScreen(
                         } else {
                             viewModel.loadFeed(feed.value, feed.displayName ?: feed.id)
                         }
+                    },
+                    onDiscoverFeeds = {
+                        scope.launch { drawerState.close() }
+                        onDiscoverFeeds()
                     },
                 )
             }
@@ -231,6 +236,8 @@ fun FeedScreen(
                     AccountSheetRow.Notifications -> onNavigateToRoute(Routes.SETTINGS_NOTIFICATIONS)
                     AccountSheetRow.Help -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
                     AccountSheetRow.About -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
+                    AccountSheetRow.Lists -> onNavigateToRoute(Routes.LISTS)
+                    AccountSheetRow.Bookmarks -> onNavigateToRoute(Routes.BOOKMARKS)
                 }
             },
         )

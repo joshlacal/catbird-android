@@ -58,6 +58,12 @@ class NavigationTest {
       Routes.NEW_CONVERSATION,
       Routes.POST_COMPOSER,
       Routes.DEVICE_MANAGEMENT,
+      Routes.FEED_DETAIL,
+      Routes.FEED_DISCOVERY,
+      Routes.EDIT_PROFILE,
+      Routes.LISTS,
+      Routes.LIST_DETAIL,
+      Routes.BOOKMARKS,
     )
     for (detailRoute in detailRoutes) {
       assertFalse(
@@ -198,6 +204,36 @@ class NavigationTest {
     assertEquals("settings/notifications", Routes.SETTINGS_NOTIFICATIONS)
     assertEquals("settings/account", Routes.SETTINGS_ACCOUNT)
     assertEquals("settings/about", Routes.SETTINGS_ABOUT)
+  }
+
+  @Test
+  fun `wave 5 routes match expected values`() {
+    assertEquals("feed/{feedUri}", Routes.FEED_DETAIL)
+    assertEquals("feeds/discover", Routes.FEED_DISCOVERY)
+    assertEquals("profile_edit", Routes.EDIT_PROFILE)
+    assertEquals("lists", Routes.LISTS)
+    assertEquals("lists/{listUri}", Routes.LIST_DETAIL)
+    assertEquals("bookmarks", Routes.BOOKMARKS)
+  }
+
+  @Test
+  fun `feedDetail route URL-encodes the feed URI and round-trips`() {
+    val uri = "at://did:plc:test/app.bsky.feed.generator/feed123"
+    val route = Routes.feedDetail(uri)
+    assertTrue(route.startsWith("feed/"))
+    val encoded = route.substringAfter("feed/")
+    assertFalse(encoded.contains("://"))
+    assertEquals(uri, Routes.decodeFeedUri(encoded))
+  }
+
+  @Test
+  fun `listDetail route URL-encodes the list URI and round-trips`() {
+    val uri = "at://did:plc:test/app.bsky.graph.list/list123"
+    val route = Routes.listDetail(uri)
+    assertTrue(route.startsWith("lists/"))
+    val encoded = route.substringAfter("lists/")
+    assertFalse(encoded.contains("://"))
+    assertEquals(uri, Routes.decodeListUri(encoded))
   }
 
   @Ignore("Composer reply route params removed in Apr 2026 rebuild; Routes.POST_COMPOSER takes no arguments — 2026-06-09, N12")

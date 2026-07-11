@@ -26,6 +26,12 @@ object Routes {
     const val MEMBER_HISTORY = "member_history/{conversationId}"
     const val POST_COMPOSER = "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}"
     const val FEED_PICKER = "feed_picker"
+    const val FEED_DETAIL = "feed/{feedUri}"
+    const val FEED_DISCOVERY = "feeds/discover"
+    const val EDIT_PROFILE = "profile_edit"
+    const val LISTS = "lists"
+    const val LIST_DETAIL = "lists/{listUri}"
+    const val BOOKMARKS = "bookmarks"
     const val DEVICE_MANAGEMENT = "settings/devices"
     const val SETTINGS = "settings"
     const val SETTINGS_APPEARANCE = "settings/appearance"
@@ -37,6 +43,8 @@ object Routes {
 
     // Builders
     fun thread(postUri: String) = "thread/${URLEncoder.encode(postUri, "UTF-8")}"
+    fun feedDetail(feedUri: String) = "feed/${URLEncoder.encode(feedUri, "UTF-8")}"
+    fun listDetail(listUri: String) = "lists/${URLEncoder.encode(listUri, "UTF-8")}"
     fun profile(did: String) = "profile/$did"
     fun profileFollowers(did: String) = "profile/$did/followers"
     fun profileFollowing(did: String) = "profile/$did/following"
@@ -64,4 +72,6 @@ object Routes {
 
     // Extractors
     fun decodePostUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
+    fun decodeFeedUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
+    fun decodeListUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
 }

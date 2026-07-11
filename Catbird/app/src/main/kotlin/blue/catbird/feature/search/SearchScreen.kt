@@ -66,6 +66,7 @@ import blue.catbird.theme.accentTextColor
 fun SearchScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onFeedClick: (String) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -240,7 +241,7 @@ fun SearchScreen(
                         key = { it.uri },
                         contentType = { "feed" },
                     ) { feed ->
-                        FeedRow(feed = feed, onClick = {})
+                        FeedRow(feed = feed, onClick = { onFeedClick(feed.uri) })
                     }
                 }
             }
@@ -356,7 +357,7 @@ fun SearchScreen(
                             key = { it.uri },
                             contentType = { "feed" },
                         ) { feed ->
-                            FeedRow(feed = feed, onClick = {})
+                            FeedRow(feed = feed, onClick = { onFeedClick(feed.uri) })
                         }
                     }
                 }
