@@ -94,12 +94,24 @@ class MLSClient @Inject constructor(
             maxRejoinAttempts = 3u,
         )
 
+        val securityCapabilities = SecurityStorageCapabilities(
+            version = 1u,
+            resetState = true,
+            quarantine = true,
+            pendingMessageProtection = true,
+            sequencerReceipts = true,
+            recoveryBackoff = true,
+            pendingDeletion = true,
+            authorizedDeviceResolution = true,
+        )
+
         val bridge = CatbirdClientBridge(
             userDid = userDid,
             mlsContext = context,
             storage = platformLayer,
             apiClient = platformLayer,
             credentials = platformLayer,
+            capabilities = securityCapabilities,
             config = config,
         )
 
@@ -108,9 +120,9 @@ class MLSClient @Inject constructor(
             storage = platformLayer,
             apiClient = platformLayer,
             credentials = platformLayer,
+            capabilities = securityCapabilities,
             config = config,
         )
-        orchestrator.initialize(userDid)
 
         // Layer 3: register the quarantine event observer. UniFFI Optional
         // wrapper — passing null detaches. Survives the OrchestratorBridge
