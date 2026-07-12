@@ -22,12 +22,12 @@ interface PendingMessageDao {
 
     /** Security-state records share the encrypted SQLCipher table but use a
      * reserved id prefix, keeping the ADR-015 migration schema-neutral. */
-    @Query("SELECT * FROM pending_messages WHERE conversationId = :conversationId AND messageId LIKE :idPrefix || '%'")
-    suspend fun getSecurityRecords(conversationId: String, idPrefix: String): List<PendingMessageEntity>
+    @Query("SELECT * FROM pending_messages WHERE conversationId = :conversationId AND messageId LIKE :tenantPrefix || '%'")
+    suspend fun getSecurityRecords(conversationId: String, tenantPrefix: String): List<PendingMessageEntity>
 
     @Query("SELECT * FROM pending_messages WHERE messageId = :id LIMIT 1")
     suspend fun getById(id: String): PendingMessageEntity?
 
-    @Query("DELETE FROM pending_messages WHERE conversationId = :conversationId AND messageId LIKE :idPrefix || '%'")
-    suspend fun deleteSecurityRecords(conversationId: String, idPrefix: String)
+    @Query("DELETE FROM pending_messages WHERE conversationId = :conversationId AND messageId LIKE :tenantPrefix || '%'")
+    suspend fun deleteSecurityRecords(conversationId: String, tenantPrefix: String)
 }

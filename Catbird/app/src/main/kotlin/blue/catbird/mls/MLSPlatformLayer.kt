@@ -148,6 +148,7 @@ private val rateLimitJson = Json {
 
 private const val SECURITY_RESET_PREFIX = "__mls_security_reset__:"
 private const val SECURITY_RECEIPT_PREFIX = "__mls_security_receipt__:"
+private const val SECURITY_PENDING_PREFIX = "__mls_security_pending__:"
 
 @Serializable
 private data class PersistedResetState(
@@ -164,6 +165,15 @@ private data class PersistedSequencerReceipt(
     val sequencerDid: String,
     val issuedAt: Long,
     val signature: ByteArray,
+)
+
+internal fun <T : Any> requireMlsResponseData(
+    responseCode: Int,
+    errorBody: String?,
+    data: T?,
+): T = data ?: throw OrchestratorBridgeException.ServerException(
+    responseCode.toUShort(),
+    errorBody.orEmpty(),
 )
 
 /**
@@ -261,6 +271,31 @@ class MLSPlatformLayer @Inject constructor(
     private val mlsClientProvider: Provider<MLSClient>,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
 
+    private fun securityTenantDid(): String = sessionManager.getSession()?.did
+        ?: throw OrchestratorBridgeException.Api("Authenticated MLS tenant is unavailable")
+
+    private fun tenantHash(): String = MessageDigest.getInstance("SHA-256")
+        .digest(securityTenantDid().toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+    private suspend fun requireTenantConversation(conversationId: String): ConversationEntity {
+        val tenant = securityTenantDid()
+        val conversation = conversationDao.getConversation(conversationId)
+            ?: throw OrchestratorBridgeException.Api("Conversation is unavailable for authenticated MLS tenant")
+        if (conversation.currentUserDID != tenant) {
+            throw OrchestratorBridgeException.Api("Conversation tenant mismatch")
+        }
+        return conversation
+    }
+
+    private fun resetRecordId(conversationId: String) =
+        "$SECURITY_RESET_PREFIX${tenantHash()}:$conversationId"
+
+    private fun pendingRecordId(messageId: String) =
+        "$SECURITY_PENDING_PREFIX${tenantHash()}:$messageId"
+
+    private fun receiptTenantPrefix() = "$SECURITY_RECEIPT_PREFIX${tenantHash()}:"
+
     /**
      * P0-1 runtime guard: every UniFFI callback below wraps a `runBlocking`
      * around HTTP, Room, or JNI work. UniFFI's synchronous callback contract
@@ -328,7 +363,8 @@ class MLSPlatformLayer @Inject constructor(
     override fun getConversationState(conversationId: String): FfiConversationState? = runBlocking {
         assertNotMain()
         val conversation = conversationDao.getConversation(conversationId) ?: return@runBlocking null
-        val reset = pendingMessageDao.getById(SECURITY_RESET_PREFIX + conversationId)
+        if (conversation.currentUserDID != securityTenantDid()) return@runBlocking null
+        val reset = pendingMessageDao.getById(resetRecordId(conversationId))
             ?.plaintextHash
             ?.let { Json.decodeFromString<PersistedResetState>(it) }
         FfiConversationState(
@@ -367,6 +403,7 @@ class MLSPlatformLayer @Inject constructor(
         notifiedAtMs: Long,
     ) = runBlocking {
         assertNotMain()
+        requireTenantConversation(conversationId)
         // Called by Rust `handle_group_reset` when a server-initiated reset
         // lands. Flip resetPending and persist the advertised generation so the
         // next reconciler tick observes the same gen and the polling-path
@@ -383,7 +420,7 @@ class MLSPlatformLayer @Inject constructor(
         conversationDao.setLastKnownResetGeneration(conversationId, resetGeneration)
         pendingMessageDao.insert(
             PendingMessageEntity(
-                messageId = SECURITY_RESET_PREFIX + conversationId,
+                messageId = resetRecordId(conversationId),
                 conversationId = conversationId,
                 plaintextHash = Json.encodeToString(
                     PersistedResetState.serializer(),
@@ -396,20 +433,23 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearResetPending(conversationId: String) = runBlocking {
         assertNotMain()
+        requireTenantConversation(conversationId)
         // Rust's adopted-the-new-group signal. Leave lastKnownResetGeneration
         // alone — the reconciler owns that; clearing here would cause a
         // re-flag on the next sync if the server's gen hasn't been reobserved.
         conversationDao.clearResetPending(conversationId)
-        pendingMessageDao.delete(SECURITY_RESET_PREFIX + conversationId)
+        pendingMessageDao.delete(resetRecordId(conversationId))
     }
 
     override fun markQuarantined(conversationId: String, reasonTag: String, sinceMs: Long) = runBlocking {
         assertNotMain()
+        requireTenantConversation(conversationId)
         conversationDao.setQuarantined(conversationId, reasonTag, sinceMs, null)
     }
 
     override fun clearQuarantine(conversationId: String) = runBlocking {
         assertNotMain()
+        requireTenantConversation(conversationId)
         conversationDao.clearQuarantined(conversationId)
     }
 
@@ -490,9 +530,10 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storePendingMessage(conversationId: String, messageId: String) = runBlocking {
         assertNotMain()
+        requireTenantConversation(conversationId)
         pendingMessageDao.insert(
             PendingMessageEntity(
-                messageId = messageId,
+                messageId = pendingRecordId(messageId),
                 conversationId = conversationId,
                 plaintextHash = "",
             ),
@@ -501,13 +542,15 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun removePendingMessage(messageId: String): Boolean = runBlocking {
         assertNotMain()
-        val existed = pendingMessageDao.exists(messageId)
-        pendingMessageDao.delete(messageId)
+        val scopedId = pendingRecordId(messageId)
+        val existed = pendingMessageDao.exists(scopedId)
+        pendingMessageDao.delete(scopedId)
         existed
     }
 
     override fun storeSequencerReceipt(receipt: FfiSequencerReceipt) = runBlocking {
         assertNotMain()
+        requireTenantConversation(receipt.convoId)
         val record = PersistedSequencerReceipt(
             receipt.convoId, receipt.epoch, receipt.commitHash,
             receipt.sequencerDid, receipt.issuedAt, receipt.signature,
@@ -519,7 +562,7 @@ class MLSPlatformLayer @Inject constructor(
         )
         pendingMessageDao.insert(
             PendingMessageEntity(
-                messageId = "$SECURITY_RECEIPT_PREFIX${receipt.convoId}:${receipt.epoch}:$hashKey",
+                messageId = "${receiptTenantPrefix()}${receipt.convoId}:${receipt.epoch}:$hashKey",
                 conversationId = receipt.convoId,
                 plaintextHash = serialized,
                 createdAt = Long.MAX_VALUE,
@@ -532,7 +575,8 @@ class MLSPlatformLayer @Inject constructor(
         sinceEpoch: Int?,
     ): List<FfiSequencerReceipt> = runBlocking {
         assertNotMain()
-        pendingMessageDao.getSecurityRecords(conversationId, SECURITY_RECEIPT_PREFIX)
+        requireTenantConversation(conversationId)
+        pendingMessageDao.getSecurityRecords(conversationId, receiptTenantPrefix())
             .map { Json.decodeFromString<PersistedSequencerReceipt>(it.plaintextHash) }
             .filter { sinceEpoch == null || it.epoch >= sinceEpoch }
             .sortedBy { it.epoch }
@@ -546,7 +590,8 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearSequencerReceipts(conversationId: String) = runBlocking {
         assertNotMain()
-        pendingMessageDao.deleteSecurityRecords(conversationId, SECURITY_RECEIPT_PREFIX)
+        requireTenantConversation(conversationId)
+        pendingMessageDao.deleteSecurityRecords(conversationId, receiptTenantPrefix())
     }
 
     override fun storeMessage(message: FfiMessage) = runBlocking {
@@ -834,11 +879,7 @@ class MLSPlatformLayer @Inject constructor(
                 confirmationTag = null,
             )
         )
-        val out = response.data
-        if (out == null) {
-            Timber.e("commitGroupChange(addMembers) failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL, receipt = null)
-        }
+        val out = requireMlsResponseData(response.responseCode, response.errorBody, response.data)
         FfiAddMembersResult(
             success = out.success,
             newEpoch = out.newEpoch?.toULong() ?: 0uL,
@@ -871,11 +912,7 @@ class MLSPlatformLayer @Inject constructor(
                 confirmationTag = null,
             )
         )
-        val out = response.data
-        if (out == null) {
-            Timber.e("commitGroupChange(addMembersWithIdempotency) failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL, receipt = null)
-        }
+        val out = requireMlsResponseData(response.responseCode, response.errorBody, response.data)
         FfiAddMembersResult(
             success = out.success,
             newEpoch = out.newEpoch?.toULong() ?: 0uL,
