@@ -13,6 +13,10 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal fun initializeOrchestratorForUser(orchestrator: OrchestratorBridge, userDid: String) {
+    orchestrator.initialize(userDid)
+}
+
 @Singleton
 class MLSClient @Inject constructor(
     private val appContext: Application,
@@ -123,6 +127,7 @@ class MLSClient @Inject constructor(
             capabilities = securityCapabilities,
             config = config,
         )
+        initializeOrchestratorForUser(orchestrator, userDid)
 
         // Layer 3: register the quarantine event observer. UniFFI Optional
         // wrapper — passing null detaches. Survives the OrchestratorBridge

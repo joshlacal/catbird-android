@@ -3,6 +3,7 @@ package blue.catbird.mls
 import android.os.Build
 import androidx.room.Room
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.auth.SessionData
 import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.dao.MembershipEventDao
@@ -13,6 +14,7 @@ import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -52,6 +54,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     private lateinit var db: MLSDatabase
     private lateinit var recoveryStateDao: RecoveryStateDao
     private lateinit var layer: MLSPlatformLayer
+    private lateinit var sessionManager: SessionManager
 
     @Before
     fun setUp() {
@@ -62,8 +65,10 @@ class MLSPlatformLayerRecoveryPersistenceTest {
             .allowMainThreadQueries()
             .build()
         recoveryStateDao = db.recoveryStateDao()
+        sessionManager = mockk()
+        every { sessionManager.getSession() } returns session("did:plc:test")
         layer = MLSPlatformLayer(
-            sessionManager = mockk<SessionManager>(relaxed = true),
+            sessionManager = sessionManager,
             conversationDao = db.conversationDao(),
             messageDao = mockk<MessageDao>(relaxed = true),
             memberDao = mockk<MemberDao>(relaxed = true),
@@ -103,6 +108,15 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         )
     }
 
+    private fun session(did: String) = SessionData(
+        did = did,
+        accessToken = "access",
+        refreshToken = "refresh",
+        gatewaySessionId = null,
+        email = null,
+        handle = null,
+    )
+
     @Test
     fun `reset and quarantine state round-trip without dropping security metadata`() = runTest {
         insertConversation()
@@ -128,6 +142,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
 
     @Test
     fun `pending message protection is durable and removal reports whether it existed`() = runTest {
+        insertConversation()
         offMain { layer.storePendingMessage("convo-1", "message-1") }
         assertTrue(offMain { layer.removePendingMessage("message-1") })
         assertTrue(!offMain { layer.removePendingMessage("message-1") })
@@ -135,6 +150,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
 
     @Test
     fun `sequencer receipts round-trip all fields and filter by epoch`() = runTest {
+        insertConversation()
         val old = FfiSequencerReceipt(
             "convo-1", 7, byteArrayOf(1, 2), "did:web:sequencer.example", 111L, byteArrayOf(3, 4),
         )
@@ -153,6 +169,37 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertTrue(current.signature.contentEquals(receipts.single().signature))
         offMain { layer.clearSequencerReceipts("convo-1") }
         assertTrue(offMain { layer.getSequencerReceipts("convo-1", null) }.isEmpty())
+    }
+
+    @Test
+    fun `security state cannot be read or cleared by another account sharing a conversation id`() = runTest {
+        insertConversation()
+        val receipt = FfiSequencerReceipt(
+            "convo-1", 7, byteArrayOf(1), "did:web:sequencer.example", 111L, byteArrayOf(2),
+        )
+        offMain {
+            layer.markResetPending("convo-1", "aabbcc", 4, 123L)
+            layer.markQuarantined("convo-1", "peer_bad_commit", 456L)
+            layer.storePendingMessage("convo-1", "message-1")
+            layer.storeSequencerReceipt(receipt)
+        }
+
+        every { sessionManager.getSession() } returns session("did:plc:other")
+        assertNull(offMain { layer.getConversationState("convo-1") })
+        assertTrue(!offMain { layer.removePendingMessage("message-1") })
+        assertThrowsTenantMismatch { layer.getSequencerReceipts("convo-1", null) }
+        assertThrowsTenantMismatch { layer.clearResetPending("convo-1") }
+        assertThrowsTenantMismatch { layer.clearQuarantine("convo-1") }
+
+        every { sessionManager.getSession() } returns session("did:plc:test")
+        assertEquals("RESET_PENDING", offMain { layer.getConversationState("convo-1") }?.state)
+        assertTrue(offMain { layer.removePendingMessage("message-1") })
+        assertEquals(1, offMain { layer.getSequencerReceipts("convo-1", null) }.size)
+    }
+
+    private suspend fun assertThrowsTenantMismatch(block: () -> Unit) {
+        val error = runCatching { offMain(block) }.exceptionOrNull()
+        assertTrue(error is OrchestratorBridgeException.Api)
     }
 
     @Test
