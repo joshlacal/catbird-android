@@ -369,8 +369,8 @@ class MLSPlatformLayer @Inject constructor(
             ?.let { Json.decodeFromString<PersistedResetState>(it) }
         FfiConversationState(
             state = when {
-                conversation.resetPending -> "RESET_PENDING"
                 conversation.isQuarantined -> "QUARANTINED"
+                conversation.resetPending -> "RESET_PENDING"
                 else -> "ACTIVE"
             },
             newGroupId = reset?.newGroupId ?: conversation.pendingNewGroupId,

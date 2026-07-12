@@ -67,22 +67,24 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         recoveryStateDao = db.recoveryStateDao()
         sessionManager = mockk()
         every { sessionManager.getSession() } returns session("did:plc:test")
-        layer = MLSPlatformLayer(
-            sessionManager = sessionManager,
-            conversationDao = db.conversationDao(),
-            messageDao = mockk<MessageDao>(relaxed = true),
-            memberDao = mockk<MemberDao>(relaxed = true),
-            membershipEventDao = mockk<MembershipEventDao>(relaxed = true),
-            pendingMessageDao = db.pendingMessageDao(),
-            ownCommitDao = mockk<OwnCommitDao>(relaxed = true),
-            recoveryStateDao = recoveryStateDao,
-            atProtoClient = mockk<ATProtoClient>(relaxed = true),
-            credentialStore = mockk<MLSCredentialStore>(relaxed = true),
-            profileRepository = mockk<ProfileRepository>(relaxed = true),
-            groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
-            mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },
-        )
+        layer = newLayer()
     }
+
+    private fun newLayer() = MLSPlatformLayer(
+        sessionManager = sessionManager,
+        conversationDao = db.conversationDao(),
+        messageDao = mockk<MessageDao>(relaxed = true),
+        memberDao = mockk<MemberDao>(relaxed = true),
+        membershipEventDao = mockk<MembershipEventDao>(relaxed = true),
+        pendingMessageDao = db.pendingMessageDao(),
+        ownCommitDao = mockk<OwnCommitDao>(relaxed = true),
+        recoveryStateDao = recoveryStateDao,
+        atProtoClient = mockk<ATProtoClient>(relaxed = true),
+        credentialStore = mockk<MLSCredentialStore>(relaxed = true),
+        profileRepository = mockk<ProfileRepository>(relaxed = true),
+        groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
+        mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },
+    )
 
     @After
     fun tearDown() {
@@ -126,18 +128,41 @@ class MLSPlatformLayerRecoveryPersistenceTest {
             offMain { layer.getConversationState("convo-1") },
         )
         offMain { layer.markQuarantined("convo-1", "peer_bad_commit", 234_567L) }
+        // Reconstruct the callback adapter over the same Room database to
+        // prove restart hydration preserves both overlapping states.
+        layer = newLayer()
         assertEquals(
-            FfiConversationState("RESET_PENDING", "aabbcc", 4, 123_456L, "peer_bad_commit", 234_567L),
+            FfiConversationState("QUARANTINED", "aabbcc", 4, 123_456L, "peer_bad_commit", 234_567L),
             offMain { layer.getConversationState("convo-1") },
         )
-        offMain {
-            layer.clearResetPending("convo-1")
-            layer.clearQuarantine("convo-1")
-        }
+        offMain { layer.clearQuarantine("convo-1") }
+        assertEquals(
+            FfiConversationState("RESET_PENDING", "aabbcc", 4, 123_456L, null, null),
+            offMain { layer.getConversationState("convo-1") },
+        )
+        offMain { layer.clearResetPending("convo-1") }
         assertEquals(
             FfiConversationState("ACTIVE", null, null, null, null, null),
             offMain { layer.getConversationState("convo-1") },
         )
+    }
+
+    @Test
+    fun `quarantine then reset retains reset until quarantine clears`() = runTest {
+        insertConversation()
+        offMain {
+            layer.markQuarantined("convo-1", "peer_bad_commit", 234_567L)
+            layer.markResetPending("convo-1", "aabbcc", 4, 123_456L)
+        }
+        layer = newLayer()
+        assertEquals(
+            FfiConversationState("QUARANTINED", "aabbcc", 4, 123_456L, "peer_bad_commit", 234_567L),
+            offMain { layer.getConversationState("convo-1") },
+        )
+        offMain { layer.clearQuarantine("convo-1") }
+        assertEquals("RESET_PENDING", offMain { layer.getConversationState("convo-1") }?.state)
+        offMain { layer.clearResetPending("convo-1") }
+        assertEquals("ACTIVE", offMain { layer.getConversationState("convo-1") }?.state)
     }
 
     @Test
@@ -192,7 +217,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertThrowsTenantMismatch { layer.clearQuarantine("convo-1") }
 
         every { sessionManager.getSession() } returns session("did:plc:test")
-        assertEquals("RESET_PENDING", offMain { layer.getConversationState("convo-1") }?.state)
+        assertEquals("QUARANTINED", offMain { layer.getConversationState("convo-1") }?.state)
         assertTrue(offMain { layer.removePendingMessage("message-1") })
         assertEquals(1, offMain { layer.getSequencerReceipts("convo-1", null) }.size)
     }
