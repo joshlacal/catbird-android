@@ -4,13 +4,12 @@ import android.os.Build
 import androidx.room.Room
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.MLSDatabase
-import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.dao.MembershipEventDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.dao.OwnCommitDao
-import blue.catbird.data.local.db.dao.PendingMessageDao
 import blue.catbird.data.local.db.dao.RecoveryStateDao
+import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.mockk
@@ -28,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.Date
 import javax.inject.Provider
 
 /**
@@ -64,11 +64,11 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         recoveryStateDao = db.recoveryStateDao()
         layer = MLSPlatformLayer(
             sessionManager = mockk<SessionManager>(relaxed = true),
-            conversationDao = mockk<ConversationDao>(relaxed = true),
+            conversationDao = db.conversationDao(),
             messageDao = mockk<MessageDao>(relaxed = true),
             memberDao = mockk<MemberDao>(relaxed = true),
             membershipEventDao = mockk<MembershipEventDao>(relaxed = true),
-            pendingMessageDao = mockk<PendingMessageDao>(relaxed = true),
+            pendingMessageDao = db.pendingMessageDao(),
             ownCommitDao = mockk<OwnCommitDao>(relaxed = true),
             recoveryStateDao = recoveryStateDao,
             atProtoClient = mockk<ATProtoClient>(relaxed = true),
@@ -89,6 +89,71 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     // from the Robolectric main thread, so hop off it for every call.
     private suspend fun <T> offMain(block: () -> T): T =
         withContext(Dispatchers.Default) { block() }
+
+    private suspend fun insertConversation(id: String = "convo-1") {
+        db.conversationDao().insertConversation(
+            ConversationEntity(
+                conversationID = id,
+                currentUserDID = "did:plc:test",
+                groupId = byteArrayOf(1, 2, 3),
+                epoch = 7,
+                createdAt = Date(100L),
+                updatedAt = Date(100L),
+            ),
+        )
+    }
+
+    @Test
+    fun `reset and quarantine state round-trip without dropping security metadata`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+        assertEquals(
+            FfiConversationState("RESET_PENDING", "aabbcc", 4, 123_456L, null, null),
+            offMain { layer.getConversationState("convo-1") },
+        )
+        offMain { layer.markQuarantined("convo-1", "peer_bad_commit", 234_567L) }
+        assertEquals(
+            FfiConversationState("RESET_PENDING", "aabbcc", 4, 123_456L, "peer_bad_commit", 234_567L),
+            offMain { layer.getConversationState("convo-1") },
+        )
+        offMain {
+            layer.clearResetPending("convo-1")
+            layer.clearQuarantine("convo-1")
+        }
+        assertEquals(
+            FfiConversationState("ACTIVE", null, null, null, null, null),
+            offMain { layer.getConversationState("convo-1") },
+        )
+    }
+
+    @Test
+    fun `pending message protection is durable and removal reports whether it existed`() = runTest {
+        offMain { layer.storePendingMessage("convo-1", "message-1") }
+        assertTrue(offMain { layer.removePendingMessage("message-1") })
+        assertTrue(!offMain { layer.removePendingMessage("message-1") })
+    }
+
+    @Test
+    fun `sequencer receipts round-trip all fields and filter by epoch`() = runTest {
+        val old = FfiSequencerReceipt(
+            "convo-1", 7, byteArrayOf(1, 2), "did:web:sequencer.example", 111L, byteArrayOf(3, 4),
+        )
+        val current = old.copy(epoch = 8, commitHash = byteArrayOf(5), signature = byteArrayOf(6))
+        offMain {
+            layer.storeSequencerReceipt(old)
+            layer.storeSequencerReceipt(current)
+        }
+        val receipts = offMain { layer.getSequencerReceipts("convo-1", 8) }
+        assertEquals(1, receipts.size)
+        assertEquals(current.convoId, receipts.single().convoId)
+        assertEquals(current.epoch, receipts.single().epoch)
+        assertTrue(current.commitHash.contentEquals(receipts.single().commitHash))
+        assertEquals(current.sequencerDid, receipts.single().sequencerDid)
+        assertEquals(current.issuedAt, receipts.single().issuedAt)
+        assertTrue(current.signature.contentEquals(receipts.single().signature))
+        offMain { layer.clearSequencerReceipts("convo-1") }
+        assertTrue(offMain { layer.getSequencerReceipts("convo-1", null) }.isEmpty())
+    }
 
     @Test
     fun `empty state when nothing was ever written`() = runTest {

@@ -19,4 +19,15 @@ interface PendingMessageDao {
 
     @Query("DELETE FROM pending_messages WHERE createdAt < :cutoffMs")
     suspend fun deleteOlderThan(cutoffMs: Long)
+
+    /** Security-state records share the encrypted SQLCipher table but use a
+     * reserved id prefix, keeping the ADR-015 migration schema-neutral. */
+    @Query("SELECT * FROM pending_messages WHERE conversationId = :conversationId AND messageId LIKE :idPrefix || '%'")
+    suspend fun getSecurityRecords(conversationId: String, idPrefix: String): List<PendingMessageEntity>
+
+    @Query("SELECT * FROM pending_messages WHERE messageId = :id LIMIT 1")
+    suspend fun getById(id: String): PendingMessageEntity?
+
+    @Query("DELETE FROM pending_messages WHERE conversationId = :conversationId AND messageId LIKE :idPrefix || '%'")
+    suspend fun deleteSecurityRecords(conversationId: String, idPrefix: String)
 }
