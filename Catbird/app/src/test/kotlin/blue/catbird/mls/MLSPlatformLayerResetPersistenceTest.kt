@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.auth.SessionData
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.dao.MembershipEventDao
@@ -9,9 +10,12 @@ import blue.catbird.data.local.db.dao.OwnCommitDao
 import blue.catbird.data.local.db.dao.PendingMessageDao
 import blue.catbird.data.local.db.dao.RecoveryStateDao
 import blue.catbird.data.local.db.dao.SequencerReceiptDao
+import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.coVerify
+import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,9 +36,18 @@ import javax.inject.Provider
 @Config(application = android.app.Application::class)
 class MLSPlatformLayerResetPersistenceTest {
 
-    private fun mkLayer(conversationDao: ConversationDao): MLSPlatformLayer =
-        MLSPlatformLayer(
-            sessionManager = mockk<SessionManager>(relaxed = true),
+    private fun mkLayer(conversationDao: ConversationDao): MLSPlatformLayer {
+        val sessionManager = mockk<SessionManager>()
+        every { sessionManager.getSession() } returns SessionData(
+            did = "did:plc:test",
+            accessToken = "access",
+            refreshToken = "refresh",
+            gatewaySessionId = null,
+            email = null,
+            handle = null,
+        )
+        return MLSPlatformLayer(
+            sessionManager = sessionManager,
             conversationDao = conversationDao,
             messageDao = mockk<MessageDao>(relaxed = true),
             memberDao = mockk<MemberDao>(relaxed = true),
@@ -49,10 +62,24 @@ class MLSPlatformLayerResetPersistenceTest {
             groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
             mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },
         )
+    }
 
     @Test
     fun `markResetPending persists reset payload from Rust callback`() = runTest {
         val conversationDao = mockk<ConversationDao>(relaxUnitFun = true)
+        coEvery {
+            conversationDao.setResetPendingForUser(any(), any(), any(), any(), any(), any(), any())
+        } returns 1
+        coEvery {
+            conversationDao.getConversationForUser("convo-1", "did:plc:test")
+        } returns ConversationEntity(
+            conversationID = "convo-1",
+            currentUserDID = "did:plc:test",
+            groupId = byteArrayOf(1),
+            epoch = 1,
+            createdAt = Date(100L),
+            updatedAt = Date(100L),
+        )
         val layer = mkLayer(conversationDao)
         val newGroupIdHex = "cafebabe".repeat(8)
 
@@ -69,18 +96,13 @@ class MLSPlatformLayerResetPersistenceTest {
         }
 
         coVerify {
-            conversationDao.setResetPending(
+            conversationDao.setResetPendingForUser(
                 conversationID = "convo-1",
+                userDID = "did:plc:test",
                 resetPending = true,
                 pendingNewGroupId = newGroupIdHex,
                 pendingResetGeneration = 14,
-                updatedAt = any<Date>(),
-            )
-        }
-        coVerify {
-            conversationDao.setLastKnownResetGeneration(
-                conversationID = "convo-1",
-                generation = 14,
+                pendingResetNotifiedAtMs = 1234L,
                 updatedAt = any<Date>(),
             )
         }

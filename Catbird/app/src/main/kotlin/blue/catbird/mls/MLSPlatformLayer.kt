@@ -69,6 +69,7 @@ import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import android.util.Base64
 import java.time.Instant
+import java.security.MessageDigest
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
@@ -222,6 +223,15 @@ internal fun requireGroupInfoBytes(
     return groupInfoBytes
 }
 
+internal fun <T : Any> requireMlsResponseData(
+    responseCode: Int,
+    errorBody: String?,
+    data: T?,
+): T = data ?: throw OrchestratorBridgeException.ServerException(
+    responseCode.toUShort(),
+    errorBody.orEmpty(),
+)
+
 @Singleton
 class MLSPlatformLayer @Inject constructor(
     private val sessionManager: SessionManager,
@@ -242,6 +252,33 @@ class MLSPlatformLayer @Inject constructor(
     // target, so we can only resolve back to MLSClient lazily at call time).
     private val mlsClientProvider: Provider<MLSClient>,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
+
+    private fun securityTenantDid(): String = sessionManager.getSession()?.did
+        ?.takeIf { it.isNotBlank() }
+        ?: throw OrchestratorBridgeException.Storage("Authenticated MLS tenant is unavailable")
+
+    private fun securityTenantKey(tenantDid: String = securityTenantDid()): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(tenantDid.toByteArray(Charsets.UTF_8))
+        return digest.joinToString(separator = "") { byte ->
+            HEX[(byte.toInt() ushr 4) and 0x0f].toString() + HEX[byte.toInt() and 0x0f]
+        }
+    }
+
+    private suspend fun requireTenantConversation(conversationId: String): Pair<String, ConversationEntity> {
+        val tenantDid = securityTenantDid()
+        val conversation = conversationDao.getConversationForUser(conversationId, tenantDid)
+            ?: throw OrchestratorBridgeException.Storage(
+                "Conversation is unavailable for the authenticated MLS tenant",
+            )
+        return tenantDid to conversation
+    }
+
+    private fun pendingRecordId(tenantDid: String, messageId: String): String =
+        "__mls_security_pending__:${securityTenantKey(tenantDid)}:$messageId"
+
+    private fun storageFailure(message: String): Nothing =
+        throw OrchestratorBridgeException.Storage(message)
 
     /**
      * P0-1 runtime guard: every UniFFI callback below wraps a `runBlocking`
@@ -302,73 +339,134 @@ class MLSPlatformLayer @Inject constructor(
         ids.forEach { conversationDao.deleteConversationById(it) }
     }
 
-    override fun setConversationState(conversationId: String, state: String) {
+    override fun setConversationState(conversationId: String, state: String) = runBlocking {
         assertNotMain()
-        // Diagnostic only — matches the Rust reference backend
-        // (RecordingStorageCallback.set_conversation_state is a no-op). The
-        // security-relevant transitions have dedicated persistence callbacks:
-        // markResetPending / markNeedsRejoin / markQuarantined (+ their clears).
-        // Double-writing here would race those.
-        Timber.d("Conversation $conversationId state → $state")
+        val tenantDid = requireTenantConversation(conversationId).first
+        val updated = when (state) {
+            "reset_pending" -> conversationDao.setResetOrchestratorStateForUser(
+                conversationId,
+                tenantDid,
+            )
+            "quarantined" -> conversationDao.setQuarantinedOrchestratorStateForUser(
+                conversationId,
+                tenantDid,
+            )
+            "initializing", "active", "fork_detected", "needs_rejoin", "failed" ->
+                conversationDao.setSimpleOrchestratorStateForUser(
+                    conversationID = conversationId,
+                    userDID = tenantDid,
+                    state = state,
+                    needsRejoin = state == "needs_rejoin",
+                    failed = state == "failed",
+                )
+            else -> storageFailure("Unknown or noncanonical conversation state")
+        }
+        if (updated != 1) storageFailure("Conversation owner changed during state persistence")
+        Timber.d("Conversation $conversationId state persisted as $state")
     }
 
     override fun getConversationState(conversationId: String): FfiConversationState? = runBlocking {
         assertNotMain()
-        val convo = conversationDao.getConversation(conversationId)
-            ?: return@runBlocking null
-        // Rehydrate ONLY the quarantine state. Quarantine is the correctness-
-        // critical one to restore across restart: it SUPPRESSES all
-        // auto-rejoin/External-Commit paths (spec Layer 3), so losing it would
-        // let a peer-poisoned group drag this client into an epoch storm. This
-        // mirrors the Rust reference backend (RecordingStorageCallback), which
-        // likewise only ever returns a Quarantined state from this hook.
-        //
-        // Every other tag returns null (== "no persisted state"), which the
-        // orchestrator documents as identical to a backend that never
-        // implemented this hook: reset-pending / needs-rejoin recovery is
-        // re-driven from the next server sync. Returning an *invalid*
-        // FfiConversationState (e.g. reset_pending without the notifiedAtMs we
-        // don't persist) would make the Rust mapper error and ABORT
-        // orchestrator initialization, so we never do that.
-        if (!convo.isQuarantined) return@runBlocking null
-        val reasonTag = convo.quarantineReasonTag
-        val sinceMs = convo.quarantineSinceMs
-        // Guard: the Rust mapper rejects a "quarantined" state whose reason tag
-        // isn't one of the three known values, or whose sinceMs is missing —
-        // either aborts init. Fail safe to null (in-memory unquarantined); the
-        // next peer bad-commit re-quarantines, and the persisted columns still
-        // drive the UI banner in the meantime.
-        if (reasonTag == null || reasonTagToFfi(reasonTag) == null || sinceMs == null) {
-            Timber.w(
-                "getConversationState($conversationId): row marked quarantined but " +
-                    "reasonTag=$reasonTag sinceMs=$sinceMs is not rehydratable; " +
-                    "returning null (in-memory unquarantined)",
-            )
-            return@runBlocking null
+        val tenantDid = securityTenantDid()
+        val anyConversation = conversationDao.getConversation(conversationId)
+            ?: storageFailure("Conversation is unavailable for the authenticated MLS tenant")
+        if (anyConversation.currentUserDID != tenantDid) {
+            storageFailure("Conversation tenant mismatch")
         }
-        FfiConversationState(
-            state = "quarantined",
-            newGroupId = null,
-            resetGeneration = null,
-            notifiedAtMs = null,
-            quarantineReason = reasonTag,
-            quarantinedSinceMs = sinceMs,
-        )
+        val convo = anyConversation
+
+        val hasResetMetadata = convo.pendingNewGroupId != null ||
+            convo.pendingResetGeneration != null || convo.pendingResetNotifiedAtMs != null
+        if (!convo.resetPending && hasResetMetadata) {
+            storageFailure("Inactive reset state contains persisted reset metadata")
+        }
+        if (convo.resetPending &&
+            (convo.pendingNewGroupId.isNullOrBlank() ||
+                convo.pendingResetGeneration == null || convo.pendingResetNotifiedAtMs == null)
+        ) {
+            storageFailure("reset_pending is missing mandatory persisted metadata")
+        }
+
+        val hasQuarantineMetadata = convo.quarantineReasonTag != null ||
+            convo.quarantineSinceMs != null || convo.quarantineSuspectedDids != null
+        if (!convo.isQuarantined && hasQuarantineMetadata) {
+            storageFailure("Inactive quarantine contains persisted quarantine metadata")
+        }
+        if (convo.isQuarantined &&
+            (convo.quarantineReasonTag == null ||
+                reasonTagToFfi(convo.quarantineReasonTag) == null ||
+                convo.quarantineSinceMs == null)
+        ) {
+            storageFailure("quarantined is missing valid persisted metadata")
+        }
+
+        val storedState = convo.orchestratorState
+        if (storedState != null && storedState !in CONVERSATION_STATE_TAGS) {
+            storageFailure("Unknown persisted conversation state")
+        }
+
+        when {
+            convo.isQuarantined -> FfiConversationState(
+                state = "quarantined",
+                newGroupId = convo.pendingNewGroupId,
+                resetGeneration = convo.pendingResetGeneration,
+                notifiedAtMs = convo.pendingResetNotifiedAtMs,
+                quarantineReason = convo.quarantineReasonTag,
+                quarantinedSinceMs = convo.quarantineSinceMs,
+            )
+            convo.resetPending -> FfiConversationState(
+                state = "reset_pending",
+                newGroupId = convo.pendingNewGroupId,
+                resetGeneration = convo.pendingResetGeneration,
+                notifiedAtMs = convo.pendingResetNotifiedAtMs,
+                quarantineReason = null,
+                quarantinedSinceMs = null,
+            )
+            convo.unrecoverableLocal -> FfiConversationState(
+                state = "failed",
+                newGroupId = null,
+                resetGeneration = null,
+                notifiedAtMs = null,
+                quarantineReason = null,
+                quarantinedSinceMs = null,
+            )
+            convo.needsRejoin -> FfiConversationState(
+                state = "needs_rejoin",
+                newGroupId = null,
+                resetGeneration = null,
+                notifiedAtMs = null,
+                quarantineReason = null,
+                quarantinedSinceMs = null,
+            )
+            storedState != null -> FfiConversationState(
+                state = storedState,
+                newGroupId = null,
+                resetGeneration = null,
+                notifiedAtMs = null,
+                quarantineReason = null,
+                quarantinedSinceMs = null,
+            )
+            else -> null
+        }
     }
 
     override fun markNeedsRejoin(conversationId: String) = runBlocking {
         assertNotMain()
-        conversationDao.markNeedsRejoin(conversationId, true)
+        val tenantDid = requireTenantConversation(conversationId).first
+        val updated = conversationDao.markNeedsRejoinForUser(conversationId, tenantDid)
+        if (updated != 1) storageFailure("Conversation owner changed during rejoin persistence")
     }
 
     override fun needsRejoin(conversationId: String): Boolean = runBlocking {
         assertNotMain()
-        conversationDao.getConversation(conversationId)?.needsRejoin ?: false
+        requireTenantConversation(conversationId).second.needsRejoin
     }
 
     override fun clearRejoinFlag(conversationId: String) = runBlocking {
         assertNotMain()
-        conversationDao.markHealthy(conversationId)
+        val tenantDid = requireTenantConversation(conversationId).first
+        val updated = conversationDao.clearRejoinForUser(conversationId, tenantDid)
+        if (updated != 1) storageFailure("Conversation owner changed during rejoin clear")
     }
 
     override fun markResetPending(
@@ -378,6 +476,7 @@ class MLSPlatformLayer @Inject constructor(
         notifiedAtMs: Long,
     ) = runBlocking {
         assertNotMain()
+        val tenantDid = requireTenantConversation(conversationId).first
         // Called by Rust `handle_group_reset` when a server-initiated reset
         // lands. Flip resetPending and persist the advertised generation so the
         // next reconciler tick observes the same gen and the polling-path
@@ -385,21 +484,26 @@ class MLSPlatformLayer @Inject constructor(
         Timber.i(
             "markResetPending($conversationId): gen=$resetGeneration newGroupId=${newGroupIdHex.take(16)}…",
         )
-        conversationDao.setResetPending(
+        val updated = conversationDao.setResetPendingForUser(
             conversationID = conversationId,
+            userDID = tenantDid,
             resetPending = true,
             pendingNewGroupId = newGroupIdHex,
             pendingResetGeneration = resetGeneration,
+            pendingResetNotifiedAtMs = notifiedAtMs,
         )
-        conversationDao.setLastKnownResetGeneration(conversationId, resetGeneration)
+        if (updated != 1) storageFailure("Reset state owner changed during persistence")
     }
 
     override fun clearResetPending(conversationId: String) = runBlocking {
         assertNotMain()
+        val tenantDid = requireTenantConversation(conversationId).first
         // Rust's adopted-the-new-group signal. Leave lastKnownResetGeneration
         // alone — the reconciler owns that; clearing here would cause a
         // re-flag on the next sync if the server's gen hasn't been reobserved.
-        conversationDao.clearResetPending(conversationId)
+        if (conversationDao.clearResetPendingForUser(conversationId, tenantDid) != 1) {
+            storageFailure("Reset state owner changed during clear")
+        }
     }
 
     // ── Layer 3 quarantine (storage seam) ───────────────────────────────
@@ -413,24 +517,24 @@ class MLSPlatformLayer @Inject constructor(
         sinceMs: Long,
     ) = runBlocking {
         assertNotMain()
-        // The storage callback carries only (reasonTag, sinceMs). Suspected DIDs
-        // arrive on the parallel OrchestratorEventCallback path
-        // (MLSQuarantineObserver.onConversationQuarantined). Preserve whatever
-        // that path already stored so we never clobber the suspected-DID list
-        // when both fire for the same quarantine transition.
-        val existingSuspected = conversationDao.getConversation(conversationId)?.quarantineSuspectedDids
+        if (reasonTagToFfi(reasonTag) == null) storageFailure("Unknown quarantine reason")
+        val tenantDid = requireTenantConversation(conversationId).first
         Timber.w("markQuarantined($conversationId): reason=$reasonTag sinceMs=$sinceMs")
-        conversationDao.setQuarantined(
+        val updated = conversationDao.setQuarantinedForUser(
             conversationID = conversationId,
+            userDID = tenantDid,
             reasonTag = reasonTag,
             sinceMs = sinceMs,
-            suspectedDidsCsv = existingSuspected,
         )
+        if (updated != 1) storageFailure("Quarantine owner changed during persistence")
     }
 
     override fun clearQuarantine(conversationId: String) = runBlocking {
         assertNotMain()
-        conversationDao.clearQuarantined(conversationId)
+        val tenantDid = requireTenantConversation(conversationId).first
+        if (conversationDao.clearQuarantinedForUser(conversationId, tenantDid) != 1) {
+            storageFailure("Quarantine owner changed during clear")
+        }
     }
 
     // ── RecoveryTracker persistence (WS-5.4, invariant E7) ──────────────
@@ -601,11 +705,15 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storePendingMessage(conversationId: String, messageId: String) = runBlocking {
         assertNotMain()
+        val tenantDid = requireTenantConversation(conversationId).first
         pendingMessageDao.insert(
             PendingMessageEntity(
-                messageId = messageId,
+                messageId = pendingRecordId(tenantDid, messageId),
                 conversationId = conversationId,
                 plaintextHash = "",
+                // Generic content-dedup expiry must never delete a protected
+                // orchestrator row while a security transition is in flight.
+                createdAt = Long.MAX_VALUE,
             )
         )
     }
@@ -613,8 +721,9 @@ class MLSPlatformLayer @Inject constructor(
     override fun removePendingMessage(messageId: String): Boolean = runBlocking {
         assertNotMain()
         // Mirrors the Rust reference backend: return whether the id was present.
-        val existed = pendingMessageDao.exists(messageId)
-        if (existed) pendingMessageDao.delete(messageId)
+        val scopedId = pendingRecordId(securityTenantDid(), messageId)
+        val existed = pendingMessageDao.exists(scopedId)
+        if (existed) pendingMessageDao.delete(scopedId)
         existed
     }
 
@@ -625,10 +734,13 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storeSequencerReceipt(receipt: FfiSequencerReceipt) = runBlocking {
         assertNotMain()
+        val tenantDid = requireTenantConversation(receipt.convoId).first
         sequencerReceiptDao.insert(
             SequencerReceiptEntity(
+                tenantKey = securityTenantKey(tenantDid),
                 convoId = receipt.convoId,
                 epoch = receipt.epoch,
+                sequencerTerm = receipt.sequencerTerm.toLong(),
                 commitHash = receipt.commitHash,
                 sequencerDid = receipt.sequencerDid,
                 issuedAt = receipt.issuedAt,
@@ -642,10 +754,16 @@ class MLSPlatformLayer @Inject constructor(
         sinceEpoch: Int?,
     ): List<FfiSequencerReceipt> = runBlocking {
         assertNotMain()
-        sequencerReceiptDao.getByConvo(conversationId, sinceEpoch).map { row ->
+        val tenantDid = requireTenantConversation(conversationId).first
+        sequencerReceiptDao.getByConvo(
+            securityTenantKey(tenantDid),
+            conversationId,
+            sinceEpoch,
+        ).map { row ->
             FfiSequencerReceipt(
                 convoId = row.convoId,
                 epoch = row.epoch,
+                sequencerTerm = row.sequencerTerm.toULong(),
                 commitHash = row.commitHash,
                 sequencerDid = row.sequencerDid,
                 issuedAt = row.issuedAt,
@@ -656,7 +774,8 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearSequencerReceipts(conversationId: String) = runBlocking {
         assertNotMain()
-        sequencerReceiptDao.deleteByConvo(conversationId)
+        val tenantDid = requireTenantConversation(conversationId).first
+        sequencerReceiptDao.deleteByConvo(securityTenantKey(tenantDid), conversationId)
     }
 
     override fun getSyncCursor(userDid: String): FfiSyncCursor {
@@ -859,11 +978,7 @@ class MLSPlatformLayer @Inject constructor(
                 confirmationTag = null,
             )
         )
-        val out = response.data
-        if (out == null) {
-            Timber.e("commitGroupChange(addMembers) failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL, receipt = null)
-        }
+        val out = requireMlsResponseData(response.responseCode, response.errorBody, response.data)
         FfiAddMembersResult(
             success = out.success,
             newEpoch = out.newEpoch?.toULong() ?: 0uL,
@@ -901,11 +1016,7 @@ class MLSPlatformLayer @Inject constructor(
                 confirmationTag = null,
             )
         )
-        val out = response.data
-        if (out == null) {
-            Timber.e("commitGroupChange(addMembersWithIdempotency) failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL, receipt = null)
-        }
+        val out = requireMlsResponseData(response.responseCode, response.errorBody, response.data)
         FfiAddMembersResult(
             success = out.success,
             newEpoch = out.newEpoch?.toULong() ?: 0uL,
@@ -1894,7 +2005,12 @@ class MLSPlatformLayer @Inject constructor(
                     "reset detected for ${convo.conversationId}: " +
                         "gen ${existing.lastKnownResetGeneration} → $serverResetGeneration",
                 )
-                conversationDao.setResetPending(convo.conversationId, true)
+                conversationDao.setResetPending(
+                    conversationID = convo.conversationId,
+                    resetPending = true,
+                    pendingNewGroupId = convo.groupId,
+                    pendingResetGeneration = serverResetGeneration,
+                )
             }
 
             conversationDao.updateConversationServerFields(
@@ -2127,6 +2243,16 @@ class MLSPlatformLayer @Inject constructor(
         hexToBytes(groupId) ?: groupId.toByteArray()
 
     companion object {
+        private const val HEX = "0123456789abcdef"
+        private val CONVERSATION_STATE_TAGS = setOf(
+            "initializing",
+            "active",
+            "fork_detected",
+            "needs_rejoin",
+            "reset_pending",
+            "quarantined",
+            "failed",
+        )
         // Must match what the Rust core (catbird-mls) actually uses when it
         // generates key packages + creates groups. The server (mls-ds)
         // validates this string against the same value — mismatch yields

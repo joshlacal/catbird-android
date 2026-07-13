@@ -10,7 +10,7 @@ import androidx.room.Index
  * `OrchestratorStorageCallback.storeSequencerReceipt` /
  * `getSequencerReceipts` / `clearSequencerReceipts` seam (see MLSPlatformLayer).
  * Mirrors the FFI record `FfiSequencerReceipt` field-for-field:
- * `(convoId, epoch, commitHash, sequencerDid, issuedAt, signature)`.
+ * `(convoId, epoch, sequencerTerm, commitHash, sequencerDid, issuedAt, signature)`.
  *
  * Receipts back the stage-1 sequencer-equivocation check: the orchestrator
  * loads the stored receipts for a `(conversation, epoch)` before storing a new
@@ -19,7 +19,8 @@ import androidx.room.Index
  * (`SequencerReceipt::detect_equivocation`).
  *
  * ### Key design
- * The primary key is the composite `(convoId, epoch, commitHash)` — NOT
+ * The primary key is the composite
+ * `(tenantKey, convoId, epoch, sequencerTerm, commitHash)` — NOT
  * `convoId` alone. This is deliberate and MLS-correctness-critical:
  *  - A conversation accumulates one receipt per epoch, so `convoId` alone would
  *    only ever retain a single row and break multi-epoch history.
@@ -36,12 +37,16 @@ import androidx.room.Index
  */
 @Entity(
     tableName = "sequencer_receipts",
-    primaryKeys = ["convoId", "epoch", "commitHash"],
-    indices = [Index(value = ["convoId"])],
+    primaryKeys = ["tenantKey", "convoId", "epoch", "sequencerTerm", "commitHash"],
+    indices = [Index(value = ["tenantKey", "convoId"])],
 )
 data class SequencerReceiptEntity(
+    /** SHA-256 of the authenticated account DID; avoids credential-bearing DB keys. */
+    val tenantKey: String,
     val convoId: String,
     val epoch: Int,
+    /** Raw unsigned-u64 bits stored in SQLite's signed 64-bit INTEGER. */
+    val sequencerTerm: Long,
     val commitHash: ByteArray,
     val sequencerDid: String,
     val issuedAt: Long,
@@ -53,8 +58,10 @@ data class SequencerReceiptEntity(
 
         other as SequencerReceiptEntity
 
+        if (tenantKey != other.tenantKey) return false
         if (convoId != other.convoId) return false
         if (epoch != other.epoch) return false
+        if (sequencerTerm != other.sequencerTerm) return false
         if (!commitHash.contentEquals(other.commitHash)) return false
         if (sequencerDid != other.sequencerDid) return false
         if (issuedAt != other.issuedAt) return false
@@ -64,8 +71,10 @@ data class SequencerReceiptEntity(
     }
 
     override fun hashCode(): Int {
-        var result = convoId.hashCode()
+        var result = tenantKey.hashCode()
+        result = 31 * result + convoId.hashCode()
         result = 31 * result + epoch
+        result = 31 * result + sequencerTerm.hashCode()
         result = 31 * result + commitHash.contentHashCode()
         result = 31 * result + sequencerDid.hashCode()
         result = 31 * result + issuedAt.hashCode()

@@ -91,7 +91,7 @@ abstract class MLSDatabase : RoomDatabase() {
          * clearSequencerReceipts) so the stage-1 sequencer-equivocation check has
          * the full stored `(conversation, epoch)` receipt history across restart.
          *
-         * Composite PK `(convoId, epoch, commitHash)` — see
+         * Composite PK `(tenantKey, convoId, epoch, sequencerTerm, commitHash)` — see
          * [SequencerReceiptEntity] for why `convoId` alone would be wrong. Column
          * order + BLOB types must match the entity exactly so Room's schema
          * validation passes on first open at v16.
@@ -99,20 +99,53 @@ abstract class MLSDatabase : RoomDatabase() {
         val MIGRATION_15_16 = object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
+                    "ALTER TABLE `conversations` ADD COLUMN `pendingResetNotifiedAtMs` INTEGER DEFAULT NULL"
+                )
+                db.execSQL(
+                    "ALTER TABLE `conversations` ADD COLUMN `orchestratorState` TEXT DEFAULT NULL"
+                )
+                db.execSQL(
+                    """
+                    UPDATE `conversations`
+                    SET `orchestratorState` = CASE
+                        WHEN `isQuarantined` = 1 THEN 'quarantined'
+                        WHEN `resetPending` = 1 THEN 'reset_pending'
+                        WHEN `unrecoverableLocal` = 1 THEN 'failed'
+                        WHEN `needsRejoin` = 1 THEN 'needs_rejoin'
+                        ELSE NULL
+                    END
+                    """.trimIndent()
+                )
+                // v15 did not have a dedicated notification timestamp. A
+                // reset-pending row's last atomic update is the strongest
+                // durable observation time available, and prevents migration
+                // from turning a valid in-flight reset into malformed state.
+                db.execSQL(
+                    """
+                    UPDATE `conversations`
+                    SET `pendingResetNotifiedAtMs` = `updatedAt`
+                    WHERE `resetPending` = 1
+                      AND `pendingNewGroupId` IS NOT NULL
+                      AND `pendingResetGeneration` IS NOT NULL
+                    """.trimIndent()
+                )
+                db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `sequencer_receipts` (
+                        `tenantKey` TEXT NOT NULL,
                         `convoId` TEXT NOT NULL,
                         `epoch` INTEGER NOT NULL,
+                        `sequencerTerm` INTEGER NOT NULL,
                         `commitHash` BLOB NOT NULL,
                         `sequencerDid` TEXT NOT NULL,
                         `issuedAt` INTEGER NOT NULL,
                         `signature` BLOB NOT NULL,
-                        PRIMARY KEY(`convoId`, `epoch`, `commitHash`)
+                        PRIMARY KEY(`tenantKey`, `convoId`, `epoch`, `sequencerTerm`, `commitHash`)
                     )
                     """.trimIndent()
                 )
                 db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_sequencer_receipts_convoId` ON `sequencer_receipts` (`convoId`)"
+                    "CREATE INDEX IF NOT EXISTS `index_sequencer_receipts_tenantKey_convoId` ON `sequencer_receipts` (`tenantKey`, `convoId`)"
                 )
             }
         }
