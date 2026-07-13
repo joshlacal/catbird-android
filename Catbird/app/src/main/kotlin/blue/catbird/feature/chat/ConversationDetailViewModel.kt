@@ -29,8 +29,13 @@ import blue.catbird.domain.model.ReportSubject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -119,6 +124,31 @@ class ConversationDetailViewModel @Inject constructor(
     // Cache sender DID -> display name
     private val senderNames = mutableMapOf<String, String>()
 
+    /**
+     * How many most-recent messages the bounded Room query loads. Grown by
+     * [loadOlderMessages]; [lastLoadedCount] guards against unbounded growth
+     * once we've paged past the start of history.
+     */
+    private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
+
+    @Volatile
+    private var lastLoadedCount = 0
+
+    /**
+     * LRU cache of decrypted plaintext keyed by message id. The encrypted
+     * payload is immutable once persisted, so a hit is always valid — this
+     * avoids re-running the FFI decrypt on every Room emission (typing,
+     * reactions, read-receipts all re-emit the whole list).
+     */
+    private val plaintextCache = object : LinkedHashMap<String, String>(
+        /* initialCapacity = */ 128,
+        /* loadFactor = */ 0.75f,
+        /* accessOrder = */ true,
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > PLAINTEXT_CACHE_MAX
+    }
+
     init {
         loadConversationInfo()
         observeMessages()
@@ -126,20 +156,37 @@ class ConversationDetailViewModel @Inject constructor(
         observeReactions()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeMessages() {
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch {
-            messageDao.getMessages(conversationId).collect { entities ->
-                // Field-level encryption (Task 14): decrypt payload_encrypted
-                // for each row. The Rust context already has the content root
-                // key installed by MLSClient.ensureContext.
-                val ctx = runCatching { mlsClient.getContext() }.getOrNull()
-                _uiState.value = _uiState.value.copy(
-                    messages = entities.map { it.toChatItem(userDid, ctx) },
-                    isLoading = false,
-                )
-            }
+            messageLimit
+                .flatMapLatest { limit -> messageDao.getRecentMessages(conversationId, limit) }
+                .map { entities ->
+                    lastLoadedCount = entities.size
+                    // Field-level encryption (Task 14): decrypt payload_encrypted
+                    // for each row. The Rust context already has the content root
+                    // key installed by MLSClient.ensureContext. Bounded query is
+                    // newest-first; reverse to chronological for display.
+                    val ctx = runCatching { mlsClient.getContext() }.getOrNull()
+                    entities.asReversed().map { it.toChatItem(userDid, ctx) }
+                }
+                // Move the map + FFI decrypt off the Main-collected Room flow.
+                .flowOn(ioDispatcher)
+                .collect { items ->
+                    _uiState.update { it.copy(messages = items, isLoading = false) }
+                }
         }
+    }
+
+    /**
+     * Grow the bounded message window by one page. No-op once we've loaded
+     * fewer rows than the current limit (i.e. we've reached the start of
+     * history), so repeated scroll-to-top does not inflate the query forever.
+     */
+    fun loadOlderMessages() {
+        if (lastLoadedCount < messageLimit.value) return
+        messageLimit.update { it + MESSAGE_PAGE_SIZE }
     }
 
     private fun observeConversation() {
@@ -580,15 +627,29 @@ class ConversationDetailViewModel @Inject constructor(
         if (plaintextExpired) return "🔒 Message expired (forward secrecy)"
         val encrypted = payloadEncrypted
         if (ctx != null && encrypted != null && encrypted.isNotEmpty()) {
+            synchronized(plaintextCache) { plaintextCache[messageID] }?.let { return it }
             try {
-                return guardFfi("MlsContext.decryptMessagePayload") {
+                val decoded = guardFfi("MlsContext.decryptMessagePayload") {
                     ctx.decryptMessagePayload(conversationID, encrypted)
                 }.toString(Charsets.UTF_8)
+                synchronized(plaintextCache) { plaintextCache[messageID] = decoded }
+                return decoded
             } catch (t: Throwable) {
                 // Fall through to legacy plaintext / [Encrypted]
             }
         }
         return plaintext ?: "[Encrypted]"
+    }
+
+    companion object {
+        /** Most-recent messages loaded when a conversation is first opened. */
+        const val INITIAL_MESSAGE_LIMIT = 50
+
+        /** Additional messages loaded per [loadOlderMessages] call. */
+        const val MESSAGE_PAGE_SIZE = 50
+
+        /** Max decrypted-plaintext entries retained across Room re-emissions. */
+        const val PLAINTEXT_CACHE_MAX = 500
     }
 }
 

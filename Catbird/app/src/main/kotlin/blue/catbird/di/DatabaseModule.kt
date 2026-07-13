@@ -198,6 +198,12 @@ object DatabaseModule {
     fun provideRecoveryStateDao(database: MLSDatabase): RecoveryStateDao {
         return database.recoveryStateDao()
     }
+
+    @Provides
+    @Singleton
+    fun provideBlueskyConversationDao(database: MLSDatabase): BlueskyConversationDao {
+        return database.blueskyConversationDao()
+    }
 }
 
 /**

@@ -53,7 +53,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material.icons.filled.Block
@@ -358,6 +360,19 @@ fun ConversationDetailScreen(
         } else {
             val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp * 0.80f).dp
             val messages = remember(uiState.messages) { uiState.messages.asReversed() }
+
+            // Load older messages when the user scrolls near the start of
+            // history. `reverseLayout = true` puts the oldest message at the
+            // largest index, so the tail of visibleItemsInfo is the oldest.
+            LaunchedEffect(listState, messages.size) {
+                snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                    .distinctUntilChanged()
+                    .collect { lastVisibleIndex ->
+                        if (messages.isNotEmpty() && lastVisibleIndex >= messages.size - 5) {
+                            viewModel.loadOlderMessages()
+                        }
+                    }
+            }
 
             LazyColumn(
                 state = listState,

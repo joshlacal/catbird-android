@@ -11,6 +11,7 @@ import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MLSSyncEngine
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,13 +19,21 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import timber.log.Timber
 
 data class ConversationListUiState(
+    /**
+     * `true` only until the Room cache has produced its first emission. Gates
+     * the initial full-screen empty state — NOT the network/FFI sync, which
+     * runs in the background so cached rows paint instantly.
+     */
     val conversations: List<UnifiedConversation> = emptyList(),
     val isLoading: Boolean = true,
+    /** Subtle pull-to-refresh indicator; reflects an in-flight background refresh. */
+    val isRefreshing: Boolean = false,
     val error: String? = null,
 )
 
@@ -35,6 +44,7 @@ class ConversationListViewModel @Inject constructor(
     private val messageDao: MessageDao,
     private val sessionManager: SessionManager,
     private val mlsClient: MLSClient,
+    private val mlsSyncEngine: MLSSyncEngine,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
@@ -50,46 +60,60 @@ class ConversationListViewModel @Inject constructor(
     private fun observeConversations() {
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch {
+            // copy() so a concurrent refresh()'s error / isRefreshing writes are
+            // not clobbered by list emissions (and vice versa).
             unifiedChatRepository.conversations(userDid).collect { unifiedList ->
-                _uiState.value = ConversationListUiState(
-                    conversations = unifiedList,
-                    isLoading = false,
-                )
+                _uiState.update {
+                    it.copy(
+                        conversations = unifiedList,
+                        isLoading = false,
+                    )
+                }
             }
         }
     }
 
+    /**
+     * Background refresh. Does NOT gate [ConversationListUiState.isLoading] —
+     * cached rows are already on screen. The Bluesky network refresh drives the
+     * subtle pull-to-refresh indicator; the MLS FFI sync runs independently
+     * through [MLSSyncEngine] (mutex-guarded, so it never duplicates a
+     * concurrent sync) and never blocks the UI.
+     */
     fun refresh() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            _uiState.update { it.copy(isRefreshing = true, error = null) }
             try {
-                // Refresh Bluesky DMs
                 val blueskyResult = unifiedChatRepository.refreshBluesky()
                 if (blueskyResult.isFailure) {
-                    _uiState.value = _uiState.value.copy(
-                        error = blueskyResult.exceptionOrNull()?.message ?: "Failed to refresh Bluesky DMs"
-                    )
-                }
-
-                // Refresh MLS conversations
-                if (mlsClient.isInitialized) {
-                    kotlinx.coroutines.withContext(ioDispatcher) {
-                        guardFfi("CatbirdClientBridge.sync") {
-                            mlsClient.getClientBridge().sync(false)
-                        }
+                    _uiState.update {
+                        it.copy(
+                            error = blueskyResult.exceptionOrNull()?.message
+                                ?: "Failed to refresh Bluesky DMs"
+                        )
                     }
                 }
-            } catch (e: MlsFfiPanicException) {
-                _uiState.value = _uiState.value.copy(
-                    error = "Secure messaging engine error",
-                )
             } catch (e: Exception) {
-                Timber.e(e, "Refresh failed")
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to refresh chats",
-                )
+                Timber.e(e, "Bluesky refresh failed")
+                _uiState.update { it.copy(error = e.message ?: "Failed to refresh chats") }
             } finally {
-                _uiState.value = _uiState.value.copy(isLoading = false)
+                _uiState.update { it.copy(isRefreshing = false) }
+            }
+        }
+        triggerMlsSync()
+    }
+
+    private fun triggerMlsSync() {
+        if (!mlsClient.isInitialized) return
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                // Mutex-guarded: coalesces with the periodic MLSSyncEngine loop
+                // instead of bypassing it with a raw bridge.sync(false).
+                mlsSyncEngine.syncWithServer(fullSync = false)
+            } catch (e: MlsFfiPanicException) {
+                _uiState.update { it.copy(error = "Secure messaging engine error") }
+            } catch (e: Exception) {
+                Timber.e(e, "MLS sync failed")
             }
         }
     }

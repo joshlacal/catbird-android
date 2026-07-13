@@ -28,6 +28,23 @@ interface MessageDao {
     fun getMessages(conversationID: String): Flow<List<MessageEntity>>
 
     /**
+     * Bounded reactive read of the most-recent [limit] messages, newest-first.
+     * Callers reverse to chronological order for display. Bounding keeps the
+     * conversation-open cost flat: the map + FFI-decrypt work in the ViewModel
+     * scales with [limit], not with total history. Use a `loadOlder` path to
+     * grow [limit] on demand.
+     */
+    @Query("""
+        SELECT * FROM messages
+        WHERE conversationID = :conversationID
+        AND is_tombstone = 0
+        ORDER BY sequenceNumber DESC
+        LIMIT :limit
+    """)
+    // Hide tombstones from user-facing reads
+    fun getRecentMessages(conversationID: String, limit: Int): Flow<List<MessageEntity>>
+
+    /**
      * Get messages with pagination (limit and offset)
      */
     @Query("""
