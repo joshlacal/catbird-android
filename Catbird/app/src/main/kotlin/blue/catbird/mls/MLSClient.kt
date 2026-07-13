@@ -13,6 +13,14 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Mirror of catbird-mls `SECURITY_STORAGE_CAPABILITIES_VERSION` (= 1). Kept as a
+ * file-level `val` because `UShort` has no compile-time literal usable in a
+ * `const val`. The Rust const is `pub(crate)`, so it is not exported through the
+ * UniFFI surface — this must be updated by hand if the contract version bumps.
+ */
+private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 1u.toUShort()
+
 @Singleton
 class MLSClient @Inject constructor(
     private val appContext: Application,
@@ -94,12 +102,35 @@ class MLSClient @Inject constructor(
             maxRejoinAttempts = 3u,
         )
 
+        // Declares which security-relevant storage callbacks this platform
+        // layer actually backs. The Rust bridge constructor validates this and
+        // REFUSES to construct unless the version matches and EVERY capability
+        // is true (catbird-mls bridge_mappers::validate_security_capabilities).
+        // MLSPlatformLayer implements all of them against Room/SQLCipher —
+        // including authorizedDeviceResolution, whose getAuthorizedDeviceKeys
+        // returns null ("no resolver / unknown", the valid no-op response), so
+        // the callback IS implemented and the capability is honestly true.
+        val capabilities = SecurityStorageCapabilities(
+            // Must equal catbird-mls SECURITY_STORAGE_CAPABILITIES_VERSION (1).
+            // The Rust const is pub(crate) so it isn't in the UniFFI surface;
+            // the bridge constructor rejects any other value.
+            version = SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION,
+            resetState = true,
+            quarantine = true,
+            pendingMessageProtection = true,
+            sequencerReceipts = true,
+            recoveryBackoff = true,
+            pendingDeletion = true,
+            authorizedDeviceResolution = true,
+        )
+
         val bridge = CatbirdClientBridge(
             userDid = userDid,
             mlsContext = context,
             storage = platformLayer,
             apiClient = platformLayer,
             credentials = platformLayer,
+            capabilities = capabilities,
             config = config,
         )
 
@@ -108,6 +139,7 @@ class MLSClient @Inject constructor(
             storage = platformLayer,
             apiClient = platformLayer,
             credentials = platformLayer,
+            capabilities = capabilities,
             config = config,
         )
         orchestrator.initialize(userDid)

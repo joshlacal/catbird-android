@@ -44,8 +44,9 @@ import java.security.KeyStore
         RecoveryGlobalStateEntity::class,
         PendingLocalDeleteEntity::class,
         BlueskyConversationEntity::class,
+        SequencerReceiptEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -61,6 +62,7 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun membershipEventDao(): MembershipEventDao
     abstract fun recoveryStateDao(): RecoveryStateDao
     abstract fun blueskyConversationDao(): BlueskyConversationDao
+    abstract fun sequencerReceiptDao(): SequencerReceiptDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
@@ -82,6 +84,39 @@ abstract class MLSDatabase : RoomDatabase() {
          * cold start showed no Bluesky rows until a `listConvos` round-trip.
          * See [BlueskyConversationEntity].
          */
+        /**
+         * WS-3 (ADR-009 D8 / E3) sequencer-receipt persistence. Written through
+         * from the Rust orchestrator via the widened `OrchestratorStorageCallback`
+         * methods (storeSequencerReceipt / getSequencerReceipts /
+         * clearSequencerReceipts) so the stage-1 sequencer-equivocation check has
+         * the full stored `(conversation, epoch)` receipt history across restart.
+         *
+         * Composite PK `(convoId, epoch, commitHash)` — see
+         * [SequencerReceiptEntity] for why `convoId` alone would be wrong. Column
+         * order + BLOB types must match the entity exactly so Room's schema
+         * validation passes on first open at v16.
+         */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sequencer_receipts` (
+                        `convoId` TEXT NOT NULL,
+                        `epoch` INTEGER NOT NULL,
+                        `commitHash` BLOB NOT NULL,
+                        `sequencerDid` TEXT NOT NULL,
+                        `issuedAt` INTEGER NOT NULL,
+                        `signature` BLOB NOT NULL,
+                        PRIMARY KEY(`convoId`, `epoch`, `commitHash`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sequencer_receipts_convoId` ON `sequencer_receipts` (`convoId`)"
+                )
+            }
+        }
+
         val MIGRATION_14_15 = object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -327,6 +362,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_12_13,
                     MIGRATION_13_14,
                     MIGRATION_14_15,
+                    MIGRATION_15_16,
                 )
                 .build()
         }

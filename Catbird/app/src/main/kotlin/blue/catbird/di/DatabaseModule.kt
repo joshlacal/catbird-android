@@ -204,6 +204,12 @@ object DatabaseModule {
     fun provideBlueskyConversationDao(database: MLSDatabase): BlueskyConversationDao {
         return database.blueskyConversationDao()
     }
+
+    @Provides
+    @Singleton
+    fun provideSequencerReceiptDao(database: MLSDatabase): SequencerReceiptDao {
+        return database.sequencerReceiptDao()
+    }
 }
 
 /**
