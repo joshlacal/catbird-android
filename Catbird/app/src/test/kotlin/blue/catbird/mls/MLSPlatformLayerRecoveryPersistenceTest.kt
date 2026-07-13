@@ -83,6 +83,8 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         sequencerReceiptDao = db.sequencerReceiptDao(),
         atProtoClient = mockk<ATProtoClient>(relaxed = true),
         credentialStore = mockk<MLSCredentialStore>(relaxed = true),
+        authorizedDeviceKeyResolver = mockk<AuthorizedDeviceKeyResolver>(relaxed = true),
+        androidDeviceRecordPublisher = mockk<AndroidDeviceRecordPublisher>(relaxed = true),
         profileRepository = mockk<ProfileRepository>(relaxed = true),
         groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
         mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },

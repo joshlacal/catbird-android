@@ -298,6 +298,7 @@ tasks.named("preBuild") {
 }
 
 dependencies {
+    implementation(libs.okhttp)
     // Desugaring for Java 8+ APIs
     coreLibraryDesugaring(libs.core.jdk.desugaring)
 
