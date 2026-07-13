@@ -195,11 +195,9 @@ class AuthRepository(
     suspend fun beginGatewayLogin(identifier: String? = null): String = withContext(Dispatchers.IO) {
         _authState.value = AuthState.Unauthenticated // Reset so re-login works after cancel
         resetGatewayClient()
-        // Delegates to ConfidentialGatewayStrategy.startOAuthFlow — builds a
-        // bare `?identifier=X` URL. DO NOT append `redirect_to`/`client` here:
-        // nest's oauth_callback at atproto.rs:130 flips to catmos_jacquard_client
-        // whenever redirect_to is present, breaking the PDS token exchange with
-        // "token not issued for this client".
+        // ConfidentialGatewayStrategy adds the exact registered callback URL
+        // and a process-memory browser nonce. Nest binds both to the OAuth
+        // initiation and returns only a short-lived, single-use exchange code.
         val authUrl = atProtoClient.gatewayStartOAuthFlow(identifier)
         _authState.value = AuthState.OAuthLoginRequired(authUrl)
         authUrl
@@ -262,12 +260,11 @@ class AuthRepository(
     suspend fun completeGatewayLogin(callbackUrl: String) = withContext(Dispatchers.IO) {
         _authState.value = AuthState.Loading
         try {
-            // gatewayHandleCallback delegates to ConfidentialGatewayStrategy
-            // which: parses session_id from the URL fragment, calls
-            // GET /auth/session to hydrate {did, handle, active}, persists the
-            // session via our AndroidGatewaySessionStore (EncryptedSharedPreferences),
-            // sets the current DID, and drives NetworkService.authenticatedDID
-            // + authorizationHeader so subsequent XRPC calls authenticate.
+            // gatewayHandleCallback delegates to ConfidentialGatewayStrategy,
+            // which validates the exact callback, atomically consumes the
+            // process-memory browser nonce, redeems the one-time code through
+            // POST /auth/exchange, and only then hydrates GET /auth/session.
+            // The callback URL never carries the live gateway credential.
             val result = atProtoClient.gatewayHandleCallback(callbackUrl)
 
             // Mirror to the legacy SessionManager so existing consumers that

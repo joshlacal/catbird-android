@@ -44,11 +44,12 @@ object DeepLinkHandler {
         val scheme = uri.scheme ?: return DeepLinkResult()
         val host = uri.host ?: return DeepLinkResult()
 
-        Timber.d("DeepLink: $uri (scheme=$scheme, host=$host)")
+        // Never log the full URI: OAuth query/fragment data is credential-like.
+        Timber.d("DeepLink received (scheme=$scheme, host=$host)")
 
         return when {
             // OAuth callbacks
-            isOAuthCallback(scheme, host, uri) -> {
+            isRegisteredGatewayCallback(uri) && hasSingleExchangeCode(uri) -> {
                 DeepLinkResult(oauthCallbackUrl = uri.toString())
             }
 
@@ -75,10 +76,22 @@ object DeepLinkHandler {
         }
     }
 
-    private fun isOAuthCallback(scheme: String, host: String, uri: Uri): Boolean {
-        val path = uri.path ?: ""
-        return (scheme == "https" && host == "catbird.blue" && path == "/oauth/callback") ||
-            (scheme == "blue.catbird" && host == "oauth" && path == "/callback")
+    private fun isRegisteredGatewayCallback(uri: Uri): Boolean =
+        uri.scheme == "https" &&
+            uri.encodedAuthority == "catbird.blue" &&
+            uri.encodedPath == "/oauth/callback" &&
+            uri.fragment == null
+
+    /**
+     * Gateway callbacks carry only ADR-014's short-lived exchange code.
+     * A live session credential in the fragment is never accepted by Android.
+     */
+    private fun hasSingleExchangeCode(uri: Uri): Boolean {
+        val rawQuery = uri.encodedQuery ?: return false
+        if (!rawQuery.startsWith("code=") || rawQuery.length != 48) return false
+        return rawQuery.substring(5).all { char ->
+            char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || char == '-' || char == '_'
+        }
     }
 
     private fun parseBskyUrl(uri: Uri): DeepLinkResult {

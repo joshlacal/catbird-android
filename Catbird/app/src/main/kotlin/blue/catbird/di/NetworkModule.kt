@@ -40,6 +40,7 @@ import blue.catbird.petrel.network.NetworkService
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    const val GATEWAY_OAUTH_CALLBACK_URL = "https://catbird.blue/oauth/callback"
 
     /**
      * Provides JSON serializer for kotlinx.serialization
