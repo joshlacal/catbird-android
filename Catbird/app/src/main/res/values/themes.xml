@@ -43,7 +43,7 @@
          this is just the platform window theme used for cold-start branding. -->
     <style name="Theme.Catbird.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/Theme.Catbird</item>
     </style>
 
