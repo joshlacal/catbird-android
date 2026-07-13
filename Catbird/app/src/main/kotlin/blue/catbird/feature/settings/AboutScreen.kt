@@ -145,7 +145,12 @@ fun AboutScreen(
                     LibraryInfo("Jetpack Media3", "1.2.0", "Apache License 2.0"),
                     LibraryInfo("WorkManager", "2.9.0", "Apache License 2.0"),
                     LibraryInfo("Timber", "5.0.1", "Apache License 2.0"),
-                    LibraryInfo("Lucide Icons", "2.2.1", "ISC License")
+                    LibraryInfo("Lucide Icons", "2.2.1", "ISC License"),
+                    // The Android app was bootstrapped from the AOSP Jetchat sample; some
+                    // derived build files (build.gradle.kts, settings.gradle.kts, manifests,
+                    // buildscripts/) retain AOSP headers. See ASSETS_LICENSE for shipped fonts.
+                    LibraryInfo("Jetchat sample (androidx/compose-samples)", "The Android Open Source Project", "Apache License 2.0"),
+                    LibraryInfo("Roboto Flex", "Google Fonts", "SIL Open Font License 1.1")
                 )
                 libraries.forEach { lib ->
                     item {
