@@ -6,7 +6,7 @@
             android:name=".debug.LiveValidationActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:theme="@style/Theme.Jetchat.NoActionBar" />
+            android:theme="@style/Theme.Catbird" />
 
         <!--
             Disable Firebase auto-init in debug builds when no
