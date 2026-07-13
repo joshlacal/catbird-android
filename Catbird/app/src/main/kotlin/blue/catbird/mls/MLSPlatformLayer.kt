@@ -10,11 +10,14 @@ import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.dao.OwnCommitDao
 import blue.catbird.data.local.db.dao.PendingMessageDao
 import blue.catbird.data.local.db.dao.RecoveryStateDao
+import blue.catbird.data.local.db.dao.SequencerReceiptDao
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.local.db.entity.PendingLocalDeleteEntity
+import blue.catbird.data.local.db.entity.PendingMessageEntity
+import blue.catbird.data.local.db.entity.SequencerReceiptEntity
 import blue.catbird.data.local.db.entity.RecoveryBackoffEntity
 import blue.catbird.data.local.db.entity.RecoveryGlobalStateEntity
 import blue.catbird.data.repository.ProfileRepository
@@ -229,6 +232,7 @@ class MLSPlatformLayer @Inject constructor(
     private val pendingMessageDao: PendingMessageDao,
     private val ownCommitDao: OwnCommitDao,
     private val recoveryStateDao: RecoveryStateDao,
+    private val sequencerReceiptDao: SequencerReceiptDao,
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val profileRepository: ProfileRepository,
@@ -300,7 +304,56 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun setConversationState(conversationId: String, state: String) {
         assertNotMain()
+        // Diagnostic only — matches the Rust reference backend
+        // (RecordingStorageCallback.set_conversation_state is a no-op). The
+        // security-relevant transitions have dedicated persistence callbacks:
+        // markResetPending / markNeedsRejoin / markQuarantined (+ their clears).
+        // Double-writing here would race those.
         Timber.d("Conversation $conversationId state → $state")
+    }
+
+    override fun getConversationState(conversationId: String): FfiConversationState? = runBlocking {
+        assertNotMain()
+        val convo = conversationDao.getConversation(conversationId)
+            ?: return@runBlocking null
+        // Rehydrate ONLY the quarantine state. Quarantine is the correctness-
+        // critical one to restore across restart: it SUPPRESSES all
+        // auto-rejoin/External-Commit paths (spec Layer 3), so losing it would
+        // let a peer-poisoned group drag this client into an epoch storm. This
+        // mirrors the Rust reference backend (RecordingStorageCallback), which
+        // likewise only ever returns a Quarantined state from this hook.
+        //
+        // Every other tag returns null (== "no persisted state"), which the
+        // orchestrator documents as identical to a backend that never
+        // implemented this hook: reset-pending / needs-rejoin recovery is
+        // re-driven from the next server sync. Returning an *invalid*
+        // FfiConversationState (e.g. reset_pending without the notifiedAtMs we
+        // don't persist) would make the Rust mapper error and ABORT
+        // orchestrator initialization, so we never do that.
+        if (!convo.isQuarantined) return@runBlocking null
+        val reasonTag = convo.quarantineReasonTag
+        val sinceMs = convo.quarantineSinceMs
+        // Guard: the Rust mapper rejects a "quarantined" state whose reason tag
+        // isn't one of the three known values, or whose sinceMs is missing —
+        // either aborts init. Fail safe to null (in-memory unquarantined); the
+        // next peer bad-commit re-quarantines, and the persisted columns still
+        // drive the UI banner in the meantime.
+        if (reasonTag == null || reasonTagToFfi(reasonTag) == null || sinceMs == null) {
+            Timber.w(
+                "getConversationState($conversationId): row marked quarantined but " +
+                    "reasonTag=$reasonTag sinceMs=$sinceMs is not rehydratable; " +
+                    "returning null (in-memory unquarantined)",
+            )
+            return@runBlocking null
+        }
+        FfiConversationState(
+            state = "quarantined",
+            newGroupId = null,
+            resetGeneration = null,
+            notifiedAtMs = null,
+            quarantineReason = reasonTag,
+            quarantinedSinceMs = sinceMs,
+        )
     }
 
     override fun markNeedsRejoin(conversationId: String) = runBlocking {
@@ -347,6 +400,37 @@ class MLSPlatformLayer @Inject constructor(
         // alone — the reconciler owns that; clearing here would cause a
         // re-flag on the next sync if the server's gen hasn't been reobserved.
         conversationDao.clearResetPending(conversationId)
+    }
+
+    // ── Layer 3 quarantine (storage seam) ───────────────────────────────
+    // The Rust orchestrator now persists quarantine through the storage
+    // callback (not just the OrchestratorEventCallback path). Both write the
+    // same `conversations` columns; getConversationState rehydrates from them.
+
+    override fun markQuarantined(
+        conversationId: String,
+        reasonTag: String,
+        sinceMs: Long,
+    ) = runBlocking {
+        assertNotMain()
+        // The storage callback carries only (reasonTag, sinceMs). Suspected DIDs
+        // arrive on the parallel OrchestratorEventCallback path
+        // (MLSQuarantineObserver.onConversationQuarantined). Preserve whatever
+        // that path already stored so we never clobber the suspected-DID list
+        // when both fire for the same quarantine transition.
+        val existingSuspected = conversationDao.getConversation(conversationId)?.quarantineSuspectedDids
+        Timber.w("markQuarantined($conversationId): reason=$reasonTag sinceMs=$sinceMs")
+        conversationDao.setQuarantined(
+            conversationID = conversationId,
+            reasonTag = reasonTag,
+            sinceMs = sinceMs,
+            suspectedDidsCsv = existingSuspected,
+        )
+    }
+
+    override fun clearQuarantine(conversationId: String) = runBlocking {
+        assertNotMain()
+        conversationDao.clearQuarantined(conversationId)
     }
 
     // ── RecoveryTracker persistence (WS-5.4, invariant E7) ──────────────
@@ -507,6 +591,72 @@ class MLSPlatformLayer @Inject constructor(
     override fun messageExists(messageId: String): Boolean = runBlocking {
         assertNotMain()
         messageDao.messageExists(messageId)
+    }
+
+    // ── Pending-message protection (storage seam) ───────────────────────
+    // Orchestrator-owned outbound pending-message tracking, keyed by messageId.
+    // Shares the pending_messages table with the content-hash self-dedup path
+    // (MLSMessageProcessor). The FFI seam carries no plaintext to hash, so rows
+    // written here store an empty hash — dedup on these rows is messageId-based.
+
+    override fun storePendingMessage(conversationId: String, messageId: String) = runBlocking {
+        assertNotMain()
+        pendingMessageDao.insert(
+            PendingMessageEntity(
+                messageId = messageId,
+                conversationId = conversationId,
+                plaintextHash = "",
+            )
+        )
+    }
+
+    override fun removePendingMessage(messageId: String): Boolean = runBlocking {
+        assertNotMain()
+        // Mirrors the Rust reference backend: return whether the id was present.
+        val existed = pendingMessageDao.exists(messageId)
+        if (existed) pendingMessageDao.delete(messageId)
+        existed
+    }
+
+    // ── Sequencer receipts (WS-3 / ADR-009 D8 storage seam) ─────────────
+    // Durable receipt history so stage-1 sequencer-equivocation detection
+    // survives restart. See SequencerReceiptEntity for the composite-key
+    // rationale (distinct commit hashes at one (convo, epoch) must coexist).
+
+    override fun storeSequencerReceipt(receipt: FfiSequencerReceipt) = runBlocking {
+        assertNotMain()
+        sequencerReceiptDao.insert(
+            SequencerReceiptEntity(
+                convoId = receipt.convoId,
+                epoch = receipt.epoch,
+                commitHash = receipt.commitHash,
+                sequencerDid = receipt.sequencerDid,
+                issuedAt = receipt.issuedAt,
+                signature = receipt.signature,
+            )
+        )
+    }
+
+    override fun getSequencerReceipts(
+        conversationId: String,
+        sinceEpoch: Int?,
+    ): List<FfiSequencerReceipt> = runBlocking {
+        assertNotMain()
+        sequencerReceiptDao.getByConvo(conversationId, sinceEpoch).map { row ->
+            FfiSequencerReceipt(
+                convoId = row.convoId,
+                epoch = row.epoch,
+                commitHash = row.commitHash,
+                sequencerDid = row.sequencerDid,
+                issuedAt = row.issuedAt,
+                signature = row.signature,
+            )
+        }
+    }
+
+    override fun clearSequencerReceipts(conversationId: String) = runBlocking {
+        assertNotMain()
+        sequencerReceiptDao.deleteByConvo(conversationId)
     }
 
     override fun getSyncCursor(userDid: String): FfiSyncCursor {
@@ -712,11 +862,17 @@ class MLSPlatformLayer @Inject constructor(
         val out = response.data
         if (out == null) {
             Timber.e("commitGroupChange(addMembers) failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL)
+            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL, receipt = null)
         }
         FfiAddMembersResult(
             success = out.success,
             newEpoch = out.newEpoch?.toULong() ?: 0uL,
+            // The server issues a sequencer receipt for a committed epoch on a
+            // separate path (not in the commitGroupChange response body), so the
+            // platform layer has none to supply here. iOS's older FfiAddMembersResult
+            // has no receipt field at all; the field is nullable and the Rust
+            // orchestrator treats None as "no receipt" (best-effort skip).
+            receipt = null,
         )
     }
 
@@ -748,11 +904,17 @@ class MLSPlatformLayer @Inject constructor(
         val out = response.data
         if (out == null) {
             Timber.e("commitGroupChange(addMembersWithIdempotency) failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL)
+            return@runBlocking FfiAddMembersResult(success = false, newEpoch = 0uL, receipt = null)
         }
         FfiAddMembersResult(
             success = out.success,
             newEpoch = out.newEpoch?.toULong() ?: 0uL,
+            // The server issues a sequencer receipt for a committed epoch on a
+            // separate path (not in the commitGroupChange response body), so the
+            // platform layer has none to supply here. iOS's older FfiAddMembersResult
+            // has no receipt field at all; the field is nullable and the Rust
+            // orchestrator treats None as "no receipt" (best-effort skip).
+            receipt = null,
         )
     }
 
@@ -1385,6 +1547,10 @@ class MLSPlatformLayer @Inject constructor(
         FfiProcessExternalCommitResult(
             epoch = newEpoch,
             rejoinedAt = rejoinedAt,
+            // No sequencer receipt in the commitGroupChange response body — the
+            // server delivers receipts on a separate path. Nullable; the Rust
+            // orchestrator's equivocation check skips when receipt is null.
+            receipt = null,
         )
     }
 
