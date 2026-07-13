@@ -39,6 +39,61 @@ class DeepLinkResolverTest {
     assertNull("expected no share text", result.shareText)
   }
 
+  @Test
+  fun `gateway OAuth callback accepts a single exchange code`() {
+    val code = "A".repeat(43)
+    val callback = "https://catbird.blue/oauth/callback?code=$code"
+    val result = resolve(callback)
+
+    assertEquals(callback, result.oauthCallbackUrl)
+  }
+
+  @Test
+  fun `gateway OAuth callback rejects legacy session id fragment`() {
+    val result = resolve("https://catbird.blue/oauth/callback#session_id=legacy-secret")
+
+    assertUnhandled(result)
+  }
+
+  @Test
+  fun `gateway OAuth callback rejects duplicate exchange codes`() {
+    val result = resolve(
+      "https://catbird.blue/oauth/callback?code=first&code=second",
+    )
+
+    assertUnhandled(result)
+  }
+
+  @Test
+  fun `gateway OAuth callback rejects malformed exchange codes`() {
+    val callbacks = listOf(
+      "https://catbird.blue/oauth/callback?code=short",
+      "https://catbird.blue/oauth/callback?code=${"A".repeat(42)}",
+      "https://catbird.blue/oauth/callback?code=${"A".repeat(44)}",
+      "https://catbird.blue/oauth/callback?code=${"A".repeat(42)}%2F",
+      "https://catbird.blue/oauth/callback?%63ode=${"A".repeat(43)}",
+    )
+
+    callbacks.forEach { assertUnhandled(resolve(it)) }
+  }
+
+  @Test
+  fun `gateway OAuth callback rejects authority path and state variations`() {
+    val code = "A".repeat(43)
+    val callbacks = listOf(
+      "https://user@catbird.blue/oauth/callback?code=$code",
+      "https://catbird.blue:443/oauth/callback?code=$code",
+      "https://catbird.blue:8443/oauth/callback?code=$code",
+      "https://CATBIRD.BLUE/oauth/callback?code=$code",
+      "https://catbird.blue/oauth/callback/?code=$code",
+      "https://catbird.blue/oauth/callback?code=$code&state=extra",
+      "https://catbird.blue/oauth/callback?code=$code#fragment",
+      "blue.catbird://oauth/callback?code=$code",
+    )
+
+    callbacks.forEach { assertUnhandled(resolve(it)) }
+  }
+
   // -----------------------------------------------------------------------
   // AT Protocol URIs
   // -----------------------------------------------------------------------
@@ -190,11 +245,9 @@ class DeepLinkResolverTest {
   // -----------------------------------------------------------------------
 
   @Test
-  fun `catbird oauth callback resolves to oauth callback url`() {
-    val uri = "blue.catbird://oauth/callback?code=abc&state=xyz"
-    val result = resolve(uri)
-    assertEquals(uri, result.oauthCallbackUrl)
-    assertNull(result.route)
+  fun `custom scheme oauth callback is rejected`() {
+    val uri = "blue.catbird://oauth/callback?code=${"A".repeat(43)}"
+    assertUnhandled(resolve(uri))
   }
 
   @Test
@@ -235,11 +288,9 @@ class DeepLinkResolverTest {
   // -----------------------------------------------------------------------
 
   @Test
-  fun `https oauth callback resolves to oauth callback url`() {
+  fun `https oauth callback with legacy state is rejected`() {
     val uri = "https://catbird.blue/oauth/callback?code=abc&state=xyz"
-    val result = resolve(uri)
-    assertEquals(uri, result.oauthCallbackUrl)
-    assertNull(result.route)
+    assertUnhandled(resolve(uri))
   }
 
   // -----------------------------------------------------------------------
