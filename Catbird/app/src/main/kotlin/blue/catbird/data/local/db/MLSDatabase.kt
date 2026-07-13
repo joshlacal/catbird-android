@@ -43,8 +43,9 @@ import java.security.KeyStore
         RecoveryBackoffEntity::class,
         RecoveryGlobalStateEntity::class,
         PendingLocalDeleteEntity::class,
+        BlueskyConversationEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -59,6 +60,7 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun ownCommitDao(): OwnCommitDao
     abstract fun membershipEventDao(): MembershipEventDao
     abstract fun recoveryStateDao(): RecoveryStateDao
+    abstract fun blueskyConversationDao(): BlueskyConversationDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
@@ -74,6 +76,40 @@ abstract class MLSDatabase : RoomDatabase() {
          * clearPendingLocalDelete / listPendingLocalDeletes) so rejoin
          * backoff and in-flight force_delete_local survive app restart.
          */
+        /**
+         * QA-13 chat-perf: cache-first storage for Bluesky native DM
+         * conversations. Previously held only in an in-memory StateFlow, so a
+         * cold start showed no Bluesky rows until a `listConvos` round-trip.
+         * See [BlueskyConversationEntity].
+         */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `bluesky_conversations` (
+                        `convoId` TEXT NOT NULL,
+                        `ownerDid` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `lastMessagePreview` TEXT,
+                        `lastActivityAt` INTEGER NOT NULL,
+                        `unreadCount` INTEGER NOT NULL,
+                        `avatarUrl` TEXT,
+                        `isMuted` INTEGER NOT NULL,
+                        `convoJson` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`convoId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_bluesky_conversations_ownerDid` ON `bluesky_conversations` (`ownerDid`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_bluesky_conversations_lastActivityAt` ON `bluesky_conversations` (`lastActivityAt`)"
+                )
+            }
+        }
+
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -290,6 +326,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_11_12,
                     MIGRATION_12_13,
                     MIGRATION_13_14,
+                    MIGRATION_14_15,
                 )
                 .build()
         }
