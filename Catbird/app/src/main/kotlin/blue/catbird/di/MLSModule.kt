@@ -3,9 +3,15 @@ package blue.catbird.di
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.mls.ConvoSnapshot
+import blue.catbird.mls.AndroidAuthorizedDeviceKeyResolver
+import blue.catbird.mls.AuthorizedDeviceKeyResolver
+import blue.catbird.mls.DeviceRecordHttpTransport
+import blue.catbird.mls.DeviceRecordWriter
+import blue.catbird.mls.HardenedDeviceRecordHttpTransport
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSGraphBlockPublisher
 import blue.catbird.mls.MLSGroupEnumerator
+import blue.catbird.mls.PetrelDeviceRecordWriter
 import blue.catbird.feature.settings.DeviceManagementGateway
 import blue.catbird.feature.settings.MlsDeviceManagementGateway
 import dagger.Module
@@ -35,6 +41,24 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object MLSModule {
+
+    @Provides
+    @Singleton
+    fun provideDeviceRecordHttpTransport(
+        transport: HardenedDeviceRecordHttpTransport,
+    ): DeviceRecordHttpTransport = transport
+
+    @Provides
+    @Singleton
+    fun provideAuthorizedDeviceKeyResolver(
+        resolver: AndroidAuthorizedDeviceKeyResolver,
+    ): AuthorizedDeviceKeyResolver = resolver
+
+    @Provides
+    @Singleton
+    fun provideDeviceRecordWriter(
+        writer: PetrelDeviceRecordWriter,
+    ): DeviceRecordWriter = writer
 
     @Provides
     @Singleton

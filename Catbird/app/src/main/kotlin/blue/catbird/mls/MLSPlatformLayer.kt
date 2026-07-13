@@ -245,6 +245,8 @@ class MLSPlatformLayer @Inject constructor(
     private val sequencerReceiptDao: SequencerReceiptDao,
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
+    private val authorizedDeviceKeyResolver: AuthorizedDeviceKeyResolver,
+    private val androidDeviceRecordPublisher: AndroidDeviceRecordPublisher,
     private val profileRepository: ProfileRepository,
     private val groupMetadataResolver: MLSGroupMetadataResolver,
     // Provider to break the MLSClient → MLSPlatformLayer cycle (MLSClient
@@ -1360,17 +1362,24 @@ class MLSPlatformLayer @Inject constructor(
             if (code == 429) {
                 throw DeviceLimitReachedException("Too many devices. Remove one in settings.")
             }
-            return@runBlocking FfiDeviceInfo(
-                deviceId = "", mlsDid = mlsDid, deviceUuid = deviceUuid, createdAt = null,
+            throw OrchestratorBridgeException.ServerException(
+                code.toUShort(),
+                response.errorBody.orEmpty(),
             )
         }
         // Persist the server-assigned identifiers for subsequent calls.
         val userDid = currentDid()
-        if (userDid != null) {
-            credentialStore.storeDeviceUuid(userDid, deviceUuid)
-            credentialStore.storeMlsDid(userDid, output.mlsDid)
-            credentialStore.storeSigningKey(userDid, signatureKey)
+            ?: throw OrchestratorBridgeException.Credential("Authenticated DID unavailable")
+        try {
+            androidDeviceRecordPublisher.publish(userDid, deviceUuid, signatureKey)
+        } catch (error: DeviceRecordSecurityException) {
+            throw OrchestratorBridgeException.Credential(
+                "Authorized device publication failed: ${error.failure.name}",
+            )
         }
+        credentialStore.storeDeviceUuid(userDid, deviceUuid)
+        credentialStore.storeMlsDid(userDid, output.mlsDid)
+        credentialStore.storeSigningKey(userDid, signatureKey)
         FfiDeviceInfo(
             deviceId = output.deviceId,
             mlsDid = output.mlsDid,
@@ -1401,11 +1410,30 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun removeDevice(deviceId: String) = runBlocking {
         assertNotMain()
+        val userDid = currentDid()
+            ?: throw OrchestratorBridgeException.Credential("Authenticated DID unavailable")
+        val deviceUuid = listDevices().singleOrNull { it.deviceId == deviceId }
+            ?.deviceUuid
+            ?.takeIf { it.isNotBlank() }
+            ?: throw OrchestratorBridgeException.Credential(
+                "Authorized device revocation target is unavailable",
+            )
+        try {
+            androidDeviceRecordPublisher.revoke(userDid, deviceUuid)
+        } catch (error: DeviceRecordSecurityException) {
+            throw OrchestratorBridgeException.Credential(
+                "Authorized device revocation failed: ${error.failure.name}",
+            )
+        }
         val response = atProtoClient.blue.catbird.mlsChat.removeDevice(
             BlueCatbirdMlsChatRemoveDeviceInput(deviceId = deviceId)
         )
         if (response.data == null) {
             Timber.e("removeDevice failed: HTTP ${response.responseCode}")
+            throw OrchestratorBridgeException.ServerException(
+                response.responseCode.toUShort(),
+                response.errorBody.orEmpty(),
+            )
         }
         Unit
     }
@@ -1940,11 +1968,8 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getAuthorizedDeviceKeys(userDid: String): List<ByteArray>? {
-        // No authorized-device-key resolver is wired on Android yet, so report
-        // "unknown" (null) and let Rust fall back to its default handling.
-        // Mirrors the iOS adapter (MLSOrchestratorCredentialAdapter
-        // .getAuthorizedDeviceKeys), which returns nil when no resolver is set.
-        return null
+        assertNotMain()
+        return resolveAuthorizedDeviceKeysForFfi(authorizedDeviceKeyResolver, userDid)
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────
