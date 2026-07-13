@@ -1435,6 +1435,7 @@ class MLSPlatformLayer @Inject constructor(
                 response.errorBody.orEmpty(),
             )
         }
+        credentialStore.clearDeviceAuthBinding(userDid, deviceId)
         Unit
     }
 

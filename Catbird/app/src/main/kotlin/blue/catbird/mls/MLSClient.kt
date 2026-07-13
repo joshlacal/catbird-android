@@ -209,6 +209,17 @@ class MLSClient @Inject constructor(
     fun getOrchestrator(): OrchestratorBridge =
         orchestratorBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
 
+    /** Sign only while the initialized MLS context is still owned by [userDid]. */
+    @Synchronized
+    fun signDeviceAuthChallenge(userDid: String, challenge: ByteArray): ByteArray {
+        if (currentUserDid != userDid) {
+            throw IllegalStateException("MLS context changed during device authentication")
+        }
+        val orchestrator = orchestratorBridge
+            ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+        return orchestrator.signDeviceAuthChallenge(challenge)
+    }
+
     fun getContext(): MlsContext =
         mlsContext ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
 
