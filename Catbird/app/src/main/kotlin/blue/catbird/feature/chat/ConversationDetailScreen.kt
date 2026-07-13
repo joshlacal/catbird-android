@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,8 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -51,9 +54,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.material3.SnackbarHost
@@ -126,7 +133,17 @@ fun ConversationDetailScreen(
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var fullScreenImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    // Message whose parent-reply chip was just tapped; briefly highlighted.
+    var highlightedMessageId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(highlightedMessageId) {
+        if (highlightedMessageId != null) {
+            kotlinx.coroutines.delay(1500)
+            highlightedMessageId = null
+        }
+    }
 
     val singlePhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -324,21 +341,30 @@ fun ConversationDetailScreen(
             }
         },
         bottomBar = {
-            MessageInputBar(
-                text = inputText,
-                onTextChange = { inputText = it },
-                onSend = {
-                    viewModel.sendMessage(inputText)
-                    inputText = ""
-                },
-                onAttachClick = {
-                    singlePhotoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            Column {
+                uiState.replyTarget?.let { target ->
+                    ReplyPreviewBar(
+                        senderName = target.senderName,
+                        preview = target.textPreview,
+                        onCancel = { viewModel.clearReplyTarget() },
                     )
-                },
-                isSending = uiState.isSending,
-                isQuarantined = uiState.quarantine != null,
-            )
+                }
+                MessageInputBar(
+                    text = inputText,
+                    onTextChange = { inputText = it },
+                    onSend = {
+                        viewModel.sendMessage(inputText)
+                        inputText = ""
+                    },
+                    onAttachClick = {
+                        singlePhotoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    isSending = uiState.isSending,
+                    isQuarantined = uiState.quarantine != null,
+                )
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         modifier = Modifier
@@ -420,6 +446,21 @@ fun ConversationDetailScreen(
                     if (message.isSystem) {
                         SystemMessage(message)
                     } else {
+                        // Resolve the reply parent from the loaded window. Absent
+                        // parent (paged out / deleted) → render "unavailable".
+                        val replyParentId = message.replyTo?.messageId
+                        val replyParent = replyParentId?.let { pid ->
+                            messages.firstOrNull { it.id == pid }
+                        }
+                        val replyParentName = replyParent?.let {
+                            it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)
+                        }
+                        val replyParentPreview = replyParent?.let {
+                            when (val parsed = it.parsedMessage) {
+                                is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
+                                is ParsedMlsMessage.PlainText -> parsed.text
+                            }
+                        }
                         MessageBubble(
                             message = message,
                             maxWidth = maxBubbleWidth,
@@ -428,8 +469,23 @@ fun ConversationDetailScreen(
                             tightSpacing = isSameSenderAsPrev,
                             reactions = uiState.reactions[message.id] ?: emptyList(),
                             ownDid = viewModel.currentUserDid,
+                            isHighlighted = highlightedMessageId == message.id,
+                            hasReplyRef = replyParentId != null,
+                            replyParentName = replyParentName,
+                            replyParentPreview = replyParentPreview,
                             onToggleReaction = { emoji ->
                                 viewModel.toggleReaction(message.id, emoji)
+                            },
+                            onReply = { viewModel.setReplyTarget(message.id) },
+                            onQuotedParentClick = onParentClick@{
+                                val pid = replyParentId ?: return@onParentClick
+                                val targetIndex = messages.indexOfFirst { it.id == pid }
+                                if (targetIndex >= 0) {
+                                    highlightedMessageId = pid
+                                    coroutineScope.launch {
+                                        listState.animateScrollToItem(targetIndex)
+                                    }
+                                }
                             },
                             onImageClick = { bytes ->
                                 fullScreenImageBytes = bytes
@@ -593,7 +649,13 @@ private fun MessageBubble(
     tightSpacing: Boolean,
     reactions: List<ReactionEntity>,
     ownDid: String,
+    isHighlighted: Boolean,
+    hasReplyRef: Boolean,
+    replyParentName: String?,
+    replyParentPreview: String?,
     onToggleReaction: (String) -> Unit,
+    onReply: () -> Unit,
+    onQuotedParentClick: () -> Unit,
     onImageClick: (ByteArray) -> Unit,
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
 ) {
@@ -602,9 +664,19 @@ private fun MessageBubble(
         SenderColors[message.senderDid.hashCode().let { (it % SenderColors.size + SenderColors.size) % SenderColors.size }]
     }
     var showReactionsPopup by remember { mutableStateOf(false) }
+    val highlightColor by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        } else {
+            androidx.compose.ui.graphics.Color.Transparent
+        },
+        label = "replyHighlight",
+    )
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(highlightColor),
         horizontalAlignment = if (isOwn) Alignment.End else Alignment.Start,
     ) {
         if (showSenderName) {
@@ -618,6 +690,19 @@ private fun MessageBubble(
                     bottom = 2.dp,
                 ),
             )
+        }
+
+        // Quoted-parent chip for replies. Rendered above the bubble; when the
+        // parent is not in the loaded window it shows an "unavailable" state.
+        if (hasReplyRef) {
+            QuotedParentChip(
+                senderName = replyParentName,
+                preview = replyParentPreview,
+                isUnavailable = replyParentName == null,
+                maxWidth = maxWidth,
+                onClick = onQuotedParentClick,
+            )
+            Spacer(Modifier.height(2.dp))
         }
 
         Box {
@@ -680,6 +765,16 @@ private fun MessageBubble(
                         )
                     }
                 }
+                DropdownMenuItem(
+                    text = { Text("Reply") },
+                    leadingIcon = {
+                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
+                    },
+                    onClick = {
+                        showReactionsPopup = false
+                        onReply()
+                    },
+                )
             }
         }
 
@@ -734,6 +829,112 @@ private fun ReactionChip(
     ) {
         Text(text = emoji, style = MaterialTheme.typography.bodySmall)
         Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
+    }
+}
+
+/**
+ * Compact quoted-parent chip rendered above a reply message's bubble. Mirrors
+ * the Bluesky DM reply chip for cross-surface consistency. `senderName == null`
+ * (i.e. the parent is not in the loaded window) renders an italic "unavailable"
+ * state and is non-tappable.
+ */
+@Composable
+private fun QuotedParentChip(
+    senderName: String?,
+    preview: String?,
+    isUnavailable: Boolean,
+    maxWidth: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val label = if (isUnavailable) "Original message unavailable" else (senderName ?: "Unknown")
+    val previewText = if (isUnavailable) "" else (preview ?: "")
+
+    Box(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+            .clickable(enabled = !isUnavailable, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (previewText.isNotBlank()) 28.dp else 16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+            )
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isUnavailable) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    fontStyle = if (isUnavailable) FontStyle.Italic else FontStyle.Normal,
+                    maxLines = 1,
+                )
+                if (previewText.isNotBlank()) {
+                    Text(
+                        text = previewText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Bar shown above the composer indicating the message being replied to. */
+@Composable
+private fun ReplyPreviewBar(
+    senderName: String,
+    preview: String,
+    onCancel: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Replying to $senderName",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = preview,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onCancel) {
+            Icon(Icons.Default.Close, contentDescription = "Cancel reply")
+        }
     }
 }
 
