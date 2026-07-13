@@ -39,15 +39,19 @@ class SequencerReceiptDaoTest {
     }
 
     private fun receipt(
+        tenantKey: String = "tenant-a",
         convoId: String = "convo-1",
         epoch: Int = 1,
+        sequencerTerm: Long = 9L,
         commitHash: ByteArray = byteArrayOf(0x01, 0x02, 0x03),
         sequencerDid: String = "did:web:mlschat.catbird.blue",
         issuedAt: Long = 1_700_000_000_000L,
         signature: ByteArray = ByteArray(64) { it.toByte() },
     ) = SequencerReceiptEntity(
+        tenantKey = tenantKey,
         convoId = convoId,
         epoch = epoch,
+        sequencerTerm = sequencerTerm,
         commitHash = commitHash,
         sequencerDid = sequencerDid,
         issuedAt = issuedAt,
@@ -62,11 +66,12 @@ class SequencerReceiptDaoTest {
             receipt(commitHash = commitHash, signature = signature, epoch = 5, issuedAt = 42L),
         )
 
-        val loaded = dao.getByConvo("convo-1", null)
+        val loaded = dao.getByConvo("tenant-a", "convo-1", null)
         assertEquals(1, loaded.size)
         val row = loaded.single()
         assertEquals("convo-1", row.convoId)
         assertEquals(5, row.epoch)
+        assertEquals(9L, row.sequencerTerm)
         assertEquals("did:web:mlschat.catbird.blue", row.sequencerDid)
         assertEquals(42L, row.issuedAt)
         // ByteArray columns must survive the BLOB round-trip byte-for-byte.
@@ -80,9 +85,9 @@ class SequencerReceiptDaoTest {
         dao.insert(receipt(epoch = 2, commitHash = byteArrayOf(2)))
         dao.insert(receipt(epoch = 3, commitHash = byteArrayOf(3)))
 
-        assertEquals(3, dao.getByConvo("convo-1", null).size)
-        assertEquals(3, dao.getByConvo("convo-1", 1).size)
-        val fromTwo = dao.getByConvo("convo-1", 2)
+        assertEquals(3, dao.getByConvo("tenant-a", "convo-1", null).size)
+        assertEquals(3, dao.getByConvo("tenant-a", "convo-1", 1).size)
+        val fromTwo = dao.getByConvo("tenant-a", "convo-1", 2)
         assertEquals(listOf(2, 3), fromTwo.map { it.epoch })
     }
 
@@ -94,7 +99,7 @@ class SequencerReceiptDaoTest {
         dao.insert(receipt(epoch = 7, commitHash = byteArrayOf(0xAA.toByte())))
         dao.insert(receipt(epoch = 7, commitHash = byteArrayOf(0xBB.toByte())))
 
-        val rows = dao.getByConvo("convo-1", 7)
+        val rows = dao.getByConvo("tenant-a", "convo-1", 7)
         assertEquals(2, rows.size)
         assertTrue(rows.any { it.commitHash.contentEquals(byteArrayOf(0xAA.toByte())) })
         assertTrue(rows.any { it.commitHash.contentEquals(byteArrayOf(0xBB.toByte())) })
@@ -107,7 +112,7 @@ class SequencerReceiptDaoTest {
         // Same composite key (convoId, epoch, commitHash) → REPLACE, not a dup.
         dao.insert(receipt(epoch = 3, commitHash = hash, issuedAt = 200L))
 
-        val rows = dao.getByConvo("convo-1", null)
+        val rows = dao.getByConvo("tenant-a", "convo-1", null)
         assertEquals(1, rows.size)
         assertEquals(200L, rows.single().issuedAt)
     }
@@ -118,9 +123,35 @@ class SequencerReceiptDaoTest {
         dao.insert(receipt(convoId = "convo-1", epoch = 2, commitHash = byteArrayOf(2)))
         dao.insert(receipt(convoId = "convo-2", epoch = 1, commitHash = byteArrayOf(3)))
 
-        dao.deleteByConvo("convo-1")
+        dao.deleteByConvo("tenant-a", "convo-1")
 
-        assertTrue(dao.getByConvo("convo-1", null).isEmpty())
-        assertEquals(1, dao.getByConvo("convo-2", null).size)
+        assertTrue(dao.getByConvo("tenant-a", "convo-1", null).isEmpty())
+        assertEquals(1, dao.getByConvo("tenant-a", "convo-2", null).size)
+    }
+
+    @Test
+    fun `same conversation and receipt bytes are isolated by tenant`() = runTest {
+        val hash = byteArrayOf(0x44)
+        dao.insert(receipt(tenantKey = "tenant-a", commitHash = hash, sequencerTerm = 1L))
+        dao.insert(receipt(tenantKey = "tenant-b", commitHash = hash, sequencerTerm = 1L))
+
+        assertEquals(1, dao.getByConvo("tenant-a", "convo-1", null).size)
+        assertEquals(1, dao.getByConvo("tenant-b", "convo-1", null).size)
+        dao.deleteByConvo("tenant-a", "convo-1")
+        assertTrue(dao.getByConvo("tenant-a", "convo-1", null).isEmpty())
+        assertEquals(1, dao.getByConvo("tenant-b", "convo-1", null).size)
+    }
+
+    @Test
+    fun `sequencer term preserves all unsigned bits and participates in identity`() = runTest {
+        val unsignedMaxBits = ULong.MAX_VALUE.toLong()
+        val hash = byteArrayOf(0x55)
+        dao.insert(receipt(sequencerTerm = 1L, commitHash = hash))
+        dao.insert(receipt(sequencerTerm = unsignedMaxBits, commitHash = hash))
+
+        val rows = dao.getByConvo("tenant-a", "convo-1", null)
+        assertEquals(2, rows.size)
+        assertTrue(rows.any { it.sequencerTerm.toULong() == 1uL })
+        assertTrue(rows.any { it.sequencerTerm.toULong() == ULong.MAX_VALUE })
     }
 }

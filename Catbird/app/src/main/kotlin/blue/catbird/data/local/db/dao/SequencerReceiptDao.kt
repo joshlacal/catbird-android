@@ -20,7 +20,7 @@ interface SequencerReceiptDao {
 
     /**
      * Upsert a receipt. Conflict on the composite PK
-     * `(convoId, epoch, commitHash)` REPLACEs, so re-storing an identical
+     * `(tenantKey, convoId, epoch, sequencerTerm, commitHash)` REPLACEs, so re-storing an identical
      * receipt is idempotent while a different commit hash at the same
      * `(convoId, epoch)` is retained as a distinct row (the equivocation
      * signal).
@@ -36,14 +36,19 @@ interface SequencerReceiptDao {
     @Query(
         """
         SELECT * FROM sequencer_receipts
-        WHERE convoId = :convoId
+        WHERE tenantKey = :tenantKey
+          AND convoId = :convoId
           AND (:sinceEpoch IS NULL OR epoch >= :sinceEpoch)
         ORDER BY epoch ASC
         """
     )
-    suspend fun getByConvo(convoId: String, sinceEpoch: Int?): List<SequencerReceiptEntity>
+    suspend fun getByConvo(
+        tenantKey: String,
+        convoId: String,
+        sinceEpoch: Int?,
+    ): List<SequencerReceiptEntity>
 
     /** Delete all receipts for a conversation (called on group reset). */
-    @Query("DELETE FROM sequencer_receipts WHERE convoId = :convoId")
-    suspend fun deleteByConvo(convoId: String)
+    @Query("DELETE FROM sequencer_receipts WHERE tenantKey = :tenantKey AND convoId = :convoId")
+    suspend fun deleteByConvo(tenantKey: String, convoId: String)
 }

@@ -63,6 +63,12 @@ data class ConversationEntity(
 
     val pendingResetGeneration: Int? = null,
 
+    /** Unix millis when the reset notification was durably observed. */
+    val pendingResetNotifiedAtMs: Long? = null,
+
+    /** Exact lowercase Rust `ConversationState::tag()` persisted for restart hydration. */
+    val orchestratorState: String? = null,
+
     /**
      * Layer 3 quarantine flag. Set when the Rust orchestrator emits
      * `OrchestratorEventCallback.onConversationQuarantined` and cleared on

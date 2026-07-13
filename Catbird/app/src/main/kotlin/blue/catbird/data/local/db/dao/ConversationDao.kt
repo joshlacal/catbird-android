@@ -63,6 +63,12 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE conversationID = :conversationID LIMIT 1")
     suspend fun getConversation(conversationID: String): ConversationEntity?
 
+    /** Security-bearing lookup scoped to the authenticated local account. */
+    @Query(
+        "SELECT * FROM conversations WHERE conversationID = :conversationID AND currentUserDID = :userDID LIMIT 1"
+    )
+    suspend fun getConversationForUser(conversationID: String, userDID: String): ConversationEntity?
+
     /**
      * Get conversation by group ID
      */
@@ -202,6 +208,115 @@ interface ConversationDao {
 
     // Recovery state queries (spec §8.1)
 
+    /** Atomically persist a payload-free orchestrator state and remove stale overlays. */
+    @Query(
+        """
+        UPDATE conversations
+        SET orchestratorState = :state,
+            needsRejoin = :needsRejoin,
+            unrecoverableLocal = :failed,
+            resetPending = 0,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
+            isQuarantined = 0,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            quarantineSuspectedDids = NULL,
+            rejoinAttempts = CASE WHEN :needsRejoin THEN rejoinAttempts ELSE 0 END,
+            rejoinRequestedAt = CASE WHEN :needsRejoin THEN rejoinRequestedAt ELSE NULL END,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun setSimpleOrchestratorStateForUser(
+        conversationID: String,
+        userDID: String,
+        state: String,
+        needsRejoin: Boolean,
+        failed: Boolean,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
+    /** Persist the coarse reset state before its mandatory payload callback arrives. */
+    @Query(
+        """
+        UPDATE conversations
+        SET orchestratorState = 'reset_pending',
+            resetPending = 1,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
+            needsRejoin = 0,
+            unrecoverableLocal = 0,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun setResetOrchestratorStateForUser(
+        conversationID: String,
+        userDID: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
+    /** Quarantine overlays a possible reset; do not destroy its recovery payload. */
+    @Query(
+        """
+        UPDATE conversations
+        SET orchestratorState = 'quarantined',
+            isQuarantined = 1,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            needsRejoin = 0,
+            unrecoverableLocal = 0,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun setQuarantinedOrchestratorStateForUser(
+        conversationID: String,
+        userDID: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
+    @Query(
+        """
+        UPDATE conversations
+        SET needsRejoin = 1,
+            orchestratorState = CASE
+                WHEN resetPending = 1 OR isQuarantined = 1 THEN orchestratorState
+                ELSE 'needs_rejoin'
+            END,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun markNeedsRejoinForUser(
+        conversationID: String,
+        userDID: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
+    @Query(
+        """
+        UPDATE conversations
+        SET needsRejoin = 0,
+            rejoinRequestedAt = NULL,
+            rejoinAttempts = 0,
+            orchestratorState = CASE
+                WHEN orchestratorState = 'needs_rejoin' THEN 'active'
+                ELSE orchestratorState
+            END,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun clearRejoinForUser(
+        conversationID: String,
+        userDID: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
     @Query("UPDATE conversations SET needsRejoin = :needsRejoin, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun markNeedsRejoin(conversationID: String, needsRejoin: Boolean, updatedAt: java.util.Date = java.util.Date())
 
@@ -211,6 +326,7 @@ interface ConversationDao {
         SET resetPending = :resetPending,
             pendingNewGroupId = NULL,
             pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID
         """
@@ -227,8 +343,10 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET resetPending = :resetPending,
+            orchestratorState = CASE WHEN :resetPending THEN 'reset_pending' ELSE orchestratorState END,
             pendingNewGroupId = :pendingNewGroupId,
             pendingResetGeneration = :pendingResetGeneration,
+            pendingResetNotifiedAtMs = :updatedAt,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID
         """
@@ -241,6 +359,34 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     )
 
+    /**
+     * Lossless reset transition for the FFI storage callback. The owner check
+     * is part of the UPDATE so a stale lookup cannot mutate another account's
+     * row. Also advances the authoritative observed reset generation.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = :resetPending,
+            orchestratorState = 'reset_pending',
+            pendingNewGroupId = :pendingNewGroupId,
+            pendingResetGeneration = :pendingResetGeneration,
+            pendingResetNotifiedAtMs = :pendingResetNotifiedAtMs,
+            lastKnownResetGeneration = :pendingResetGeneration,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun setResetPendingForUser(
+        conversationID: String,
+        userDID: String,
+        resetPending: Boolean,
+        pendingNewGroupId: String,
+        pendingResetGeneration: Int,
+        pendingResetNotifiedAtMs: Long,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
     @Query("UPDATE conversations SET unrecoverableLocal = :unrecoverable, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun setUnrecoverableLocal(conversationID: String, unrecoverable: Boolean, updatedAt: java.util.Date = java.util.Date())
 
@@ -251,9 +397,11 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET needsRejoin = 0,
+            orchestratorState = 'active',
             resetPending = 0,
             pendingNewGroupId = NULL,
             pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
             unrecoverableLocal = 0,
             rejoinAttempts = 0,
             updatedAt = :updatedAt
@@ -271,6 +419,7 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET isQuarantined = 1,
+            orchestratorState = 'quarantined',
             quarantineReasonTag = :reasonTag,
             quarantineSinceMs = :sinceMs,
             quarantineSuspectedDids = :suspectedDidsCsv,
@@ -286,10 +435,35 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     )
 
+    /** Preserve suspected DIDs written by the event callback. */
+    @Query(
+        """
+        UPDATE conversations
+        SET isQuarantined = 1,
+            orchestratorState = 'quarantined',
+            quarantineReasonTag = :reasonTag,
+            quarantineSinceMs = :sinceMs,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun setQuarantinedForUser(
+        conversationID: String,
+        userDID: String,
+        reasonTag: String,
+        sinceMs: Long,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
     @Query(
         """
         UPDATE conversations
         SET isQuarantined = 0,
+            orchestratorState = CASE
+                WHEN resetPending = 1 THEN 'reset_pending'
+                WHEN orchestratorState = 'quarantined' THEN 'active'
+                ELSE orchestratorState
+            END,
             quarantineReasonTag = NULL,
             quarantineSinceMs = NULL,
             quarantineSuspectedDids = NULL,
@@ -298,6 +472,28 @@ interface ConversationDao {
         """
     )
     suspend fun clearQuarantined(conversationID: String, updatedAt: java.util.Date = java.util.Date())
+
+    @Query(
+        """
+        UPDATE conversations
+        SET isQuarantined = 0,
+            orchestratorState = CASE
+                WHEN resetPending = 1 THEN 'reset_pending'
+                WHEN orchestratorState = 'quarantined' THEN 'active'
+                ELSE orchestratorState
+            END,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            quarantineSuspectedDids = NULL,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun clearQuarantinedForUser(
+        conversationID: String,
+        userDID: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
 
     @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID AND resetPending = 1")
     suspend fun getResetPendingConversations(userDID: String): List<ConversationEntity>
@@ -309,13 +505,41 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET resetPending = 0,
+            orchestratorState = CASE
+                WHEN isQuarantined = 1 THEN 'quarantined'
+                WHEN orchestratorState = 'reset_pending' THEN 'active'
+                ELSE orchestratorState
+            END,
             pendingNewGroupId = NULL,
             pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID
         """
     )
     suspend fun clearResetPending(conversationID: String, updatedAt: java.util.Date = java.util.Date())
+
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = 0,
+            orchestratorState = CASE
+                WHEN isQuarantined = 1 THEN 'quarantined'
+                WHEN orchestratorState = 'reset_pending' THEN 'active'
+                ELSE orchestratorState
+            END,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun clearResetPendingForUser(
+        conversationID: String,
+        userDID: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
 
     /**
      * Persist the server's reset generation after we've observed it. Called by
@@ -339,8 +563,14 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET resetPending = 0,
+            orchestratorState = CASE
+                WHEN isQuarantined = 1 THEN 'quarantined'
+                WHEN orchestratorState = 'reset_pending' THEN 'active'
+                ELSE orchestratorState
+            END,
             pendingNewGroupId = NULL,
             pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
             lastKnownResetGeneration = :generation,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID
