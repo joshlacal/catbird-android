@@ -166,6 +166,7 @@ object NetworkModule {
         val client = blue.catbird.petrel.client.ATProtoClient(networkService)
         client.configureGateway(
             gatewayBaseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
+            callbackUrl = GATEWAY_OAUTH_CALLBACK_URL,
             storage = gatewayStore,
             currentAccount = gatewayStore,
         )
