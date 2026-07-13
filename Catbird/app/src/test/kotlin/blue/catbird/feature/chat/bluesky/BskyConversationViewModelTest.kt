@@ -8,6 +8,7 @@ import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.MessagePage
 import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +129,58 @@ class BskyConversationViewModelTest {
         assertEquals(1, stateAfterFailure.messages.size)
         assertTrue(stateAfterFailure.failedMessageIds.contains(pendingId))
         assertNotNull(stateAfterFailure.error)
+    }
+
+    @Test
+    fun `sendMessage with a reply target passes replyTo and clears the target`() = runTest {
+        val convo = makeConvo("convo-1")
+        val parent = makeMessage("m1", "Original", isFromMe = false)
+        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
+        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
+            MessagePage(messages = listOf(parent), cursor = null)
+        )
+        val confirmed = makeMessage("confirmed-id", "My reply", isFromMe = true)
+        coEvery {
+            repository.sendMessage("convo-1", "My reply", "m1")
+        } returns Result.success(confirmed)
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val loadedParent = vm.uiState.value.messages.first { it.id == "m1" }
+        vm.setReplyTarget(loadedParent)
+        assertEquals("m1", vm.uiState.value.replyTarget?.id)
+
+        vm.sendMessage("My reply")
+
+        // Reply target cleared immediately, and the optimistic message carries the parent.
+        val optimistic = vm.uiState.value
+        assertEquals(null, optimistic.replyTarget)
+        val pending = optimistic.messages.last()
+        assertEquals("m1", pending.repliedTo?.id)
+
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.sendMessage("convo-1", "My reply", "m1") }
+    }
+
+    @Test
+    fun `clearReplyTarget removes an active reply target`() = runTest {
+        val convo = makeConvo("convo-1")
+        val parent = makeMessage("m1", "Original", isFromMe = false)
+        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
+        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
+            MessagePage(messages = listOf(parent), cursor = null)
+        )
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.setReplyTarget(vm.uiState.value.messages.first { it.id == "m1" })
+        assertNotNull(vm.uiState.value.replyTarget)
+
+        vm.clearReplyTarget()
+        assertEquals(null, vm.uiState.value.replyTarget)
     }
 
     @Test

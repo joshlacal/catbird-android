@@ -5,6 +5,13 @@ import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ConvoPage
 import blue.catbird.domain.model.MessagePage
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.generated.ChatBskyConvoDefsDeletedMessageView
+import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageBeforeUserJoinedGroupView
+import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageView
+import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageViewReplyToUnion
+import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageViewSender
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -268,6 +275,59 @@ class BlueskyConversationRepositoryTest {
     assertFalse(profile.chatDisabled)
   }
 
+  // ── replyTo union mapping ─────────────────────────────────────────────
+
+  @Test
+  fun `mapReplyToUnion maps a MessageView parent into an available repliedTo`() {
+    val parent = ChatBskyConvoDefsMessageView(
+      id = "parent-1",
+      rev = "rev-parent",
+      text = "The original message",
+      sender = ChatBskyConvoDefsMessageViewSender(did = DID.parse("did:plc:alice")),
+      sentAt = ATProtocolDate("2024-01-01T00:00:00.000Z"),
+    )
+
+    val domain = mapReplyToUnionToDomain(
+      ChatBskyConvoDefsMessageViewReplyToUnion.MessageView(parent)
+    )
+
+    assertEquals("parent-1", domain.id)
+    assertEquals("did:plc:alice", domain.senderDid)
+    assertEquals("The original message", domain.textPreview)
+    assertFalse(domain.isUnavailable)
+  }
+
+  @Test
+  fun `mapReplyToUnion marks a deleted parent as unavailable`() {
+    val deleted = ChatBskyConvoDefsDeletedMessageView(
+      id = "parent-2",
+      rev = "rev-parent2",
+      sender = ChatBskyConvoDefsMessageViewSender(did = DID.parse("did:plc:bob")),
+      sentAt = ATProtocolDate("2024-01-01T00:00:00.000Z"),
+    )
+
+    val domain = mapReplyToUnionToDomain(
+      ChatBskyConvoDefsMessageViewReplyToUnion.DeletedMessageView(deleted)
+    )
+
+    assertEquals("parent-2", domain.id)
+    assertTrue(domain.isUnavailable)
+    assertTrue(domain.textPreview.isEmpty())
+  }
+
+  @Test
+  fun `mapReplyToUnion marks a pre-join parent as unavailable with no data`() {
+    val domain = mapReplyToUnionToDomain(
+      ChatBskyConvoDefsMessageViewReplyToUnion.MessageBeforeUserJoinedGroupView(
+        ChatBskyConvoDefsMessageBeforeUserJoinedGroupView()
+      )
+    )
+
+    assertTrue(domain.isUnavailable)
+    assertTrue(domain.id.isEmpty())
+    assertTrue(domain.senderDid.isEmpty())
+  }
+
   // ── Helpers ───────────────────────────────────────────────────────────
 
   private fun makeConvo(
@@ -340,8 +400,15 @@ private class FakeBlueskyConversationRepository : BlueskyConversationRepository 
     if (shouldFail) Result.failure(RuntimeException("Network error"))
     else Result.success(MessagePage(messages = messages, cursor = messagesCursor))
 
-  override suspend fun sendMessage(convoId: String, text: String): Result<BlueskyMessage> =
-    if (shouldFail) Result.failure(RuntimeException("Send failed"))
+  var lastSendReplyToMessageId: String? = null
+
+  override suspend fun sendMessage(
+    convoId: String,
+    text: String,
+    replyToMessageId: String?,
+  ): Result<BlueskyMessage> {
+    lastSendReplyToMessageId = replyToMessageId
+    return if (shouldFail) Result.failure(RuntimeException("Send failed"))
     else Result.success(
       BlueskyMessage(
         id = "msg-${System.nanoTime()}",
@@ -352,6 +419,7 @@ private class FakeBlueskyConversationRepository : BlueskyConversationRepository 
         isFromMe = true,
       )
     )
+  }
 
   override suspend fun deleteMessage(convoId: String, messageId: String): Result<Unit> =
     if (shouldFail) Result.failure(RuntimeException("Delete failed"))

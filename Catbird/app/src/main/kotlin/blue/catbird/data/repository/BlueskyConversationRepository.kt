@@ -3,6 +3,7 @@ package blue.catbird.data.repository
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
+import blue.catbird.domain.model.BlueskyRepliedTo
 import blue.catbird.domain.model.ConvoPage
 import blue.catbird.domain.model.MessagePage
 import blue.catbird.petrel.client.ATProtoClient
@@ -28,7 +29,11 @@ interface BlueskyConversationRepository {
   suspend fun listConversations(cursor: String? = null): Result<ConvoPage>
   suspend fun getConversation(convoId: String): Result<BlueskyConvo>
   suspend fun getMessages(convoId: String, cursor: String? = null): Result<MessagePage>
-  suspend fun sendMessage(convoId: String, text: String): Result<BlueskyMessage>
+  suspend fun sendMessage(
+    convoId: String,
+    text: String,
+    replyToMessageId: String? = null,
+  ): Result<BlueskyMessage>
   suspend fun deleteMessage(convoId: String, messageId: String): Result<Unit>
   suspend fun leaveConversation(convoId: String): Result<Unit>
   suspend fun muteConversation(convoId: String): Result<Unit>
@@ -107,7 +112,11 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
 
   // ── Write operations ─────────────────────────────────────────────────
 
-  override suspend fun sendMessage(convoId: String, text: String): Result<BlueskyMessage> =
+  override suspend fun sendMessage(
+    convoId: String,
+    text: String,
+    replyToMessageId: String?,
+  ): Result<BlueskyMessage> =
     runCatching {
       withContext(ioDispatcher) {
         val response = atProtoClient.chat.bsky.convo.sendMessage(
@@ -117,6 +126,9 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
               text = text,
               facets = null,
               embed = null,
+              replyTo = replyToMessageId?.let {
+                ChatBskyConvoDefsReplyRef(messageId = it)
+              },
             ),
           )
         )
@@ -277,6 +289,7 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
     text = msg.text,
     sentAt = msg.sentAt.toString().parseIsoDate(),
     isFromMe = isFromMe ?: (msg.sender.did.toString() == myDid),
+    repliedTo = msg.replyTo?.let { mapReplyToUnionToDomain(it) },
   )
 
   private fun mapDeletedMessageView(
@@ -300,4 +313,37 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
   } catch (_: Exception) {
     Date()
   }
+}
+
+/**
+ * Maps the embedded single-level `replyTo` union from a `chat.bsky.convo.defs#messageView`
+ * into the lightweight domain [BlueskyRepliedTo].
+ *
+ * The parent is marked [BlueskyRepliedTo.isUnavailable] when it was deleted, was sent before
+ * the viewer joined the group, or is an unrecognized variant.
+ */
+internal fun mapReplyToUnionToDomain(
+  union: ChatBskyConvoDefsMessageViewReplyToUnion,
+): BlueskyRepliedTo = when (union) {
+  is ChatBskyConvoDefsMessageViewReplyToUnion.MessageView ->
+    BlueskyRepliedTo(
+      id = union.value.id,
+      senderDid = union.value.sender.did.toString(),
+      textPreview = union.value.text,
+    )
+
+  is ChatBskyConvoDefsMessageViewReplyToUnion.DeletedMessageView ->
+    BlueskyRepliedTo(
+      id = union.value.id,
+      senderDid = union.value.sender.did.toString(),
+      textPreview = "",
+      isUnavailable = true,
+    )
+
+  // Parent sent before the viewer joined the group: no data is carried.
+  is ChatBskyConvoDefsMessageViewReplyToUnion.MessageBeforeUserJoinedGroupView ->
+    BlueskyRepliedTo(id = "", senderDid = "", textPreview = "", isUnavailable = true)
+
+  is ChatBskyConvoDefsMessageViewReplyToUnion.Unexpected ->
+    BlueskyRepliedTo(id = "", senderDid = "", textPreview = "", isUnavailable = true)
 }

@@ -44,6 +44,26 @@ data class BlueskyMessage(
   val isDeleted: Boolean = false,
   /** Optimistic send: message is not yet confirmed by server. */
   val isPending: Boolean = false,
+  /**
+   * If this message is a reply, a lightweight view of the parent message so the
+   * UI can render a quoted-parent chip. `null` when the message is not a reply.
+   */
+  val repliedTo: BlueskyRepliedTo? = null,
+)
+
+/**
+ * Lightweight, single-level view of the message a [BlueskyMessage] is replying to.
+ *
+ * Mirrors `chat.bsky.convo.defs#messageView.replyTo` (only one level is ever
+ * embedded). When the parent cannot be shown — it was deleted, or was sent
+ * before the viewer joined the group — [isUnavailable] is `true` and the other
+ * fields may be blank.
+ */
+data class BlueskyRepliedTo(
+  val id: String,
+  val senderDid: String,
+  val textPreview: String,
+  val isUnavailable: Boolean = false,
 )
 
 data class BlueskyProfile(
