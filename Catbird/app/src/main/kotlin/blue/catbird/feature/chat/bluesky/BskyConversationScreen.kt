@@ -1,7 +1,10 @@
 package blue.catbird.feature.chat.bluesky
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -53,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -68,9 +74,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
+import blue.catbird.domain.model.BlueskyRepliedTo
 import blue.catbird.theme.ReceivedBubbleShape
 import blue.catbird.theme.SentBubbleShape
 import blue.catbird.ui.components.AvatarImage
+import kotlinx.coroutines.launch
 
 private val SenderColors = listOf(
     0xFF6366F1, // Indigo
@@ -83,7 +91,7 @@ private val SenderColors = listOf(
     0xFFEF4444, // Red
 ).map { androidx.compose.ui.graphics.Color(it) }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun BskyConversationScreen(
     onBack: () -> Unit,
@@ -91,10 +99,22 @@ fun BskyConversationScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     var inputText by remember { mutableStateOf("") }
     var showOverflow by remember { mutableStateOf(false) }
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showMembersSheet by remember { mutableStateOf(false) }
+    // Message whose parent-reply chip was just tapped; briefly highlighted.
+    var highlightedMessageId by remember { mutableStateOf<String?>(null) }
+    // Message currently showing its long-press context menu.
+    var contextMenuMessageId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(highlightedMessageId) {
+        if (highlightedMessageId != null) {
+            kotlinx.coroutines.delay(1500)
+            highlightedMessageId = null
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -211,14 +231,27 @@ fun BskyConversationScreen(
             )
         },
         bottomBar = {
-            MessageInputBar(
-                text = inputText,
-                onTextChange = { inputText = it },
-                onSend = {
-                    viewModel.sendMessage(inputText)
-                    inputText = ""
-                },
-            )
+            Column {
+                uiState.replyTarget?.let { target ->
+                    val replyName = uiState.members
+                        .firstOrNull { it.did == target.senderDid }
+                        ?.effectiveDisplayName
+                        ?: if (target.isFromMe) "yourself" else target.senderDid.takeLast(12)
+                    ReplyPreviewBar(
+                        senderName = replyName,
+                        preview = target.text,
+                        onCancel = { viewModel.clearReplyTarget() },
+                    )
+                }
+                MessageInputBar(
+                    text = inputText,
+                    onTextChange = { inputText = it },
+                    onSend = {
+                        viewModel.sendMessage(inputText)
+                        inputText = ""
+                    },
+                )
+            }
         },
         modifier = Modifier.imePadding(),
     ) { padding ->
@@ -266,15 +299,57 @@ fun BskyConversationScreen(
                         val senderProfile = uiState.members.firstOrNull { it.did == message.senderDid }
                         val senderName = senderProfile?.effectiveDisplayName ?: message.senderDid.takeLast(12)
 
-                        MessageBubble(
-                            message = message,
-                            maxWidth = maxBubbleWidth,
-                            isGroup = uiState.isGroup,
-                            showSenderName = uiState.isGroup && !message.isFromMe && !isSameSenderAsPrev,
-                            senderName = senderName,
-                            isFailed = isFailed,
-                            onRetry = { viewModel.retrySendMessage(message.id) },
-                        )
+                        val repliedTo = message.repliedTo
+                        val parentSenderName = repliedTo?.takeUnless { it.isUnavailable }?.let { rt ->
+                            uiState.members.firstOrNull { it.did == rt.senderDid }
+                                ?.effectiveDisplayName
+                                ?: rt.senderDid.takeLast(12)
+                        }
+
+                        Box {
+                            MessageBubble(
+                                message = message,
+                                maxWidth = maxBubbleWidth,
+                                isGroup = uiState.isGroup,
+                                showSenderName = uiState.isGroup && !message.isFromMe && !isSameSenderAsPrev,
+                                senderName = senderName,
+                                isFailed = isFailed,
+                                isHighlighted = highlightedMessageId == message.id,
+                                repliedToSenderName = parentSenderName,
+                                onRetry = { viewModel.retrySendMessage(message.id) },
+                                onLongPress = { contextMenuMessageId = message.id },
+                                onQuotedParentClick = onParentClick@{
+                                    val parentId = repliedTo?.id?.takeIf { it.isNotEmpty() }
+                                        ?: return@onParentClick
+                                    val targetIndex = messages.indexOfFirst { it.id == parentId }
+                                    if (targetIndex >= 0) {
+                                        highlightedMessageId = parentId
+                                        coroutineScope.launch {
+                                            listState.animateScrollToItem(targetIndex)
+                                        }
+                                    }
+                                },
+                            )
+
+                            DropdownMenu(
+                                expanded = contextMenuMessageId == message.id,
+                                onDismissRequest = { contextMenuMessageId = null },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Reply") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.Reply,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        contextMenuMessageId = null
+                                        viewModel.setReplyTarget(message)
+                                    },
+                                )
+                            }
+                        }
                     }
 
                     Spacer(Modifier.height(if (isSameSenderAsNext && !message.isDeleted) 2.dp else 6.dp))
@@ -393,6 +468,109 @@ private fun SystemMessage(text: String) {
     )
 }
 
+/** Compact quoted-parent chip rendered above a reply message's bubble. */
+@Composable
+private fun QuotedParentChip(
+    repliedTo: BlueskyRepliedTo,
+    senderName: String?,
+    isOwn: Boolean,
+    maxWidth: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val label = if (repliedTo.isUnavailable) "Original message unavailable"
+    else (senderName ?: "Unknown")
+    val preview = if (repliedTo.isUnavailable) "" else repliedTo.textPreview
+
+    Box(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+            .clickable(enabled = !repliedTo.isUnavailable, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (preview.isNotBlank()) 28.dp else 16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+            )
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (repliedTo.isUnavailable) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    fontStyle = if (repliedTo.isUnavailable) FontStyle.Italic else FontStyle.Normal,
+                    maxLines = 1,
+                )
+                if (preview.isNotBlank()) {
+                    Text(
+                        text = preview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Bar shown above the composer indicating the message being replied to. */
+@Composable
+private fun ReplyPreviewBar(
+    senderName: String,
+    preview: String,
+    onCancel: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Replying to $senderName",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Text(
+                text = preview,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onCancel) {
+            Icon(Icons.Default.Close, contentDescription = "Cancel reply")
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     message: BlueskyMessage,
@@ -401,7 +579,11 @@ private fun MessageBubble(
     showSenderName: Boolean,
     senderName: String,
     isFailed: Boolean,
+    isHighlighted: Boolean,
+    repliedToSenderName: String?,
     onRetry: () -> Unit,
+    onLongPress: () -> Unit,
+    onQuotedParentClick: () -> Unit,
 ) {
     val isOwn = message.isFromMe
     val senderColor = remember(message.senderDid) {
@@ -425,13 +607,32 @@ private fun MessageBubble(
             )
         }
 
+        message.repliedTo?.let { repliedTo ->
+            QuotedParentChip(
+                repliedTo = repliedTo,
+                senderName = repliedToSenderName,
+                isOwn = isOwn,
+                maxWidth = maxWidth,
+                onClick = onQuotedParentClick,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+
+        val normalBg = if (isOwn) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant
+        val bubbleBg by animateColorAsState(
+            targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
+            label = "bubbleHighlight",
+        )
+
         Box(
             modifier = Modifier
                 .widthIn(max = maxWidth)
                 .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
-                .background(
-                    if (isOwn) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant,
+                .background(bubbleBg)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onLongPress,
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {

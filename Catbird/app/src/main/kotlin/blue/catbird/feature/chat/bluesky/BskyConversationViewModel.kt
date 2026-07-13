@@ -7,6 +7,7 @@ import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
+import blue.catbird.domain.model.BlueskyRepliedTo
 import blue.catbird.petrel.client.ATProtoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -34,6 +35,8 @@ data class BskyConversationUiState(
     val didLeave: Boolean = false,
     val hasMore: Boolean = false,
     val members: List<BlueskyProfile> = emptyList(),
+    /** The message the composer is currently replying to, or `null`. */
+    val replyTarget: BlueskyMessage? = null,
 )
 
 @HiltViewModel
@@ -141,9 +144,22 @@ class BskyConversationViewModel @Inject constructor(
         }
     }
 
+    /** Sets the message the composer should reply to (from a long-press action). */
+    fun setReplyTarget(message: BlueskyMessage) {
+        if (message.isDeleted || message.isPending) return
+        _uiState.update { it.copy(replyTarget = message) }
+    }
+
+    /** Clears any active reply target. */
+    fun clearReplyTarget() {
+        _uiState.update { it.copy(replyTarget = null) }
+    }
+
     fun sendMessage(text: String) {
         if (text.isBlank()) return
 
+        val target = _uiState.value.replyTarget
+        val replyToId = target?.id
         val tempId = "pending_${System.currentTimeMillis()}"
         val myDid = atProtoClient.getDid().orEmpty()
         val pendingMessage = BlueskyMessage(
@@ -154,22 +170,30 @@ class BskyConversationViewModel @Inject constructor(
             sentAt = java.util.Date(),
             isFromMe = true,
             isPending = true,
+            repliedTo = target?.let {
+                BlueskyRepliedTo(
+                    id = it.id,
+                    senderDid = it.senderDid,
+                    textPreview = it.text,
+                )
+            },
         )
 
-        // Optimistically append pending message to the chronological list
+        // Optimistically append pending message and clear the reply target.
         _uiState.update { state ->
             state.copy(
                 messages = state.messages + pendingMessage,
+                replyTarget = null,
                 error = null,
             )
         }
 
-        performSendMessage(tempId, text)
+        performSendMessage(tempId, text, replyToId)
     }
 
-    private fun performSendMessage(tempId: String, text: String) {
+    private fun performSendMessage(tempId: String, text: String, replyToId: String?) {
         viewModelScope.launch {
-            repository.sendMessage(convoId, text).fold(
+            repository.sendMessage(convoId, text, replyToId).fold(
                 onSuccess = { realMessage ->
                     _uiState.update { state ->
                         val updatedMessages = state.messages.map { msg ->
@@ -206,7 +230,7 @@ class BskyConversationViewModel @Inject constructor(
             )
         }
 
-        performSendMessage(tempId, pendingMsg.text)
+        performSendMessage(tempId, pendingMsg.text, pendingMsg.repliedTo?.id?.takeIf { it.isNotEmpty() })
     }
 
     fun toggleMute() {
