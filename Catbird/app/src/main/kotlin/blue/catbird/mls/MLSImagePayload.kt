@@ -15,7 +15,26 @@ data class MLSMessagePayload(
     val version: Int = 1,
     val messageType: String = "text",
     val text: String,
-    val embed: MLSImageEmbedWrapper? = null
+    val embed: MLSImageEmbedWrapper? = null,
+    /**
+     * Optional reply target. Present on `messageType == "text"` when this
+     * message is a reply to a prior message in the same conversation.
+     * Cross-platform wire schema: see `docs/MLS_CHAT_REPLY_SCHEMA.md`.
+     * Tolerant decode: absent / unknown → plain message (never throws).
+     */
+    val replyTo: MLSReplyRef? = null
+)
+
+/**
+ * Reply target for an E2EE chat message. Single-level (a reply's parent is
+ * never itself resolved as a reply). `messageId` is the MLS message id of the
+ * message being replied to. camelCase on the wire, mirroring
+ * `chat.bsky.convo.defs#replyRef` and the edit/delete/reaction target
+ * conventions. See `docs/MLS_CHAT_REPLY_SCHEMA.md`.
+ */
+@Serializable
+data class MLSReplyRef(
+    val messageId: String
 )
 
 @Serializable
@@ -42,6 +61,17 @@ sealed class ParsedMlsMessage {
     data class PlainText(val text: String) : ParsedMlsMessage()
     data class ImageMessage(val embed: MLSImageEmbedData, val caption: String) : ParsedMlsMessage()
 }
+
+/**
+ * Result of parsing an inbound MLS message payload: the display content plus an
+ * optional [replyTo] target resolved from the top-level `replyTo` field. The
+ * reply target is orthogonal to whether the message is text or an image embed,
+ * so it is carried alongside [message] rather than inside [ParsedMlsMessage].
+ */
+data class ParsedMlsPayload(
+    val message: ParsedMlsMessage,
+    val replyTo: MLSReplyRef? = null
+)
 
 object MLSBlobCrypto {
     private const val AES_KEY_SIZE = 32
@@ -109,19 +139,28 @@ private val jsonParser = Json {
     ignoreUnknownKeys = true
 }
 
-fun parseImageEmbed(text: String): ParsedMlsMessage {
+/**
+ * Parse an inbound MLS message payload into display content plus an optional
+ * reply target. Tolerant: non-JSON, malformed JSON, or an absent/unknown
+ * `replyTo` all degrade to a plain message with `replyTo == null` and never
+ * throw (forward/backward compatible with clients that don't emit `replyTo`).
+ */
+fun parseMlsPayload(text: String): ParsedMlsPayload {
     if (!text.trimStart().startsWith("{")) {
-        return ParsedMlsMessage.PlainText(text)
+        return ParsedMlsPayload(ParsedMlsMessage.PlainText(text))
     }
     return try {
         val payload = jsonParser.decodeFromString<MLSMessagePayload>(text)
         val embed = payload.embed
-        if (embed != null && embed.type == "image") {
+        val message = if (embed != null && embed.type == "image") {
             ParsedMlsMessage.ImageMessage(embed.data, payload.text)
         } else {
             ParsedMlsMessage.PlainText(payload.text)
         }
+        ParsedMlsPayload(message, payload.replyTo)
     } catch (e: Exception) {
-        ParsedMlsMessage.PlainText(text)
+        ParsedMlsPayload(ParsedMlsMessage.PlainText(text))
     }
 }
+
+fun parseImageEmbed(text: String): ParsedMlsMessage = parseMlsPayload(text).message

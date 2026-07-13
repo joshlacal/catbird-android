@@ -4,6 +4,7 @@ import blue.catbird.data.local.db.dao.OwnCommitDao
 import blue.catbird.data.local.db.dao.PendingMessageDao
 import blue.catbird.data.local.db.entity.OwnCommitEntity
 import blue.catbird.data.local.db.entity.PendingMessageEntity
+import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -29,11 +30,21 @@ class MLSMessageProcessor @Inject constructor(
     /**
      * SEND_MESSAGE per spec §5.1.
      * Returns the sent ChatMessage or throws on failure.
+     *
+     * When [replyTo] is non-null the message is sent through the JSON payload
+     * path (`OrchestratorBridge.sendPayloadResultJson`) with a top-level
+     * `replyTo` field, matching the cross-platform reply schema
+     * (`docs/MLS_CHAT_REPLY_SCHEMA.md`). Plain sends (no reply) keep using the
+     * simpler `bridge.sendMessage` FFI so behaviour is unchanged.
      */
     suspend fun sendMessage(
         conversationId: String,
         text: String,
+        replyTo: MLSReplyRef? = null,
     ): ChatMessage {
+        if (replyTo != null) {
+            return sendPayloadMessage(conversationId, text, replyTo)
+        }
         val bridge = mlsClient.getClientBridge()
 
         return try {
@@ -58,6 +69,66 @@ class MLSMessageProcessor @Inject constructor(
                 errorMsg.contains("TreeStateDiverged")
             ) {
                 Timber.w("Send got 409 for $conversationId, attempting sync recovery")
+                throw SendFailedException(
+                    "Message will send when connection recovers",
+                    needsRejoin = true,
+                    cause = e,
+                )
+            }
+            throw e
+        }
+    }
+
+    /**
+     * Reply / rich-text send path (spec §5.1) via the JSON payload FFI.
+     * Builds `{ version, messageType:"text", text, replyTo }` and submits it
+     * through `OrchestratorBridge.sendPayloadResultJson`. On self-echo receive
+     * the plaintext is this exact JSON, so the pending-dedup hash is over the
+     * payload JSON (mirrors [MLSImageSender]).
+     */
+    private suspend fun sendPayloadMessage(
+        conversationId: String,
+        text: String,
+        replyTo: MLSReplyRef?,
+    ): ChatMessage {
+        val payload = MLSMessagePayload(
+            version = 1,
+            messageType = "text",
+            text = text,
+            replyTo = replyTo,
+        )
+        val payloadJson = Json.encodeToString(MLSMessagePayload.serializer(), payload)
+
+        return try {
+            val orchestrator = mlsClient.getOrchestrator()
+            val result = guardFfi("Orchestrator.sendPayloadResultJson") {
+                orchestrator.sendPayloadResultJson(conversationId, payloadJson)
+            }
+            val ffi = result.message
+
+            pendingMessageDao.insert(
+                PendingMessageEntity(
+                    messageId = ffi.id,
+                    conversationId = conversationId,
+                    plaintextHash = sha256Hex(payloadJson.toByteArray()),
+                )
+            )
+
+            ChatMessage(
+                id = ffi.id,
+                conversationId = ffi.conversationId,
+                senderDid = ffi.senderDid,
+                content = ffi.text,
+                timestamp = ffi.timestamp,
+                isOwn = ffi.isOwn,
+            )
+        } catch (e: Exception) {
+            val errorMsg = e.message ?: ""
+            if (errorMsg.contains("409") ||
+                errorMsg.contains("EpochMismatch") ||
+                errorMsg.contains("TreeStateDiverged")
+            ) {
+                Timber.w("Reply send got 409 for $conversationId, attempting sync recovery")
                 throw SendFailedException(
                     "Message will send when connection recovers",
                     needsRejoin = true,

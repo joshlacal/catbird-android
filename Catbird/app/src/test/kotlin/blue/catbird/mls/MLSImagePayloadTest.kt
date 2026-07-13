@@ -72,6 +72,66 @@ class MLSImagePayloadTest {
     }
 
     @Test
+    fun testReplyToSerializationRoundTrip() {
+        // Reply present: exact wire shape "replyTo":{"messageId":"..."}
+        val payload = MLSMessagePayload(
+            version = 1,
+            messageType = "text",
+            text = "agreed",
+            replyTo = MLSReplyRef(messageId = "9f14c0a1-parent"),
+        )
+        val serialized = Json.encodeToString(MLSMessagePayload.serializer(), payload)
+        assertTrue(
+            "expected exact replyTo shape, got: $serialized",
+            serialized.contains("\"replyTo\":{\"messageId\":\"9f14c0a1-parent\"}"),
+        )
+
+        val roundTripped = Json.decodeFromString<MLSMessagePayload>(serialized)
+        assertEquals("agreed", roundTripped.text)
+        assertEquals("9f14c0a1-parent", roundTripped.replyTo?.messageId)
+    }
+
+    @Test
+    fun testReplyToAbsentIsNull() {
+        // A plain message must not emit replyTo and must decode to null.
+        val payload = MLSMessagePayload(version = 1, messageType = "text", text = "hello")
+        val serialized = Json.encodeToString(MLSMessagePayload.serializer(), payload)
+        assertTrue("plain send must not carry replyTo", !serialized.contains("replyTo"))
+
+        val parsedAbsent = parseMlsPayload("""{"version":1,"messageType":"text","text":"hi"}""")
+        assertTrue(parsedAbsent.message is ParsedMlsMessage.PlainText)
+        assertEquals(null, parsedAbsent.replyTo)
+    }
+
+    @Test
+    fun testParseMlsPayloadCarriesReplyTo() {
+        // Reply present -> parsed replyTo populated.
+        val replyJson =
+            """{"version":1,"messageType":"text","text":"agreed","replyTo":{"messageId":"parent-42"}}"""
+        val parsed = parseMlsPayload(replyJson)
+        assertTrue(parsed.message is ParsedMlsMessage.PlainText)
+        assertEquals("agreed", (parsed.message as ParsedMlsMessage.PlainText).text)
+        assertEquals("parent-42", parsed.replyTo?.messageId)
+
+        // Reply + image embed -> both survive.
+        val replyImageJson = """{"version":1,"messageType":"text","text":"pic","embed":{"type":"image","data":{"blob_id":"b1","key":"k","iv":"iv","sha256":"s","content_type":"image/jpeg","size":1,"width":1,"height":1}},"replyTo":{"messageId":"parent-99"}}"""
+        val parsedImage = parseMlsPayload(replyImageJson)
+        assertTrue(parsedImage.message is ParsedMlsMessage.ImageMessage)
+        assertEquals("parent-99", parsedImage.replyTo?.messageId)
+
+        // Non-JSON -> plain, null replyTo, no throw.
+        val parsedPlain = parseMlsPayload("just text")
+        assertTrue(parsedPlain.message is ParsedMlsMessage.PlainText)
+        assertEquals(null, parsedPlain.replyTo)
+
+        // Malformed replyTo (missing messageId) must decode tolerantly to a
+        // plain message rather than throwing.
+        val malformed = parseMlsPayload("""{"version":1,"messageType":"text","text":"t","replyTo":{}}""")
+        assertTrue(malformed.message is ParsedMlsMessage.PlainText)
+        assertEquals(null, malformed.replyTo)
+    }
+
+    @Test
     fun testParseImageEmbed() {
         // 1. Valid image payload -> ImageMessage
         val imagePayloadJson = """{"version":1,"messageType":"text","text":"caption here","embed":{"type":"image","data":{"blob_id":"123","key":"key","iv":"iv","sha256":"sha","content_type":"image/jpeg","size":100,"width":10,"height":20,"alt_text":"alt","blurhash":null}}}"""

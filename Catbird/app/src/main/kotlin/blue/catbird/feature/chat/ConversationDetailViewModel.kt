@@ -46,8 +46,9 @@ import blue.catbird.mls.MLSImageSender
 import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MLSBlobCrypto
+import blue.catbird.mls.MLSReplyRef
 import blue.catbird.mls.ParsedMlsMessage
-import blue.catbird.mls.parseImageEmbed
+import blue.catbird.mls.parseMlsPayload
 
 data class ChatMessageItem(
     val id: String,
@@ -59,6 +60,23 @@ data class ChatMessageItem(
     val isDelivered: Boolean,
     val isSystem: Boolean = false,
     val parsedMessage: ParsedMlsMessage = ParsedMlsMessage.PlainText(text),
+    /**
+     * Non-null when this message is a reply. Carries the id of the parent
+     * message; the parent's sender/preview are resolved from the loaded
+     * message list at render time (or shown as "unavailable" if not loaded).
+     */
+    val replyTo: MLSReplyRef? = null,
+)
+
+/**
+ * Active reply composition target, driven by long-press → "Reply". Held in
+ * UI state so the composer can show a "Replying to …" bar and stamp the
+ * outgoing payload's `replyTo` field.
+ */
+data class ReplyTarget(
+    val messageId: String,
+    val senderName: String,
+    val textPreview: String,
 )
 
 data class QuarantineState(
@@ -94,6 +112,8 @@ data class ConversationDetailUiState(
     val peerDid: String? = null,
     val blockSuccess: Boolean = false,
     val reportSuccess: Boolean = false,
+    /** Active reply target set via long-press → "Reply"; null = normal send. */
+    val replyTarget: ReplyTarget? = null,
 )
 
 @HiltViewModel
@@ -254,13 +274,20 @@ class ConversationDetailViewModel @Inject constructor(
             )
             return
         }
+        // Snapshot + clear the reply target up-front so the composer bar
+        // disappears immediately and a failed send doesn't silently re-target.
+        val replyTarget = _uiState.value.replyTarget
         // P0-1: messageProcessor.sendMessage() suspends but its body calls
         // bridge.sendMessage() synchronously, which goes through
         // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
         viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(isSending = true, error = null)
+            _uiState.value = _uiState.value.copy(isSending = true, error = null, replyTarget = null)
             try {
-                messageProcessor.sendMessage(conversationId, text)
+                messageProcessor.sendMessage(
+                    conversationId,
+                    text,
+                    replyTo = replyTarget?.let { MLSReplyRef(it.messageId) },
+                )
                 _uiState.value = _uiState.value.copy(isSending = false)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
@@ -269,6 +296,33 @@ class ConversationDetailViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * Set the active reply target from a loaded message. The parent's sender
+     * name and a short text preview are resolved here so the composer bar can
+     * render without re-querying.
+     */
+    fun setReplyTarget(messageId: String) {
+        val target = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
+        val senderName = target.senderName
+            ?: if (target.isOwn) "You" else target.senderDid.takeLast(12)
+        val preview = when (val parsed = target.parsedMessage) {
+            is ParsedMlsMessage.ImageMessage ->
+                parsed.caption.ifBlank { "Photo" }
+            is ParsedMlsMessage.PlainText -> parsed.text
+        }
+        _uiState.value = _uiState.value.copy(
+            replyTarget = ReplyTarget(
+                messageId = messageId,
+                senderName = senderName,
+                textPreview = preview,
+            ),
+        )
+    }
+
+    fun clearReplyTarget() {
+        _uiState.value = _uiState.value.copy(replyTarget = null)
     }
 
     fun sendImageMessage(
@@ -538,6 +592,11 @@ class ConversationDetailViewModel @Inject constructor(
         val displayText = decryptedDisplayText(ctx)
         val resolvedSystemType = systemMessageType ?: mlsSystemMessageKeyFromText(displayText)
         val finalText = mlsSystemMessageDisplayText(resolvedSystemType, displayText)
+        val parsedPayload = if (resolvedSystemType == null) {
+            parseMlsPayload(displayText)
+        } else {
+            null
+        }
         return ChatMessageItem(
             id = messageID,
             senderDid = senderDID,
@@ -547,11 +606,8 @@ class ConversationDetailViewModel @Inject constructor(
             isOwn = senderDID == userDid || isSent,
             isDelivered = isDelivered,
             isSystem = resolvedSystemType != null,
-            parsedMessage = if (resolvedSystemType == null) {
-                parseImageEmbed(displayText)
-            } else {
-                ParsedMlsMessage.PlainText(finalText)
-            }
+            parsedMessage = parsedPayload?.message ?: ParsedMlsMessage.PlainText(finalText),
+            replyTo = parsedPayload?.replyTo,
         )
     }
 
