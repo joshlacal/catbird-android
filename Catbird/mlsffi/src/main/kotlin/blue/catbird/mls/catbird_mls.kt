@@ -839,81 +839,84 @@ internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod7 : c
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`newGroupIdHex`: RustBuffer.ByValue,`resetGeneration`: Int,`notifiedAtMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`reasonTag`: RustBuffer.ByValue,`sinceMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`reasonTag`: RustBuffer.ByValue,`sinceMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`limit`: Int,`beforeSequence`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`limit`: Int,`beforeSequence`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`receipt`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`sinceEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`receipt`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`sinceEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`entry`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`entry`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`atMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`atMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("validateCredential", "uniffiFree")
@@ -1173,7 +1176,7 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorEventCallback(
     }
 
 }
-@Structure.FieldOrder("ensureConversationExists", "updateJoinInfo", "getConversation", "listConversations", "deleteConversations", "setConversationState", "getConversationState", "markResetPending", "clearResetPending", "markQuarantined", "clearQuarantine", "markNeedsRejoin", "needsRejoin", "clearRejoinFlag", "storeMessage", "getMessages", "messageExists", "storePendingMessage", "removePendingMessage", "storeSequencerReceipt", "getSequencerReceipts", "clearSequencerReceipts", "getSyncCursor", "setSyncCursor", "setGroupState", "getGroupState", "deleteGroupState", "getRecoveryState", "setRecoveryBackoff", "clearRecoveryBackoff", "setLastGlobalRejoinAttemptAt", "markPendingLocalDelete", "clearPendingLocalDelete", "listPendingLocalDeletes", "uniffiFree")
+@Structure.FieldOrder("ensureConversationExists", "updateJoinInfo", "getConversation", "listConversations", "deleteConversations", "setConversationState", "getConversationState", "markResetPending", "completeResetPending", "clearResetPendingForDelete", "markQuarantined", "clearQuarantine", "markNeedsRejoin", "needsRejoin", "clearRejoinFlag", "storeMessage", "getMessages", "messageExists", "storePendingMessage", "removePendingMessage", "storeSequencerReceipt", "getSequencerReceipts", "clearSequencerReceipts", "getSyncCursor", "setSyncCursor", "setGroupState", "getGroupState", "deleteGroupState", "getRecoveryState", "setRecoveryBackoff", "clearRecoveryBackoff", "setLastGlobalRejoinAttemptAt", "markPendingLocalDelete", "clearPendingLocalDelete", "listPendingLocalDeletes", "uniffiFree")
 internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
     @JvmField internal var `ensureConversationExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod0? = null,
     @JvmField internal var `updateJoinInfo`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod1? = null,
@@ -1183,32 +1186,33 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
     @JvmField internal var `setConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod5? = null,
     @JvmField internal var `getConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod6? = null,
     @JvmField internal var `markResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod7? = null,
-    @JvmField internal var `clearResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
-    @JvmField internal var `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
-    @JvmField internal var `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
-    @JvmField internal var `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
-    @JvmField internal var `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
-    @JvmField internal var `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
-    @JvmField internal var `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
-    @JvmField internal var `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
-    @JvmField internal var `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
-    @JvmField internal var `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
-    @JvmField internal var `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
-    @JvmField internal var `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
-    @JvmField internal var `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
-    @JvmField internal var `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
-    @JvmField internal var `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
-    @JvmField internal var `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
-    @JvmField internal var `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
-    @JvmField internal var `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
-    @JvmField internal var `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
-    @JvmField internal var `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
-    @JvmField internal var `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
-    @JvmField internal var `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
-    @JvmField internal var `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
-    @JvmField internal var `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
-    @JvmField internal var `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
-    @JvmField internal var `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+    @JvmField internal var `completeResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
+    @JvmField internal var `clearResetPendingForDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
+    @JvmField internal var `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
+    @JvmField internal var `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
+    @JvmField internal var `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
+    @JvmField internal var `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
+    @JvmField internal var `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
+    @JvmField internal var `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
+    @JvmField internal var `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
+    @JvmField internal var `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
+    @JvmField internal var `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
+    @JvmField internal var `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
+    @JvmField internal var `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
+    @JvmField internal var `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
+    @JvmField internal var `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
+    @JvmField internal var `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
+    @JvmField internal var `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
+    @JvmField internal var `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
+    @JvmField internal var `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
+    @JvmField internal var `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
+    @JvmField internal var `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
+    @JvmField internal var `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
+    @JvmField internal var `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
+    @JvmField internal var `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
+    @JvmField internal var `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
+    @JvmField internal var `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+    @JvmField internal var `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34? = null,
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
@@ -1220,34 +1224,35 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
         `setConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod5? = null,
         `getConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod6? = null,
         `markResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod7? = null,
-        `clearResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
-        `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
-        `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
-        `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
-        `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
-        `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
-        `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
-        `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
-        `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
-        `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
-        `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
-        `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
-        `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
-        `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
-        `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
-        `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
-        `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
-        `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
-        `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
-        `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
-        `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
-        `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
-        `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
-        `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
-        `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
-        `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+        `completeResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
+        `clearResetPendingForDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
+        `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
+        `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
+        `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
+        `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
+        `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
+        `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
+        `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
+        `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
+        `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
+        `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
+        `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
+        `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
+        `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
+        `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
+        `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
+        `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
+        `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
+        `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
+        `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
+        `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
+        `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
+        `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
+        `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
+        `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+        `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceOrchestratorStorageCallback(`ensureConversationExists`,`updateJoinInfo`,`getConversation`,`listConversations`,`deleteConversations`,`setConversationState`,`getConversationState`,`markResetPending`,`clearResetPending`,`markQuarantined`,`clearQuarantine`,`markNeedsRejoin`,`needsRejoin`,`clearRejoinFlag`,`storeMessage`,`getMessages`,`messageExists`,`storePendingMessage`,`removePendingMessage`,`storeSequencerReceipt`,`getSequencerReceipts`,`clearSequencerReceipts`,`getSyncCursor`,`setSyncCursor`,`setGroupState`,`getGroupState`,`deleteGroupState`,`getRecoveryState`,`setRecoveryBackoff`,`clearRecoveryBackoff`,`setLastGlobalRejoinAttemptAt`,`markPendingLocalDelete`,`clearPendingLocalDelete`,`listPendingLocalDeletes`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceOrchestratorStorageCallback(`ensureConversationExists`,`updateJoinInfo`,`getConversation`,`listConversations`,`deleteConversations`,`setConversationState`,`getConversationState`,`markResetPending`,`completeResetPending`,`clearResetPendingForDelete`,`markQuarantined`,`clearQuarantine`,`markNeedsRejoin`,`needsRejoin`,`clearRejoinFlag`,`storeMessage`,`getMessages`,`messageExists`,`storePendingMessage`,`removePendingMessage`,`storeSequencerReceipt`,`getSequencerReceipts`,`clearSequencerReceipts`,`getSyncCursor`,`setSyncCursor`,`setGroupState`,`getGroupState`,`deleteGroupState`,`getRecoveryState`,`setRecoveryBackoff`,`clearRecoveryBackoff`,`setLastGlobalRejoinAttemptAt`,`markPendingLocalDelete`,`clearPendingLocalDelete`,`listPendingLocalDeletes`,`uniffiFree`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceOrchestratorStorageCallback) {
         `ensureConversationExists` = other.`ensureConversationExists`
@@ -1258,7 +1263,8 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
         `setConversationState` = other.`setConversationState`
         `getConversationState` = other.`getConversationState`
         `markResetPending` = other.`markResetPending`
-        `clearResetPending` = other.`clearResetPending`
+        `completeResetPending` = other.`completeResetPending`
+        `clearResetPendingForDelete` = other.`clearResetPendingForDelete`
         `markQuarantined` = other.`markQuarantined`
         `clearQuarantine` = other.`clearQuarantine`
         `markNeedsRejoin` = other.`markNeedsRejoin`
@@ -1288,6 +1294,7 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
     }
 
 }
+
 
 
 
@@ -2838,7 +2845,9 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending(
+    fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_complete_reset_pending(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending_for_delete(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_quarantined(
     ): Short
@@ -3312,7 +3321,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_get_key_package_stats() != 14268.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_handle_group_reset() != 65273.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_handle_group_reset() != 52429.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_initialize() != 22546.toShort()) {
@@ -3633,85 +3642,88 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_conversation_state() != 39371.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending() != 54157.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending() != 60873.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending() != 23175.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_complete_reset_pending() != 45115.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_quarantined() != 14855.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending_for_delete() != 14676.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_quarantine() != 22788.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_quarantined() != 33158.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_needs_rejoin() != 47045.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_quarantine() != 27667.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_needs_rejoin() != 19120.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_needs_rejoin() != 43425.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_rejoin_flag() != 9569.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_needs_rejoin() != 57447.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_message() != 62279.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_rejoin_flag() != 49270.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_messages() != 21771.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_message() != 12543.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_message_exists() != 20850.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_messages() != 64184.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_pending_message() != 40387.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_message_exists() != 2816.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_remove_pending_message() != 43671.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_pending_message() != 46235.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_sequencer_receipt() != 40131.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_remove_pending_message() != 24638.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sequencer_receipts() != 32336.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_sequencer_receipt() != 46105.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_sequencer_receipts() != 62544.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sequencer_receipts() != 14251.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sync_cursor() != 15814.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_sequencer_receipts() != 20762.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_sync_cursor() != 53919.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sync_cursor() != 40259.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_group_state() != 60477.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_sync_cursor() != 36252.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_group_state() != 51718.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_group_state() != 20151.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_delete_group_state() != 23759.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_group_state() != 37864.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_recovery_state() != 48900.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_delete_group_state() != 62615.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_recovery_backoff() != 28930.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_recovery_state() != 14037.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_recovery_backoff() != 241.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_recovery_backoff() != 39187.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_last_global_rejoin_attempt_at() != 64743.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_recovery_backoff() != 22240.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_pending_local_delete() != 56447.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_last_global_rejoin_attempt_at() != 54663.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_pending_local_delete() != 10000.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_pending_local_delete() != 61785.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_list_pending_local_deletes() != 58449.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_pending_local_delete() != 57867.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_list_pending_local_deletes() != 19419.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -7706,8 +7718,8 @@ public interface OrchestratorBridgeInterface {
      * This method no longer performs an inline `join_or_rejoin`: the
      * orchestrator transitions the conversation to `RESET_PENDING`, persists
      * the payload via `mark_reset_pending`, deletes the old local MLS group,
-     * clears per-conversation recovery trackers, rebinds the group id, and
-     * flags `needs_rejoin`. The deferred-recovery loop driven by
+     * atomically arms `needs_rejoin`, clears per-conversation recovery
+     * trackers, and rebinds the group id. The deferred-recovery loop driven by
      * `sync_with_server` performs the actual rejoin on the next cycle —
      * inline External Commits from event paths are the production
      * epoch-inflation pattern (spec §8.5).
@@ -8409,8 +8421,8 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
      * This method no longer performs an inline `join_or_rejoin`: the
      * orchestrator transitions the conversation to `RESET_PENDING`, persists
      * the payload via `mark_reset_pending`, deletes the old local MLS group,
-     * clears per-conversation recovery trackers, rebinds the group id, and
-     * flags `needs_rejoin`. The deferred-recovery loop driven by
+     * atomically arms `needs_rejoin`, clears per-conversation recovery
+     * trackers, and rebinds the group id. The deferred-recovery loop driven by
      * `sync_with_server` performs the actual rejoin on the next cycle —
      * inline External Commits from event paths are the production
      * epoch-inflation pattern (spec §8.5).
@@ -15764,17 +15776,26 @@ public interface OrchestratorStorageCallback {
      * - `reset_generation`: monotonic reset counter from the DS.
      * - `notified_at_ms`: Unix millis when the notification was observed.
      *
-     * The Rust trait (`MLSStorageBackend::mark_reset_pending`) provides a
-     * no-op default; platforms that haven't adopted the payload may keep the
-     * generated callback stub empty and the behavior is unchanged.
+     * This callback is mandatory. It is the sole authority-publication commit
+     * point and must atomically persist the state tag, complete tuple, and
+     * `needs_rejoin = true`, rejecting stale generations while preserving the
+     * old durable group mapping for restart-safe predecessor cleanup. Missing
+     * support fails closed.
      */
     fun `markResetPending`(`conversationId`: kotlin.String, `newGroupIdHex`: kotlin.String, `resetGeneration`: kotlin.Int, `notifiedAtMs`: kotlin.Long)
     
     /**
-     * Clear any persisted `RESET_PENDING` payload after the conversation has
-     * successfully adopted the new group.
+     * Atomically complete an exact reset generation and target: project the
+     * durable group mapping to that target, clear its payload, project durable
+     * Active, and clear the durable rejoin flag.
      */
-    fun `clearResetPending`(`conversationId`: kotlin.String)
+    fun `completeResetPending`(`conversationId`: kotlin.String, `expectedGeneration`: kotlin.Int, `expectedNewGroupIdHex`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Clear an exact reset generation for local deletion without projecting
+     * Active.
+     */
+    fun `clearResetPendingForDelete`(`conversationId`: kotlin.String, `expectedGeneration`: kotlin.Int): kotlin.Boolean
     
     fun `markQuarantined`(`conversationId`: kotlin.String, `reasonTag`: kotlin.String, `sinceMs`: kotlin.Long)
     
@@ -16008,15 +16029,17 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8 {
-        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+    internal object `completeResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8 {
+        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
-                uniffiObj.`clearResetPending`(
+                uniffiObj.`completeResetPending`(
                     FfiConverterString.lift(`conversationId`),
+                    FfiConverterInt.lift(`expectedGeneration`),
+                    FfiConverterString.lift(`expectedNewGroupIdHex`),
                 )
             }
-            val writeReturn = { _: Unit -> Unit }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
             uniffiTraitInterfaceCallWithError(
                 uniffiCallStatus,
                 makeCall,
@@ -16025,7 +16048,25 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 {
+    internal object `clearResetPendingForDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 {
+        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`clearResetPendingForDelete`(
+                    FfiConverterString.lift(`conversationId`),
+                    FfiConverterInt.lift(`expectedGeneration`),
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
+            )
+        }
+    }
+    internal object `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`reasonTag`: RustBuffer.ByValue,`sinceMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16044,7 +16085,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10 {
+    internal object `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16061,7 +16102,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11 {
+    internal object `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16078,7 +16119,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12 {
+    internal object `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16095,7 +16136,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13 {
+    internal object `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16112,7 +16153,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14 {
+    internal object `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15 {
         override fun callback(`uniffiHandle`: Long,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16129,7 +16170,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15 {
+    internal object `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`limit`: Int,`beforeSequence`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16148,7 +16189,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16 {
+    internal object `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17 {
         override fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16165,7 +16206,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17 {
+    internal object `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16183,7 +16224,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18 {
+    internal object `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19 {
         override fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16200,7 +16241,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19 {
+    internal object `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20 {
         override fun callback(`uniffiHandle`: Long,`receipt`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16217,7 +16258,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20 {
+    internal object `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`sinceEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16235,7 +16276,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21 {
+    internal object `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16252,7 +16293,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22 {
+    internal object `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16269,7 +16310,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23 {
+    internal object `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16287,7 +16328,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24 {
+    internal object `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25 {
         override fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16304,7 +16345,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25 {
+    internal object `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26 {
         override fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16321,7 +16362,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26 {
+    internal object `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27 {
         override fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16338,7 +16379,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27 {
+    internal object `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16354,7 +16395,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28 {
+    internal object `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29 {
         override fun callback(`uniffiHandle`: Long,`entry`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16371,7 +16412,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29 {
+    internal object `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16388,7 +16429,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30 {
+    internal object `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31 {
         override fun callback(`uniffiHandle`: Long,`atMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16405,7 +16446,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31 {
+    internal object `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16423,7 +16464,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 {
+    internal object `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16440,7 +16481,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33 {
+    internal object `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16472,7 +16513,8 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
         `setConversationState`,
         `getConversationState`,
         `markResetPending`,
-        `clearResetPending`,
+        `completeResetPending`,
+        `clearResetPendingForDelete`,
         `markQuarantined`,
         `clearQuarantine`,
         `markNeedsRejoin`,
