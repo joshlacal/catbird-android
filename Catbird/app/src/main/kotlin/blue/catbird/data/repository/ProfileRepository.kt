@@ -2,10 +2,8 @@ package blue.catbird.data.repository
 
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.entity.MemberEntity
-import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FeedPost
-import blue.catbird.domain.model.FeedReplyRef
 import blue.catbird.domain.model.FollowPage
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
@@ -99,26 +97,24 @@ class ProfileRepositoryImpl @Inject constructor(
         filter: String?,
         cursor: String?
     ): Result<FeedPage> = runCatching {
-        val params = buildMap {
-            put("actor", actor)
-            put("limit", "30")
-            if (filter != null) put("filter", filter)
-            if (cursor != null) put("cursor", cursor)
-        }
-        val response = atProtoClient.networkService.performRequest<JsonElement>(
-            method = "GET",
-            endpoint = "app.bsky.feed.getAuthorFeed",
-            queryParams = params,
-            headers = mapOf("Accept" to "application/json")
+        val response = atProtoClient.app.bsky.feed.getAuthorFeed(
+            AppBskyFeedGetAuthorFeedParameters(
+                actor = ATIdentifier.parse(actor),
+                limit = 30,
+                cursor = cursor,
+                filter = filter,
+            )
         )
         if (response.responseCode !in 200..299) {
             throw IllegalStateException("getAuthorFeed failed with HTTP ${response.responseCode}")
         }
-        val json = response.data?.jsonObject
+        val data = response.data
             ?: throw IllegalStateException("getAuthorFeed returned null body")
-        val feedCursor = json.stringOrNull("cursor")
-        val posts = json["feed"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject.toFeedPost() }
-        FeedPage(posts = posts, cursor = feedCursor, hasMore = feedCursor != null)
+        FeedPage(
+            posts = mapFeedPage(data.feed),
+            cursor = data.cursor,
+            hasMore = data.cursor != null,
+        )
     }
 
     override suspend fun getActorLikes(
@@ -638,63 +634,6 @@ class ProfileRepositoryImpl @Inject constructor(
             isFollowing = viewer?.stringOrNull("following") != null,
             followUri = viewer?.stringOrNull("following"),
             isFollowedBy = viewer?.stringOrNull("followedBy") != null,
-        )
-    }
-
-    private fun JsonObject.toFeedPost(): FeedPost? {
-        val post = this["post"]?.jsonObject ?: return null
-        val authorObj = post["author"]?.jsonObject ?: return null
-        val record = post["record"]?.jsonObject
-        val viewer = post["viewer"]?.jsonObject
-        val reply = this["reply"]?.jsonObject
-
-        val author = FeedAuthor(
-            did = authorObj.stringOrNull("did") ?: "",
-            handle = authorObj.stringOrNull("handle") ?: "",
-            displayName = authorObj.stringOrNull("displayName"),
-            avatarUrl = authorObj.stringOrNull("avatar"),
-        )
-
-        return FeedPost(
-            uri = post.stringOrNull("uri") ?: return null,
-            cid = post.stringOrNull("cid") ?: return null,
-            author = author,
-            text = record?.stringOrNull("text") ?: "",
-            indexedAt = post.stringOrNull("indexedAt") ?: "",
-            replyCount = post.intOrNull("replyCount") ?: 0,
-            repostCount = post.intOrNull("repostCount") ?: 0,
-            likeCount = post.intOrNull("likeCount") ?: 0,
-            quoteCount = post.intOrNull("quoteCount") ?: 0,
-            isLiked = viewer?.stringOrNull("like") != null,
-            isReposted = viewer?.stringOrNull("repost") != null,
-            isBookmarked = false,
-            likeUri = viewer?.stringOrNull("like"),
-            repostUri = viewer?.stringOrNull("repost"),
-            embed = null,
-            labels = emptyList(),
-            reason = null,
-            reply = if (reply != null) {
-                val parentAuthorObj = reply["parent"]?.jsonObject?.get("author")?.jsonObject
-                val rootAuthorObj = reply["root"]?.jsonObject?.get("author")?.jsonObject
-                FeedReplyRef(
-                    parentAuthor = parentAuthorObj?.let {
-                        FeedAuthor(
-                            did = it.stringOrNull("did") ?: "",
-                            handle = it.stringOrNull("handle") ?: "",
-                            displayName = it.stringOrNull("displayName"),
-                            avatarUrl = it.stringOrNull("avatar"),
-                        )
-                    },
-                    rootAuthor = rootAuthorObj?.let {
-                        FeedAuthor(
-                            did = it.stringOrNull("did") ?: "",
-                            handle = it.stringOrNull("handle") ?: "",
-                            displayName = it.stringOrNull("displayName"),
-                            avatarUrl = it.stringOrNull("avatar"),
-                        )
-                    },
-                )
-            } else null,
         )
     }
 

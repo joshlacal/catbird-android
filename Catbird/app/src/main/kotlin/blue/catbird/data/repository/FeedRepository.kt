@@ -85,23 +85,37 @@ class FeedRepositoryImpl @Inject constructor(
   override fun getCustomFeed(feedUri: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
     emit(FeedState.Loading)
     try {
-      val response = atProtoClient.app.bsky.feed.getFeed(
-        AppBskyFeedGetFeedParameters(
-          feed = ATProtocolURI(feedUri),
-          limit = limit,
-          cursor = cursor,
+      // Saved feeds can be feed generators OR moderation/curation lists; lists
+      // must go through app.bsky.feed.getListFeed (getFeed 400s on list URIs).
+      val isList = feedUri.contains("/app.bsky.graph.list/")
+      val (feed, feedCursor, responseCode) = if (isList) {
+        val response = atProtoClient.app.bsky.feed.getListFeed(
+          AppBskyFeedGetListFeedParameters(
+            list = ATProtocolURI(feedUri),
+            limit = limit,
+            cursor = cursor,
+          )
         )
-      )
-      val data = response.data
-      if (data == null) {
-        emit(FeedState.Error("Failed to load feed (code ${response.responseCode})"))
+        Triple(response.data?.feed, response.data?.cursor, response.responseCode)
+      } else {
+        val response = atProtoClient.app.bsky.feed.getFeed(
+          AppBskyFeedGetFeedParameters(
+            feed = ATProtocolURI(feedUri),
+            limit = limit,
+            cursor = cursor,
+          )
+        )
+        Triple(response.data?.feed, response.data?.cursor, response.responseCode)
+      }
+      if (feed == null) {
+        emit(FeedState.Error("Failed to load feed (code $responseCode)"))
         return@flow
       }
       emit(
         FeedState.Success(
-          posts = mapFeedPage(data.feed),
-          cursor = data.cursor,
-          hasMore = data.cursor != null,
+          posts = mapFeedPage(feed),
+          cursor = feedCursor,
+          hasMore = feedCursor != null,
         )
       )
     } catch (e: Exception) {
@@ -149,9 +163,13 @@ class FeedRepositoryImpl @Inject constructor(
     val data = response.data
       ?: throw IllegalStateException("No data in getPreferences response (code ${response.responseCode})")
 
+    // The "timeline" item is the built-in Following feed — the picker renders
+    // it as a hardcoded row, so surfacing the raw pref item would show its
+    // opaque TID as a feed name.
     val items = data.preferences
       .filterIsInstance<AppBskyActorDefsPreferencesPreferencesUnion.SavedFeedsPrefV2>()
       .flatMap { pref -> pref.value.items }
+      .filter { it.type != "timeline" }
 
     // Hydrate feed generator metadata (displayName, avatar)
     val feedUris = items
@@ -172,15 +190,36 @@ class FeedRepositoryImpl @Inject constructor(
       emptyMap()
     }
 
+    // Hydrate list metadata (name, avatar) — lists aren't feed generators, so
+    // they need per-URI getList calls (saved lists are rare; usually 0-3).
+    val listMap = items
+      .filter { it.type == "list" }
+      .mapNotNull { item ->
+        try {
+          val listResponse = atProtoClient.app.bsky.graph.getList(
+            AppBskyGraphGetListParameters(list = ATProtocolURI(item.value), limit = 1)
+          )
+          listResponse.data?.list?.let { item.value to it }
+        } catch (e: Exception) {
+          Timber.w(e, "Failed to hydrate list %s", item.value)
+          null
+        }
+      }
+      .toMap()
+
     items.map { feed ->
       val gen = generatorMap[feed.value]
+      val list = listMap[feed.value]
       SavedFeed(
         id = feed.id,
         type = feed.type,
         value = feed.value,
         pinned = feed.pinned,
-        displayName = gen?.displayName,
-        avatarUrl = gen?.avatar?.toString(),
+        // Fall back to the record rkey (often readable, e.g. "whats-hot")
+        // rather than null — the picker would otherwise show the pref item's
+        // opaque TID.
+        displayName = gen?.displayName ?: list?.name ?: feed.value.substringAfterLast('/'),
+        avatarUrl = gen?.avatar?.toString() ?: list?.avatar?.toString(),
       )
     }
   }.onFailure { Timber.e(it, "getSavedFeeds failed") }
