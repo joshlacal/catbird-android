@@ -35,6 +35,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Tab
@@ -59,8 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.components.ThreadSliceCard
 import coil.compose.AsyncImage
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -72,34 +75,50 @@ fun ProfileScreen(
     onFollowersClick: (String) -> Unit,
     onFollowingClick: (String) -> Unit,
     onKnownFollowersClick: (String) -> Unit,
+    onReplyToPost: (String) -> Unit,
+    onQuotePost: (String) -> Unit,
     onEditProfile: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    if (uiState.isLoading) {
+    if (uiState.isLoading && uiState.profile == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
 
-    uiState.error?.let { error ->
+    val profile = uiState.profile
+
+    if (profile == null && uiState.error != null) {
         Column(
             Modifier.fillMaxSize().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(error, color = MaterialTheme.colorScheme.error)
+            Text(uiState.error ?: "Unknown error", color = MaterialTheme.colorScheme.error)
         }
         return
     }
 
-    val profile = uiState.profile ?: return
+    if (profile == null) return
 
     val tabs = uiState.tabs
 
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.error) {
+        val error = uiState.error
+        if (error != null) {
+            snackbarHostState.showSnackbar(
+                message = error,
+                duration = androidx.compose.material3.SnackbarDuration.Short,
+            )
+            viewModel.clearError()
+        }
+    }
 
     // Infinite scroll
     LaunchedEffect(listState) {
@@ -111,7 +130,15 @@ fun ProfileScreen(
             }
     }
 
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { paddingValues ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
         // Banner + floating back button + avatar overlap
         item(key = "header") {
             Box {
@@ -336,10 +363,21 @@ fun ProfileScreen(
             }
             val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
             val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
-            PostCard(
-                post = cardData,
+            // ThreadSliceCard (not bare PostCard) so reposts get their
+            // "Reposted by …" header and replies keep their thread context —
+            // same rendering path as the home feed.
+            ThreadSliceCard(
+                post = post,
+                cardData = cardData,
                 onPostClick = handlePostClick,
                 onAuthorClick = handleAuthorClick,
+                onLikeClick = { viewModel.toggleLike(post.uri) },
+                onRepostClick = { viewModel.toggleRepost(post.uri) },
+                onReplyClick = { onReplyToPost(post.uri) },
+                onQuoteClick = { onQuotePost(post.uri) },
+                onContextPostClick = onPostClick,
+                onViewFullThread = onPostClick,
+                onQuotePostClick = onPostClick,
             )
         }
 
@@ -371,7 +409,7 @@ fun ProfileScreen(
             }
         }
     }
-
+}
 }
 
 @Composable

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -16,6 +17,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,10 +66,17 @@ fun FeedScreen(
     onOpenDeviceManagement: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {},
     onDiscoverFeeds: () -> Unit = {},
+    onNewPost: () -> Unit = {},
+    scrollToTopSignal: Int = 0,
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // enterAlways (not exitUntilCollapsed): the PullToRefreshBox below sits
+    // between the list and this behavior in the nested-scroll chain and
+    // consumes the post-scroll deltas exitUntilCollapsed needs to re-expand,
+    // leaving the bar permanently collapsed after the first scroll. enterAlways
+    // re-expands in the pre-scroll phase, which runs before pull-to-refresh.
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -84,6 +93,15 @@ fun FeedScreen(
                 message = error,
                 duration = SnackbarDuration.Short,
             )
+        }
+    }
+
+    // Home tab re-tap while already at the feed root: jump back to the top
+    // and restore the app bar.
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            scrollBehavior.state.heightOffset = 0f
+            listState.animateScrollToItem(0)
         }
     }
 
@@ -204,6 +222,14 @@ fun FeedScreen(
                     },
                     scrollBehavior = scrollBehavior,
                 )
+            },
+            floatingActionButton = {
+                FloatingActionButton(onClick = onNewPost) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "New post",
+                    )
+                }
             },
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         ) { padding ->

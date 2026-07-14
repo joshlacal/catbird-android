@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -46,6 +48,13 @@ import blue.catbird.feature.lists.ListsScreen
 import blue.catbird.feature.lists.ListDetailScreen
 import blue.catbird.feature.bookmarks.BookmarksScreen
 
+/**
+ * SavedStateHandle key on the [Routes.HOME] back-stack entry. CatbirdScaffold
+ * bumps the Int value when the Home tab is re-tapped at the feed root;
+ * FeedScreen reacts by scrolling to the top.
+ */
+const val SCROLL_TO_TOP_KEY = "scrollToTop"
+
 @Composable
 fun CatbirdNavHost(
     navController: NavHostController,
@@ -59,8 +68,16 @@ fun CatbirdNavHost(
         modifier = modifier,
     ) {
         // Tab roots
-        composable(Routes.HOME) {
+        composable(Routes.HOME) { entry ->
+            // Bumped by CatbirdScaffold when Home is re-tapped at the feed root.
+            val scrollToTopSignal by entry.savedStateHandle
+                .getStateFlow(SCROLL_TO_TOP_KEY, 0)
+                .collectAsStateWithLifecycle()
             FeedScreen(
+                scrollToTopSignal = scrollToTopSignal,
+                onNewPost = {
+                    navController.navigate(Routes.composer())
+                },
                 onPostClick = { uri ->
                     navController.navigate(Routes.thread(uri))
                 },
@@ -157,6 +174,12 @@ fun CatbirdNavHost(
                 onFollowingClick = { did -> navController.navigate(Routes.profileFollowing(did)) },
                 onKnownFollowersClick = { did -> navController.navigate(Routes.profileKnownFollowers(did)) },
                 onEditProfile = { navController.navigate(Routes.EDIT_PROFILE) },
+                onReplyToPost = { uri ->
+                    navController.navigate(Routes.composer(replyToUri = uri))
+                },
+                onQuotePost = { uri ->
+                    navController.navigate(Routes.composer(quoteUri = uri))
+                },
             )
         }
 
@@ -410,6 +433,12 @@ fun CatbirdNavHost(
                 },
                 onAuthorClick = { did ->
                     navController.navigate(Routes.profile(did))
+                },
+                onReplyToPost = { uri ->
+                    navController.navigate(Routes.composer(replyToUri = uri))
+                },
+                onQuotePost = { uri ->
+                    navController.navigate(Routes.composer(quoteUri = uri))
                 },
             )
         }
