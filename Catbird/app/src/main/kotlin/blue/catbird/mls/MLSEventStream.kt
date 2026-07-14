@@ -1,5 +1,6 @@
 package blue.catbird.mls
 
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.ReactionDao
 import blue.catbird.data.local.db.entity.ReactionEntity
@@ -68,6 +69,7 @@ class MLSEventStream @Inject constructor(
     private val reactionDao: ReactionDao,
     private val syncEngine: MLSSyncEngine,
     private val mlsClient: MLSClient,
+    private val sessionManager: SessionManager,
 ) {
     companion object {
         /** Starting reconnect delay after a stream failure. */
@@ -165,12 +167,8 @@ class MLSEventStream @Inject constructor(
                 "newGroupId=${payload.newGroupId.take(16)}… " +
                 "gen=${payload.resetGeneration} — flagging reset_pending",
         )
-        conversationDao.setResetPending(
-            conversationID = payload.convoId,
-            resetPending = true,
-            pendingNewGroupId = payload.newGroupId,
-            pendingResetGeneration = payload.resetGeneration,
-        )
+        val tenantDid = requireEventTenant(payload.convoId)
+        persistResetAuthority(tenantDid, payload.convoId, payload.newGroupId, payload.resetGeneration)
     }
 
     /**
@@ -192,7 +190,7 @@ class MLSEventStream @Inject constructor(
      *    serializes the winner; race losers see HTTP 409 `AlreadyBootstrapped`
      *    and drop their pre-bootstrap MLS state cleanly.
      *
-     * 2. `conversationDao.setResetPending(...)` — writes the same flag into
+     * 2. the tenant-bound reset-authority CAS writes the same tuple into
      *    Room so [MLSRecoveryManager.runDeferredRecovery] picks up the row
      *    and drives the actual recovery via `orchestrator.handleGroupReset`
      *    on the next sync cycle. Without this DAO write the Rust state would
@@ -216,6 +214,9 @@ class MLSEventStream @Inject constructor(
      * triggers a sync.
      */
     internal suspend fun handleResetRequestedEvent(payload: MlsChatResetRequestedEvent) {
+        // Authorize before any Rust mutation and carry the same tenant through
+        // the later Room CAS. A stale event must not touch either state store.
+        val tenantDid = requireEventTenant(payload.convoId)
         // Resolve the candidate group id ONCE so the FFI bridge call and the
         // Room write agree on the bootstrap target. If the server supplied
         // `expectedNewMlsGroupId`, use it. Otherwise mint a fresh client-side
@@ -287,12 +288,45 @@ class MLSEventStream @Inject constructor(
         //    sees the row on the next sync tick. We always write a non-null
         //    pendingNewGroupId — never null — so MLSRecoveryManager doesn't
         //    fall back to the OLD groupId.
-        conversationDao.setResetPending(
-            conversationID = payload.convoId,
-            resetPending = true,
-            pendingNewGroupId = candidateGroupIdHex,
-            pendingResetGeneration = payload.generation,
+        persistResetAuthority(tenantDid, payload.convoId, candidateGroupIdHex, payload.generation)
+    }
+
+    private suspend fun requireEventTenant(conversationId: String): String {
+        val tenantDid = sessionManager.getSession()?.did
+            ?: error("reset event has no authenticated tenant")
+        check(conversationDao.getConversationForUser(conversationId, tenantDid) != null) {
+            "reset conversation is not available"
+        }
+        return tenantDid
+    }
+
+    /** Commit the same complete, tenant-bound tuple used by the UniFFI callback. */
+    private suspend fun persistResetAuthority(
+        tenantDid: String,
+        conversationId: String,
+        newGroupIdHex: String,
+        generation: Int,
+    ) {
+        require(generation >= 0) { "reset generation cannot be negative" }
+        require(newGroupIdHex.isNotEmpty() && newGroupIdHex.length % 2 == 0 &&
+            newGroupIdHex.all { it in '0'..'9' || it in 'a'..'f' }
+        ) { "reset group id must be canonical lowercase hex" }
+        val notifiedAtMs = System.currentTimeMillis()
+        val updated = conversationDao.setResetPendingForUser(
+            conversationID = conversationId,
+            userDID = tenantDid,
+            pendingNewGroupId = newGroupIdHex,
+            pendingResetGeneration = generation,
+            pendingResetNotifiedAtMs = notifiedAtMs,
         )
+        if (updated != 1) {
+            val raced = conversationDao.getConversationForUser(conversationId, tenantDid)
+            val accepted = raced != null &&
+                raced.resetPending && raced.needsRejoin &&
+                raced.pendingResetGeneration == generation &&
+                raced.pendingNewGroupId == newGroupIdHex
+            check(accepted) { "reset authority changed during event persistence" }
+        }
     }
 
     /**

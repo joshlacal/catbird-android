@@ -147,12 +147,12 @@ class MLSRecoveryManager @Inject constructor(
                         resetGeneration,
                     )
                 }
-                conversationDao.clearResetPendingAt(
-                    conversationID = conversation.conversationID,
-                    generation = resetGeneration,
-                )
-                conversationDao.markNeedsRejoin(conversation.conversationID, false)
-                conversationDao.setRejoinAttempts(conversation.conversationID, 0)
+                // The Rust recovery path synchronously calls the platform
+                // `completeResetPending` callback. That exact generation +
+                // target CAS is the sole authority for mapping projection,
+                // reset cleanup, and rejoin cleanup. A second unbound Room
+                // clear here could erase a newer reset that arrived after the
+                // FFI call completed.
                 // Successful join: clear any in-flight 429 retry budget for
                 // this convo so a future rate-limit gets the full retry cap
                 // again. Mirrors the Rust orchestrator clearing
@@ -401,17 +401,8 @@ class MLSRecoveryManager @Inject constructor(
                     orchestrator.handleGroupReset(convoId, newGroupIdHex, resetGeneration)
                 }
                 // Success: clear the retry budget and let the next sync tick
-                // observe the cleared resetPending state.
+                // observe the exact-CAS state committed by the Rust callback.
                 externalCommitRetryCount.remove(convoId)
-                // Also clear the local Room flag so the sync loop doesn't
-                // immediately reattempt — matches the success branch of
-                // runDeferredRecovery.
-                conversationDao.clearResetPendingAt(
-                    conversationID = convoId,
-                    generation = resetGeneration,
-                )
-                conversationDao.markNeedsRejoin(convoId, false)
-                conversationDao.setRejoinAttempts(convoId, 0)
                 lastRejoinAttemptTime = System.currentTimeMillis()
                 Timber.i(
                     "scheduleExternalCommitRetry($convoId): retry succeeded on attempt $attempt",

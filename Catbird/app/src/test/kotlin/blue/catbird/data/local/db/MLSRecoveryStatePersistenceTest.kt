@@ -42,11 +42,12 @@ class MLSRecoveryStatePersistenceTest {
         db.conversationDao().insertConversation(conversation())
         db.conversationDao().markNeedsRejoin("convo-1", true, Date(100L))
         db.conversationDao().setUnrecoverableLocal("convo-1", true, Date(200L))
-        db.conversationDao().setResetPending(
+        db.conversationDao().setResetPendingForUser(
             conversationID = "convo-1",
-            resetPending = true,
+            userDID = "did:plc:test",
             pendingNewGroupId = "deadbeef".repeat(8),
             pendingResetGeneration = 7,
+            pendingResetNotifiedAtMs = 300L,
             updatedAt = Date(300L),
         )
         db.conversationDao().setRejoinAttempts("convo-1", 2, Date(400L))
@@ -55,7 +56,7 @@ class MLSRecoveryStatePersistenceTest {
 
         val restored = db.conversationDao().getConversation("convo-1")!!
         assertTrue(restored.needsRejoin)
-        assertTrue(restored.unrecoverableLocal)
+        assertFalse(restored.unrecoverableLocal)
         assertTrue(restored.resetPending)
         assertEquals("deadbeef".repeat(8), restored.pendingNewGroupId)
         assertEquals(7, restored.pendingResetGeneration)
@@ -63,27 +64,66 @@ class MLSRecoveryStatePersistenceTest {
     }
 
     @Test
-    fun `markHealthy clears durable recovery flags`() = runTest {
-        db.conversationDao().insertConversation(
-            conversation(
-                needsRejoin = true,
-                resetPending = true,
-                unrecoverableLocal = true,
-                rejoinAttempts = 3,
-                pendingNewGroupId = "cafebabe".repeat(8),
-                pendingResetGeneration = 4,
+    fun `out of order reset authority cannot overwrite newer generation across reopen`() = runTest {
+        db.conversationDao().insertConversation(conversation())
+        assertEquals(
+            1,
+            db.conversationDao().setResetPendingForUser(
+                "convo-1", "did:plc:test", "2222", 2, 200L, Date(200L),
+            ),
+        )
+        assertEquals(
+            0,
+            db.conversationDao().setResetPendingForUser(
+                "convo-1", "did:plc:test", "1111", 1, 100L, Date(300L),
             ),
         )
 
-        db.conversationDao().markHealthy("convo-1", Date(500L))
-
+        reopenDb()
         val restored = db.conversationDao().getConversation("convo-1")!!
-        assertFalse(restored.needsRejoin)
-        assertFalse(restored.unrecoverableLocal)
-        assertFalse(restored.resetPending)
-        assertEquals(null, restored.pendingNewGroupId)
-        assertEquals(null, restored.pendingResetGeneration)
-        assertEquals(0, restored.rejoinAttempts)
+        assertEquals(2, restored.pendingResetGeneration)
+        assertEquals(2, restored.lastKnownResetGeneration)
+        assertEquals("2222", restored.pendingNewGroupId)
+        assertTrue(restored.resetPending)
+        assertTrue(restored.needsRejoin)
+        assertEquals("reset_pending", restored.orchestratorState)
+    }
+
+    @Test
+    fun `server mapping CAS cannot cross a concurrent reset or equal generation conflict`() = runTest {
+        db.conversationDao().insertConversation(conversation())
+        val snapshot = db.conversationDao().getConversation("convo-1")!!
+        assertEquals(
+            1,
+            db.conversationDao().setResetPendingForUser(
+                "convo-1", "did:plc:test", "1111", 1, 100L, Date(100L),
+            ),
+        )
+
+        assertEquals(
+            0,
+            db.conversationDao().updateConversationServerFieldsIfAuthorityUnchanged(
+                "convo-1", "did:plc:test", snapshot.groupId, byteArrayOf(0x11), 0,
+                9, null, null, Date(200L), null, null,
+            ),
+        )
+        assertTrue(db.conversationDao().getConversation("convo-1")!!.groupId.contentEquals(snapshot.groupId))
+
+        assertEquals(
+            1,
+            db.conversationDao().completeResetPendingForUser(
+                "convo-1", "did:plc:test", 1, "1111", byteArrayOf(0x11), Date(300L),
+            ),
+        )
+        val completed = db.conversationDao().getConversation("convo-1")!!
+        assertEquals(
+            0,
+            db.conversationDao().updateConversationServerFieldsIfAuthorityUnchanged(
+                "convo-1", "did:plc:test", completed.groupId, byteArrayOf(0x22), 1,
+                10, null, null, Date(400L), null, null,
+            ),
+        )
+        assertTrue(db.conversationDao().getConversation("convo-1")!!.groupId.contentEquals(byteArrayOf(0x11)))
     }
 
     private fun reopenDb() {

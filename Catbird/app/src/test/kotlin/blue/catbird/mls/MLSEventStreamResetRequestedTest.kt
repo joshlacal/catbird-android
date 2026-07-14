@@ -1,10 +1,14 @@
 package blue.catbird.mls
 
 import blue.catbird.data.local.db.dao.ConversationDao
+import blue.catbird.data.auth.SessionData
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.dao.ReactionDao
+import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.MlsChatResetRequestedEvent
 import io.mockk.coVerify
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -45,10 +49,49 @@ class MLSEventStreamResetRequestedTest {
     /** UUIDv4-style 32-hex-char id (no hyphens), all lowercase. */
     private val candidateRegex = Regex("^[0-9a-f]{32}$")
 
+    private fun conversation(id: String) = ConversationEntity(
+        conversationID = id,
+        currentUserDID = "did:plc:test",
+        groupId = byteArrayOf(1),
+        epoch = 1,
+        createdAt = Date(0),
+        updatedAt = Date(0),
+    )
+
+    private fun sessionManager() = mockk<SessionManager> {
+        every { getSession() } returns SessionData(
+            "did:plc:test", "access", "refresh", null, null, null,
+        )
+    }
+
+    @Test
+    fun `unowned reset request performs no Rust mutation`() = runTest {
+        val convoDao = mockk<ConversationDao>(relaxed = true)
+        coEvery { convoDao.getConversationForUser("victim-convo", "did:plc:test") } returns null
+        val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
+        val mlsClient = mockk<MLSClient>()
+        every { mlsClient.getOrchestrator() } returns orchestrator
+        val stream = MLSEventStream(
+            mockk(relaxed = true), convoDao, mockk(relaxed = true), mockk(relaxed = true),
+            mlsClient, sessionManager(),
+        )
+        val event = MlsChatResetRequestedEvent(
+            "cursor", "victim-convo", "session", 9, "quorum_vote", "event",
+            "aabb", null, null,
+        )
+
+        val error = runCatching { stream.handleResetRequestedEvent(event) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        verify(exactly = 0) { orchestrator.recordResetRequested(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { convoDao.setResetPendingForUser(any(), any(), any(), any(), any(), any()) }
+    }
+
     @Test
     fun `resetRequestedEvent without server group id mints same candidate for FFI and Room`() =
         runTest {
             val convoDao = mockk<ConversationDao>(relaxed = true)
+            coEvery { convoDao.getConversationForUser("test-convo-id", "did:plc:test") } returns conversation("test-convo-id")
+            coEvery { convoDao.setResetPendingForUser(any(), any(), any(), any(), any(), any()) } returns 1
             val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
             val mlsClient = mockk<MLSClient>()
             every { mlsClient.getOrchestrator() } returns orchestrator
@@ -59,6 +102,7 @@ class MLSEventStreamResetRequestedTest {
                 reactionDao = mockk<ReactionDao>(relaxed = true),
                 syncEngine = mockk<MLSSyncEngine>(relaxed = true),
                 mlsClient = mlsClient,
+                sessionManager = sessionManager(),
             )
 
             val event = MlsChatResetRequestedEvent(
@@ -75,11 +119,9 @@ class MLSEventStreamResetRequestedTest {
 
             // Capture the id passed through both call sites so we can assert
             // they're (a) shaped like a 32-lowercase-hex UUIDv4 and (b) equal.
-            // mockk's `capture()` requires `T : Any`, which bars nullable
-            // generics — so capture into MutableList<String?> via `captureNullable`
-            // helpers that mockk routes through the same machinery.
+            // The FFI argument is nullable, while the durable DAO tuple is not.
             val ffiCaptures = mutableListOf<String?>()
-            val daoCaptures = mutableListOf<String?>()
+            val daoCaptures = mutableListOf<String>()
 
             stream.handleResetRequestedEvent(event)
 
@@ -98,11 +140,12 @@ class MLSEventStreamResetRequestedTest {
             // 2. Room flag is set with the SAME candidate id (so
             //    MLSRecoveryManager doesn't fall back to the OLD groupId).
             coVerify {
-                convoDao.setResetPending(
+                convoDao.setResetPendingForUser(
                     conversationID = "test-convo-id",
-                    resetPending = true,
-                    pendingNewGroupId = captureNullable(daoCaptures),
+                    userDID = "did:plc:test",
+                    pendingNewGroupId = capture(daoCaptures),
                     pendingResetGeneration = 7,
+                    pendingResetNotifiedAtMs = any(),
                     updatedAt = any<Date>(),
                 )
             }
@@ -131,6 +174,8 @@ class MLSEventStreamResetRequestedTest {
     fun `resetRequestedEvent forwards server-supplied expectedNewMlsGroupId without minting`() =
         runTest {
             val convoDao = mockk<ConversationDao>(relaxed = true)
+            coEvery { convoDao.getConversationForUser("convo-with-server-id", "did:plc:test") } returns conversation("convo-with-server-id")
+            coEvery { convoDao.setResetPendingForUser(any(), any(), any(), any(), any(), any()) } returns 1
             val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
             val mlsClient = mockk<MLSClient>()
             every { mlsClient.getOrchestrator() } returns orchestrator
@@ -141,6 +186,7 @@ class MLSEventStreamResetRequestedTest {
                 reactionDao = mockk<ReactionDao>(relaxed = true),
                 syncEngine = mockk<MLSSyncEngine>(relaxed = true),
                 mlsClient = mlsClient,
+                sessionManager = sessionManager(),
             )
 
             val event = MlsChatResetRequestedEvent(
@@ -169,11 +215,12 @@ class MLSEventStreamResetRequestedTest {
             }
 
             coVerify {
-                convoDao.setResetPending(
+                convoDao.setResetPendingForUser(
                     conversationID = "convo-with-server-id",
-                    resetPending = true,
+                    userDID = "did:plc:test",
                     pendingNewGroupId = "abcdef0123456789abcdef0123456789",
                     pendingResetGeneration = 11,
+                    pendingResetNotifiedAtMs = any(),
                     updatedAt = any<Date>(),
                 )
             }

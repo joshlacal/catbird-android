@@ -148,13 +148,6 @@ class MLSRecoveryManagerTest {
             7,
             genSlot.captured,
         )
-        coVerify {
-            dao.clearResetPendingAt(
-                conversationID = "convo-1",
-                generation = 7,
-                updatedAt = any<Date>(),
-            )
-        }
     }
 
     @Test
@@ -221,13 +214,6 @@ class MLSRecoveryManagerTest {
             mgr.runDeferredRecovery()
 
             assertEquals("initial recovery attempt should run once", 1, attempts)
-            coVerify(exactly = 0) {
-                dao.clearResetPendingAt(
-                    conversationID = any(),
-                    generation = any(),
-                    updatedAt = any<Date>(),
-                )
-            }
 
             advanceTimeBy(10_000)
             runCurrent()
@@ -237,13 +223,6 @@ class MLSRecoveryManagerTest {
                 2,
                 attempts,
             )
-            coVerify {
-                dao.clearResetPendingAt(
-                    conversationID = "convo-1",
-                    generation = 9,
-                    updatedAt = any<Date>(),
-                )
-            }
         }
 
     @Test
@@ -273,13 +252,6 @@ class MLSRecoveryManagerTest {
             mgr.runDeferredRecovery()
 
             assertEquals("initial recovery attempt should run once", 1, attempts)
-            coVerify(exactly = 0) {
-                dao.clearResetPendingAt(
-                    conversationID = any(),
-                    generation = any(),
-                    updatedAt = any<Date>(),
-                )
-            }
 
             advanceTimeBy(10_000)
             runCurrent()
@@ -289,13 +261,6 @@ class MLSRecoveryManagerTest {
                 2,
                 attempts,
             )
-            coVerify {
-                dao.clearResetPendingAt(
-                    conversationID = "convo-1",
-                    generation = 10,
-                    updatedAt = any<Date>(),
-                )
-            }
         }
 
     @Test
@@ -324,13 +289,6 @@ class MLSRecoveryManagerTest {
 
         verify(exactly = 5) {
             orchestrator.handleGroupReset("convo-1", newGroupIdHex, 12)
-        }
-        coVerify(exactly = 0) {
-            dao.clearResetPendingAt(
-                conversationID = any(),
-                generation = any(),
-                updatedAt = any<Date>(),
-            )
         }
     }
 }
