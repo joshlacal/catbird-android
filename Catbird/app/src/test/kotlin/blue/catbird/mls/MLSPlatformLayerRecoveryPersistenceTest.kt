@@ -15,6 +15,8 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.mockk
 import io.mockk.every
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -226,9 +228,11 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `reset and quarantine state tags fail closed until required metadata is persisted`() = runTest {
+    fun `reset tag remains uncommitted while quarantine tag fails closed`() = runTest {
         insertConversation(id = "convo-reset")
         insertConversation(id = "convo-quarantine")
+
+        offMain { layer.setConversationState("convo-reset", "fork_detected") }
 
         offMain {
             layer.setConversationState("convo-reset", "reset_pending")
@@ -236,33 +240,188 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         }
         layer = newLayer()
 
-        storageFailure { layer.getConversationState("convo-reset") }
+        assertEquals(
+            "fork_detected",
+            offMain { layer.getConversationState("convo-reset") }!!.state,
+        )
         storageFailure { layer.getConversationState("convo-quarantine") }
     }
 
     @Test
-    fun `new coarse state write cannot hydrate stale reset or quarantine metadata`() = runTest {
+    fun `coarse reset tag cannot replace committed payload`() = runTest {
         insertConversation(id = "convo-reset")
-        insertConversation(id = "convo-quarantine")
         offMain {
-            layer.markResetPending("convo-reset", "old-reset", 1, 11L)
-            layer.markQuarantined("convo-quarantine", "peer_bad_commit", 12L)
+            layer.markResetPending("convo-reset", "aabbcc", 1, 11L)
             layer.setConversationState("convo-reset", "reset_pending")
-            layer.setConversationState("convo-quarantine", "quarantined")
         }
 
-        storageFailure { layer.getConversationState("convo-reset") }
-        storageFailure { layer.getConversationState("convo-quarantine") }
+        layer = newLayer()
+        val reset = offMain { layer.getConversationState("convo-reset") }!!
+        assertEquals("reset_pending", reset.state)
+        assertEquals("aabbcc", reset.newGroupId)
+        assertEquals(1, reset.resetGeneration)
+        assertEquals(11L, reset.notifiedAtMs)
+    }
 
+    @Test
+    fun `tag-only reset rollback preserves prior state across restart`() = runTest {
+        insertConversation()
         offMain {
-            layer.markResetPending("convo-reset", "new-reset", 2, 21L)
-            layer.markQuarantined("convo-quarantine", "multi_peer_bad_commits", 22L)
+            layer.setConversationState("convo-1", "fork_detected")
+            layer.setConversationState("convo-1", "reset_pending")
+            layer.clearResetPending("convo-1")
         }
-        assertEquals("new-reset", offMain { layer.getConversationState("convo-reset") }!!.newGroupId)
+
+        layer = newLayer()
         assertEquals(
-            "multi_peer_bad_commits",
-            offMain { layer.getConversationState("convo-quarantine") }!!.quarantineReason,
+            "fork_detected",
+            offMain { layer.getConversationState("convo-1") }!!.state,
         )
+    }
+
+    @Test
+    fun `malformed reset callback payload is rejected without changing prior state`() = runTest {
+        insertConversation()
+        offMain { layer.setConversationState("convo-1", "fork_detected") }
+
+        listOf(
+            Triple("", 1, 1L),
+            Triple("abc", 1, 1L),
+            Triple("not-hex", 1, 1L),
+            Triple("aabb", -1, 1L),
+            Triple("aabb", 1, -1L),
+        ).forEach { (newGroupId, generation, notifiedAtMs) ->
+            storageFailure {
+                layer.markResetPending(
+                    "convo-1",
+                    newGroupId,
+                    generation,
+                    notifiedAtMs,
+                )
+            }
+        }
+
+        layer = newLayer()
+        assertEquals(
+            "fork_detected",
+            offMain { layer.getConversationState("convo-1") }!!.state,
+        )
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertFalse(row.resetPending)
+        assertNull(row.pendingNewGroupId)
+        assertNull(row.pendingResetGeneration)
+        assertNull(row.pendingResetNotifiedAtMs)
+    }
+
+    @Test
+    fun `stale reset callback cannot replace newer committed generation after restart`() = runTest {
+        insertConversation()
+        offMain {
+            layer.markResetPending("convo-1", "2222", 2, 200L)
+            layer.markResetPending("convo-1", "1111", 1, 100L)
+        }
+
+        layer = newLayer()
+        val reset = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", reset.state)
+        assertEquals("2222", reset.newGroupId)
+        assertEquals(2, reset.resetGeneration)
+        assertEquals(200L, reset.notifiedAtMs)
+    }
+
+    @Test
+    fun `concurrent reset callbacks commit the highest generation across layer instances`() = runTest {
+        val secondLayer = newLayer()
+        repeat(20) { index ->
+            val conversationId = "convo-race-$index"
+            insertConversation(id = conversationId)
+            listOf(
+                async(Dispatchers.Default) {
+                    layer.markResetPending(conversationId, "1111", 1, 100L)
+                },
+                async(Dispatchers.Default) {
+                    secondLayer.markResetPending(conversationId, "2222", 2, 200L)
+                },
+            ).awaitAll()
+        }
+
+        layer = newLayer()
+        repeat(20) { index ->
+            val reset = offMain {
+                layer.getConversationState("convo-race-$index")
+            }!!
+            assertEquals(2, reset.resetGeneration)
+            assertEquals("2222", reset.newGroupId)
+        }
+    }
+
+    @Test
+    fun `delayed generation one clear cannot erase generation two from another layer`() = runTest {
+        insertConversation()
+        val generationOneLayer = layer
+        val generationTwoLayer = newLayer()
+
+        offMain { generationOneLayer.markResetPending("convo-1", "1111", 1, 100L) }
+        offMain { generationTwoLayer.markResetPending("convo-1", "2222", 2, 200L) }
+        offMain { generationOneLayer.clearResetPending("convo-1") }
+
+        layer = newLayer()
+        val reset = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", reset.state)
+        assertEquals("2222", reset.newGroupId)
+        assertEquals(2, reset.resetGeneration)
+        assertEquals(200L, reset.notifiedAtMs)
+    }
+
+    @Test
+    fun `stale active tag cannot erase a committed reset from another layer`() = runTest {
+        insertConversation()
+        val staleLayer = layer
+        val resetLayer = newLayer()
+
+        offMain { resetLayer.markResetPending("convo-1", "2222", 2, 200L) }
+        offMain { staleLayer.setConversationState("convo-1", "active") }
+
+        layer = newLayer()
+        val reset = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", reset.state)
+        assertEquals(2, reset.resetGeneration)
+        assertEquals("2222", reset.newGroupId)
+    }
+
+    @Test
+    fun `equal generation with conflicting notification time fails closed`() = runTest {
+        insertConversation()
+        val conflictingLayer = newLayer()
+        offMain { layer.markResetPending("convo-1", "2222", 2, 200L) }
+
+        storageFailure {
+            conflictingLayer.markResetPending("convo-1", "2222", 2, 201L)
+        }
+
+        layer = newLayer()
+        val reset = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals(200L, reset.notifiedAtMs)
+    }
+
+    @Test
+    fun `partial persisted reset is rejected before a newer mark can replace it`() = runTest {
+        insertConversation(
+            resetPending = true,
+            pendingGroup = "2222",
+            pendingGeneration = 2,
+            notifiedAtMs = null,
+        )
+
+        storageFailure {
+            layer.markResetPending("convo-1", "3333", 3, 300L)
+        }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertTrue(row.resetPending)
+        assertEquals("2222", row.pendingNewGroupId)
+        assertEquals(2, row.pendingResetGeneration)
+        assertNull(row.pendingResetNotifiedAtMs)
     }
 
     @Test
