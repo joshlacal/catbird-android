@@ -1812,8 +1812,6 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
 
 
 
-
-
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -2170,8 +2168,6 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_shutdown(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    fun uniffi_catbird_mls_fn_method_orchestratorbridge_sign_device_auth_challenge(`ptr`: Pointer,`challenge`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_stage_commit(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_startup_reconcile(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -2697,8 +2693,6 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_set_store_control_messages(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_shutdown(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_sign_device_auth_challenge(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_stage_commit(
     ): Short
@@ -3424,9 +3418,6 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_shutdown() != 64932.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_sign_device_auth_challenge() != 36742.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_stage_commit() != 32523.toShort()) {
@@ -7970,17 +7961,6 @@ public interface OrchestratorBridgeInterface {
     fun `shutdown`()
     
     /**
-     * Sign a server-issued device-authentication challenge with the
-     * initialized user's persistent MLS identity key.
-     *
-     * The caller cannot select an identity or access key material. The
-     * signature is bound to the user DID owned by this orchestrator's active
-     * lifecycle, and is therefore refused before initialization or after
-     * shutdown.
-     */
-    fun `signDeviceAuthChallenge`(`challenge`: kotlin.ByteArray): kotlin.ByteArray
-    
-    /**
      * Stage a commit without sending or merging it. Returns a plan; call
      * [`confirm_commit`](Self::confirm_commit) on DS success or
      * [`discard_pending`](Self::discard_pending) on failure.
@@ -9065,28 +9045,6 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
 }
     }
     
-    
-
-    
-    /**
-     * Sign a server-issued device-authentication challenge with the
-     * initialized user's persistent MLS identity key.
-     *
-     * The caller cannot select an identity or access key material. The
-     * signature is bound to the user DID owned by this orchestrator's active
-     * lifecycle, and is therefore refused before initialization or after
-     * shutdown.
-     */
-    @Throws(OrchestratorBridgeException::class)override fun `signDeviceAuthChallenge`(`challenge`: kotlin.ByteArray): kotlin.ByteArray {
-            return FfiConverterByteArray.lift(
-    callWithPointer {
-    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
-    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_sign_device_auth_challenge(
-        it, FfiConverterByteArray.lower(`challenge`),_status)
-}
-    }
-    )
-    }
     
 
     
