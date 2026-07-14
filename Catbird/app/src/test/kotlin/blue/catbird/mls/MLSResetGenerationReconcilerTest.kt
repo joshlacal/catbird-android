@@ -34,8 +34,6 @@ class MLSResetGenerationReconcilerTest {
 
         if (serverResetGeneration > existing.lastKnownResetGeneration) {
             flaggedResetPending = true
-        }
-        if (serverResetGeneration != existing.lastKnownResetGeneration) {
             persistedGeneration = serverResetGeneration
         }
 
@@ -45,7 +43,11 @@ class MLSResetGenerationReconcilerTest {
     private data class BranchOutcome(
         val flaggedResetPending: Boolean,
         val persistedGeneration: Int?,
-    )
+    ) {
+        fun preservesPredecessorMapping(existing: ConversationEntity, serverGeneration: Int) =
+            flaggedResetPending || existing.resetPending ||
+                serverGeneration < existing.lastKnownResetGeneration
+    }
 
     private fun convo(gen: Int, resetPending: Boolean = false) = ConversationEntity(
         conversationID = "convo1",
@@ -72,6 +74,7 @@ class MLSResetGenerationReconcilerTest {
             1,
             out.persistedGeneration,
         )
+        assertTrue(out.preservesPredecessorMapping(existing, 1))
     }
 
     @Test
@@ -98,18 +101,16 @@ class MLSResetGenerationReconcilerTest {
     }
 
     @Test
-    fun `server gen lower than local gen (clock skew) does not flag but still rewrites`() = runTest {
+    fun `server gen lower than local high water is ignored`() = runTest {
         // Paranoid branch: if the server somehow reported a lower generation
         // than we have (replication lag, bug), we should not flag RESET_PENDING
-        // — but we should overwrite lastKnownResetGeneration to whatever server
-        // says so the comparison resumes making sense once the server catches up.
-        // Current policy: only flag when strictly greater, but still persist
-        // any delta. The test pins the invariant.
+        // and must never roll back the durable anti-replay high-water.
         val existing = convo(gen = 5)
         val out = applyResetGenerationBranch(existing, serverResetGeneration = 4)
 
         assertFalse("never flag on downward deltas", out.flaggedResetPending)
-        assertEquals(4, out.persistedGeneration)
+        assertEquals(null, out.persistedGeneration)
+        assertTrue(out.preservesPredecessorMapping(existing, 4))
     }
 
     @Test

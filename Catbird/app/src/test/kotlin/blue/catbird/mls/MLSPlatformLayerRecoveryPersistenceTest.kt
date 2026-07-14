@@ -22,6 +22,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -151,7 +152,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `restart hydrates lowercase quarantine before reset and clear reveals exact reset`() = runTest {
+    fun `restart hydrates lowercase quarantine before exact reset completion`() = runTest {
         insertConversation(suspectedDids = "did:plc:mallory,did:plc:eve")
         offMain {
             layer.markResetPending("convo-1", "aabbcc", 4, 123_456L)
@@ -178,8 +179,18 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertEquals(4, reset.resetGeneration)
         assertEquals(123_456L, reset.notifiedAtMs)
 
-        offMain { layer.clearResetPending("convo-1") }
+        assertTrue(offMain { layer.needsRejoin("convo-1") })
+        assertArrayEquals(
+            "convo-1".toByteArray(),
+            db.conversationDao().getConversation("convo-1")!!.groupId,
+        )
+        assertTrue(offMain { layer.completeResetPending("convo-1", 4, "aabbcc") })
         assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
+        assertFalse(offMain { layer.needsRejoin("convo-1") })
+        assertArrayEquals(
+            byteArrayOf(0xaa.toByte(), 0xbb.toByte(), 0xcc.toByte()),
+            db.conversationDao().getConversation("convo-1")!!.groupId,
+        )
     }
 
     @Test
@@ -195,6 +206,23 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertEquals("ddeeff", state.newGroupId)
         assertEquals(6, state.resetGeneration)
         assertEquals(66L, state.notifiedAtMs)
+    }
+
+    @Test
+    fun `exact completion is rejected while quarantine overlays the reset`() = runTest {
+        insertConversation()
+        offMain {
+            layer.markResetPending("convo-1", "ddeeff", 6, 66L)
+            layer.markQuarantined("convo-1", "multi_peer_bad_commits", 55L)
+        }
+
+        assertFalse(offMain { layer.completeResetPending("convo-1", 6, "ddeeff") })
+        layer = newLayer()
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertTrue(row.resetPending)
+        assertTrue(row.isQuarantined)
+        assertEquals("quarantined", row.orchestratorState)
+        assertEquals("quarantined", offMain { layer.getConversationState("convo-1") }!!.state)
     }
 
     @Test
@@ -264,12 +292,11 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `tag-only reset rollback preserves prior state across restart`() = runTest {
+    fun `tag-only reset callback preserves prior state across restart`() = runTest {
         insertConversation()
         offMain {
             layer.setConversationState("convo-1", "fork_detected")
             layer.setConversationState("convo-1", "reset_pending")
-            layer.clearResetPending("convo-1")
         }
 
         layer = newLayer()
@@ -356,14 +383,56 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `delayed generation one clear cannot erase generation two from another layer`() = runTest {
+    fun `database reset CAS commits highest generation without platform mutex`() = runTest {
+        repeat(20) { index ->
+            val conversationId = "convo-db-race-$index"
+            insertConversation(id = conversationId)
+            listOf(
+                async(Dispatchers.Default) {
+                    db.conversationDao().setResetPendingForUser(
+                        conversationID = conversationId,
+                        userDID = "did:plc:alice",
+                        pendingNewGroupId = "1111",
+                        pendingResetGeneration = 1,
+                        pendingResetNotifiedAtMs = 100L,
+                    )
+                },
+                async(Dispatchers.Default) {
+                    db.conversationDao().setResetPendingForUser(
+                        conversationID = conversationId,
+                        userDID = "did:plc:alice",
+                        pendingNewGroupId = "2222",
+                        pendingResetGeneration = 2,
+                        pendingResetNotifiedAtMs = 200L,
+                    )
+                },
+            ).awaitAll()
+        }
+
+        repeat(20) { index ->
+            val row = db.conversationDao().getConversation("convo-db-race-$index")!!
+            assertTrue(row.resetPending)
+            assertTrue(row.needsRejoin)
+            assertEquals("reset_pending", row.orchestratorState)
+            assertEquals(2, row.pendingResetGeneration)
+            assertEquals("2222", row.pendingNewGroupId)
+            assertEquals(200L, row.pendingResetNotifiedAtMs)
+        }
+    }
+
+    @Test
+    fun `delayed generation one completion cannot erase generation two from another layer`() = runTest {
         insertConversation()
         val generationOneLayer = layer
         val generationTwoLayer = newLayer()
 
         offMain { generationOneLayer.markResetPending("convo-1", "1111", 1, 100L) }
         offMain { generationTwoLayer.markResetPending("convo-1", "2222", 2, 200L) }
-        offMain { generationOneLayer.clearResetPending("convo-1") }
+        assertFalse(
+            offMain {
+                generationOneLayer.completeResetPending("convo-1", 1, "1111")
+            },
+        )
 
         layer = newLayer()
         val reset = offMain { layer.getConversationState("convo-1") }!!
@@ -371,6 +440,72 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertEquals("2222", reset.newGroupId)
         assertEquals(2, reset.resetGeneration)
         assertEquals(200L, reset.notifiedAtMs)
+    }
+
+    @Test
+    fun `target mismatch cannot complete matching reset generation`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "2222", 2, 200L) }
+
+        assertFalse(offMain { layer.completeResetPending("convo-1", 2, "3333") })
+
+        layer = newLayer()
+        val reset = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", reset.state)
+        assertEquals(2, reset.resetGeneration)
+        assertEquals("2222", reset.newGroupId)
+        assertTrue(offMain { layer.needsRejoin("convo-1") })
+        assertArrayEquals(
+            "convo-1".toByteArray(),
+            db.conversationDao().getConversation("convo-1")!!.groupId,
+        )
+    }
+
+    @Test
+    fun `completed generation high water rejects stale replay after newer completion`() = runTest {
+        insertConversation()
+        offMain {
+            layer.markResetPending("convo-1", "1111", 1, 100L)
+            assertTrue(layer.completeResetPending("convo-1", 1, "1111"))
+            layer.markResetPending("convo-1", "2222", 2, 200L)
+            assertTrue(layer.completeResetPending("convo-1", 2, "2222"))
+        }
+
+        layer = newLayer()
+        offMain { layer.markResetPending("convo-1", "1111", 1, 100L) }
+        layer = newLayer()
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertFalse(row.resetPending)
+        assertFalse(row.needsRejoin)
+        assertEquals(2, row.lastKnownResetGeneration)
+        assertArrayEquals(byteArrayOf(0x22, 0x22), row.groupId)
+        assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
+    }
+
+    @Test
+    fun `delete clear requires exact generation and never projects active`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "2222", 2, 200L) }
+
+        assertFalse(offMain { layer.clearResetPendingForDelete("convo-1", 1) })
+        assertEquals(
+            "reset_pending",
+            db.conversationDao().getConversation("convo-1")!!.orchestratorState,
+        )
+        assertTrue(offMain { layer.clearResetPendingForDelete("convo-1", 2) })
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertFalse(row.resetPending)
+        assertNull(row.pendingNewGroupId)
+        assertNull(row.pendingResetGeneration)
+        assertNull(row.pendingResetNotifiedAtMs)
+        assertTrue(row.needsRejoin)
+        assertEquals("needs_rejoin", row.orchestratorState)
+        assertArrayEquals("convo-1".toByteArray(), row.groupId)
+
+        layer = newLayer()
+        assertEquals("needs_rejoin", offMain { layer.getConversationState("convo-1") }!!.state)
+        assertTrue(offMain { layer.needsRejoin("convo-1") })
     }
 
     @Test
@@ -510,7 +645,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         val quarantined = offMain { layer.getConversationState("convo-1") }!!
         assertEquals("quarantined", quarantined.state)
         assertEquals("decafe", quarantined.newGroupId)
-        assertFalse(offMain { layer.needsRejoin("convo-1") })
+        assertTrue(offMain { layer.needsRejoin("convo-1") })
 
         offMain { layer.clearQuarantine("convo-1") }
         val reset = offMain { layer.getConversationState("convo-1") }!!
@@ -539,7 +674,8 @@ class MLSPlatformLayerRecoveryPersistenceTest {
 
         storageFailure { layer.getConversationState("convo-1") }
         storageFailure { layer.markResetPending("convo-1", "aa", 1, 2L) }
-        storageFailure { layer.clearResetPending("convo-1") }
+        storageFailure { layer.completeResetPending("convo-1", 1, "aa") }
+        storageFailure { layer.clearResetPendingForDelete("convo-1", 1) }
         storageFailure { layer.markQuarantined("convo-1", "peer_bad_commit", 3L) }
         storageFailure { layer.clearQuarantine("convo-1") }
         storageFailure { layer.storePendingMessage("convo-1", "message-1") }
@@ -580,6 +716,23 @@ class MLSPlatformLayerRecoveryPersistenceTest {
                 quarantineSinceMs = 42L,
             ),
         )
+        storageFailure { layer.getConversationState("convo-1") }
+    }
+
+    @Test
+    fun `restart rejects reset tuple without recovery route or matching high water`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabb", 3, 42L) }
+        val committed = db.conversationDao().getConversation("convo-1")!!
+
+        db.conversationDao().insertConversation(committed.copy(needsRejoin = false))
+        layer = newLayer()
+        storageFailure { layer.getConversationState("convo-1") }
+
+        db.conversationDao().insertConversation(
+            committed.copy(needsRejoin = true, lastKnownResetGeneration = 2),
+        )
+        layer = newLayer()
         storageFailure { layer.getConversationState("convo-1") }
     }
 

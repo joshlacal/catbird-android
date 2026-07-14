@@ -292,7 +292,7 @@ class MLSPlatformLayer @Inject constructor(
     ) {
         val isCanonicalHex = newGroupIdHex.isNotEmpty() &&
             newGroupIdHex.length % 2 == 0 &&
-            newGroupIdHex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+            newGroupIdHex.all { it in '0'..'9' || it in 'a'..'f' }
         if (!isCanonicalHex) {
             storageFailure("reset_pending new_group_id is not valid hex")
         }
@@ -302,6 +302,44 @@ class MLSPlatformLayer @Inject constructor(
         if (notifiedAtMs < 0) {
             storageFailure("reset_pending notification time cannot be negative")
         }
+    }
+
+    private fun validateStoredResetTuple(
+        conversation: ConversationEntity,
+    ): Triple<String, Int, Long>? {
+        val hasResetMetadata = conversation.pendingNewGroupId != null ||
+            conversation.pendingResetGeneration != null ||
+            conversation.pendingResetNotifiedAtMs != null
+        if (!conversation.resetPending) {
+            if (hasResetMetadata) {
+                storageFailure("Inactive reset state contains persisted reset metadata")
+            }
+            if (conversation.orchestratorState == "reset_pending") {
+                storageFailure("Inactive reset state retains the reset_pending tag")
+            }
+            return null
+        }
+
+        if (conversation.orchestratorState != "reset_pending" &&
+            !(conversation.isQuarantined && conversation.orchestratorState == "quarantined")
+        ) {
+            storageFailure("Committed reset payload is masked by a non-reset state tag")
+        }
+        if (!conversation.needsRejoin) {
+            storageFailure("Committed reset payload is missing its durable recovery route")
+        }
+
+        val newGroupId = conversation.pendingNewGroupId
+            ?: storageFailure("reset_pending is missing mandatory persisted metadata")
+        val generation = conversation.pendingResetGeneration
+            ?: storageFailure("reset_pending is missing mandatory persisted metadata")
+        val notifiedAt = conversation.pendingResetNotifiedAtMs
+            ?: storageFailure("reset_pending is missing mandatory persisted metadata")
+        validateResetPayload(newGroupId, generation, notifiedAt)
+        if (conversation.lastKnownResetGeneration != generation) {
+            storageFailure("Committed reset generation disagrees with its durable high-water mark")
+        }
+        return Triple(newGroupId, generation, notifiedAt)
     }
 
     /**
@@ -403,20 +441,7 @@ class MLSPlatformLayer @Inject constructor(
         }
         val convo = anyConversation
 
-        val hasResetMetadata = convo.pendingNewGroupId != null ||
-            convo.pendingResetGeneration != null || convo.pendingResetNotifiedAtMs != null
-        if (!convo.resetPending && hasResetMetadata) {
-            storageFailure("Inactive reset state contains persisted reset metadata")
-        }
-        if (convo.resetPending) {
-            val newGroupId = convo.pendingNewGroupId
-            val generation = convo.pendingResetGeneration
-            val notifiedAt = convo.pendingResetNotifiedAtMs
-            if (newGroupId == null || generation == null || notifiedAt == null) {
-                storageFailure("reset_pending is missing mandatory persisted metadata")
-            }
-            validateResetPayload(newGroupId, generation, notifiedAt)
-        }
+        validateStoredResetTuple(convo)
 
         val hasQuarantineMetadata = convo.quarantineReasonTag != null ||
             convo.quarantineSinceMs != null || convo.quarantineSuspectedDids != null
@@ -511,14 +536,10 @@ class MLSPlatformLayer @Inject constructor(
         validateResetPayload(newGroupIdHex, resetGeneration, notifiedAtMs)
         resetCommitLock(tenantDid, conversationId).withLock {
             val current = requireTenantConversation(conversationId).second
-            val committedGeneration = current.pendingResetGeneration
-                ?.takeIf { current.resetPending }
-            if (current.resetPending && committedGeneration == null) {
-                storageFailure("reset_pending is missing its committed generation")
-            }
-            if (committedGeneration != null && committedGeneration >= resetGeneration) {
-                if (committedGeneration == resetGeneration &&
-                    current.pendingNewGroupId != newGroupIdHex
+            val committed = validateStoredResetTuple(current)
+            if (committed != null && committed.second >= resetGeneration) {
+                if (committed.second == resetGeneration &&
+                    (committed.first != newGroupIdHex || committed.third != notifiedAtMs)
                 ) {
                     storageFailure("Conflicting reset payload for committed generation")
                 }
@@ -546,25 +567,72 @@ class MLSPlatformLayer @Inject constructor(
             val updated = conversationDao.setResetPendingForUser(
                 conversationID = conversationId,
                 userDID = tenantDid,
-                resetPending = true,
                 pendingNewGroupId = newGroupIdHex,
                 pendingResetGeneration = resetGeneration,
                 pendingResetNotifiedAtMs = notifiedAtMs,
             )
-            if (updated != 1) storageFailure("Reset state owner changed during persistence")
+            if (updated != 1) {
+                val raced = requireTenantConversation(conversationId).second
+                val racedTuple = validateStoredResetTuple(raced)
+                when {
+                    racedTuple != null && racedTuple.second > resetGeneration -> Unit
+                    racedTuple != null &&
+                        racedTuple.second == resetGeneration &&
+                        racedTuple.first == newGroupIdHex &&
+                        racedTuple.third == notifiedAtMs -> Unit
+                    racedTuple != null && racedTuple.second == resetGeneration ->
+                        storageFailure("Conflicting reset payload for committed generation")
+                    !raced.resetPending &&
+                        (raced.lastKnownResetGeneration ?: -1) >= resetGeneration -> Unit
+                    else -> storageFailure("Reset authority changed during persistence")
+                }
+            }
         }
     }
 
-    override fun clearResetPending(conversationId: String) = runBlocking {
+    override fun completeResetPending(
+        conversationId: String,
+        expectedGeneration: Int,
+        expectedNewGroupIdHex: String,
+    ): Boolean = runBlocking {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
-        // Rust's adopted-the-new-group signal. Leave lastKnownResetGeneration
-        // alone — the reconciler owns that; clearing here would cause a
-        // re-flag on the next sync if the server's gen hasn't been reobserved.
+        validateResetPayload(expectedNewGroupIdHex, expectedGeneration, 0L)
         resetCommitLock(tenantDid, conversationId).withLock {
-            if (conversationDao.clearResetPendingForUser(conversationId, tenantDid) != 1) {
-                storageFailure("Reset state owner changed during clear")
+            val current = requireTenantConversation(conversationId).second
+            val tuple = validateStoredResetTuple(current) ?: return@withLock false
+            if (tuple.second != expectedGeneration || tuple.first != expectedNewGroupIdHex) {
+                return@withLock false
             }
+            conversationDao.completeResetPendingForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedGeneration = expectedGeneration,
+                expectedNewGroupId = expectedNewGroupIdHex,
+                newGroupId = hexToBytes(expectedNewGroupIdHex)
+                    ?: storageFailure("reset_pending new_group_id is not valid hex"),
+            ) == 1
+        }
+    }
+
+    override fun clearResetPendingForDelete(
+        conversationId: String,
+        expectedGeneration: Int,
+    ): Boolean = runBlocking {
+        assertNotMain()
+        if (expectedGeneration < 0) {
+            storageFailure("reset_pending generation cannot be negative")
+        }
+        val tenantDid = requireTenantConversation(conversationId).first
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val current = requireTenantConversation(conversationId).second
+            val tuple = validateStoredResetTuple(current) ?: return@withLock false
+            if (tuple.second != expectedGeneration) return@withLock false
+            conversationDao.clearResetPendingForDeleteForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedGeneration = expectedGeneration,
+            ) == 1
         }
     }
 
@@ -2086,44 +2154,87 @@ class MLSPlatformLayer @Inject constructor(
             // 67%-quorum auto-reset path) created a fresh MLS group. Flag
             // RESET_PENDING so MLSRecoveryManager.runDeferredRecovery picks it
             // up at the end of this sync cycle (spec §6.2 step 7).
-            if (serverResetGeneration > existing.lastKnownResetGeneration) {
+            val adoptingReset = serverResetGeneration > existing.lastKnownResetGeneration
+            val staleServerView = serverResetGeneration < existing.lastKnownResetGeneration
+            if (adoptingReset) {
                 Timber.w(
                     "reset detected for ${convo.conversationId}: " +
                         "gen ${existing.lastKnownResetGeneration} → $serverResetGeneration",
                 )
-                conversationDao.setResetPending(
+                val updated = conversationDao.setResetPendingForUser(
                     conversationID = convo.conversationId,
-                    resetPending = true,
+                    userDID = userDid,
                     pendingNewGroupId = convo.groupId,
                     pendingResetGeneration = serverResetGeneration,
+                    pendingResetNotifiedAtMs = System.currentTimeMillis(),
                 )
+                if (updated != 1) {
+                    val raced = conversationDao.getConversation(convo.conversationId)
+                    if (raced?.currentUserDID != userDid ||
+                        raced.pendingResetGeneration != serverResetGeneration ||
+                        raced.pendingNewGroupId != convo.groupId
+                    ) {
+                        storageFailure("Server reset authority changed during persistence")
+                    }
+                }
             }
 
-            conversationDao.updateConversationServerFields(
-                conversationID = convo.conversationId,
-                groupId = groupIdBytes,
-                epoch = convo.epoch.toLong(),
-                // Phase F: convo.metadata is gone from the lexicon — keep
-                // the existing title/description rather than null-blanking;
-                // the encrypted v2 resolver (MLSGroupMetadataResolver) is
-                // the source of truth for fresh metadata.
-                title = existing.title,
-                avatarURL = existing.avatarURL,
-                updatedAt = Date(),
-                lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
-                description = existing.description,
-            )
-
-            // Persist the observed generation separately from the resetPending
-            // flip so we won't re-flag on the next reconciler tick. clearing
-            // of resetPending is the recovery manager's responsibility once
-            // the rejoin lands (see MLSRecoveryManager.kt:53).
-            if (serverResetGeneration != existing.lastKnownResetGeneration) {
-                conversationDao.setLastKnownResetGeneration(
+            if (adoptingReset || existing.resetPending || staleServerView) {
+                // The server view names the successor group. Keep the local
+                // predecessor mapping until the exact Rust callback completes
+                // the reset tuple, while still refreshing display metadata.
+                conversationDao.updateConversationServerMetadata(
                     conversationID = convo.conversationId,
-                    generation = serverResetGeneration,
+                    userDID = userDid,
+                    title = existing.title,
+                    avatarURL = existing.avatarURL,
+                    updatedAt = Date(),
+                    lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                    description = existing.description,
                 )
+            } else {
+                if (serverResetGeneration == existing.lastKnownResetGeneration &&
+                    !existing.groupId.contentEquals(groupIdBytes)
+                ) {
+                    storageFailure("Equal-generation server view conflicts with adopted MLS mapping")
+                }
+                val updated = conversationDao.updateConversationServerFieldsIfAuthorityUnchanged(
+                    conversationID = convo.conversationId,
+                    userDID = userDid,
+                    expectedGroupId = existing.groupId,
+                    serverGroupId = groupIdBytes,
+                    expectedResetGeneration = existing.lastKnownResetGeneration,
+                    epoch = convo.epoch.toLong(),
+                    // Phase F: convo.metadata is gone from the lexicon — keep
+                    // the existing title/description rather than null-blanking;
+                    // the encrypted v2 resolver is the source of truth.
+                    title = existing.title,
+                    avatarURL = existing.avatarURL,
+                    updatedAt = Date(),
+                    lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                    description = existing.description,
+                )
+                if (updated != 1) {
+                    val raced = conversationDao.getConversationForUser(convo.conversationId, userDid)
+                        ?: storageFailure("Conversation owner changed during server sync")
+                    if (raced.resetPending ||
+                        raced.lastKnownResetGeneration > existing.lastKnownResetGeneration
+                    ) {
+                        conversationDao.updateConversationServerMetadata(
+                            conversationID = convo.conversationId,
+                            userDID = userDid,
+                            title = existing.title,
+                            avatarURL = existing.avatarURL,
+                            updatedAt = Date(),
+                            lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                            description = existing.description,
+                        )
+                    } else storageFailure("MLS mapping authority changed during server sync")
+                }
             }
+
+            // The authoritative reset write advances the high-water in the
+            // same transaction. Never lower it from a lagging server view.
         }
 
         // Re-insert members (full refresh each sync to catch add/remove).

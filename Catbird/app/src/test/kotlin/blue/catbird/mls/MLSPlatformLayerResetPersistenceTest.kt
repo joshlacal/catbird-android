@@ -70,7 +70,7 @@ class MLSPlatformLayerResetPersistenceTest {
     fun `markResetPending persists reset payload from Rust callback`() = runTest {
         val conversationDao = mockk<ConversationDao>(relaxUnitFun = true)
         coEvery {
-            conversationDao.setResetPendingForUser(any(), any(), any(), any(), any(), any(), any())
+            conversationDao.setResetPendingForUser(any(), any(), any(), any(), any(), any())
         } returns 1
         coEvery {
             conversationDao.getConversationForUser("convo-1", "did:plc:test")
@@ -101,17 +101,9 @@ class MLSPlatformLayerResetPersistenceTest {
             conversationDao.setResetPendingForUser(
                 conversationID = "convo-1",
                 userDID = "did:plc:test",
-                resetPending = true,
                 pendingNewGroupId = newGroupIdHex,
                 pendingResetGeneration = 14,
                 pendingResetNotifiedAtMs = 1234L,
-                updatedAt = any<Date>(),
-            )
-        }
-        coVerify(exactly = 0) {
-            conversationDao.setResetPending(
-                conversationID = "convo-1",
-                resetPending = true,
                 updatedAt = any<Date>(),
             )
         }
