@@ -194,6 +194,79 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
+    fun `authoritative winner adoption survives restart without moving current mapping`() = runTest {
+        insertConversation()
+        offMain {
+            layer.markResetPending("convo-1", "aabb", 9, 123_456L)
+            layer.markQuarantined("convo-1", "peer_bad_commit", 234_567L)
+        }
+        val predecessorGroup = db.conversationDao().getConversation("convo-1")!!.groupId
+
+        assertTrue(
+            offMain {
+                layer.adoptResetPendingTarget(
+                    conversationId = "convo-1",
+                    expectedGeneration = 9,
+                    expectedOldTarget = "aabb",
+                    authoritativeNewTarget = "ccdd",
+                )
+            },
+        )
+
+        layer = newLayer()
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("ccdd", row.pendingNewGroupId)
+        assertEquals(9, row.pendingResetGeneration)
+        assertEquals(123_456L, row.pendingResetNotifiedAtMs)
+        assertEquals(9, row.lastKnownResetGeneration)
+        assertTrue(row.resetPending)
+        assertTrue(row.needsRejoin)
+        assertTrue(row.isQuarantined)
+        assertEquals("quarantined", row.orchestratorState)
+        assertArrayEquals(predecessorGroup, row.groupId)
+    }
+
+    @Test
+    fun `authoritative winner adoption rejects stale generation and old target`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabb", 9, 123_456L) }
+
+        assertFalse(
+            offMain {
+                layer.adoptResetPendingTarget("convo-1", 8, "aabb", "ccdd")
+            },
+        )
+        assertFalse(
+            offMain {
+                layer.adoptResetPendingTarget("convo-1", 9, "eeff", "ccdd")
+            },
+        )
+        assertEquals("aabb", db.conversationDao().getConversation("convo-1")!!.pendingNewGroupId)
+    }
+
+    @Test
+    fun `two platform layers serialize competing winner adoption`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabb", 9, 123_456L) }
+        val secondLayer = newLayer()
+        val candidates = listOf("ccdd", "eeff")
+        val layers = listOf(layer, secondLayer)
+
+        val results = layers.zip(candidates).map { (candidateLayer, candidate) ->
+            async(Dispatchers.Default) {
+                candidateLayer.adoptResetPendingTarget(
+                    "convo-1", 9, "aabb", candidate,
+                )
+            }
+        }.awaitAll()
+
+        assertEquals(1, results.count { it })
+        assertEquals(1, results.count { !it })
+        val winner = candidates[results.indexOf(true)]
+        assertEquals(winner, db.conversationDao().getConversation("convo-1")!!.pendingNewGroupId)
+    }
+
+    @Test
     fun `quarantine then reset retains both states in the same order after restart`() = runTest {
         insertConversation()
         offMain {

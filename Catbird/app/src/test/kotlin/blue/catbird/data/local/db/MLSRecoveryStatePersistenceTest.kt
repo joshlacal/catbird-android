@@ -3,6 +3,9 @@ package blue.catbird.data.local.db
 import android.os.Build
 import androidx.room.Room
 import blue.catbird.data.local.db.entity.ConversationEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -87,6 +90,149 @@ class MLSRecoveryStatePersistenceTest {
         assertTrue(restored.resetPending)
         assertTrue(restored.needsRejoin)
         assertEquals("reset_pending", restored.orchestratorState)
+    }
+
+    @Test
+    fun `authoritative winner adoption preserves reset authority across reopen`() = runTest {
+        val predecessorGroup = ByteArray(32) { 0x02 }
+        db.conversationDao().insertConversation(conversation())
+        assertEquals(
+            1,
+            db.conversationDao().setResetPendingForUser(
+                "convo-1", "did:plc:test", "aabb", 7, 300L, Date(300L),
+            ),
+        )
+        val before = db.conversationDao().getConversation("convo-1")!!
+
+        assertEquals(
+            1,
+            db.conversationDao().adoptResetPendingTargetForUser(
+                conversationID = "convo-1",
+                userDID = "did:plc:test",
+                expectedGeneration = 7,
+                expectedOldTarget = "aabb",
+                authoritativeNewTarget = "ccdd",
+            ),
+        )
+
+        reopenDb()
+        val restored = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("ccdd", restored.pendingNewGroupId)
+        assertEquals(7, restored.pendingResetGeneration)
+        assertEquals(300L, restored.pendingResetNotifiedAtMs)
+        assertEquals(7, restored.lastKnownResetGeneration)
+        assertTrue(restored.resetPending)
+        assertTrue(restored.needsRejoin)
+        assertEquals("reset_pending", restored.orchestratorState)
+        assertTrue(restored.groupId.contentEquals(predecessorGroup))
+        assertEquals(before.epoch, restored.epoch)
+        assertEquals(before.updatedAt, restored.updatedAt)
+    }
+
+    @Test
+    fun `authoritative winner adoption is idempotent for the exact target`() = runTest {
+        db.conversationDao().insertConversation(conversation())
+        db.conversationDao().setResetPendingForUser(
+            "convo-1", "did:plc:test", "aabb", 7, 300L, Date(300L),
+        )
+
+        assertEquals(
+            1,
+            db.conversationDao().adoptResetPendingTargetForUser(
+                "convo-1", "did:plc:test", 7, "aabb", "aabb",
+            ),
+        )
+    }
+
+    @Test
+    fun `competing authoritative winners admit exactly one durable target`() = runTest {
+        db.conversationDao().insertConversation(conversation())
+        db.conversationDao().setResetPendingForUser(
+            "convo-1", "did:plc:test", "aabb", 7, 300L, Date(300L),
+        )
+        val candidates = listOf("ccdd", "eeff")
+
+        val results = candidates.map { candidate ->
+            async(Dispatchers.IO) {
+                db.conversationDao().adoptResetPendingTargetForUser(
+                    "convo-1", "did:plc:test", 7, "aabb", candidate,
+                )
+            }
+        }.awaitAll()
+
+        assertEquals(1, results.count { it == 1 })
+        assertEquals(1, results.count { it == 0 })
+        val winner = candidates[results.indexOf(1)]
+        assertEquals(winner, db.conversationDao().getConversation("convo-1")!!.pendingNewGroupId)
+        assertEquals(
+            0,
+            db.conversationDao().adoptResetPendingTargetForUser(
+                "convo-1", "did:plc:test", 7, "aabb", "0011",
+            ),
+        )
+
+        reopenDb()
+        assertEquals(winner, db.conversationDao().getConversation("convo-1")!!.pendingNewGroupId)
+    }
+
+    @Test
+    fun `authoritative winner adoption rejects stale incomplete and cross tenant authority`() = runTest {
+        db.conversationDao().insertConversation(conversation())
+        db.conversationDao().setResetPendingForUser(
+            "convo-1", "did:plc:test", "aabb", 7, 300L, Date(300L),
+        )
+
+        listOf(
+            db.conversationDao().adoptResetPendingTargetForUser(
+                "convo-1", "did:plc:test", 6, "aabb", "ccdd",
+            ),
+            db.conversationDao().adoptResetPendingTargetForUser(
+                "convo-1", "did:plc:test", 7, "eeff", "ccdd",
+            ),
+            db.conversationDao().adoptResetPendingTargetForUser(
+                "convo-1", "did:plc:mallory", 7, "aabb", "ccdd",
+            ),
+        ).forEach { assertEquals(0, it) }
+
+        val committed = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("aabb", committed.pendingNewGroupId)
+        assertEquals(7, committed.pendingResetGeneration)
+        assertEquals(300L, committed.pendingResetNotifiedAtMs)
+
+        db.conversationDao().insertConversation(
+            conversation(
+                resetPending = true,
+                pendingNewGroupId = "aabb",
+                pendingResetGeneration = 7,
+            ),
+        )
+        assertEquals(
+            0,
+            db.conversationDao().adoptResetPendingTargetForUser(
+                "convo-1", "did:plc:test", 7, "aabb", "ccdd",
+            ),
+        )
+        assertEquals("aabb", db.conversationDao().getConversation("convo-1")!!.pendingNewGroupId)
+
+        db.conversationDao().insertConversation(
+            conversation(
+                resetPending = true,
+                pendingNewGroupId = "aabb",
+                pendingResetGeneration = 7,
+            ).copy(
+                pendingResetNotifiedAtMs = 300L,
+                lastKnownResetGeneration = 7,
+                orchestratorState = "reset_pending",
+                needsRejoin = false,
+            ),
+        )
+        assertEquals(
+            0,
+            db.conversationDao().adoptResetPendingTargetForUser(
+                "convo-1", "did:plc:test", 7, "aabb", "ccdd",
+            ),
+        )
+        assertEquals("aabb", db.conversationDao().getConversation("convo-1")!!.pendingNewGroupId)
     }
 
     @Test

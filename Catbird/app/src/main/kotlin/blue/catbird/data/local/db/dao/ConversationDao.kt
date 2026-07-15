@@ -408,6 +408,33 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
 
+    /** Atomically replace only the target of one complete committed reset tuple. */
+    @Query(
+        """
+        UPDATE conversations
+        SET pendingNewGroupId = :authoritativeNewTarget
+        WHERE conversationID = :conversationID
+          AND currentUserDID = :userDID
+          AND resetPending = 1
+          AND needsRejoin = 1
+          AND (
+              orchestratorState = 'reset_pending'
+              OR (isQuarantined = 1 AND orchestratorState = 'quarantined')
+          )
+          AND pendingNewGroupId = :expectedOldTarget
+          AND pendingResetGeneration = :expectedGeneration
+          AND pendingResetNotifiedAtMs IS NOT NULL
+          AND lastKnownResetGeneration = :expectedGeneration
+        """
+    )
+    suspend fun adoptResetPendingTargetForUser(
+        conversationID: String,
+        userDID: String,
+        expectedGeneration: Int,
+        expectedOldTarget: String,
+        authoritativeNewTarget: String,
+    ): Int
+
     @Query("UPDATE conversations SET unrecoverableLocal = :unrecoverable, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun setUnrecoverableLocal(conversationID: String, unrecoverable: Boolean, updatedAt: java.util.Date = java.util.Date())
 
