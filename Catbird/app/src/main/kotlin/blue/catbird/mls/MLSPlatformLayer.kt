@@ -615,6 +615,32 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
+    override fun adoptResetPendingTarget(
+        conversationId: String,
+        expectedGeneration: Int,
+        expectedOldTarget: String,
+        authoritativeNewTarget: String,
+    ): Boolean = runBlocking {
+        assertNotMain()
+        validateResetPayload(expectedOldTarget, expectedGeneration, 0L)
+        validateResetPayload(authoritativeNewTarget, expectedGeneration, 0L)
+        val tenantDid = requireTenantConversation(conversationId).first
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val current = requireTenantConversation(conversationId).second
+            val tuple = validateStoredResetTuple(current) ?: return@withLock false
+            if (tuple.second != expectedGeneration || tuple.first != expectedOldTarget) {
+                return@withLock false
+            }
+            conversationDao.adoptResetPendingTargetForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedGeneration = expectedGeneration,
+                expectedOldTarget = expectedOldTarget,
+                authoritativeNewTarget = authoritativeNewTarget,
+            ) == 1
+        }
+    }
+
     override fun clearResetPendingForDelete(
         conversationId: String,
         expectedGeneration: Int,
