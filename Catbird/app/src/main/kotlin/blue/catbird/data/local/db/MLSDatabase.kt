@@ -46,7 +46,7 @@ import java.security.KeyStore
         BlueskyConversationEntity::class,
         SequencerReceiptEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -68,6 +68,20 @@ abstract class MLSDatabase : RoomDatabase() {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        /**
+         * ADR-018 capability-v3 separates the durable join epoch from the
+         * mutable current epoch. Existing rows previously used `epoch` for
+         * both meanings, so the migration preserves that value exactly.
+         */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `conversations` ADD COLUMN `joinEpoch` INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL("UPDATE `conversations` SET `joinEpoch` = `epoch`")
+            }
+        }
 
         /**
          * WS-5 recovery persistence (invariant E7) + crash-safe local-delete
@@ -396,6 +410,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_13_14,
                     MIGRATION_14_15,
                     MIGRATION_15_16,
+                    MIGRATION_16_17,
                 )
                 .build()
         }

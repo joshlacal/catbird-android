@@ -258,7 +258,7 @@ class MLSRecoveryStatePersistenceTest {
         assertEquals(
             1,
             db.conversationDao().completeResetPendingForUser(
-                "convo-1", "did:plc:test", 1, "1111", byteArrayOf(0x11), Date(300L),
+                "convo-1", "did:plc:test", 1, "1111", byteArrayOf(0x11), 3L, Date(300L),
             ),
         )
         val completed = db.conversationDao().getConversation("convo-1")!!
@@ -270,6 +270,105 @@ class MLSRecoveryStatePersistenceTest {
             ),
         )
         assertTrue(db.conversationDao().getConversation("convo-1")!!.groupId.contentEquals(byteArrayOf(0x11)))
+    }
+
+    @Test
+    fun `exact reset completion atomically projects group and both epochs`() = runTest {
+        db.conversationDao().insertConversation(
+            conversation().copy(
+                epoch = 741L,
+                joinEpoch = 742L,
+                needsRejoin = true,
+                rejoinRequestedAt = Date(800L),
+                rejoinAttempts = 4,
+                unrecoverableLocal = true,
+                orchestratorState = "needs_rejoin",
+            ),
+        )
+        assertEquals(
+            1,
+            db.conversationDao().setResetPendingForUser(
+                "convo-1", "did:plc:test", "aabb", 9, 900L, Date(900L),
+            ),
+        )
+
+        assertEquals(
+            1,
+            db.conversationDao().completeResetPendingForUser(
+                "convo-1",
+                "did:plc:test",
+                9,
+                "aabb",
+                byteArrayOf(0xaa.toByte(), 0xbb.toByte()),
+                3L,
+                Date(1_000L),
+            ),
+        )
+
+        val completed = db.conversationDao().getConversation("convo-1")!!
+        assertTrue(completed.groupId.contentEquals(byteArrayOf(0xaa.toByte(), 0xbb.toByte())))
+        assertEquals(3L, completed.epoch)
+        assertEquals(3L, completed.joinEpoch)
+        assertFalse(completed.resetPending)
+        assertEquals("active", completed.orchestratorState)
+        assertFalse(completed.needsRejoin)
+        assertEquals(null, completed.rejoinRequestedAt)
+        assertEquals(0, completed.rejoinAttempts)
+        assertEquals(null, completed.pendingNewGroupId)
+        assertEquals(null, completed.pendingResetGeneration)
+        assertEquals(null, completed.pendingResetNotifiedAtMs)
+    }
+
+    @Test
+    fun `reset completion mismatch missing row and stale generation preserve all authority`() = runTest {
+        db.conversationDao().insertConversation(
+            conversation().copy(
+                epoch = 741L,
+                joinEpoch = 742L,
+                needsRejoin = true,
+                rejoinRequestedAt = Date(800L),
+                rejoinAttempts = 4,
+                orchestratorState = "needs_rejoin",
+            ),
+        )
+        assertEquals(
+            1,
+            db.conversationDao().setResetPendingForUser(
+                "convo-1", "did:plc:test", "aabb", 9, 900L, Date(900L),
+            ),
+        )
+        val before = db.conversationDao().getConversation("convo-1")!!
+
+        suspend fun attempt(
+            conversationId: String = "convo-1",
+            generation: Int = 9,
+            target: String = "aabb",
+        ): Int = db.conversationDao().completeResetPendingForUser(
+            conversationId,
+            "did:plc:test",
+            generation,
+            target,
+            byteArrayOf(0xcc.toByte(), 0xdd.toByte()),
+            3L,
+            Date(1_000L),
+        )
+
+        assertEquals(0, attempt(target = "ccdd"))
+        assertEquals(0, attempt(generation = 8))
+        assertEquals(0, attempt(conversationId = "missing"))
+
+        val after = db.conversationDao().getConversation("convo-1")!!
+        assertTrue(after.groupId.contentEquals(before.groupId))
+        assertEquals(before.epoch, after.epoch)
+        assertEquals(before.joinEpoch, after.joinEpoch)
+        assertEquals(before.resetPending, after.resetPending)
+        assertEquals(before.orchestratorState, after.orchestratorState)
+        assertEquals(before.needsRejoin, after.needsRejoin)
+        assertEquals(before.rejoinRequestedAt, after.rejoinRequestedAt)
+        assertEquals(before.rejoinAttempts, after.rejoinAttempts)
+        assertEquals(before.pendingNewGroupId, after.pendingNewGroupId)
+        assertEquals(before.pendingResetGeneration, after.pendingResetGeneration)
+        assertEquals(before.pendingResetNotifiedAtMs, after.pendingResetNotifiedAtMs)
     }
 
     private fun reopenDb() {

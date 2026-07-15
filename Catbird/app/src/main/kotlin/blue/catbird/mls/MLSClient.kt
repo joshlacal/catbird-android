@@ -19,7 +19,7 @@ import javax.inject.Singleton
  * `const val`. The Rust const is `pub(crate)`, so it is not exported through the
  * UniFFI surface — this must be updated by hand if the contract version bumps.
  */
-private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 2u.toUShort()
+private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 3u.toUShort()
 
 @Singleton
 class MLSClient @Inject constructor(
@@ -111,7 +111,7 @@ class MLSClient @Inject constructor(
         // returns null ("no resolver / unknown", the valid no-op response), so
         // the callback IS implemented and the capability is honestly true.
         val capabilities = SecurityStorageCapabilities(
-            // Must equal catbird-mls SECURITY_STORAGE_CAPABILITIES_VERSION (2).
+            // Must equal catbird-mls SECURITY_STORAGE_CAPABILITIES_VERSION (3).
             // The Rust const is pub(crate) so it isn't in the UniFFI surface;
             // the bridge constructor rejects any other value.
             version = SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION,

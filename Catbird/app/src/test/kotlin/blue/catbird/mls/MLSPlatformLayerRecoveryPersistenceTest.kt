@@ -124,13 +124,16 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         quarantineReason: String? = null,
         quarantineSince: Long? = null,
         suspectedDids: String? = null,
+        currentEpoch: Long = 7L,
+        joinEpoch: Long = 7L,
     ) {
         db.conversationDao().insertConversation(
             ConversationEntity(
                 conversationID = id,
                 currentUserDID = owner,
                 groupId = id.toByteArray(),
-                epoch = 7,
+                epoch = currentEpoch,
+                joinEpoch = joinEpoch,
                 createdAt = Date(100L),
                 updatedAt = Date(100L),
                 resetPending = resetPending,
@@ -143,6 +146,22 @@ class MLSPlatformLayerRecoveryPersistenceTest {
                 quarantineSuspectedDids = suspectedDids,
             ),
         )
+    }
+
+    @Test
+    fun `landed epoch completion atomically replaces divergent current and join epochs`() = runTest {
+        insertConversation(currentEpoch = 741L, joinEpoch = 742L)
+        offMain { layer.markResetPending("convo-1", "aabb", 9, 900L) }
+
+        assertTrue(offMain { layer.completeResetPending("convo-1", 9, "aabb", 3uL) })
+
+        val completed = db.conversationDao().getConversation("convo-1")!!
+        assertArrayEquals(byteArrayOf(0xaa.toByte(), 0xbb.toByte()), completed.groupId)
+        assertEquals(3L, completed.epoch)
+        assertEquals(3L, completed.joinEpoch)
+        assertEquals("active", completed.orchestratorState)
+        assertFalse(completed.resetPending)
+        assertFalse(completed.needsRejoin)
     }
 
     private suspend fun storageFailure(block: () -> Unit): OrchestratorBridgeException.Storage {
@@ -184,7 +203,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
             "convo-1".toByteArray(),
             db.conversationDao().getConversation("convo-1")!!.groupId,
         )
-        assertTrue(offMain { layer.completeResetPending("convo-1", 4, "aabbcc") })
+        assertTrue(offMain { layer.completeResetPending("convo-1", 4, "aabbcc", 8uL) })
         assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
         assertFalse(offMain { layer.needsRejoin("convo-1") })
         assertArrayEquals(
@@ -289,7 +308,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
             layer.markQuarantined("convo-1", "multi_peer_bad_commits", 55L)
         }
 
-        assertFalse(offMain { layer.completeResetPending("convo-1", 6, "ddeeff") })
+        assertFalse(offMain { layer.completeResetPending("convo-1", 6, "ddeeff", 8uL) })
         layer = newLayer()
         val row = db.conversationDao().getConversation("convo-1")!!
         assertTrue(row.resetPending)
@@ -503,7 +522,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         offMain { generationTwoLayer.markResetPending("convo-1", "2222", 2, 200L) }
         assertFalse(
             offMain {
-                generationOneLayer.completeResetPending("convo-1", 1, "1111")
+                generationOneLayer.completeResetPending("convo-1", 1, "1111", 8uL)
             },
         )
 
@@ -520,7 +539,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         insertConversation()
         offMain { layer.markResetPending("convo-1", "2222", 2, 200L) }
 
-        assertFalse(offMain { layer.completeResetPending("convo-1", 2, "3333") })
+        assertFalse(offMain { layer.completeResetPending("convo-1", 2, "3333", 8uL) })
 
         layer = newLayer()
         val reset = offMain { layer.getConversationState("convo-1") }!!
@@ -539,9 +558,9 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         insertConversation()
         offMain {
             layer.markResetPending("convo-1", "1111", 1, 100L)
-            assertTrue(layer.completeResetPending("convo-1", 1, "1111"))
+            assertTrue(layer.completeResetPending("convo-1", 1, "1111", 8uL))
             layer.markResetPending("convo-1", "2222", 2, 200L)
-            assertTrue(layer.completeResetPending("convo-1", 2, "2222"))
+            assertTrue(layer.completeResetPending("convo-1", 2, "2222", 9uL))
         }
 
         layer = newLayer()
@@ -747,7 +766,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
 
         storageFailure { layer.getConversationState("convo-1") }
         storageFailure { layer.markResetPending("convo-1", "aa", 1, 2L) }
-        storageFailure { layer.completeResetPending("convo-1", 1, "aa") }
+        storageFailure { layer.completeResetPending("convo-1", 1, "aa", 8uL) }
         storageFailure { layer.clearResetPendingForDelete("convo-1", 1) }
         storageFailure { layer.markQuarantined("convo-1", "peer_bad_commit", 3L) }
         storageFailure { layer.clearQuarantine("convo-1") }

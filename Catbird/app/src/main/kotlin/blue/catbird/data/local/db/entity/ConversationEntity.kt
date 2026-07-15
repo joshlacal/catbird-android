@@ -29,6 +29,9 @@ data class ConversationEntity(
 
     val epoch: Long,
 
+    /** Epoch at which this device most recently joined the current MLS group. */
+    val joinEpoch: Long = 0L,
+
     val title: String? = null,
 
     val avatarURL: String? = null,
