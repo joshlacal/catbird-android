@@ -842,7 +842,7 @@ internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8 : c
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedOldTarget`: RustBuffer.ByValue,`authoritativeNewTarget`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`landedEpoch`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
@@ -3657,7 +3657,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_adopt_reset_pending_target() != 908.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_complete_reset_pending() != 58111.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_complete_reset_pending() != 37086.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending_for_delete() != 22873.toShort()) {
@@ -15807,7 +15807,7 @@ public interface OrchestratorStorageCallback {
      * durable group mapping to that target, clear its payload, project durable
      * Active, and clear the durable rejoin flag.
      */
-    fun `completeResetPending`(`conversationId`: kotlin.String, `expectedGeneration`: kotlin.Int, `expectedNewGroupIdHex`: kotlin.String): kotlin.Boolean
+    fun `completeResetPending`(`conversationId`: kotlin.String, `expectedGeneration`: kotlin.Int, `expectedNewGroupIdHex`: kotlin.String, `landedEpoch`: kotlin.ULong): kotlin.Boolean
     
     /**
      * Clear an exact reset generation for local deletion without projecting
@@ -16068,13 +16068,14 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
         }
     }
     internal object `completeResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 {
-        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`landedEpoch`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`completeResetPending`(
                     FfiConverterString.lift(`conversationId`),
                     FfiConverterInt.lift(`expectedGeneration`),
                     FfiConverterString.lift(`expectedNewGroupIdHex`),
+                    FfiConverterULong.lift(`landedEpoch`),
                 )
             }
             val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
