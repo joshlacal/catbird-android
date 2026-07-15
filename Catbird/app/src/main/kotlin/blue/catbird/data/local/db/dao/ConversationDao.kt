@@ -198,6 +198,12 @@ interface ConversationDao {
     /**
      * Update conversation epoch
      */
+    @Query(
+        "UPDATE conversations SET epoch = :epoch, joinEpoch = :epoch, updatedAt = :updatedAt " +
+            "WHERE conversationID = :conversationID",
+    )
+    suspend fun updateJoinEpoch(conversationID: String, epoch: Long, updatedAt: java.util.Date)
+
     @Query("UPDATE conversations SET epoch = :epoch, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun updateEpoch(conversationID: String, epoch: Long, updatedAt: java.util.Date)
 
@@ -537,6 +543,8 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET groupId = :newGroupId,
+            epoch = :landedEpoch,
+            joinEpoch = :landedEpoch,
             resetPending = 0,
             orchestratorState = 'active',
             pendingNewGroupId = NULL,
@@ -563,6 +571,7 @@ interface ConversationDao {
         expectedGeneration: Int,
         expectedNewGroupId: String,
         newGroupId: ByteArray,
+        landedEpoch: Long,
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
 

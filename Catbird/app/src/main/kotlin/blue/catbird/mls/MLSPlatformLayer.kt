@@ -382,7 +382,7 @@ class MLSPlatformLayer @Inject constructor(
         conversationId: String, userDid: String, joinMethod: String, joinEpoch: ULong,
     ) = runBlocking {
         assertNotMain()
-        conversationDao.updateEpoch(conversationId, joinEpoch.toLong(), Date())
+        conversationDao.updateJoinEpoch(conversationId, joinEpoch.toLong(), Date())
     }
 
     override fun getConversation(userDid: String, conversationId: String): FfiConversationView? =
@@ -594,8 +594,12 @@ class MLSPlatformLayer @Inject constructor(
         conversationId: String,
         expectedGeneration: Int,
         expectedNewGroupIdHex: String,
+        landedEpoch: ULong,
     ): Boolean = runBlocking {
         assertNotMain()
+        if (landedEpoch > Long.MAX_VALUE.toULong()) {
+            storageFailure("reset_pending landed epoch exceeds Room integer range")
+        }
         val tenantDid = requireTenantConversation(conversationId).first
         validateResetPayload(expectedNewGroupIdHex, expectedGeneration, 0L)
         resetCommitLock(tenantDid, conversationId).withLock {
@@ -611,6 +615,7 @@ class MLSPlatformLayer @Inject constructor(
                 expectedNewGroupId = expectedNewGroupIdHex,
                 newGroupId = hexToBytes(expectedNewGroupIdHex)
                     ?: storageFailure("reset_pending new_group_id is not valid hex"),
+                landedEpoch = landedEpoch.toLong(),
             ) == 1
         }
     }
