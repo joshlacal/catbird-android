@@ -86,9 +86,8 @@ class BookmarksViewModel @Inject constructor(
     }
 
     fun toggleLike(post: FeedPost) {
-        val currentPosts = _uiState.value.posts
-        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
-        if (postIndex < 0) return
+        val containsPost = _uiState.value.posts.any { it.uri == post.uri }
+        if (!containsPost) return
 
         val wasLiked = post.likeUri != null
         val newLikeUri = if (wasLiked) null else "optimistic_temp_uri"
@@ -99,9 +98,11 @@ class BookmarksViewModel @Inject constructor(
             likeCount = newLikeCount
         )
 
-        _uiState.value = _uiState.value.copy(
-            posts = currentPosts.map { if (it.uri == post.uri) updatedPost else it }
-        )
+        _uiState.update { state ->
+            state.copy(
+                posts = state.posts.map { if (it.uri == post.uri) updatedPost else it }
+            )
+        }
 
         viewModelScope.launch {
             val result = if (wasLiked) {
@@ -112,25 +113,45 @@ class BookmarksViewModel @Inject constructor(
 
             result.onSuccess { uriString ->
                 if (!wasLiked) {
-                    _uiState.value = _uiState.value.copy(
-                        posts = _uiState.value.posts.map {
-                            if (it.uri == post.uri) it.copy(likeUri = uriString) else it
-                        }
-                    )
+                    _uiState.update { state ->
+                        state.copy(
+                            posts = state.posts.map {
+                                if (it.uri == post.uri) it.copy(likeUri = uriString) else it
+                            }
+                        )
+                    }
                 }
             }.onFailure { error ->
-                _uiState.value = _uiState.value.copy(
-                    posts = _uiState.value.posts.map { if (it.uri == post.uri) post else it },
-                    error = error.message ?: "Failed to update like status"
-                )
+                _uiState.update { state ->
+                    val rollbackPosts = state.posts.map { currentPost ->
+                        if (currentPost.uri == post.uri) {
+                            if (wasLiked) {
+                                currentPost.copy(
+                                    likeUri = post.likeUri,
+                                    likeCount = currentPost.likeCount + 1
+                                )
+                            } else {
+                                currentPost.copy(
+                                    likeUri = null,
+                                    likeCount = (currentPost.likeCount - 1).coerceAtLeast(0)
+                                )
+                            }
+                        } else {
+                            currentPost
+                        }
+                    }
+                    state.copy(
+                        posts = rollbackPosts,
+                        error = error.message ?: "Failed to update like status"
+                    )
+                }
             }
         }
     }
 
     fun toggleRepost(post: FeedPost) {
-        val currentPosts = _uiState.value.posts
-        val postIndex = currentPosts.indexOfFirst { it.uri == post.uri }
-        if (postIndex < 0) return
+        val containsPost = _uiState.value.posts.any { it.uri == post.uri }
+        if (!containsPost) return
 
         val wasReposted = post.repostUri != null
         val newRepostUri = if (wasReposted) null else "optimistic_temp_uri"
@@ -141,9 +162,11 @@ class BookmarksViewModel @Inject constructor(
             repostCount = newRepostCount
         )
 
-        _uiState.value = _uiState.value.copy(
-            posts = currentPosts.map { if (it.uri == post.uri) updatedPost else it }
-        )
+        _uiState.update { state ->
+            state.copy(
+                posts = state.posts.map { if (it.uri == post.uri) updatedPost else it }
+            )
+        }
 
         viewModelScope.launch {
             val result = if (wasReposted) {
@@ -154,19 +177,44 @@ class BookmarksViewModel @Inject constructor(
 
             result.onSuccess { uriString ->
                 if (!wasReposted) {
-                    _uiState.value = _uiState.value.copy(
-                        posts = _uiState.value.posts.map {
-                            if (it.uri == post.uri) it.copy(repostUri = uriString) else it
-                        }
-                    )
+                    _uiState.update { state ->
+                        state.copy(
+                            posts = state.posts.map {
+                                if (it.uri == post.uri) it.copy(repostUri = uriString) else it
+                            }
+                        )
+                    }
                 }
             }.onFailure { error ->
-                _uiState.value = _uiState.value.copy(
-                    posts = _uiState.value.posts.map { if (it.uri == post.uri) post else it },
-                    error = error.message ?: "Failed to update repost status"
-                )
+                _uiState.update { state ->
+                    val rollbackPosts = state.posts.map { currentPost ->
+                        if (currentPost.uri == post.uri) {
+                            if (wasReposted) {
+                                currentPost.copy(
+                                    repostUri = post.repostUri,
+                                    repostCount = currentPost.repostCount + 1
+                                )
+                            } else {
+                                currentPost.copy(
+                                    repostUri = null,
+                                    repostCount = (currentPost.repostCount - 1).coerceAtLeast(0)
+                                )
+                            }
+                        } else {
+                            currentPost
+                        }
+                    }
+                    state.copy(
+                        posts = rollbackPosts,
+                        error = error.message ?: "Failed to update repost status"
+                    )
+                }
             }
         }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
     }
 }
 
