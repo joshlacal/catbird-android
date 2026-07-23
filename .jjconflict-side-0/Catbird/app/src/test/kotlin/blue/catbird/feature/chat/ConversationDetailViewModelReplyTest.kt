@@ -1,0 +1,156 @@
+package blue.catbird.feature.chat
+
+import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.local.db.dao.ConversationDao
+import blue.catbird.data.local.db.dao.MemberDao
+import blue.catbird.data.local.db.dao.MessageDao
+import blue.catbird.data.local.db.dao.ReactionDao
+import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.data.repository.ModerationRepository
+import blue.catbird.mls.MLSBlockCoordinator
+import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MLSImageCache
+import blue.catbird.mls.MLSImageSender
+import blue.catbird.mls.MLSMessageProcessor
+import blue.catbird.mls.MLSReplyRef
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import java.util.Date
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConversationDetailViewModelReplyTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    private val messageDao: MessageDao = mockk(relaxed = true)
+    private val conversationDao: ConversationDao = mockk(relaxed = true)
+    private val memberDao: MemberDao = mockk(relaxed = true)
+    private val reactionDao: ReactionDao = mockk(relaxed = true)
+    private val sessionManager: SessionManager = mockk(relaxed = true)
+    private val messageProcessor: MLSMessageProcessor = mockk(relaxed = true)
+    private val mlsClient: MLSClient = mockk(relaxed = true)
+    private val mlsImageSender: MLSImageSender = mockk(relaxed = true)
+    private val mlsImageCache: MLSImageCache = mockk(relaxed = true)
+    private val blockCoordinator: MLSBlockCoordinator = mockk(relaxed = true)
+    private val moderationRepository: ModerationRepository = mockk(relaxed = true)
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(testDispatcher)
+        every { sessionManager.getSession() } returns mockk(relaxed = true) {
+            every { did } returns "did:plc:me"
+        }
+        every { conversationDao.observeConversation(any()) } returns emptyFlow()
+        every { reactionDao.getReactionsForConversation(any()) } returns emptyFlow()
+        coEvery { conversationDao.getConversation(any()) } returns null
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun parentEntity() = MessageEntity(
+        messageID = "m1",
+        currentUserDID = "did:plc:me",
+        conversationID = "convo-1",
+        senderDID = "did:plc:other",
+        plaintext = "Original message",
+        sentAt = Date(),
+        epoch = 1L,
+        sequenceNumber = 1L,
+    )
+
+    private fun createViewModel(): ConversationDetailViewModel {
+        every { messageDao.getRecentMessages(any(), any()) } returns flowOf(listOf(parentEntity()))
+        val savedState = SavedStateHandle(mapOf("conversationId" to "convo-1"))
+        return ConversationDetailViewModel(
+            savedStateHandle = savedState,
+            messageDao = messageDao,
+            conversationDao = conversationDao,
+            memberDao = memberDao,
+            reactionDao = reactionDao,
+            sessionManager = sessionManager,
+            messageProcessor = messageProcessor,
+            mlsClient = mlsClient,
+            mlsImageSender = mlsImageSender,
+            mlsImageCache = mlsImageCache,
+            blockCoordinator = blockCoordinator,
+            moderationRepository = moderationRepository,
+            ioDispatcher = testDispatcher,
+            applicationScope = CoroutineScope(testDispatcher),
+        )
+    }
+
+    @Test
+    fun `setReplyTarget resolves sender and preview from loaded messages`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.setReplyTarget("m1")
+
+        val target = vm.uiState.value.replyTarget
+        assertNotNull(target)
+        assertEquals("m1", target!!.messageId)
+        assertEquals("Original message", target.textPreview)
+    }
+
+    @Test
+    fun `clearReplyTarget removes an active reply target`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.setReplyTarget("m1")
+        assertNotNull(vm.uiState.value.replyTarget)
+
+        vm.clearReplyTarget()
+        assertNull(vm.uiState.value.replyTarget)
+    }
+
+    @Test
+    fun `sendMessage with an active reply target passes replyTo and clears the target`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.setReplyTarget("m1")
+        vm.sendMessage("My reply")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            messageProcessor.sendMessage("convo-1", "My reply", MLSReplyRef("m1"))
+        }
+        assertNull(vm.uiState.value.replyTarget)
+    }
+
+    @Test
+    fun `sendMessage without a reply target passes null replyTo`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.sendMessage("plain message")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            messageProcessor.sendMessage("convo-1", "plain message", null)
+        }
+    }
+}
