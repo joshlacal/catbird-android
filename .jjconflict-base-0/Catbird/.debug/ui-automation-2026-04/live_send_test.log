@@ -1,0 +1,233 @@
+--------- beginning of main
+03-25 19:32:44.030 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.133 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.237 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.342 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.444 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.547 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.650 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.753 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.857 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:44.960 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:45.064 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:45.167 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:45.269 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:45.374 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:45.476 D/UiDevice(29309): Searching for node with selector: BySelector [DESC='^.*\QConversation list\E.*$'].
+03-25 19:32:45.479 D/UiDevice(29309): Searching for node with selector: BySelector [TEXT='\QCat\E'].
+03-25 19:32:45.480 E/TestRunner(29309): failed: healthyConversationCanSendMessage_andReplyActionIsUnavailable(blue.catbird.LiveMessagingValidationTest)
+03-25 19:32:45.480 E/TestRunner(29309): ----- begin exception -----
+03-25 19:32:45.480 E/TestRunner(29309): java.lang.AssertionError: Conversation list did not appear within 20000ms
+03-25 19:32:45.480 E/TestRunner(29309): 	at blue.catbird.LiveMessagingValidationTest.waitForConversationList(LiveMessagingValidationTest.kt:174)
+03-25 19:32:45.480 E/TestRunner(29309): 	at blue.catbird.LiveMessagingValidationTest.waitForConversationList$default(LiveMessagingValidationTest.kt:162)
+03-25 19:32:45.480 E/TestRunner(29309): 	at blue.catbird.LiveMessagingValidationTest.setUp(LiveMessagingValidationTest.kt:49)
+03-25 19:32:45.480 E/TestRunner(29309): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+03-25 19:32:45.480 E/TestRunner(29309): 	at androidx.test.internal.runner.junit4.statement.RunBefores.evaluate(RunBefores.java:76)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+03-25 19:32:45.480 E/TestRunner(29309): 	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.Suite.runChild(Suite.java:128)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.Suite.runChild(Suite.java:27)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+03-25 19:32:45.480 E/TestRunner(29309): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+03-25 19:32:45.480 E/TestRunner(29309): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+03-25 19:32:45.480 E/TestRunner(29309): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+03-25 19:32:45.480 E/TestRunner(29309): 	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:463)
+03-25 19:32:45.480 E/TestRunner(29309): 	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2627)
+03-25 19:32:45.480 E/TestRunner(29309): ----- end exception -----
+03-25 19:32:45.481 I/TestRunner(29309): finished: healthyConversationCanSendMessage_andReplyActionIsUnavailable(blue.catbird.LiveMessagingValidationTest)
+03-25 19:32:45.481 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.481 I/MonitoringInstr(29309): Finishing activity: blue.catbird.MainActivity@203684c
+03-25 19:32:45.482 I/libbinder.BpBinder(  534): onLastStrongRef automatically unlinking death recipients for descriptor: '(not cached)'
+--------- beginning of system
+03-25 19:32:45.484 V/WindowManagerShell(  907): Transition requested (#142): android.os.BinderProxy@26e7e31 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=79 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 pkg=blue.catbird.debug cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=0 lastActiveTime=32488403 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@2bda6ea} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 142 }
+03-25 19:32:45.484 V/ShellDesktopMode(  907): DesktopTasksController: handleRequest request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=79 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 pkg=blue.catbird.debug cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=0 lastActiveTime=32488403 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@2bda6ea} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 142 }
+03-25 19:32:45.484 V/ShellDesktopMode(  907): DesktopTasksController: skipping handleRequest reason=triggerTask's display doesn't support desktop mode
+03-25 19:32:45.486 D/LifecycleMonitor(29309): Lifecycle status change: blue.catbird.MainActivity@203684c in: PAUSED
+03-25 19:32:45.487 D/ViewRootImpl(22270): Skipping stats log for color mode
+03-25 19:32:45.489 D/ConnectivityService(  662): Returning BLOCKED NetworkInfo to uid=10162
+03-25 19:32:45.492 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.492 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.492 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.492 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.492 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.492 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.492 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.494 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 19:32:45.495 D/ConnectivityService(  662): requestNetwork for uid/pid:10162/22270 activeRequest: null callbackRequest: 922 [NetworkRequest [ REQUEST id=923, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|LP
+03-25 19:32:45.495 I/cr_OfflineDetector(22270): Running updateState mConnectivityDetectorInitialized: true, mTimeWhenLastForegrounded: 32510503, getElapsedTime: 32510503, mTimeWhenLastOfflineNotificationReceived: 0, mTimeWhenLastOnline: 30009143, mTimeWhenAirplaneModeToggledOff: 0 mApplicationState: 1, mIsOfflineLastReportedByConnectivityDetector: false, mInAirplaneMode: false mIsEffectivelyOffline: false
+03-25 19:32:45.495 I/cr_OfflineDetector(22270): updateState(): timeSinceLastForeground: 0, timeSinceOfflineNotificationReceived: 32510503, timeSinceLastOnline: 2501360, timeNeededForForeground: 2000, timeNeededForOffline: -32508503 timeSinceAirplaneModeToggledOff: 32510503 timeNeededAfterConnectionChangeFromOnlineToOffline: -2491360 timeNeededAfterConnectionChangeFromAirplaneToOffline: 0
+03-25 19:32:45.496 D/ConnectivityService(  662): NetReassign [923 : null → 103] [c 0] [a 0] [i 1]
+03-25 19:32:45.496 D/ConnectivityService(  662): Returning UNBLOCKED NetworkInfo to uid=10162
+03-25 19:32:45.496 D/WifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=923, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:32:45.496 D/UntrustedWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=923, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:32:45.496 D/OemPaidWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=923, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:32:45.496 D/MultiInternetWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=923, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:32:45.497 D/ConnectivityService(  662): NetReassign [no changes] [c 0] [a 0] [i 0]
+03-25 19:32:45.498 W/cr_ActivityDispatcher(22270): CustomTabsIntent#shouldAlwaysUseBrowserUI() = false
+03-25 19:32:45.499 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.499 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:45.499 D/BoundBrokerSvc(27652): onBind: Intent { act=com.google.android.gms.chromesync.service.firstparty.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.GmsApiService }
+03-25 19:32:45.501 D/BoundBrokerSvc(27652): Loading bound service for intent: Intent { act=com.google.android.gms.chromesync.service.firstparty.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.GmsApiService }
+03-25 19:32:45.502 W/cr_PartnerCustomize(22270): Partner homepage must be HTTP(S) or NewTabPage. Got invalid URL ""
+03-25 19:32:45.502 D/WindowOnBackDispatcher(22270): setTopOnBackInvokedCallback (unwrapped): hA3@5aa5c96
+03-25 19:32:45.502 D/CoreBackPreview(  662): Window{3f74f64 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@46202f5, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+03-25 19:32:45.503 I/cr_A11yState(22270): Enabled accessibility services list updated. []
+03-25 19:32:45.503 I/cr_A11yState(22270): Informing listeners of changes.
+03-25 19:32:45.503 I/cr_A11yState(22270): New AccessibilityState: State{isScreenReaderEnabled=false, isTouchExplorationEnabled=false, isPerformGesturesEnabled=false, isAnyAccessibilityServiceEnabled=false, isAccessibilityToolPresent=false, isSpokenFeedbackServicePresent=false, isTextShowPasswordEnabled=true, isOnlyPasswordManagersEnabled=false}
+03-25 19:32:45.517 I/cr_InactivityTracker(22270): Last background time read from the SharedPreference is:1774481543368.
+03-25 19:32:45.519 I/cr_ChromeActivity(22270): onResumeWithNative: exiting picture in picture if needed
+03-25 19:32:45.519 I/cr_VideoPersist(22270): Dismiss activity with reason 0
+03-25 19:32:45.520 I/cr_InactivityTracker(22270): Last visible time read from the SharedPreference is:1774481537986.
+03-25 19:32:45.530 I/cr_CompositorSurfaceMgr(22270): surfaceCreated format: 0
+03-25 19:32:45.534 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.546 W/AiAiVC  ( 1464): Unexpected capture event type: 11
+03-25 19:32:45.548 E/ashmem  (28811): readlink(/proc/self/fd/71) failed: Operation not permitted
+03-25 19:32:45.548 E/ashmem  (28811): readlink(/proc/self/fd/103) failed: Operation not permitted
+03-25 19:32:45.549 E/ashmem  (28811): readlink(/proc/self/fd/125) failed: Operation not permitted
+03-25 19:32:45.579 V/WindowManagerShell(  907): onTransitionReady(transaction=2843268369465)
+03-25 19:32:45.582 V/WindowManager(  662): Sent Transition (#142) createdAt=03-25 19:32:45.482 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=79 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 pkg=blue.catbird.debug cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=0 lastActiveTime=32488403 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{3f41d14 Task{f2b534d #79 type=standard A=10238:blue.catbird.debug}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 142 }
+03-25 19:32:45.582 V/WindowManager(  662):     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+03-25 19:32:45.582 V/WindowManager(  662):     info={id=142 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 19:32:45.582 V/WindowManager(  662):         {WCT{RemoteToken{c92d137 Task{20c21e3 #62 type=standard A=10162:com.android.chrome}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0xce5a56a sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 19:32:45.582 V/WindowManager(  662):         {WCT{RemoteToken{3f41d14 Task{f2b534d #79 type=standard A=10238:blue.catbird.debug}}} m=CLOSE f=NONE leash=Surface(name=Task=79#2312)/@0xed2681 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 19:32:45.582 V/WindowManager(  662):     ]}
+03-25 19:32:45.583 V/WindowManagerShell(  907): onTransitionReady (#142) android.os.BinderProxy@26e7e31: {id=142 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 19:32:45.583 V/WindowManagerShell(  907):         {m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0xe64d916 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 19:32:45.583 V/WindowManagerShell(  907):         {m=CLOSE f=NONE leash=Surface(name=Task=79#2312)/@0x8195297 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 19:32:45.583 V/WindowManagerShell(  907):     ]}
+03-25 19:32:45.584 V/WindowManagerShell(  907): Playing animation for (#142) android.os.BinderProxy@26e7e31@0
+03-25 19:32:45.584 V/ShellRecents(  907): RecentsTransitionHandler.startAnimation: no controller found
+03-25 19:32:45.584 V/ShellDesktopMode(  907): DesktopMixedTransitionHandler: No pending desktop transition
+03-25 19:32:45.584 V/WindowManagerShell(  907): Transition doesn't have explicit remote, search filters for match for {id=142 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0xe64d916 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=CLOSE f=NONE leash=Surface(name=Task=79#2312)/@0x8195297 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 19:32:45.584 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=undefined independent=true modes=[CLOSE,TO_BACK] flags=IN_TASK_WITH_EMBEDDED_ACTIVITY mustBeTask=false order=ANY topActivity=null launchCookie=null taskFragmentToken=android.os.BinderProxy@6fac699 windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@49f5d5e, appThread = android.app.IApplicationThread$Stub$Proxy@b01953f, debugName = overlayBackTransition }}
+03-25 19:32:45.584 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=dream independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=home independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@8dfee0c, appThread = android.app.IApplicationThread$Stub$Proxy@b283355, debugName = LauncherToDream }}
+03-25 19:32:45.584 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity} launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{NOT atype=undefined independent=true modes=[] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null customAnim=true windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@87ff16a, appThread = android.app.IApplicationThread$Stub$Proxy@c04465b, debugName = QuickstepLaunchHome }}
+03-25 19:32:45.584 V/WindowManagerShell(  907):  Checking filter Pair{{types=[OPEN,TO_FRONT] flags=0x0] notFlags=0x0 checks=[{atype=standard independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null windowingMode=freeform isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@c0e615a, appThread = null, debugName = DesktopWindowLimitUnminimize }}
+03-25 19:32:45.584 V/WindowManagerShell(  907):  Delegate animation for (#142) to null
+03-25 19:32:45.584 V/WindowManagerShell(  907): start default transition animation, info = {id=142 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0xe64d916 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=CLOSE f=NONE leash=Surface(name=Task=79#2312)/@0x8195297 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 19:32:45.584 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@c95c269 animAttr=0xb type=CLOSE isEntrance=false
+03-25 19:32:45.584 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@cadfd8f animAttr=0xa type=CLOSE isEntrance=true
+03-25 19:32:45.584 V/WindowManagerShell(  907):  animated by com.android.wm.shell.transition.DefaultTransitionHandler@cf29e45
+03-25 19:32:45.584 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.589 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 19:32:45.604 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onFinishInput():2057 
+03-25 19:32:45.604 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 0, locked = false
+03-25 19:32:45.604 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onStartInput():1318 onStartInput(EditorInfo{EditorInfo{packageName=com.android.chrome, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=12000000, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+03-25 19:32:45.604 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 1, locked = false
+03-25 19:32:45.604 W/PackageConfigPersister(  662): App-specific configuration not found for packageName: com.android.chrome and userId: 0
+03-25 19:32:45.605 I/ImeTracker(  662): system_server:4462191: onRequestHide at ORIGIN_SERVER reason IME_REQUESTED_CHANGED_LISTENER fromUser false
+03-25 19:32:45.605 I/ImeTracker(  662): system_server:4462191: onCancelled at PHASE_SERVER_SHOULD_HIDE
+03-25 19:32:45.618 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 19:32:45.634 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.685 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.735 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.786 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.838 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.884 D/ActivityManager(  662): freezing 28584 com.google.android.apps.wellbeing
+03-25 19:32:45.884 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:32:45.884 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:32:45.884 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10159} in 1ms
+03-25 19:32:45.888 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.944 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:45.995 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:46.044 D/ActivityManager(  662): freezing 28888 com.android.keychain
+03-25 19:32:46.045 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:46.063 W/AccessibilityWindowsPopulator(  662): Windows change within in 2 frames continuously over 500 ms and notify windows changed immediately
+03-25 19:32:46.099 I/MonitoringInstr(29309): Unstopped activity count: 1
+03-25 19:32:46.112 V/WindowManagerShell(  907): Transition animation finished (aborted=false), notifying core (#142) android.os.BinderProxy@26e7e31@0
+03-25 19:32:46.113 V/WindowManager(  662): Finish Transition (#142): created at 03-25 19:32:45.482 collect-started=0.008ms request-sent=0.044ms started=2.847ms ready=4.946ms sent=96.844ms commit=16.088ms finished=631.281ms
+03-25 19:32:46.114 V/WindowManagerShell(  907): Track 0 became idle
+03-25 19:32:46.115 V/WindowManagerShell(  907): All active transition animations finished
+03-25 19:32:46.115 D/VRI[MainActivity](29309): visibilityChanged oldVisibility=true newVisibility=false
+03-25 19:32:46.116 W/ImageReader_JNI(  662): Unable to acquire a buffer item, very likely client tried to acquire more than maxImages buffers
+03-25 19:32:46.130 D/LifecycleMonitor(29309): Lifecycle status change: blue.catbird.MainActivity@203684c in: STOPPED
+03-25 19:32:46.137 D/WindowOnBackDispatcher(29309): setTopOnBackInvokedCallback (unwrapped): null
+03-25 19:32:46.137 D/LifecycleMonitor(29309): Lifecycle status change: blue.catbird.MainActivity@203684c in: DESTROYED
+03-25 19:32:46.138 D/CoreBackPreview(  662): Window{44412e7 u0 blue.catbird.debug/blue.catbird.MainActivity}: Setting back callback null
+03-25 19:32:46.138 D/ViewRootImpl(29309): Skipping stats log for color mode
+03-25 19:32:46.139 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:32:46.142 D/RecentsView( 1049): onTaskRemoved: 79, not handling task stack changes
+03-25 19:32:46.142 D/RecentsView( 1049): onTaskRemoved: 79, not handling task stack changes
+03-25 19:32:46.144 V/ShellTaskOrganizer(  907): Task vanished taskId=79
+03-25 19:32:46.144 V/ShellTaskOrganizer(  907): Fullscreen Task Vanished: #79
+03-25 19:32:46.144 V/ShellDesktopMode(  907): Task Vanished: #79 closed=true
+03-25 19:32:46.144 D/ShellDesktopMode(  907): AppToWebRepository: Task 79 is vanishing. Removing task data from repository
+03-25 19:32:46.144 V/AppCompat(  907): SingleSurfaceLetterboxController: []
+03-25 19:32:46.145 V/AppCompat(  907): MultiSurfaceLetterboxController: []
+03-25 19:32:46.145 V/AppCompat(  907): LetterboxInputController: []
+03-25 19:32:46.145 V/AppCompat(  907): RoundedCornersLetterboxController: {}
+03-25 19:32:46.145 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 19:32:46.149 I/TestRunner(29309): run finished: 1 tests, 1 failed, 0 ignored
+03-25 19:32:46.153 V/AccessibilityManagerService(  662): onUserStateChangedLocked for userId: 0, forceUpdate: false
+03-25 19:32:46.153 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+03-25 19:32:46.153 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+03-25 19:32:46.153 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+03-25 19:32:46.153 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+03-25 19:32:46.153 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+03-25 19:32:46.153 W/MagnificationConnectionManager(  662): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+03-25 19:32:46.153 D/AccessibilityManagerService(  662): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+03-25 19:32:46.154 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:32:46.154 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:32:46.154 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:32:46.155 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:32:46.155 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:32:46.156 I/AiAiEcho( 1464): Settings changed for uri: content://settings/secure/accessibility_enabled
+03-25 19:32:46.156 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:32:46.157 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:32:46.157 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:32:46.157 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:32:46.157 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:32:46.157 D/BatterySaverPolicy(  662): accessibility changed to false, updating policy.
+03-25 19:32:46.157 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:32:46.159 I/ActivityManager(  662): Force stopping blue.catbird.debug appid=10238 user=0: finished inst
+03-25 19:32:46.159 E/ActivityManager(  662): Unable to freeze binder for 29309: -11
+03-25 19:32:46.159 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:32:46.161 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:32:46.161 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:32:46.161 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10238} in 0ms
+03-25 19:32:46.161 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:32:46.161 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:32:46.161 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={20238} in 0ms
+03-25 19:32:46.163 I/ActivityManager(  662): Killing 29309:blue.catbird.debug/u0a238 (adj 0): stop blue.catbird.debug due to finished inst
+03-25 19:32:46.164 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:32:46.164 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:32:46.164 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:32:46.164 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:32:46.165 I/app_process(29298): System.exit called, status: 0
+03-25 19:32:46.165 I/AndroidRuntime(29298): VM exiting with result code 0.
+03-25 19:32:46.168 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:32:46.168 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:32:46.168 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:32:46.168 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:32:46.168 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:32:46.168 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+03-25 19:32:46.168 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+03-25 19:32:46.168 I/AmbientCueRepository(  907): Receiving SmartSpace targets # 0
+03-25 19:32:46.168 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+03-25 19:32:46.168 W/SsPagerDots(  907): Total number of pages invalid: 0. Assuming 1 page.
+03-25 19:32:46.183 V/ActivityManager(  662): Got obituary of 29309:blue.catbird.debug
+03-25 19:32:46.183 W/ActivityManager(  662): setHasOverlayUi called on unknown pid: 29309
+03-25 19:32:46.183 I/adbd    (  536): Remote process closed the socket (on MSG_PEEK)
+03-25 19:32:46.184 I/libprocessgroup(  662): Removed cgroup /sys/fs/cgroup/apps/uid_10238/pid_29309
+03-25 19:32:46.184 I/Zygote  (  466): Process 29309 exited due to signal 9 (Killed)

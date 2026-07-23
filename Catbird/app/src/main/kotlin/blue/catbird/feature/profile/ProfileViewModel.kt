@@ -9,9 +9,11 @@ import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,6 +56,7 @@ class ProfileViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val profileRepository: ProfileRepository,
     private val sessionManager: SessionManager,
+    private val postInteractionService: PostInteractionService,
 ) : ViewModel() {
 
     private val did: String = savedStateHandle["did"] ?: ""
@@ -163,27 +166,34 @@ class ProfileViewModel @Inject constructor(
 
     fun toggleFollow() {
         val profile = _uiState.value.profile ?: return
+        val wasFollowing = profile.isFollowing
+        val followUri = profile.followUri
+        val profileDid = profile.did
         viewModelScope.launch {
-            if (profile.isFollowing) {
-                val followUri = profile.followUri ?: return@launch
+            if (wasFollowing) {
+                if (followUri == null) return@launch
                 profileRepository.unfollowUser(followUri).onSuccess {
-                    _uiState.value = _uiState.value.copy(
-                        profile = profile.copy(
-                            isFollowing = false,
-                            followUri = null,
-                            followersCount = profile.followersCount - 1,
-                        ),
-                    )
+                    _uiState.update { state ->
+                        state.copy(
+                            profile = state.profile?.copy(
+                                isFollowing = false,
+                                followUri = null,
+                                followersCount = (state.profile.followersCount - 1).coerceAtLeast(0),
+                            )
+                        )
+                    }
                 }
             } else {
-                profileRepository.followUser(profile.did).onSuccess { uri ->
-                    _uiState.value = _uiState.value.copy(
-                        profile = profile.copy(
-                            isFollowing = true,
-                            followUri = uri,
-                            followersCount = profile.followersCount + 1,
-                        ),
-                    )
+                profileRepository.followUser(profileDid).onSuccess { uri ->
+                    _uiState.update { state ->
+                        state.copy(
+                            profile = state.profile?.copy(
+                                isFollowing = true,
+                                followUri = uri,
+                                followersCount = state.profile.followersCount + 1,
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -191,14 +201,24 @@ class ProfileViewModel @Inject constructor(
 
     fun toggleMute() {
         val profile = _uiState.value.profile ?: return
+        val wasMuted = profile.isMuted
+        val profileDid = profile.did
         viewModelScope.launch {
-            if (profile.isMuted) {
-                profileRepository.unmuteUser(profile.did).onSuccess {
-                    _uiState.value = _uiState.value.copy(profile = profile.copy(isMuted = false))
+            if (wasMuted) {
+                profileRepository.unmuteUser(profileDid).onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            profile = state.profile?.copy(isMuted = false)
+                        )
+                    }
                 }
             } else {
-                profileRepository.muteUser(profile.did).onSuccess {
-                    _uiState.value = _uiState.value.copy(profile = profile.copy(isMuted = true))
+                profileRepository.muteUser(profileDid).onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            profile = state.profile?.copy(isMuted = true)
+                        )
+                    }
                 }
             }
         }
@@ -206,21 +226,162 @@ class ProfileViewModel @Inject constructor(
 
     fun toggleBlock() {
         val profile = _uiState.value.profile ?: return
+        val wasBlocked = profile.isBlocked
+        val blockUri = profile.blockUri
+        val profileDid = profile.did
         viewModelScope.launch {
-            if (profile.isBlocked) {
-                val blockUri = profile.blockUri ?: return@launch
+            if (wasBlocked) {
+                if (blockUri == null) return@launch
                 profileRepository.unblockUser(blockUri).onSuccess {
-                    _uiState.value = _uiState.value.copy(
-                        profile = profile.copy(isBlocked = false, blockUri = null),
-                    )
+                    _uiState.update { state ->
+                        state.copy(
+                            profile = state.profile?.copy(isBlocked = false, blockUri = null)
+                        )
+                    }
                 }
             } else {
-                profileRepository.blockUser(profile.did).onSuccess { blockUri ->
-                    _uiState.value = _uiState.value.copy(
-                        profile = profile.copy(isBlocked = true, blockUri = blockUri),
+                profileRepository.blockUser(profileDid).onSuccess { uri ->
+                    _uiState.update { state ->
+                        state.copy(
+                            profile = state.profile?.copy(isBlocked = true, blockUri = uri)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleLike(postUri: String) {
+        val post = _uiState.value.posts.values.flatten().firstOrNull { it.uri == postUri } ?: return
+
+        val wasLiked = post.likeUri != null
+        val newLikeUri = if (wasLiked) null else "optimistic_temp_uri"
+        val newLikeCount = if (wasLiked) (post.likeCount - 1).coerceAtLeast(0) else post.likeCount + 1
+
+        val updatedPost = post.copy(
+            likeUri = newLikeUri,
+            likeCount = newLikeCount
+        )
+
+        _uiState.update { state ->
+            val updatedPostsMap = state.posts.mapValues { (_, list) ->
+                list.map { if (it.uri == post.uri) updatedPost else it }
+            }
+            state.copy(posts = updatedPostsMap)
+        }
+
+        viewModelScope.launch {
+            val result = if (wasLiked) {
+                postInteractionService.unlike(post.likeUri!!).map { "" }
+            } else {
+                postInteractionService.like(post.uri, post.cid)
+            }
+
+            result.onSuccess { uriString ->
+                if (!wasLiked) {
+                    _uiState.update { state ->
+                        val finalPostsMap = state.posts.mapValues { (_, list) ->
+                            list.map { if (it.uri == post.uri) it.copy(likeUri = uriString) else it }
+                        }
+                        state.copy(posts = finalPostsMap)
+                    }
+                }
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    val rollbackPostsMap = state.posts.mapValues { (_, list) ->
+                        list.map { currentPost ->
+                            if (currentPost.uri == post.uri) {
+                                if (wasLiked) {
+                                    currentPost.copy(
+                                        likeUri = post.likeUri,
+                                        likeCount = currentPost.likeCount + 1
+                                    )
+                                } else {
+                                    currentPost.copy(
+                                        likeUri = null,
+                                        likeCount = (currentPost.likeCount - 1).coerceAtLeast(0)
+                                    )
+                                }
+                            } else {
+                                currentPost
+                            }
+                        }
+                    }
+                    state.copy(
+                        posts = rollbackPostsMap,
+                        error = error.message ?: "Failed to update like status"
                     )
                 }
             }
         }
+    }
+
+    fun toggleRepost(postUri: String) {
+        val post = _uiState.value.posts.values.flatten().firstOrNull { it.uri == postUri } ?: return
+
+        val wasReposted = post.repostUri != null
+        val newRepostUri = if (wasReposted) null else "optimistic_temp_uri"
+        val newRepostCount = if (wasReposted) (post.repostCount - 1).coerceAtLeast(0) else post.repostCount + 1
+
+        val updatedPost = post.copy(
+            repostUri = newRepostUri,
+            repostCount = newRepostCount
+        )
+
+        _uiState.update { state ->
+            val updatedPostsMap = state.posts.mapValues { (_, list) ->
+                list.map { if (it.uri == post.uri) updatedPost else it }
+            }
+            state.copy(posts = updatedPostsMap)
+        }
+
+        viewModelScope.launch {
+            val result = if (wasReposted) {
+                postInteractionService.unrepost(post.repostUri!!).map { "" }
+            } else {
+                postInteractionService.repost(post.uri, post.cid)
+            }
+
+            result.onSuccess { uriString ->
+                if (!wasReposted) {
+                    _uiState.update { state ->
+                        val finalPostsMap = state.posts.mapValues { (_, list) ->
+                            list.map { if (it.uri == post.uri) it.copy(repostUri = uriString) else it }
+                        }
+                        state.copy(posts = finalPostsMap)
+                    }
+                }
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    val rollbackPostsMap = state.posts.mapValues { (_, list) ->
+                        list.map { currentPost ->
+                            if (currentPost.uri == post.uri) {
+                                if (wasReposted) {
+                                    currentPost.copy(
+                                        repostUri = post.repostUri,
+                                        repostCount = currentPost.repostCount + 1
+                                    )
+                                } else {
+                                    currentPost.copy(
+                                        repostUri = null,
+                                        repostCount = (currentPost.repostCount - 1).coerceAtLeast(0)
+                                    )
+                                }
+                            } else {
+                                currentPost
+                            }
+                        }
+                    }
+                    state.copy(
+                        posts = rollbackPostsMap,
+                        error = error.message ?: "Failed to update repost status"
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
     }
 }

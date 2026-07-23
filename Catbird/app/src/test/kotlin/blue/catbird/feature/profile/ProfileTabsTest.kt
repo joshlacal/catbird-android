@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import blue.catbird.services.interactions.PostInteractionService
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileTabsTest {
@@ -33,6 +34,7 @@ class ProfileTabsTest {
     private val testDispatcher = StandardTestDispatcher()
     private val profileRepository: ProfileRepository = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
+    private val postInteractionService: PostInteractionService = mockk(relaxed = true)
 
     @Before
     fun setup() {
@@ -75,7 +77,8 @@ class ProfileTabsTest {
         val viewModel = ProfileViewModel(
             savedStateHandle = savedStateHandle,
             profileRepository = profileRepository,
-            sessionManager = sessionManager
+            sessionManager = sessionManager,
+            postInteractionService = postInteractionService
         )
 
         // Run initial load (POSTS)
@@ -131,7 +134,8 @@ class ProfileTabsTest {
         val ownViewModel = ProfileViewModel(
             savedStateHandle = ownSavedStateHandle,
             profileRepository = profileRepository,
-            sessionManager = sessionManager
+            sessionManager = sessionManager,
+            postInteractionService = postInteractionService
         )
         advanceUntilIdle()
 
@@ -143,7 +147,8 @@ class ProfileTabsTest {
         val otherViewModel = ProfileViewModel(
             savedStateHandle = otherSavedStateHandle,
             profileRepository = profileRepository,
-            sessionManager = sessionManager
+            sessionManager = sessionManager,
+            postInteractionService = postInteractionService
         )
         advanceUntilIdle()
 
@@ -198,4 +203,79 @@ class ProfileTabsTest {
         reason = null,
         reply = null
     )
+
+    @Test
+    fun `toggleLike in ProfileViewModel updates state optimistically and rolls back on failure`() = runTest {
+        val did = "did:plc:alice"
+        val profile = makeProfile(did)
+        val mockSession = SessionData(
+            did = did,
+            email = "alice@example.com",
+            handle = "alice.bsky.social"
+        )
+
+        every { sessionManager.getSession() } returns mockSession
+        coEvery { profileRepository.getProfile(did) } returns Result.success(profile)
+
+        val post = makeFeedPost("at://did:plc:alice/app.bsky.feed.post/1").copy(likeCount = 5, likeUri = null)
+        val postsPage = FeedPage(
+            posts = listOf(post),
+            cursor = "cursor1",
+            hasMore = false
+        )
+        coEvery { profileRepository.getAuthorFeed(did, "posts_no_replies", null) } returns Result.success(postsPage)
+
+        val savedStateHandle = SavedStateHandle(mapOf("did" to did))
+        val viewModel = ProfileViewModel(
+            savedStateHandle = savedStateHandle,
+            profileRepository = profileRepository,
+            sessionManager = sessionManager,
+            postInteractionService = postInteractionService
+        )
+
+        advanceUntilIdle()
+
+        coEvery { postInteractionService.like(post.uri, post.cid) } returns Result.success("at://did:plc:alice/app.bsky.feed.like/new-like")
+
+        viewModel.toggleLike(post.uri)
+
+        var currentPost = viewModel.uiState.value.currentPosts[0]
+        assertEquals("optimistic_temp_uri", currentPost.likeUri)
+        assertEquals(6, currentPost.likeCount)
+
+        advanceUntilIdle()
+
+        currentPost = viewModel.uiState.value.currentPosts[0]
+        assertEquals("at://did:plc:alice/app.bsky.feed.like/new-like", currentPost.likeUri)
+        assertEquals(6, currentPost.likeCount)
+
+        coEvery { postInteractionService.unlike("at://did:plc:alice/app.bsky.feed.like/new-like") } returns Result.success(Unit)
+
+        viewModel.toggleLike(post.uri)
+
+        currentPost = viewModel.uiState.value.currentPosts[0]
+        assertEquals(null, currentPost.likeUri)
+        assertEquals(5, currentPost.likeCount)
+
+        advanceUntilIdle()
+
+        currentPost = viewModel.uiState.value.currentPosts[0]
+        assertEquals(null, currentPost.likeUri)
+        assertEquals(5, currentPost.likeCount)
+
+        coEvery { postInteractionService.like(post.uri, post.cid) } returns Result.failure(Exception("Network Error"))
+
+        viewModel.toggleLike(post.uri)
+
+        currentPost = viewModel.uiState.value.currentPosts[0]
+        assertEquals("optimistic_temp_uri", currentPost.likeUri)
+        assertEquals(6, currentPost.likeCount)
+
+        advanceUntilIdle()
+
+        currentPost = viewModel.uiState.value.currentPosts[0]
+        assertEquals(null, currentPost.likeUri)
+        assertEquals(5, currentPost.likeCount)
+        assertEquals("Network Error", viewModel.uiState.value.error)
+    }
 }

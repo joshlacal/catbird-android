@@ -13,6 +13,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import blue.catbird.services.posting.PostingService
+import blue.catbird.domain.model.DraftPost
+import blue.catbird.domain.model.ReplyRef
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,6 +33,7 @@ class PostInteractionService @Inject constructor(
     private val recordClient: AtprotoRecordClient,
     private val sessionManager: SessionManager,
     private val json: Json,
+    private val postingService: PostingService,
 ) {
     companion object {
         private const val COLLECTION_FEED_LIKE = "app.bsky.feed.like"
@@ -130,6 +134,30 @@ class PostInteractionService @Inject constructor(
         if (response.responseCode !in 200..299) {
             throw Exception("Failed to unrepost: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
         }
+    }
+
+    /**
+     * Creates a reply post record. Delegates the actual record generation,
+     * facet detection, and repo write to [PostingService] to reuse its robust
+     * validation pipeline.
+     */
+    suspend fun reply(
+        parentUri: String,
+        parentCid: String,
+        rootUri: String,
+        rootCid: String,
+        text: String
+    ): Result<String> {
+        val draft = DraftPost(
+            text = text,
+            replyTo = ReplyRef(
+                parentUri = parentUri,
+                parentCid = parentCid,
+                rootUri = rootUri,
+                rootCid = rootCid
+            )
+        )
+        return postingService.createPost(draft)
     }
 
     /**

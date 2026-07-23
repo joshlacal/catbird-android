@@ -24,12 +24,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import blue.catbird.services.posting.PostingService
+import blue.catbird.domain.model.DraftPost
+import blue.catbird.domain.model.ReplyRef
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostInteractionServiceTest {
 
     private val recordClient = mockk<AtprotoRecordClient>()
     private val sessionManager = mockk<SessionManager>()
+    private val postingService = mockk<PostingService>()
 
     // Mirror the production Json config (di/NetworkModule.provideJson):
     // encodeDefaults=true makes optional-null fields (e.g. like.via) show up
@@ -54,7 +58,8 @@ class PostInteractionServiceTest {
         postInteractionService = PostInteractionService(
             recordClient = recordClient,
             sessionManager = sessionManager,
-            json = json
+            json = json,
+            postingService = postingService
         )
     }
 
@@ -213,5 +218,121 @@ class PostInteractionServiceTest {
         val message = result.exceptionOrNull()?.message ?: ""
         assertTrue(message.contains("HTTP 400"))
         assertTrue(message.contains("InvalidRequest"))
+    }
+
+    @Test
+    fun `like when unauthenticated returns failure with IllegalStateException`() = runTest {
+        every { sessionManager.getSession() } returns null
+
+        val result = postInteractionService.like("at://some-post", "cid-123")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
+        assertEquals("Not authenticated", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun `unlike when unauthenticated returns failure with IllegalStateException`() = runTest {
+        every { sessionManager.getSession() } returns null
+
+        val result = postInteractionService.unlike("at://some-like")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
+        assertEquals("Not authenticated", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun `unlike propagates deleteRecord error response`() = runTest {
+        coEvery {
+            recordClient.deleteRecord(any(), any(), any())
+        } returns ATProtoResponse(
+            responseCode = 500,
+            data = null,
+            errorBody = "PDS Database Error"
+        )
+
+        val result = postInteractionService.unlike("at://did:plc:alice/app.bsky.feed.like/like-rkey")
+
+        assertTrue(result.isFailure)
+        val message = result.exceptionOrNull()?.message ?: ""
+        assertTrue(message.contains("HTTP 500"))
+        assertTrue(message.contains("PDS Database Error"))
+    }
+
+    @Test
+    fun `like generates valid ISO-8601 UTC timestamp`() = runTest {
+        val capturedRecords = mutableListOf<JsonElement>()
+        coEvery {
+            recordClient.createRecord(any(), any(), capture(capturedRecords))
+        } returns ATProtoResponse(
+            responseCode = 200,
+            data = ComAtprotoRepoCreateRecordOutput(
+                uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.like/like-rkey"),
+                cid = CID("bafyreih-like-cid")
+            )
+        )
+
+        val result = postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/post-rkey", "bafyreih-post-cid")
+
+        assertTrue(result.isSuccess)
+        val record = capturedRecords[0].jsonObject
+        val createdAt = record["createdAt"]?.jsonPrimitive?.content
+        assertTrue(createdAt != null)
+        val parsed = java.time.Instant.parse(createdAt)
+        assertTrue(parsed != null)
+    }
+
+    @Test
+    fun `like serialization strips all null fields`() = runTest {
+        val capturedRecords = mutableListOf<JsonElement>()
+        coEvery {
+            recordClient.createRecord(any(), any(), capture(capturedRecords))
+        } returns ATProtoResponse(
+            responseCode = 200,
+            data = ComAtprotoRepoCreateRecordOutput(
+                uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.like/like-rkey"),
+                cid = CID("bafyreih-like-cid")
+            )
+        )
+
+        postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/post-rkey", "bafyreih-post-cid")
+
+        val record = capturedRecords[0].jsonObject
+        assertTrue("Record contains explicit null values: $record", record.values.none { it is JsonNull })
+    }
+
+    @Test
+    fun `reply delegates creation to postingService`() = runTest {
+        val draftSlot = io.mockk.slot<DraftPost>()
+        coEvery {
+            postingService.createPost(capture(draftSlot))
+        } returns Result.success("at://did:plc:alice/app.bsky.feed.post/reply-rkey")
+
+        val parentUri = "at://did:plc:bob/app.bsky.feed.post/parent-rkey"
+        val parentCid = "parent-cid"
+        val rootUri = "at://did:plc:bob/app.bsky.feed.post/root-rkey"
+        val rootCid = "root-cid"
+        val text = "Hello standard reply"
+
+        val result = postInteractionService.reply(
+            parentUri = parentUri,
+            parentCid = parentCid,
+            rootUri = rootUri,
+            rootCid = rootCid,
+            text = text
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("at://did:plc:alice/app.bsky.feed.post/reply-rkey", result.getOrNull())
+
+        val draft = draftSlot.captured
+        assertEquals(text, draft.text)
+        val replyTo = draft.replyTo
+        assertTrue(replyTo != null)
+        assertEquals(parentUri, replyTo?.parentUri)
+        assertEquals(parentCid, replyTo?.parentCid)
+        assertEquals(rootUri, replyTo?.rootUri)
+        assertEquals(rootCid, replyTo?.rootCid)
     }
 }
