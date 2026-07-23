@@ -17,12 +17,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,9 +44,24 @@ fun BookmarksScreen(
     onBack: () -> Unit,
     onPostClick: (String) -> Unit = {},
     onAuthorClick: (String) -> Unit = {},
+    onReplyToPost: (String) -> Unit = {},
+    onQuotePost: (String) -> Unit = {},
     viewModel: BookmarksViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.error) {
+        val error = uiState.error
+        if (error != null) {
+            snackbarHostState.showSnackbar(
+                message = error,
+                duration = androidx.compose.material3.SnackbarDuration.Short,
+            )
+            viewModel.clearError()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -55,7 +73,8 @@ fun BookmarksScreen(
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { padding ->
         when {
             uiState.isLoading && uiState.posts.isEmpty() -> {
@@ -165,6 +184,8 @@ fun BookmarksScreen(
                                 onAuthorClick = handleAuthorClick,
                                 onRepostClick = { viewModel.toggleRepost(post) },
                                 onLikeClick = { viewModel.toggleLike(post) },
+                                onReplyClick = { onReplyToPost(post.uri) },
+                                onQuoteClick = { onQuotePost(post.uri) },
                                 modifier = Modifier.background(MaterialTheme.colorScheme.background)
                             )
                         }
