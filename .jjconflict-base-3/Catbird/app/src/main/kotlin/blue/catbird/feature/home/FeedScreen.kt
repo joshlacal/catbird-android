@@ -17,7 +17,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +34,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.feature.profile.AccountSheet
 import blue.catbird.feature.profile.AccountSheetRow
 import blue.catbird.navigation.Routes
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.components.ThreadSliceCard
@@ -83,6 +85,11 @@ fun FeedScreen(
     var showAccountSheet by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val isComposeFabExpanded by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48
+        }
+    }
 
     // Surface action failures (like/repost) as a transient snackbar when the feed
     // already has content. The full-screen error path below handles the empty case.
@@ -149,7 +156,7 @@ fun FeedScreen(
                     title = {
                         Text(
                             text = uiState.feedName,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = expressiveTopAppBarTitleStyle(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -220,16 +227,25 @@ fun FeedScreen(
                             onClick = { showAccountSheet = true },
                         )
                     },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
                     scrollBehavior = scrollBehavior,
                 )
             },
             floatingActionButton = {
-                FloatingActionButton(onClick = onNewPost) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "New post",
-                    )
-                }
+                ExtendedFloatingActionButton(
+                    onClick = onNewPost,
+                    expanded = isComposeFabExpanded,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                        )
+                    },
+                    text = { Text("New post") },
+                )
             },
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         ) { padding ->

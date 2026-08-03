@@ -44,6 +44,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -108,6 +108,9 @@ fun ProfileScreen(
 
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val tabsArePinned by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex >= 2 }
+    }
 
     LaunchedEffect(uiState.error) {
         val error = uiState.error
@@ -139,7 +142,8 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-        // Banner + floating back button + avatar overlap
+        // Compact profile hero: one distinctive banner moment with a restrained
+        // avatar overlap, leaving more room for the profile and its posts.
         item(key = "header") {
             Box {
                 // Banner
@@ -149,14 +153,18 @@ fun ProfileScreen(
                         contentDescription = "Profile banner",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp),
+                            .padding(horizontal = 8.dp)
+                            .height(136.dp)
+                            .clip(MaterialTheme.shapes.extraLarge),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(180.dp)
+                            .padding(horizontal = 8.dp)
+                            .height(136.dp)
+                            .clip(MaterialTheme.shapes.extraLarge)
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
@@ -173,11 +181,13 @@ fun ProfileScreen(
                     onClick = onBack,
                     modifier = Modifier
                         .statusBarsPadding()
-                        .padding(start = 8.dp, top = 4.dp)
+                        .padding(start = 12.dp, top = 8.dp)
                         .align(Alignment.TopStart),
                     colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.4f),
-                        contentColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                            alpha = 0.88f,
+                        ),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -187,11 +197,11 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .offset { IntOffset(x = (16.dp).roundToPx(), y = (36.dp).roundToPx()) },
+                        .offset { IntOffset(x = (16.dp).roundToPx(), y = (28.dp).roundToPx()) },
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(72.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface, CircleShape)
                             .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
@@ -200,12 +210,12 @@ fun ProfileScreen(
                         AvatarImage(
                             avatarUrl = profile.avatarUrl,
                             displayName = profile.displayName ?: profile.handle,
-                            size = 72.dp,
+                            size = 68.dp,
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(32.dp))
         }
 
         // Profile info + follow/edit button
@@ -316,7 +326,11 @@ fun ProfileScreen(
             SecondaryTabRow(
                 selectedTabIndex = selectedIndex,
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = if (tabsArePinned) {
+                    MaterialTheme.colorScheme.surfaceContainer
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
             ) {
                 tabs.forEach { tab ->
                     Tab(

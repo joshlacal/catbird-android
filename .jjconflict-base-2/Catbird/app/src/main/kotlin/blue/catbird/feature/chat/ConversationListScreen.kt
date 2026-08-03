@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -26,17 +27,18 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.TitleMediumEmphasized
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import blue.catbird.domain.model.UnifiedConversation
 
@@ -63,7 +66,13 @@ fun ConversationListScreen(
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val listState = rememberLazyListState()
+    val isNewChatFabExpanded by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48
+        }
+    }
 
     var actionTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
     var muteTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
@@ -72,15 +81,30 @@ fun ConversationListScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Chats", style = MaterialTheme.typography.displayLarge) },
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Chats",
+                        style = expressiveTopAppBarTitleStyle(),
+                        maxLines = 1,
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
                 scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onNewConversation) {
-                Icon(Icons.Default.Edit, contentDescription = "New conversation")
-            }
+            ExtendedFloatingActionButton(
+                onClick = onNewConversation,
+                expanded = isNewChatFabExpanded,
+                icon = {
+                    Icon(Icons.Default.Edit, contentDescription = null)
+                },
+                text = { Text("New chat") },
+            )
         },
     ) { padding ->
         PullToRefreshBox(
@@ -117,6 +141,7 @@ fun ConversationListScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(
