@@ -2,11 +2,15 @@
 
 package blue.catbird.theme
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
@@ -14,7 +18,7 @@ import androidx.compose.ui.unit.sp
 import blue.catbird.R
 
 private const val DisplayWidth = 125f
-private const val DisplayWeight = 600
+private const val DisplayWeight = 800
 private const val StandardWidth = 100f
 private const val StandardGrade = 0f
 
@@ -23,25 +27,37 @@ private fun robotoFlex(
     width: Float = StandardWidth,
     grade: Float = StandardGrade,
     opticalSize: Float = 14f,
-): FontFamily = FontFamily(
-    Font(
-        R.font.roboto_flex,
-        weight = FontWeight(weight),
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(weight),
-            FontVariation.width(width),
-            FontVariation.Setting("GRAD", grade),
-            FontVariation.Setting("opsz", opticalSize),
+): FontFamily {
+    fun settings(slant: Float) = FontVariation.Settings(
+        FontVariation.weight(weight),
+        FontVariation.width(width),
+        FontVariation.Setting("GRAD", grade),
+        FontVariation.Setting("opsz", opticalSize),
+        FontVariation.Setting("slnt", slant),
+    )
+
+    return FontFamily(
+        Font(
+            R.font.roboto_flex,
+            weight = FontWeight(weight),
+            style = FontStyle.Normal,
+            variationSettings = settings(slant = 0f),
+        ),
+        Font(
+            R.font.roboto_flex,
+            weight = FontWeight(weight),
+            style = FontStyle.Italic,
+            variationSettings = settings(slant = -10f),
         ),
     )
-)
+}
 
 // Display family — extended width (125%) per the editorial-signature
 // intent in docs/brand/DESIGN_SYSTEM.md §5.2. Use this for page-level
 // titles only (Timeline, Following, Messages, Notifications, Search).
-private val DisplayLargeFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 36f)
-private val DisplayMediumFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 34f)
-private val DisplaySmallFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 32f)
+private val DisplayLargeFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 40f)
+private val DisplayMediumFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 36f)
+private val DisplaySmallFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 34f)
 
 // Headline families — default width (100%) per the editorial-signature
 // intent. Reconciled from 140% to match the spec: only `display` gets
@@ -66,26 +82,38 @@ private val LabelLargeEmphasizedFamily = robotoFlex(weight = 600, opticalSize = 
 private val LabelMediumFamily = robotoFlex(weight = 500, opticalSize = 12f)
 private val LabelSmallFamily = robotoFlex(weight = 500, opticalSize = 11f)
 
+/**
+ * Keeps the wide editorial title at ordinary text scales, then falls back to
+ * the compact title role before a fixed-height top app bar can clip it.
+ */
+@Composable
+fun expressiveTopAppBarTitleStyle(): TextStyle =
+    when {
+        LocalDensity.current.fontScale <= 1.3f -> MaterialTheme.typography.displaySmall
+        LocalDensity.current.fontScale <= 1.6f -> MaterialTheme.typography.titleLarge
+        else -> TitleMediumEmphasized
+    }
+
 val CatbirdTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = DisplayLargeFamily,
         fontWeight = FontWeight(DisplayWeight),
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
+        fontSize = 40.sp,
+        lineHeight = 44.sp,
         letterSpacing = (-0.02).em,
     ),
     displayMedium = TextStyle(
         fontFamily = DisplayMediumFamily,
         fontWeight = FontWeight(DisplayWeight),
-        fontSize = 34.sp,
+        fontSize = 36.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.02).em,
     ),
     displaySmall = TextStyle(
         fontFamily = DisplaySmallFamily,
         fontWeight = FontWeight(DisplayWeight),
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
         letterSpacing = (-0.02).em,
     ),
     headlineLarge = TextStyle(

@@ -1,23 +1,46 @@
 package blue.catbird.theme
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 
-// Chat message send — bouncy spring
-val ChatSendSpring = spring<Float>(
-    dampingRatio = Spring.DampingRatioMediumBouncy,
-    stiffness = Spring.StiffnessMedium,
-)
+/** Native Compose bindings for the motion intents in the Catbird brand spec.
+ * Compose animation specs automatically respect the system animator scale,
+ * including completing immediately when animations are disabled. */
+object CatbirdMotion {
+    fun <T> instant() = tween<T>(
+        durationMillis = CatbirdDurations.INSTANT,
+        easing = FastOutLinearInEasing,
+    )
 
-// Navigation transitions — standard spring
-val NavTransitionSpring = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMediumLow,
-)
+    fun <T> enter() = spring<T>(
+        dampingRatio = 0.75f,
+        stiffness = 400f,
+    )
 
-// Durations for non-spring animations
+    fun <T> exit() = tween<T>(
+        durationMillis = CatbirdDurations.EXIT,
+        easing = FastOutLinearInEasing,
+    )
+
+    fun <T> emphasis() = spring<T>(
+        dampingRatio = 0.32f,
+        stiffness = 250f,
+    )
+
+    fun <T> gesture() = spring<T>(
+        dampingRatio = 0.82f,
+        stiffness = 600f,
+    )
+}
+
+val ChatSendSpring = CatbirdMotion.emphasis<Float>()
+val NavTransitionSpring = CatbirdMotion.enter<Float>()
+
 object CatbirdDurations {
-    const val SHORT = 150
-    const val MEDIUM = 300
+    const val INSTANT = 120
+    const val EXIT = 220
+    const val SHORT = INSTANT
+    const val MEDIUM = EXIT
     const val LONG = 500
 }

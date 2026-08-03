@@ -1,13 +1,14 @@
 package blue.catbird.ui
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,10 +35,8 @@ fun CatbirdScaffold(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    // The tab the user is logically "in". All destinations share one nav graph,
-    // so detail screens (thread, profile, …) don't hierarchically belong to any
-    // tab root — track the last visited tab root instead so the bar highlight
-    // survives drill-downs and a re-tap can pop back to the tab's root.
+    // Track the selected root independently so restored tab state remains stable
+    // while destinations transition through the shared navigation graph.
     var currentTab by rememberSaveable { mutableStateOf(Routes.HOME) }
     LaunchedEffect(currentRoute) {
         if (TopLevelDestination.entries.any { it.route == currentRoute }) {
@@ -45,8 +44,10 @@ fun CatbirdScaffold(
         }
     }
 
-    // Hide bottom bar on login screen
-    val showBottomBar = currentRoute != Routes.LOGIN && isAuthenticated
+    // The global navigation belongs only to the four tab roots. Detail,
+    // composer, settings, and conversation flows reclaim the full footer.
+    val showBottomBar = isAuthenticated &&
+        TopLevelDestination.entries.any { destination -> destination.route == currentRoute }
 
     LaunchedEffect(isAuthenticated, currentRoute) {
         if (!isAuthenticated && currentRoute != null && currentRoute != Routes.LOGIN) {
@@ -60,81 +61,79 @@ fun CatbirdScaffold(
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-            NavigationBar {
-                TopLevelDestination.entries.forEach { destination ->
-                    val selected = destination.route == currentTab
+                ShortNavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    TopLevelDestination.entries.forEach { destination ->
+                        val selected = destination.route == currentTab
 
-                    val badgeCount = when (destination) {
-                        TopLevelDestination.Chats -> unreadChatCount
-                        TopLevelDestination.Notifications -> unreadNotificationCount
-                        else -> 0
-                    }
+                        val badgeCount = when (destination) {
+                            TopLevelDestination.Chats -> unreadChatCount
+                            TopLevelDestination.Notifications -> unreadNotificationCount
+                            else -> 0
+                        }
 
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            when {
-                                // Re-tap while inside this tab: pop details back
-                                // to the tab root; if already at the root, tell
-                                // the screen to scroll to the top.
-                                destination.route == currentTab -> {
-                                    if (currentRoute != destination.route) {
-                                        navController.popBackStack(
-                                            route = destination.route,
-                                            inclusive = false,
-                                        )
-                                    } else if (destination == TopLevelDestination.Home) {
-                                        runCatching {
-                                            navController.getBackStackEntry(Routes.HOME)
-                                        }.getOrNull()?.savedStateHandle?.let { handle ->
-                                            val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                            handle[SCROLL_TO_TOP_KEY] = current + 1
+                        ShortNavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                when {
+                                    // Re-tap at a tab root to preserve the
+                                    // established scroll-to-top behavior.
+                                    destination.route == currentTab -> {
+                                        if (destination == TopLevelDestination.Home) {
+                                            runCatching {
+                                                navController.getBackStackEntry(Routes.HOME)
+                                            }.getOrNull()?.savedStateHandle?.let { handle ->
+                                                val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                                handle[SCROLL_TO_TOP_KEY] = current + 1
+                                            }
+                                        }
+                                    }
+                                    currentRoute != destination.route -> {
+                                        currentTab = destination.route
+                                        navController.navigate(destination.route) {
+                                            popUpTo(navController.graph.startDestinationId) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
                                     }
                                 }
-                                currentRoute != destination.route -> {
-                                    currentTab = destination.route
-                                    navController.navigate(destination.route) {
-                                        popUpTo(navController.graph.startDestinationId) {
-                                            saveState = true
+                            },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (badgeCount > 0) {
+                                            Badge { Text("$badgeCount") }
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) destination.selectedIcon
+                                            else destination.unselectedIcon,
+                                        contentDescription = null,
+                                    )
                                 }
-                            }
-                        },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (badgeCount > 0) {
-                                        Badge { Text("$badgeCount") }
-                                    }
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = if (selected) destination.selectedIcon
-                                        else destination.unselectedIcon,
-                                    contentDescription = destination.label,
+                            },
+                            label = {
+                                Text(
+                                    text = destination.label,
+                                    style = MaterialTheme.typography.labelMedium,
                                 )
-                            }
-                        },
-                        label = {
-                            Text(
-                                text = destination.label,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
-            }
             }
         },
     ) { innerPadding ->
         CatbirdNavHost(
             navController = navController,
             isAuthenticated = isAuthenticated,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
         )
     }
 }

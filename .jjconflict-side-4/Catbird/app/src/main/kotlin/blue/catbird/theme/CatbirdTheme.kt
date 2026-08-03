@@ -30,7 +30,7 @@ fun accentTextColor(): Color {
     return if (isLight) palette.text else palette.textDark
 }
 
-private val BlueSkyDarkScheme = darkColorScheme(
+private val CatbirdDarkScheme = darkColorScheme(
     primary = BrandConstants.CatbirdAccentDark,
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF004787),
@@ -38,11 +38,14 @@ private val BlueSkyDarkScheme = darkColorScheme(
     secondary = Color(0xFFBBC7DB),
     surface = DimSurface,
     background = DimBackground,
+    surfaceContainerLowest = DimBackground,
+    surfaceContainerLow = DimSurface,
     surfaceContainer = DimSurfaceContainer,
     surfaceContainerHigh = DimSurfaceContainerHigh,
+    surfaceContainerHighest = DimSurfaceContainerHigh,
 )
 
-private val BlueSkyLightScheme = lightColorScheme(
+private val CatbirdLightScheme = lightColorScheme(
     primary = BrandConstants.CatbirdAccentLight,
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFD1E4FF),
@@ -62,16 +65,19 @@ fun CatbirdTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> BlueSkyDarkScheme
-        else -> BlueSkyLightScheme
+        darkTheme -> CatbirdDarkScheme
+        else -> CatbirdLightScheme
     }.let { scheme ->
         // Apply dark theme mode surface overrides
         if (darkTheme && darkThemeMode == DarkThemeMode.TrueBlack) {
             scheme.copy(
                 surface = TrueBlackSurface,
                 background = TrueBlackBackground,
+                surfaceContainerLowest = TrueBlackBackground,
+                surfaceContainerLow = TrueBlackSurface,
                 surfaceContainer = TrueBlackSurfaceContainer,
                 surfaceContainerHigh = TrueBlackSurfaceContainerHigh,
+                surfaceContainerHighest = TrueBlackSurfaceContainerHigh,
             )
         } else {
             scheme
