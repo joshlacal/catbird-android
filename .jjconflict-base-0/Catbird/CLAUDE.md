@@ -16,7 +16,7 @@ cd android/Catbird && ./gradlew :app:assembleDebug
 
 - Package / applicationId: `blue.catbird` (debug build appends `.debug` → `blue.catbird.debug`).
 - Launcher activity: `blue.catbird/.MainActivity`.
-- Modules: `:app` (Compose app), `:mlsffi` (Rust/UniFFI MLS bridge), `:petrel-kotlin` (ATProto SDK, sourced cross-repo from `../../Petrel/petrel-kotlin`).
+- Modules: `:app` (Compose app), `:mlsffi` (Rust/UniFFI MLS bridge), `:petrel-kotlin` (ATProto SDK, sourced cross-repo from `../../Petrel/kotlin`), `:petrel-catbird-kotlin` (Catbird lexicon overlay, from `../../PetrelCatbird/kotlin`).
 - Toolchain: AGP 9.2.0, Kotlin 2.2.10, KSP 2.3.2, JVM/Java 17, Compose BOM 2026.03.00.
 - SDK levels: `compileSdk = 36`, `minSdk = 26`, `targetSdk = 35` (defined in `gradle/libs.versions.toml`).
 - DI: Hilt. DB: Room + SQLCipher (encrypted MLS storage). Background: WorkManager. HTTP: Ktor (used by petrel-kotlin). Logging: Timber. Push: Firebase Cloud Messaging (configured manually, no Google Services plugin). UI: Material 3 incl. `material3-adaptive*` (adaptive/navigation-suite) and Lucide icons.
@@ -74,7 +74,8 @@ adb logcat -v threadtime -b main -b crash AndroidRuntime:E blue.catbird.debug:V 
 |--------|------|------|
 | `:app` | `app/` | Compose UI, ViewModels, Hilt DI, MLS platform layer, Room/SQLCipher, services |
 | `:mlsffi` | `mlsffi/` | Android library wrapping the Rust `catbird-mls` crate: UniFFI Kotlin bindings + `libcatbird_mls.so` JNI libs |
-| `:petrel-kotlin` | `../../Petrel/petrel-kotlin` | ATProto SDK (cross-repo include in `settings.gradle.kts`) — edit in the Petrel repo, not here |
+| `:petrel-kotlin` | `../../Petrel/kotlin` | ATProto SDK (cross-repo include, `settings.gradle.kts:45`) — edit in the Petrel repo, not here |
+| `:petrel-catbird-kotlin` | `../../PetrelCatbird/kotlin` | Catbird lexicon overlay incl. `blue.catbird.chat.*` (cross-repo include, `settings.gradle.kts:47`) — edit in the PetrelCatbird repo, not here |
 
 `:app` source is under `app/src/main/kotlin/blue/catbird/`, organized by feature (`feature/{auth,home,chat,composer,search,profile,thread,notifications}`) plus `data`, `domain`, `mls`, `services`, `network`, `navigation`, `theme`, `di`, `util`. ABI note: `:app` restricts to `arm64-v8a` (small APK for Apple-Silicon emulators / arm devices); `:mlsffi` ships all four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`). For a multi-ABI release, widen the `app` `abiFilters`.
 
@@ -111,6 +112,7 @@ cd android/Catbird && ./gradlew :mlsffi:assembleDebug
 
 ## Known Issues / Current State
 
+- **THE APP DOES NOT BUILD (as of 2026-08-14).** `:app:assembleDebug` fails in `:petrel-catbird-kotlin:compileKotlin` with 788 errors. This is not your change. The generated `blue.catbird.chat.*` Kotlin in PetrelCatbird 1.1.0 references 21 defs it never declares (all 14 `union` defs, both `bytes` defs, and 5 format-only `string` defs); the Kotlin generator backend has no emitter for those def kinds, while Swift emits all of them from the same lexicons. A fix is in flight in the Petrel codegen lane. **Do not hand-edit the generated files** and do not work around it by touching the shared PetrelCatbird repo. Repro and full evidence: `docs/chat-v2/kotlin-codegen-compile-gate.md`.
 - **MLS init IS wired into auth** (verified 2026-07-11): `AuthRepository.initializeMLSCore()` calls `mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)` and runs on all four auth paths (restore, OAuth, gateway login, callback), plus `scheduleAuthenticatedMLSWork()`. Ignore any older note claiming it is stubbed.
 - **PostCard interactions (like/repost/reply) are not implemented** — `ui/components/PostCard.kt` renders counts only (`onPostClick`/`onAuthorClick` are the only callbacks). See `docs/superpowers/plans/2026-07-11-android-ios-parity-implementation.md` (workspace root docs/) for the parity work plan.
 - **Composer UI is text-only** even though `services/posting/PostingService.kt` supports replies, quotes, images, facets, and threads; the composer route takes no arguments. Same parity plan covers this.
