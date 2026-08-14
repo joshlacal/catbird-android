@@ -1,20 +1,56 @@
-# Kotlin chat-types compile gate: FAIL
+# Kotlin chat-types compile gate: RESOLVED (was FAIL)
 
-**Date:** 2026-08-14
-**Verdict:** the generated `blue.catbird.chat.*` Kotlin in PetrelCatbird 1.1.0 does not
-compile, and because `:app` depends on that module, **the Android app does not build at all**.
-**Cause:** a gap in the Petrel **Kotlin generator backend**. Not consumption wiring, not the
-JDK, not the lexicons.
-**Status:** fix in flight in the Petrel codegen lane. Do not hand-edit generated files; do
-not patch around it in the shared PetrelCatbird repo.
+**Opened:** 2026-08-14 — the generated `blue.catbird.chat.*` Kotlin did not compile, and
+because `:app` depends on that module, the Android app did not build at all.
+**Closed:** 2026-08-14, same day, by the Petrel codegen lane. All five retest steps pass.
+**Cause:** a gap in the Petrel **Kotlin generator backend** — the def dispatcher fell through
+silently for `union`, `bytes`, and plain-`string` defs. Not consumption wiring, not the JDK,
+not the lexicons.
+
+Kept as the record of the defect, the controls that localized it, and the measurement traps
+it produced — all of which stay useful the next time a generated corpus lands.
+
+## Retest result (acceptance test)
+
+Run against PetrelCatbird Kotlin regenerated at `Aug 14 19:19` from the fixed generator.
+
+| # | step | result |
+|---|---|---|
+| 1 | regenerate PetrelCatbird Kotlin | done by codegen lane |
+| 2 | `:petrel-catbird-kotlin:compileKotlin` | **PASS** — 0 errors (warnings only: redundant `else` on exhaustive `when`) |
+| 3 | emission check, **with the v1 `mlsChat` control in the same run** | **PASS** — control valid (5/5); v2 **200/200** declared, up from 179/200 |
+| 4 | `:app:assembleDebug` | **PASS** — BUILD SUCCESSFUL in 2m57s |
+| 5 | chatv2 core in `:app:testDebugUnitTest` | **PASS** — 31 tests, 0 failures |
+
+Step 3's control is the one that matters most and the easiest to drop: a detector that
+reports v1 `mlsChat` as broken is measuring wrong, not finding a second bug. Both of the
+wrong intermediate answers recorded below were caught exactly that way.
+
+Step 5 replaces the standalone-harness proxy the chatv2 core was verified against while the
+build was red. It now compiles and tests inside `:app` like any other source, and the
+harness is gone.
+
+**One thing the retest exposed that the checklist did not predict:** a fresh jj workspace has
+no `:mlsffi` generated artifacts, because both the UniFFI Kotlin and the `.so` files are
+gitignored (see the FFI seam section of `android-task3-landing-survey.md`). Step 4 cannot run
+until they exist — either run `mlsffi/regenerate.sh`, or copy `mlsffi/src/main/{jniLibs,kotlin}`
+from a checkout that has them. That is a workspace-setup step, not a build failure, but it
+will look like one.
+
+The wider suite is green too: `:app:testDebugUnitTest` in full runs 83 classes / 540 tests,
+0 failures, 50 skipped.
 
 ---
 
-## Reproduce
+# The defect, as recorded while it was open
+
+Everything below describes the failure state and is kept for the record.
+
+## Reproduce (historical — these now pass)
 
 ```bash
 cd /Users/joshlacalamito/Developer/Catbird+Petrel/android-chatv2-ws/Catbird
-./gradlew :petrel-catbird-kotlin:compileKotlin    # 788 errors
+./gradlew :petrel-catbird-kotlin:compileKotlin    # was 788 errors
 ./gradlew :app:assembleDebug                      # same failure, via the dependency
 ```
 
@@ -105,24 +141,27 @@ Both were caught by running the **v1 `mlsChat` control**, which a correct detect
 as fully emitted and compiling. A detector that reports v1 as broken is measuring wrong, not
 discovering a second bug.
 
-## What is unblocked meanwhile
+## What was unblocked meanwhile
 
 `app/src/main/kotlin/blue/catbird/mls/chatv2/` — the clean-chat client core and the
 fail-closed `CleanChatGate` — deliberately takes **no dependency on the generated chat types
 or on Android**. It compiles and tests today against the app's pinned Kotlin 2.2.10 /
 coroutines 1.9.0 / serialization 1.7.3 (31 tests, 0 failures) and drops into `:app` unchanged
-once the generator is fixed. Verified out-of-band only; `:app` itself has never compiled it.
+once the generator is fixed. Verified out-of-band only while the build was red; it has since
+compiled and tested inside `:app` unchanged, exactly as intended.
 
-Until then the honest client state is `Blocked(CLIENT_BINDINGS_UNAVAILABLE)` — the master
-plan's "explicitly upgrade-blocked", stated by the client rather than inferred from a crash.
+That design decision is the transferable one: keeping a new client core free of the
+generated types and of Android meant a red generated corpus could not block it, and the
+"drops in unchanged" claim cost nothing to honour when the fix landed.
 
-## Retest when the fix lands
+## Retest checklist (executed 2026-08-14; all steps passed — see the top of this file)
 
 1. Regenerate PetrelCatbird Kotlin from the fixed generator.
 2. `./gradlew :petrel-catbird-kotlin:compileKotlin` — expect zero errors.
 3. Re-run the emission check: all 200 `blue.catbird.chat.defs` defs should have a
    declaration, allowing for both the nested-in-wrapper form and the doubled-`Defs` enum
-   name. Keep the v1 `mlsChat` control in the same run.
-4. `./gradlew :app:assembleDebug` — the real gate.
-5. Move the chatv2 core's verification from the standalone harness into
-   `:app:testDebugUnitTest` and delete the harness.
+   name. **Keep the v1 `mlsChat` control in the same run** — a detector that reports v1 as
+   broken is measuring wrong, not finding a second bug.
+4. `./gradlew :app:assembleDebug` — the real gate. Requires `:mlsffi`'s gitignored artifacts
+   to be present in the workspace first.
+5. Run the chatv2 core through `:app:testDebugUnitTest` and drop the standalone harness.
