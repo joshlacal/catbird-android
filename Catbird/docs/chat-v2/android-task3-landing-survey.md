@@ -41,6 +41,38 @@ both `android/Catbird/mlsffi` and a sibling workspace such as `android-chatv2-ws
 because both sit at the same depth — but it is a relative-path assumption, so a workspace
 created at a different depth would silently resolve to the wrong tree.
 
+### Fragility: the generator post-processes Kotlin with a hardcoded patch list
+
+`catbird-mls/build-android.sh:225-285` runs an inline Python pass over the generated
+Kotlin before syncing it into `:mlsffi`. UniFFI emits `class Generic(val \`message\`: String)`
+alongside an `override val message` getter, which is a Kotlin name collision against
+`Throwable.message`, so the script renames the constructor property to `errorMessage` — in
+both the class body and its `FfiConverter`.
+
+The patch list is **hardcoded to exactly two exception types**:
+`OrchestratorBridgeException` / `FfiConverterTypeOrchestratorBridgeError`, and
+`MlsCommitException` / `FfiConverterTypeMLSCommitError`. Its two failure modes are
+asymmetric and both bad:
+
+- A **missing head marker** (class renamed or removed) is *silently skipped* by design —
+  the regen succeeds and the Kotlin fails to compile later, far from the cause.
+- A **missing tail marker** raises `SystemExit`, killing the Android FFI build outright.
+
+So any new v2 error enum carrying a `message` field needs a matching entry here or the
+Android build breaks, in one of those two ways. The Task 3 lane is avoiding `message`-named
+fields in v2 error types entirely, which sidesteps it — but the script remains a
+hand-maintained list that the v2 FFI rebuild can trip over, and nothing in it announces
+that it is incomplete.
+
+### Android and web consume the orchestrator differently
+
+WASM consumes the orchestrator **generically through traits**, so v2's trait-based surface
+reaches the web target without per-endpoint binding work. Android consumes it through
+**UniFFI**, so the v2 surface landing means regenerating the JNI artifacts — and master-plan
+Task 4 requires iOS, Android, and WASM artifacts to be rebuilt from **one Rust revision**.
+Android is therefore the platform where a v2 orchestrator change costs a real regeneration
+step, and the one most exposed to the patch-list fragility above.
+
 ### Callback interfaces the Rust orchestrator exports today
 
 From `catbird_mls.kt`:
@@ -160,7 +192,29 @@ MLS state: a v2 namespace alone will not remove v1 bytes, because nothing today 
 
 ---
 
-## 4. BGTask identifier note
+## 4. Realtime: where the event-stream client has to live
+
+`subscribeEvents` is the one endpoint nest **never proxies** — locked decision D6b, and
+enforced: nest answers it with a refusal (`service.rs:1923-1930`) rather than forwarding.
+The flow is two-legged:
+
+1. `getSubscriptionTicket` is an ordinary DPoP'd **POST** *through nest*, which mints a
+   one-use ticket binding DID, device, JKT, auth generation, inventory session, cursor, and
+   WS path.
+2. The client then opens the WebSocket **directly against the delivery service** with that
+   ticket. The upgrade carries no DPoP, so it needs no nest secret.
+
+Two consequences for Android:
+
+- The eventual v2 event-stream client is **not** a client of the nest gateway transport. It
+  is a separate WebSocket component pointed at a different origin, unlike v1's realtime path.
+  It should not be built as another method on whatever wraps the proxied calls.
+- **Do not hardcode the delivery-service origin.** Nest derives that `wss://` URL from its
+  own configured external base and spells it out in the refusal body; take it from there or
+  from the ticket response. A constant in the client would pin a second host that only
+  nest's configuration actually knows, and would drift silently when it changes.
+
+## 5. BGTask identifier note
 
 Master-plan Task 5 calls for renaming `blue.catbird.chat.refresh` so the XRPC namespace is
 reserved. That identifier is **iOS-only** (`Catbird/App/Info.plist`,
@@ -170,7 +224,7 @@ unrelated and need no rename.
 
 ---
 
-## 5. What the v2 client core already provides
+## 6. What the v2 client core already provides
 
 `app/src/main/kotlin/blue/catbird/mls/chatv2/` (sealed 2026-08-14, dark and unreferenced):
 the nest wire contract (headers, 32-endpoint table, preflight routing), canonical UUIDv4
