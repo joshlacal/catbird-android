@@ -5,14 +5,11 @@
 the Android Rust/UniFFI bridge surfaces chat today and what storage namespaces already
 exist. Written from the code, not from plans.
 
-**Status of the client right now:** the Android app **does not build**. `:app` depends on
-`:petrel-catbird-kotlin`, whose generated `blue.catbird.chat.*` Kotlin does not compile.
-Of the 200 defs in `blue.catbird.chat.defs`, the Kotlin backend emits all 159 `object` defs
-but declares **none** of the 14 `union` defs, neither `bytes` def, and 5 of the format-only
-`string` defs — 21 missing declarations, 19 of which are referenced by the objects it does
-emit, producing 788 compile errors. Swift emits all of them from the same lexicons, so this
-is a Kotlin-backend gap, not a lexicon problem. Everything below is therefore a map of the *pre-existing* v1 surface; none of it
-is currently compilable end to end.
+**Status of the client:** building and green as of 2026-08-14. The `blue.catbird.chat.*`
+Kotlin codegen outage that blocked `:app` for part of that day is fixed and verified
+(`:app:assembleDebug`; 83 test classes / 540 tests, 0 failures) — see
+`kotlin-codegen-compile-gate.md`. Everything below maps the *v1* surface that the v2
+orchestrator will land beside.
 
 ---
 
@@ -230,10 +227,8 @@ unrelated and need no rename.
 the nest wire contract (headers, 32-endpoint table, preflight routing), canonical UUIDv4
 grammar, the protocol error taxonomy, and `CleanChatGate` — the single fail-closed authority
 for "clean-chat capable?". It deliberately takes **no dependency on the generated chat types
-or on Android**, so it compiles and tests today despite the build being red, and drops into
-`:app` unchanged once the generator is fixed (verified standalone against the app's pinned
-Kotlin 2.2.10 / coroutines 1.9.0 / serialization 1.7.3: 29 tests, 0 failures).
+or on Android**. That kept it verifiable while the generated corpus was red, and it dropped
+into `:app` unchanged when the fix landed: 31 tests now run under `:app:testDebugUnitTest`.
 
-Until the generator is fixed, the state the app should install at startup is
-`Blocked(CLIENT_BINDINGS_UNAVAILABLE)` — which is exactly the master plan's "explicitly
-upgrade-blocked", stated in the client's own terms rather than inferred from a failure.
+`BlockReason.CLIENT_BINDINGS_UNAVAILABLE` remains in the gate as the honest state for any
+future build where the bindings are missing or broken — it is no longer the current state.
