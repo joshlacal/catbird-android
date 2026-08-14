@@ -59,9 +59,49 @@ class ChatWireContractTest {
     }
 
     @Test
-    fun `an unknown nsid resolves to nothing`() {
-        assertNull(ChatWireContract.endpoint("blue.catbird.chat.notARealMethod"))
-        assertFalse(ChatWireContract.isChatLexicon("blue.catbird.chat"))
+    fun `exactly nine endpoints are GET, and they are these nine`() {
+        // Pinned across platforms: nest enforces the method profile at its own edge, so
+        // this list disagreeing with the gateway's is a 400 the delivery service never sees.
+        val gets = ChatWireContract.ENDPOINTS.values
+            .filter { it.method == "GET" }
+            .map { it.nsid }
+            .sorted()
+        assertEquals(
+            listOf(
+                "blue.catbird.chat.getBlob",
+                "blue.catbird.chat.getBlobUsage",
+                "blue.catbird.chat.getConversationState",
+                "blue.catbird.chat.getConversations",
+                "blue.catbird.chat.getDevices",
+                "blue.catbird.chat.getEntries",
+                "blue.catbird.chat.getLeafRecoveryInbox",
+                "blue.catbird.chat.getOwnDevices",
+                "blue.catbird.chat.getPendingWelcomes",
+            ),
+            gets,
+        )
+    }
+
+    @Test
+    fun `namespace membership is broader than endpoint membership`() {
+        // Matches nest's is_chat_lexicon: an unrecognized chat method is still a chat
+        // method, and is refused rather than forwarded to the user's PDS.
+        val unknown = "blue.catbird.chat.notARealMethod"
+        assertTrue(ChatWireContract.isChatLexicon(unknown))
+        assertFalse(ChatWireContract.isKnownEndpoint(unknown))
+        assertNull(ChatWireContract.endpoint(unknown))
+    }
+
+    @Test
+    fun `the bare prefix and near-misses are outside the namespace`() {
+        for (outside in listOf(
+            "blue.catbird.chat",       // the prefix itself is not a method
+            "blue.catbird.chatty.x",   // must be a dot boundary, not any suffix
+            "blue.catbird.mlsChat.getConvos",
+            "",
+        )) {
+            assertFalse("'$outside' must be outside the namespace", ChatWireContract.isChatLexicon(outside))
+        }
     }
 
     @Test
