@@ -60,9 +60,14 @@ object ChatWireContract {
 
     /**
      * An endpoint's canonical method, which the endpoint owns rather than the caller.
-     * Nest binds the DPoP proof's `htm` to this value, so calling with another verb
-     * could never be satisfied downstream — which is exactly what makes a GET against
-     * the two POST-profile bootstrap endpoints a safe, route-free preflight channel.
+     * Nest binds the DPoP proof's `htm` to this value and enforces the profile at its
+     * own edge, so a wrong verb is a 400 from the gateway that the delivery service
+     * never sees. Exactly 9 endpoints are GET; every other non-socket endpoint is POST,
+     * including `getSubscriptionTicket` despite its name.
+     *
+     * That strictness is also what makes a GET against the two POST-profile bootstrap
+     * endpoints a safe, route-free preflight channel: it could never be mistaken for a
+     * real call.
      */
     data class Endpoint(
         val nsid: String,
@@ -110,7 +115,23 @@ object ChatWireContract {
         get("$NSID_PREFIX.getPendingWelcomes"),
     ).associateBy(Endpoint::nsid)
 
-    fun isChatLexicon(nsid: String): Boolean = ENDPOINTS.containsKey(nsid)
+    /**
+     * True for any NSID in the chat namespace, known or not — deliberately broader
+     * than [endpoint], and matching nest's `is_chat_lexicon` byte for byte.
+     *
+     * The breadth is the point on nest's side: once the exchanger is enabled, an
+     * unrecognized `blue.catbird.chat.*` method is refused rather than forwarded to the
+     * user's PDS as an ordinary ATProto call. Keeping the same shape here means a
+     * client-side namespace check can never disagree with the gateway's about whether
+     * something is a chat call, only about whether it is a *known* one.
+     */
+    fun isChatLexicon(nsid: String): Boolean =
+        nsid.length > NSID_PREFIX.length &&
+            nsid.startsWith(NSID_PREFIX) &&
+            nsid[NSID_PREFIX.length] == '.'
+
+    /** True only for one of the 32 endpoints in the closed set. */
+    fun isKnownEndpoint(nsid: String): Boolean = ENDPOINTS.containsKey(nsid)
 
     fun endpoint(nsid: String): Endpoint? = ENDPOINTS[nsid]
 }
@@ -129,7 +150,17 @@ sealed interface ChatRoute {
      */
     data class DeviceKeyPreflight(val slot: KeySlot) : ChatRoute
 
-    /** `subscribeEvents`, which nest refuses; open it against the delivery service. */
+    /**
+     * `subscribeEvents`, which nest refuses by design (locked decision D6b: nest never
+     * proxies the upgrade). Authorize it with a one-use ticket from
+     * `getSubscriptionTicket`, which *is* DPoP'd through nest, then open the socket
+     * against the delivery service directly.
+     *
+     * Take the delivery-service origin from the refusal body or the ticket response —
+     * nest's refusal spells out the exact `wss://` URL it derives from its configured
+     * external base. Hardcoding an origin here would pin a second host into the client
+     * that only nest's configuration actually knows.
+     */
     data object DirectToDeliveryService : ChatRoute
 
     enum class KeySlot {
