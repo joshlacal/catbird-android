@@ -85,10 +85,13 @@ enum class BlockReason {
     NOT_YET_EVALUATED,
 
     /**
-     * The generated `blue.catbird.chat.*` Kotlin types do not compile, so this client
-     * cannot express the v2 wire contract at all. This is the honest state of the
-     * Android client as of 2026-08-14 and is exactly the master plan's "explicitly
-     * upgrade-blocked" — see the codegen note in `docs/chat-v2/`.
+     * The generated `blue.catbird.chat.*` types are missing or do not compile, so this
+     * client cannot express the v2 wire contract at all — the master plan's "explicitly
+     * upgrade-blocked", stated by the client rather than inferred from a crash.
+     *
+     * This was the real state of the Android client for part of 2026-08-14 (see
+     * `docs/chat-v2/kotlin-codegen-compile-gate.md`). It is not the current state, and it
+     * is kept because a generated corpus can break again.
      */
     CLIENT_BINDINGS_UNAVAILABLE,
 
