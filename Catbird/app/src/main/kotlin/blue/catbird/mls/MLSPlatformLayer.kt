@@ -68,10 +68,13 @@ import blue.catbird.petrel.generated.removeDevice
 import blue.catbird.petrel.generated.reportRecoveryFailure
 import blue.catbird.petrel.generated.sendMessage
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import android.util.Base64
 import java.time.Instant
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
@@ -285,6 +288,112 @@ class MLSPlatformLayer @Inject constructor(
         throw OrchestratorBridgeException.Storage(message)
 
     /**
+     * Graft item 7: validate a reset payload on the way IN, before it can be
+     * committed, and on the way OUT, before it can be handed to Rust.
+     *
+     * The group id must be canonical LOWERCASE hex — that is the FFI
+     * representation the Rust orchestrator `hex::decode`s and the form every
+     * CAS predicate compares as a string. Accepting mixed case would let two
+     * spellings of the same group id fail to match each other in
+     * `pendingNewGroupId = :expected`, silently turning an idempotent replay
+     * into a conflicting target.
+     */
+    private fun validateResetPayload(
+        newGroupIdHex: String,
+        resetGeneration: Int,
+        notifiedAtMs: Long,
+    ) {
+        val isCanonicalHex = newGroupIdHex.isNotEmpty() &&
+            newGroupIdHex.length % 2 == 0 &&
+            newGroupIdHex.all { it in '0'..'9' || it in 'a'..'f' }
+        if (!isCanonicalHex) {
+            storageFailure("reset_pending new_group_id is not canonical lowercase hex")
+        }
+        if (resetGeneration < 0) {
+            storageFailure("reset_pending generation cannot be negative")
+        }
+        if (notifiedAtMs < 0) {
+            storageFailure("reset_pending notification time cannot be negative")
+        }
+    }
+
+    /**
+     * Graft item 7: validate the STORED reset tuple and return it, or null if
+     * no reset is committed. `storage.rs:141` — a partial ResetPending must
+     * surface as an error rather than be handed back as state.
+     *
+     * Adjusted for ruling 2a relative to the codex original. Codex failed
+     * closed on three post-fix invariants — the state tag, `needsRejoin`, and
+     * agreement with the high-water mark — but ruling 2a makes a legacy
+     * crash-window row (both flags set, or a reset committed before items 1/3
+     * landed) LEGAL INPUT that the read path must heal forward, and such a row
+     * satisfies none of the three. Failing closed on them would brick exactly
+     * the rows the ruling exists to rescue.
+     *
+     * So the split is: anything that means the tuple cannot be ACTED ON is a
+     * hard failure (missing or non-canonical payload, reset residue on a row
+     * with no reset committed, a `reset_pending` tag with no reset committed).
+     * The post-fix invariants are logged instead — items 1, 3 and 6 guarantee
+     * them for every row written from here on, so a violation is a legacy
+     * artifact, not a reason to refuse service.
+     *
+     * A masking tag is the one borderline case: it is item 1's exact bug
+     * signature, so it is worth shouting about, but the payload underneath is
+     * still intact and still the authority.
+     */
+    private fun validateStoredResetTuple(
+        conversation: ConversationEntity,
+    ): Triple<String, Int, Long>? {
+        val hasResetMetadata = conversation.pendingNewGroupId != null ||
+            conversation.pendingResetGeneration != null ||
+            conversation.pendingResetNotifiedAtMs != null
+        if (!conversation.resetPending) {
+            if (hasResetMetadata) {
+                storageFailure("Inactive reset state contains persisted reset metadata")
+            }
+            if (conversation.orchestratorState == "reset_pending") {
+                storageFailure("Inactive reset state retains the reset_pending tag")
+            }
+            return null
+        }
+
+        val newGroupId = conversation.pendingNewGroupId
+            ?: storageFailure("reset_pending is missing mandatory persisted metadata")
+        val generation = conversation.pendingResetGeneration
+            ?: storageFailure("reset_pending is missing mandatory persisted metadata")
+        val notifiedAt = conversation.pendingResetNotifiedAtMs
+            ?: storageFailure("reset_pending is missing mandatory persisted metadata")
+        validateResetPayload(newGroupId, generation, notifiedAt)
+
+        // Ruling 2a: `quarantined` is an accepted tag on a committed reset, and
+        // a null tag is a legacy row that predates the tag being written.
+        val tag = conversation.orchestratorState
+        if (tag != null &&
+            tag != "reset_pending" &&
+            !(conversation.isQuarantined && tag == "quarantined")
+        ) {
+            Timber.w(
+                "validateStoredResetTuple(${conversation.conversationID}): committed reset " +
+                    "gen=$generation is masked by state tag '$tag' — healing forward",
+            )
+        }
+        if (!conversation.needsRejoin) {
+            Timber.w(
+                "validateStoredResetTuple(${conversation.conversationID}): committed reset " +
+                    "gen=$generation has no durable rejoin route (legacy row)",
+            )
+        }
+        if (conversation.lastKnownResetGeneration != generation) {
+            Timber.w(
+                "validateStoredResetTuple(${conversation.conversationID}): committed reset " +
+                    "gen=$generation disagrees with high-water " +
+                    "${conversation.lastKnownResetGeneration} (legacy row)",
+            )
+        }
+        return Triple(newGroupId, generation, notifiedAt)
+    }
+
+    /**
      * P0-1 runtime guard: every UniFFI callback below wraps a `runBlocking`
      * around HTTP, Room, or JNI work. UniFFI's synchronous callback contract
      * forces us to keep the runBlocking; all we can do is guarantee the
@@ -393,17 +502,10 @@ class MLSPlatformLayer @Inject constructor(
         }
         val convo = anyConversation
 
-        val hasResetMetadata = convo.pendingNewGroupId != null ||
-            convo.pendingResetGeneration != null || convo.pendingResetNotifiedAtMs != null
-        if (!convo.resetPending && hasResetMetadata) {
-            storageFailure("Inactive reset state contains persisted reset metadata")
-        }
-        if (convo.resetPending &&
-            (convo.pendingNewGroupId.isNullOrBlank() ||
-                convo.pendingResetGeneration == null || convo.pendingResetNotifiedAtMs == null)
-        ) {
-            storageFailure("reset_pending is missing mandatory persisted metadata")
-        }
+        // Graft item 7: one validator for the whole tuple — presence, canonical
+        // hex, the durable rejoin route, the state tag, and agreement with the
+        // high-water mark.
+        validateStoredResetTuple(convo)
 
         val hasQuarantineMetadata = convo.quarantineReasonTag != null ||
             convo.quarantineSinceMs != null || convo.quarantineSuspectedDids != null
@@ -502,72 +604,81 @@ class MLSPlatformLayer @Inject constructor(
         notifiedAtMs: Long,
     ) = runBlocking {
         assertNotMain()
-        val (tenantDid, current) = requireTenantConversation(conversationId)
+        val tenantDid = requireTenantConversation(conversationId).first
+        validateResetPayload(newGroupIdHex, resetGeneration, notifiedAtMs)
 
-        // Graft item 3: the DAO predicate rejects stale generations by not
-        // matching, which makes `updated == 0` ambiguous — it means "stale",
-        // "idempotent replay we already hold", "conflicting payload", or "the
-        // row moved out from under us". Main collapsed all four into a
-        // storageFailure, so a routine duplicate delivery (both the global and
-        // per-convo WS subscriptions carry the same reset) threw across the
-        // FFI boundary. Disambiguate on both sides of the write.
-        val committedGeneration = current.pendingResetGeneration
-            ?.takeIf { current.resetPending }
-        if (current.resetPending && committedGeneration == null) {
-            storageFailure("reset_pending is missing its committed generation")
-        }
-        if (committedGeneration != null && committedGeneration >= resetGeneration) {
-            if (committedGeneration == resetGeneration &&
-                (current.pendingNewGroupId != newGroupIdHex ||
-                    current.pendingResetNotifiedAtMs != notifiedAtMs)
-            ) {
-                storageFailure("Conflicting reset payload for committed generation")
-            }
-            Timber.d(
-                "markResetPending($conversationId): ignoring stale/idempotent reset at " +
-                    "generation $resetGeneration (committed $committedGeneration)",
-            )
-            return@runBlocking
-        }
-        if (!current.resetPending && current.lastKnownResetGeneration >= resetGeneration) {
-            Timber.d(
-                "markResetPending($conversationId): ignoring already-adopted reset at " +
-                    "generation $resetGeneration (high-water ${current.lastKnownResetGeneration})",
-            )
-            return@runBlocking
-        }
+        // Graft item 7: the read/compare/write below is only monotonic if it
+        // is atomic. The DAO predicate narrows the race but cannot close it —
+        // two callbacks that both read "no reset committed" can both match
+        // shape 1 and the later writer wins on wall-clock order, not on
+        // generation. The per-(tenant, conversation) mutex serializes them.
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val current = requireTenantConversation(conversationId).second
 
-        // Called by Rust `handle_group_reset` when a server-initiated reset
-        // lands. Publishes the full tuple, the durable rejoin route, and the
-        // advertised generation in one statement so the next reconciler tick
-        // observes the same gen and the polling-path auto-flag is consistent
-        // with the SSE/handle_group_reset path.
-        Timber.i(
-            "markResetPending($conversationId): gen=$resetGeneration newGroupId=${newGroupIdHex.take(16)}…",
-        )
-        val updated = conversationDao.setResetPendingForUser(
-            conversationID = conversationId,
-            userDID = tenantDid,
-            pendingNewGroupId = newGroupIdHex,
-            pendingResetGeneration = resetGeneration,
-            pendingResetNotifiedAtMs = notifiedAtMs,
-        )
-        if (updated != 1) {
-            // Lost a race between the read above and the write. Re-read and
-            // classify: a row that moved FORWARD (or landed exactly what we
-            // were about to write) is a success for our purposes; anything
-            // else is a genuine authority change.
-            val raced = requireTenantConversation(conversationId).second
-            val racedGeneration = raced.pendingResetGeneration?.takeIf { raced.resetPending }
-            when {
-                racedGeneration != null && racedGeneration > resetGeneration -> Unit
-                racedGeneration == resetGeneration &&
-                    raced.pendingNewGroupId == newGroupIdHex &&
-                    raced.pendingResetNotifiedAtMs == notifiedAtMs -> Unit
-                racedGeneration == resetGeneration ->
+            // Graft item 3: the DAO predicate rejects stale generations by not
+            // matching, which makes `updated == 0` ambiguous — it means
+            // "stale", "idempotent replay we already hold", "conflicting
+            // payload", or "the row moved out from under us". Main collapsed
+            // all four into a storageFailure, so a routine duplicate delivery
+            // (both the global and per-convo WS subscriptions carry the same
+            // reset) threw across the FFI boundary. Disambiguate.
+            val committed = validateStoredResetTuple(current)
+            if (committed != null && committed.second >= resetGeneration) {
+                if (committed.second == resetGeneration &&
+                    (committed.first != newGroupIdHex || committed.third != notifiedAtMs)
+                ) {
                     storageFailure("Conflicting reset payload for committed generation")
-                !raced.resetPending && raced.lastKnownResetGeneration >= resetGeneration -> Unit
-                else -> storageFailure("Reset authority changed during persistence")
+                }
+                Timber.d(
+                    "markResetPending($conversationId): ignoring stale/idempotent reset at " +
+                        "generation $resetGeneration (committed ${committed.second})",
+                )
+                return@withLock
+            }
+            if (committed == null && current.lastKnownResetGeneration >= resetGeneration) {
+                Timber.d(
+                    "markResetPending($conversationId): ignoring already-adopted reset at " +
+                        "generation $resetGeneration " +
+                        "(high-water ${current.lastKnownResetGeneration})",
+                )
+                return@withLock
+            }
+
+            // Called by Rust `handle_group_reset` when a server-initiated reset
+            // lands. Publishes the full tuple, the durable rejoin route, and
+            // the advertised generation in one statement so the next reconciler
+            // tick observes the same gen and the polling-path auto-flag is
+            // consistent with the SSE/handle_group_reset path.
+            Timber.i(
+                "markResetPending($conversationId): gen=$resetGeneration " +
+                    "newGroupId=${newGroupIdHex.take(16)}…",
+            )
+            val updated = conversationDao.setResetPendingForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                pendingNewGroupId = newGroupIdHex,
+                pendingResetGeneration = resetGeneration,
+                pendingResetNotifiedAtMs = notifiedAtMs,
+            )
+            if (updated != 1) {
+                // The lock covers this process; another process (or a direct
+                // DAO caller) can still race. Re-read and classify: a row that
+                // moved FORWARD, or landed exactly what we were about to
+                // write, is a success for our purposes.
+                val raced = requireTenantConversation(conversationId).second
+                val racedTuple = validateStoredResetTuple(raced)
+                when {
+                    racedTuple != null && racedTuple.second > resetGeneration -> Unit
+                    racedTuple != null &&
+                        racedTuple.second == resetGeneration &&
+                        racedTuple.first == newGroupIdHex &&
+                        racedTuple.third == notifiedAtMs -> Unit
+                    racedTuple != null && racedTuple.second == resetGeneration ->
+                        storageFailure("Conflicting reset payload for committed generation")
+                    racedTuple == null &&
+                        raced.lastKnownResetGeneration >= resetGeneration -> Unit
+                    else -> storageFailure("Reset authority changed during persistence")
+                }
             }
         }
     }
@@ -579,23 +690,34 @@ class MLSPlatformLayer @Inject constructor(
         authoritativeNewTarget: String,
     ): Boolean = runBlocking {
         assertNotMain()
+        // Graft item 7: both targets are group ids destined for a CAS string
+        // comparison, so both must be canonical before anything is read.
+        validateResetPayload(expectedOldTarget, expectedGeneration, 0L)
+        validateResetPayload(authoritativeNewTarget, expectedGeneration, 0L)
         val tenantDid = requireTenantConversation(conversationId).first
-        // CAS: the generation AND currently-staged target are both in the
-        // UPDATE predicate, so a row that moved on returns false untouched.
-        val updated = conversationDao.adoptResetPendingTargetForUser(
-            conversationID = conversationId,
-            userDID = tenantDid,
-            expectedGeneration = expectedGeneration,
-            expectedOldTarget = expectedOldTarget,
-            authoritativeNewTarget = authoritativeNewTarget,
-        )
-        if (updated == 1) {
-            Timber.i(
-                "adoptResetPendingTarget($conversationId): gen=$expectedGeneration " +
-                    "${expectedOldTarget.take(16)}… → ${authoritativeNewTarget.take(16)}…",
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val current = requireTenantConversation(conversationId).second
+            val tuple = validateStoredResetTuple(current) ?: return@withLock false
+            if (tuple.second != expectedGeneration || tuple.first != expectedOldTarget) {
+                return@withLock false
+            }
+            // CAS: the generation AND currently-staged target are both in the
+            // UPDATE predicate, so a row that moved on returns false untouched.
+            val updated = conversationDao.adoptResetPendingTargetForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedGeneration = expectedGeneration,
+                expectedOldTarget = expectedOldTarget,
+                authoritativeNewTarget = authoritativeNewTarget,
             )
+            if (updated == 1) {
+                Timber.i(
+                    "adoptResetPendingTarget($conversationId): gen=$expectedGeneration " +
+                        "${expectedOldTarget.take(16)}… → ${authoritativeNewTarget.take(16)}…",
+                )
+            }
+            updated == 1
         }
-        updated == 1
     }
 
     override fun completeResetPending(
@@ -605,24 +727,35 @@ class MLSPlatformLayer @Inject constructor(
         landedEpoch: ULong,
     ): Boolean = runBlocking {
         assertNotMain()
+        validateResetPayload(expectedNewGroupIdHex, expectedGeneration, 0L)
+        if (landedEpoch > Long.MAX_VALUE.toULong()) {
+            storageFailure("reset_pending landed epoch exceeds Room integer range")
+        }
         val tenantDid = requireTenantConversation(conversationId).first
         val newGroupId = hexToBytesOrNull(expectedNewGroupIdHex)
             ?: storageFailure("completeResetPending target is not valid hex")
-        val updated = conversationDao.completeResetPendingForUser(
-            conversationID = conversationId,
-            userDID = tenantDid,
-            expectedGeneration = expectedGeneration,
-            expectedNewGroupIdHex = expectedNewGroupIdHex,
-            newGroupId = newGroupId,
-            landedEpoch = landedEpoch.toLong(),
-        )
-        if (updated == 1) {
-            Timber.i(
-                "completeResetPending($conversationId): gen=$expectedGeneration " +
-                    "→ ${expectedNewGroupIdHex.take(16)}… epoch=$landedEpoch",
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val current = requireTenantConversation(conversationId).second
+            val tuple = validateStoredResetTuple(current) ?: return@withLock false
+            if (tuple.second != expectedGeneration || tuple.first != expectedNewGroupIdHex) {
+                return@withLock false
+            }
+            val updated = conversationDao.completeResetPendingForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedGeneration = expectedGeneration,
+                expectedNewGroupIdHex = expectedNewGroupIdHex,
+                newGroupId = newGroupId,
+                landedEpoch = landedEpoch.toLong(),
             )
+            if (updated == 1) {
+                Timber.i(
+                    "completeResetPending($conversationId): gen=$expectedGeneration " +
+                        "→ ${expectedNewGroupIdHex.take(16)}… epoch=$landedEpoch",
+                )
+            }
+            updated == 1
         }
-        updated == 1
     }
 
     override fun clearResetPendingForDelete(
@@ -630,12 +763,20 @@ class MLSPlatformLayer @Inject constructor(
         expectedGeneration: Int,
     ): Boolean = runBlocking {
         assertNotMain()
+        if (expectedGeneration < 0) {
+            storageFailure("reset_pending generation cannot be negative")
+        }
         val tenantDid = requireTenantConversation(conversationId).first
-        conversationDao.clearResetPendingForDeleteForUser(
-            conversationID = conversationId,
-            userDID = tenantDid,
-            expectedGeneration = expectedGeneration,
-        ) == 1
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val current = requireTenantConversation(conversationId).second
+            val tuple = validateStoredResetTuple(current) ?: return@withLock false
+            if (tuple.second != expectedGeneration) return@withLock false
+            conversationDao.clearResetPendingForDeleteForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedGeneration = expectedGeneration,
+            ) == 1
+        }
     }
 
     private fun hexToBytesOrNull(hex: String): ByteArray? {
@@ -2508,6 +2649,22 @@ class MLSPlatformLayer @Inject constructor(
 
     companion object {
         private const val HEX = "0123456789abcdef"
+
+        /**
+         * Graft item 7: per-(tenant, conversation) serialization for the four
+         * reset-authority callbacks. UniFFI delivers these on arbitrary FFI
+         * threads, and each is a read/compare/write over the same row. Held
+         * only across the compare-and-write, never across FFI or HTTP.
+         *
+         * Process-scoped by design — it is a companion, so a second
+         * MLSPlatformLayer instance (test reopen, Hilt re-provision) shares it.
+         * It does not cover a second PROCESS; the DAO predicates remain the
+         * durable guard and every writer re-classifies its 0-row outcome.
+         */
+        private val RESET_COMMIT_LOCKS = ConcurrentHashMap<String, Mutex>()
+
+        private fun resetCommitLock(tenantDid: String, conversationId: String): Mutex =
+            RESET_COMMIT_LOCKS.computeIfAbsent("$tenantDid\u0000$conversationId") { Mutex() }
         private val CONVERSATION_STATE_TAGS = setOf(
             "initializing",
             "active",

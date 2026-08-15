@@ -16,6 +16,8 @@ import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.mockk
 import io.mockk.every
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -890,5 +892,156 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertFalse(row.needsRejoin)
         assertNull(row.rejoinRequestedAt)
         assertEquals(0, row.rejoinAttempts)
+    }
+
+    // ── Graft item 7: payload validation + per-conversation commit lock ─────
+
+    @Test
+    fun `a non-canonical group id is refused on the way in`() = runTest {
+        insertConversation()
+
+        // Uppercase hex is not the canonical FFI representation. Accepting it
+        // would let two spellings of the same group id fail to match each
+        // other in `pendingNewGroupId = :expected`, silently turning an
+        // idempotent replay into a "conflicting target".
+        storageFailure { layer.markResetPending("convo-1", "AABBCC", 4, 100L) }
+        // Odd length is not hex at all.
+        storageFailure { layer.markResetPending("convo-1", "aabbc", 4, 100L) }
+        // Empty is not a target.
+        storageFailure { layer.markResetPending("convo-1", "", 4, 100L) }
+        // Non-hex characters.
+        storageFailure { layer.markResetPending("convo-1", "zzzz", 4, 100L) }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertFalse("nothing may be committed from an invalid payload", row.resetPending)
+        assertNull(row.pendingNewGroupId)
+    }
+
+    @Test
+    fun `negative generations and timestamps are refused`() = runTest {
+        insertConversation()
+
+        storageFailure { layer.markResetPending("convo-1", "aabbcc", -1, 100L) }
+        storageFailure { layer.markResetPending("convo-1", "aabbcc", 4, -1L) }
+        storageFailure { layer.clearResetPendingForDelete("convo-1", -1) }
+
+        assertFalse(db.conversationDao().getConversation("convo-1")!!.resetPending)
+    }
+
+    @Test
+    fun `the other reset callbacks validate their targets too`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 100L) }
+
+        storageFailure { layer.adoptResetPendingTarget("convo-1", 4, "AABBCC", "ddeeff") }
+        storageFailure { layer.adoptResetPendingTarget("convo-1", 4, "aabbcc", "DDEEFF") }
+        storageFailure { layer.completeResetPending("convo-1", 4, "AABBCC", 9uL) }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("aabbcc", row.pendingNewGroupId)
+        assertTrue(row.resetPending)
+    }
+
+    @Test
+    fun `stored reset residue on a row with no reset committed fails closed`() = runTest {
+        // resetPending = 0 but the payload columns are populated: no writer can
+        // produce this, so it is corruption rather than a legacy shape.
+        insertConversation(
+            resetPending = false,
+            pendingGroup = "aabbcc",
+            pendingGeneration = 4,
+            notifiedAtMs = 100L,
+        )
+        storageFailure { layer.getConversationState("convo-1") }
+    }
+
+    @Test
+    fun `a committed reset with a partial payload fails closed`() = runTest {
+        insertConversation(
+            resetPending = true,
+            pendingGroup = "aabbcc",
+            pendingGeneration = 4,
+            notifiedAtMs = null,
+        )
+        val error = storageFailure { layer.getConversationState("convo-1") }
+        assertTrue(
+            "unexpected message: ${error.message}",
+            error.message.orEmpty().contains("missing mandatory persisted metadata"),
+        )
+    }
+
+    @Test
+    fun `a committed reset with a non-canonical stored target fails closed`() = runTest {
+        insertConversation(
+            resetPending = true,
+            pendingGroup = "AABBCC",
+            pendingGeneration = 4,
+            notifiedAtMs = 100L,
+        )
+        storageFailure { layer.getConversationState("convo-1") }
+    }
+
+    @Test
+    fun `a legacy reset row is healed forward rather than refused`() = runTest {
+        // Ruling 2a: a row committed before items 1/3 landed has no state tag,
+        // no durable rejoin route, and a high-water mark that disagrees with
+        // its own generation. It violates every post-fix invariant and must
+        // still be actionable — refusing it would brick the rows the ruling
+        // exists to rescue.
+        insertConversation(
+            resetPending = true,
+            pendingGroup = "beefed",
+            pendingGeneration = 11,
+            notifiedAtMs = 111L,
+        )
+
+        val state = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", state.state)
+        assertEquals("beefed", state.newGroupId)
+        assertEquals(11, state.resetGeneration)
+
+        assertTrue(offMain { layer.completeResetPending("convo-1", 11, "beefed", 12uL) })
+        assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
+    }
+
+    @Test
+    fun `concurrent reset commits on one conversation stay monotonic`() = runTest {
+        insertConversation()
+
+        // Without the per-(tenant, conversation) lock these interleave: both
+        // read "no reset committed", both match WHERE shape 1, and the winner
+        // is whichever writes last in wall-clock order rather than whichever
+        // carries the higher generation.
+        withContext(Dispatchers.Default) {
+            val jobs = (1..8).map { gen ->
+                async {
+                    runCatching {
+                        layer.markResetPending("convo-1", "%02x".format(gen).repeat(3), gen, gen * 10L)
+                    }
+                }
+            }
+            jobs.awaitAll()
+        }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("the highest generation must win", 8, row.pendingResetGeneration)
+        assertEquals(8, row.lastKnownResetGeneration)
+        assertEquals("080808", row.pendingNewGroupId)
+        assertEquals(80L, row.pendingResetNotifiedAtMs)
+        assertEquals("reset_pending", offMain { layer.getConversationState("convo-1") }!!.state)
+    }
+
+    @Test
+    fun `the commit lock is per conversation, not global`() = runTest {
+        insertConversation(id = "convo-a")
+        insertConversation(id = "convo-b")
+
+        offMain {
+            layer.markResetPending("convo-a", "aabbcc", 4, 100L)
+            layer.markResetPending("convo-b", "ddeeff", 9, 200L)
+        }
+
+        assertEquals(4, db.conversationDao().getConversation("convo-a")!!.pendingResetGeneration)
+        assertEquals(9, db.conversationDao().getConversation("convo-b")!!.pendingResetGeneration)
     }
 }
