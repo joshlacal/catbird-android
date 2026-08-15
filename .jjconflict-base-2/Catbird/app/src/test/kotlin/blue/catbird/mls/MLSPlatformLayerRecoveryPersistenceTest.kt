@@ -411,7 +411,13 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         val state = offMain { layer.getConversationState("convo-1") }!!
         assertEquals("reset_pending", state.state)
         assertEquals("decafe", state.newGroupId)
-        assertFalse(offMain { layer.needsRejoin("convo-1") })
+        // Graft item 1: `clearRejoinFlag` no longer retires the rejoin route
+        // while a reset is committed. The reset IS the durable rejoin route
+        // (storage.rs:202), and the recovery loop drives off `needsRejoin`, so
+        // an unbound clear here used to strand the row: reset_pending forever,
+        // never rejoined. Only `completeResetPending`'s exact generation+target
+        // CAS clears it now.
+        assertTrue(offMain { layer.needsRejoin("convo-1") })
 
         // Reset payload is independent of the rejoin flag and of the quarantine
         // overlay's lifecycle.
@@ -630,5 +636,130 @@ class MLSPlatformLayerRecoveryPersistenceTest {
 
         offMain { layer.clearPendingLocalDelete("convo-2") }
         assertTrue(offMain { layer.listPendingLocalDeletes() }.isEmpty())
+    }
+
+    // ── Graft item 1: non-reset state writers cannot erase reset authority ──
+    // Rust `engine.rs store_conversation_snapshot` writes `Active` on an
+    // ordinary refresh with no reset guard, so every payload-free state write
+    // reaching Room has to defend the committed tuple itself.
+
+    @Test
+    fun `active state callback cannot erase a committed reset tuple`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+
+        // The exact shape of the live data-loss path on main: a plain refresh
+        // projects Active straight through the tag-only callback.
+        offMain { layer.setConversationState("convo-1", "active") }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertTrue("resetPending survives", row.resetPending)
+        assertEquals("aabbcc", row.pendingNewGroupId)
+        assertEquals(4, row.pendingResetGeneration)
+        assertEquals(123_456L, row.pendingResetNotifiedAtMs)
+        assertEquals(4, row.lastKnownResetGeneration)
+        assertTrue("needsRejoin stays pinned by the reset route", row.needsRejoin)
+        assertEquals("reset_pending", row.orchestratorState)
+
+        val state = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", state.state)
+        assertEquals("aabbcc", state.newGroupId)
+        assertEquals(4, state.resetGeneration)
+        assertEquals(123_456L, state.notifiedAtMs)
+    }
+
+    @Test
+    fun `failed state callback cannot mark a reset-pending row unrecoverable`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+
+        offMain { layer.setConversationState("convo-1", "failed") }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertFalse("unrecoverableLocal must not stick to a resettable row", row.unrecoverableLocal)
+        assertTrue(row.resetPending)
+        assertEquals("reset_pending", offMain { layer.getConversationState("convo-1") }!!.state)
+    }
+
+    @Test
+    fun `active state callback cannot erase quarantine authority`() = runTest {
+        insertConversation()
+        offMain { layer.markQuarantined("convo-1", "peer_bad_commit", 234_567L) }
+
+        offMain { layer.setConversationState("convo-1", "active") }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertTrue("isQuarantined survives", row.isQuarantined)
+        assertEquals("peer_bad_commit", row.quarantineReasonTag)
+        assertEquals(234_567L, row.quarantineSinceMs)
+        assertEquals("quarantined", offMain { layer.getConversationState("convo-1") }!!.state)
+    }
+
+    @Test
+    fun `state callback still projects normally on a clean row`() = runTest {
+        insertConversation()
+
+        offMain { layer.setConversationState("convo-1", "needs_rejoin") }
+        var row = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("needs_rejoin", row.orchestratorState)
+        assertTrue(row.needsRejoin)
+
+        offMain { layer.setConversationState("convo-1", "active") }
+        row = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("active", row.orchestratorState)
+        assertFalse(row.needsRejoin)
+        assertEquals(0, row.rejoinAttempts)
+        assertNull(row.rejoinRequestedAt)
+    }
+
+    @Test
+    fun `quarantine tag does not retire the rejoin route a reset published`() = runTest {
+        insertConversation()
+        offMain {
+            layer.markResetPending("convo-1", "aabbcc", 4, 123_456L)
+            layer.setConversationState("convo-1", "quarantined")
+        }
+
+        // Row-level assertions only: the payload-free `quarantined` tag writes
+        // isQuarantined = 1 with NULL reason/since, which getConversationState
+        // rejects as incomplete quarantine metadata regardless of precedence.
+        // That validation is pre-existing main behaviour and out of scope here.
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertTrue("needsRejoin survives the quarantine tag", row.needsRejoin)
+        assertTrue(row.resetPending)
+        assertEquals("aabbcc", row.pendingNewGroupId)
+        assertEquals(4, row.pendingResetGeneration)
+    }
+
+    @Test
+    fun `clearRejoinFlag cannot retire the rejoin route a reset published`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+
+        offMain { layer.clearRejoinFlag("convo-1") }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertTrue("only completeResetPending may clear rejoin here", row.needsRejoin)
+        assertTrue(row.resetPending)
+
+        // …and the exact-CAS completion still does.
+        assertTrue(offMain { layer.completeResetPending("convo-1", 4, "aabbcc", 9uL) })
+        val done = db.conversationDao().getConversation("convo-1")!!
+        assertFalse(done.needsRejoin)
+        assertFalse(done.resetPending)
+    }
+
+    @Test
+    fun `clearRejoinFlag still clears rejoin on a non-reset row`() = runTest {
+        insertConversation()
+        offMain { layer.markNeedsRejoin("convo-1") }
+        assertTrue(db.conversationDao().getConversation("convo-1")!!.needsRejoin)
+
+        offMain { layer.clearRejoinFlag("convo-1") }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertFalse(row.needsRejoin)
+        assertNull(row.rejoinRequestedAt)
+        assertEquals(0, row.rejoinAttempts)
     }
 }

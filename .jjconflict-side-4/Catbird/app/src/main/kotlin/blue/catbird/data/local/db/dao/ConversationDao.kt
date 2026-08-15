@@ -208,23 +208,45 @@ interface ConversationDao {
 
     // Recovery state queries (spec §8.1)
 
-    /** Atomically persist a payload-free orchestrator state and remove stale overlays. */
+    /**
+     * Persist a payload-free orchestrator state WITHOUT letting it erase a
+     * committed reset or quarantine overlay (graft item 1).
+     *
+     * The Rust side is the reason this has to be defensive: `engine.rs`
+     * `store_conversation_snapshot` writes `Active` straight through on an
+     * ordinary refresh, bypassing `project_non_reset_state_locked`. The old
+     * unconditional version of this query therefore destroyed the whole reset
+     * tuple — the durable authority commit — on the very next sync tick. The
+     * storage contract says the authority commit is durable until completion,
+     * so a state callback that carries none of the reset payload must not be
+     * able to retire it.
+     *
+     * Every SET is now CASE-guarded on `resetPending = 1 OR isQuarantined = 1`,
+     * and the reset/quarantine columns are not touched at all. `needsRejoin` is
+     * pinned to 1 while a reset is committed because the reset route IS the
+     * durable rejoin route (`storage.rs:202`); quarantine alone does not pin it,
+     * since a quarantined row has no rejoin obligation of its own.
+     */
     @Query(
         """
         UPDATE conversations
-        SET orchestratorState = :state,
-            needsRejoin = :needsRejoin,
-            unrecoverableLocal = :failed,
-            resetPending = 0,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            isQuarantined = 0,
-            quarantineReasonTag = NULL,
-            quarantineSinceMs = NULL,
-            quarantineSuspectedDids = NULL,
-            rejoinAttempts = CASE WHEN :needsRejoin THEN rejoinAttempts ELSE 0 END,
-            rejoinRequestedAt = CASE WHEN :needsRejoin THEN rejoinRequestedAt ELSE NULL END,
+        SET orchestratorState = CASE
+                WHEN resetPending = 1 OR isQuarantined = 1 THEN orchestratorState
+                ELSE :state
+            END,
+            needsRejoin = CASE WHEN resetPending = 1 THEN 1 ELSE :needsRejoin END,
+            unrecoverableLocal = CASE
+                WHEN resetPending = 1 OR isQuarantined = 1 THEN unrecoverableLocal
+                ELSE :failed
+            END,
+            rejoinAttempts = CASE
+                WHEN resetPending = 1 OR :needsRejoin THEN rejoinAttempts
+                ELSE 0
+            END,
+            rejoinRequestedAt = CASE
+                WHEN resetPending = 1 OR :needsRejoin THEN rejoinRequestedAt
+                ELSE NULL
+            END,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
         """
@@ -376,7 +398,15 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
 
-    /** Quarantine overlays a possible reset; do not destroy its recovery payload. */
+    /**
+     * Quarantine overlays a possible reset; do not destroy its recovery payload.
+     *
+     * Graft item 1: `needsRejoin` is preserved while a reset is committed. A
+     * quarantine tag arriving after `markResetPending` must not retire the
+     * durable rejoin route the reset published, or the row goes quarantined
+     * with no way back — the read-path precedence (ruling 2a) would still
+     * project `reset_pending`, but the recovery loop reads `needsRejoin`.
+     */
     @Query(
         """
         UPDATE conversations
@@ -384,7 +414,7 @@ interface ConversationDao {
             isQuarantined = 1,
             quarantineReasonTag = NULL,
             quarantineSinceMs = NULL,
-            needsRejoin = 0,
+            needsRejoin = CASE WHEN resetPending = 1 THEN 1 ELSE 0 END,
             unrecoverableLocal = 0,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
@@ -414,12 +444,19 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
 
+    /**
+     * Graft item 1: a rejoin clear must not retire the rejoin route a committed
+     * reset published. Only `completeResetPendingForUser` — the exact
+     * generation + target CAS — is allowed to clear rejoin out from under a
+     * reset. The state tag was already CASE-guarded on main; the three rejoin
+     * columns now are too.
+     */
     @Query(
         """
         UPDATE conversations
-        SET needsRejoin = 0,
-            rejoinRequestedAt = NULL,
-            rejoinAttempts = 0,
+        SET needsRejoin = CASE WHEN resetPending = 1 THEN 1 ELSE 0 END,
+            rejoinRequestedAt = CASE WHEN resetPending = 1 THEN rejoinRequestedAt ELSE NULL END,
+            rejoinAttempts = CASE WHEN resetPending = 1 THEN rejoinAttempts ELSE 0 END,
             orchestratorState = CASE
                 WHEN orchestratorState = 'needs_rejoin' THEN 'active'
                 ELSE orchestratorState
