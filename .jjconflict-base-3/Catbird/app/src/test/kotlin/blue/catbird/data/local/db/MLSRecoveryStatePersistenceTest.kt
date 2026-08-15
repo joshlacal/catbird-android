@@ -40,31 +40,39 @@ class MLSRecoveryStatePersistenceTest {
 
     @Test
     fun `c6 durable recovery states survive Room reopen`() = runTest {
-        db.conversationDao().insertConversation(conversation())
-        db.conversationDao().markNeedsRejoin("convo-1", true, Date(100L))
-        db.conversationDao().setUnrecoverableLocal("convo-1", true, Date(200L))
-        db.conversationDao().setResetPending(
+        // Graft items 4-5: written through the tenant-bound writers now. The
+        // unbound markNeedsRejoin / setResetPending / setRejoinAttempts
+        // overloads this used to call are deleted.
+        db.conversationDao().insertConversation(conversation(unrecoverableLocal = true))
+        db.conversationDao().setResetPendingForUser(
             conversationID = "convo-1",
-            resetPending = true,
+            userDID = "did:plc:test",
             pendingNewGroupId = "deadbeef".repeat(8),
             pendingResetGeneration = 7,
+            pendingResetNotifiedAtMs = 300L,
             updatedAt = Date(300L),
         )
-        db.conversationDao().setRejoinAttempts("convo-1", 2, Date(400L))
 
         reopenDb()
 
         val restored = db.conversationDao().getConversation("convo-1")!!
+        // The reset commit IS the durable rejoin route (item 3) and clears the
+        // unrecoverable flag, so both follow from the single write.
         assertTrue(restored.needsRejoin)
-        assertTrue(restored.unrecoverableLocal)
+        assertFalse(restored.unrecoverableLocal)
         assertTrue(restored.resetPending)
         assertEquals("deadbeef".repeat(8), restored.pendingNewGroupId)
         assertEquals(7, restored.pendingResetGeneration)
-        assertEquals(2, restored.rejoinAttempts)
+        assertEquals(300L, restored.pendingResetNotifiedAtMs)
+        assertEquals(7, restored.lastKnownResetGeneration)
     }
 
     @Test
-    fun `markHealthy clears durable recovery flags`() = runTest {
+    fun `completing the exact reset generation clears durable recovery flags`() = runTest {
+        // Replaces the old `markHealthy clears durable recovery flags` test.
+        // markHealthy is deleted (graft item 4): it projected durable Active
+        // and wiped the whole reset tuple with no generation predicate at all,
+        // a second and weaker authority racing this CAS.
         db.conversationDao().insertConversation(
             conversation(
                 needsRejoin = true,
@@ -76,7 +84,16 @@ class MLSRecoveryStatePersistenceTest {
             ),
         )
 
-        db.conversationDao().markHealthy("convo-1", Date(500L))
+        val updated = db.conversationDao().completeResetPendingForUser(
+            conversationID = "convo-1",
+            userDID = "did:plc:test",
+            expectedGeneration = 4,
+            expectedNewGroupIdHex = "cafebabe".repeat(8),
+            newGroupId = ByteArray(32) { 0x07 },
+            landedEpoch = 21L,
+            updatedAt = Date(500L),
+        )
+        assertEquals(1, updated)
 
         val restored = db.conversationDao().getConversation("convo-1")!!
         assertFalse(restored.needsRejoin)
@@ -85,6 +102,51 @@ class MLSRecoveryStatePersistenceTest {
         assertEquals(null, restored.pendingNewGroupId)
         assertEquals(null, restored.pendingResetGeneration)
         assertEquals(0, restored.rejoinAttempts)
+        assertEquals(21L, restored.epoch)
+    }
+
+    @Test
+    fun `completion refuses a generation or target it was not staged for`() = runTest {
+        db.conversationDao().insertConversation(
+            conversation(
+                needsRejoin = true,
+                resetPending = true,
+                pendingNewGroupId = "cafebabe".repeat(8),
+                pendingResetGeneration = 4,
+            ),
+        )
+        val dao = db.conversationDao()
+
+        assertEquals(
+            "wrong generation must not complete",
+            0,
+            dao.completeResetPendingForUser(
+                conversationID = "convo-1",
+                userDID = "did:plc:test",
+                expectedGeneration = 3,
+                expectedNewGroupIdHex = "cafebabe".repeat(8),
+                newGroupId = ByteArray(32) { 0x07 },
+                landedEpoch = 21L,
+                updatedAt = Date(500L),
+            ),
+        )
+        assertEquals(
+            "wrong target must not complete",
+            0,
+            dao.completeResetPendingForUser(
+                conversationID = "convo-1",
+                userDID = "did:plc:test",
+                expectedGeneration = 4,
+                expectedNewGroupIdHex = "deadbeef".repeat(8),
+                newGroupId = ByteArray(32) { 0x07 },
+                landedEpoch = 21L,
+                updatedAt = Date(500L),
+            ),
+        )
+
+        val row = dao.getConversation("convo-1")!!
+        assertTrue(row.resetPending)
+        assertEquals("cafebabe".repeat(8), row.pendingNewGroupId)
     }
 
     // ── Graft item 2: the sync writer must not project the successor group ──
