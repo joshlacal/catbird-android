@@ -2192,43 +2192,112 @@ class MLSPlatformLayer @Inject constructor(
             // 67%-quorum auto-reset path) created a fresh MLS group. Flag
             // RESET_PENDING so MLSRecoveryManager.runDeferredRecovery picks it
             // up at the end of this sync cycle (spec §6.2 step 7).
-            if (serverResetGeneration > existing.lastKnownResetGeneration) {
+            val adoptingReset = serverResetGeneration > existing.lastKnownResetGeneration
+            val staleServerView = serverResetGeneration < existing.lastKnownResetGeneration
+            if (adoptingReset) {
                 Timber.w(
                     "reset detected for ${convo.conversationId}: " +
                         "gen ${existing.lastKnownResetGeneration} → $serverResetGeneration",
                 )
-                conversationDao.setResetPending(
+                // Graft item 2: tenant-bound, and the same monotonic authority
+                // commit the FFI callback uses — it advances
+                // lastKnownResetGeneration in the SAME statement, so the
+                // separate `setLastKnownResetGeneration` write below is gone.
+                val updated = conversationDao.setResetPendingForUser(
                     conversationID = convo.conversationId,
-                    resetPending = true,
+                    userDID = userDid,
                     pendingNewGroupId = convo.groupId,
                     pendingResetGeneration = serverResetGeneration,
+                    pendingResetNotifiedAtMs = System.currentTimeMillis(),
                 )
+                if (updated != 1) {
+                    // The predicate rejects stale generations by not matching.
+                    // Losing to a concurrent commit of the SAME reset is fine;
+                    // anything else means authority moved under us.
+                    val raced = conversationDao.getConversationForUser(
+                        convo.conversationId,
+                        userDid,
+                    )
+                    val alreadyAtOrBeyond = raced != null && (
+                        (raced.resetPending &&
+                            raced.pendingResetGeneration == serverResetGeneration &&
+                            raced.pendingNewGroupId == convo.groupId) ||
+                            raced.lastKnownResetGeneration >= serverResetGeneration
+                        )
+                    if (!alreadyAtOrBeyond) {
+                        storageFailure("Server reset authority changed during persistence")
+                    }
+                }
             }
 
-            conversationDao.updateConversationServerFields(
-                conversationID = convo.conversationId,
-                groupId = groupIdBytes,
-                epoch = convo.epoch.toLong(),
-                // Phase F: convo.metadata is gone from the lexicon — keep
-                // the existing title/description rather than null-blanking;
-                // the encrypted v2 resolver (MLSGroupMetadataResolver) is
-                // the source of truth for fresh metadata.
-                title = existing.title,
-                avatarURL = existing.avatarURL,
-                updatedAt = Date(),
-                lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
-                description = existing.description,
-            )
-
-            // Persist the observed generation separately from the resetPending
-            // flip so we won't re-flag on the next reconciler tick. clearing
-            // of resetPending is the recovery manager's responsibility once
-            // the rejoin lands (see MLSRecoveryManager.kt:53).
-            if (serverResetGeneration != existing.lastKnownResetGeneration) {
-                conversationDao.setLastKnownResetGeneration(
+            // Phase F: convo.metadata is gone from the lexicon — keep the
+            // existing title/description rather than null-blanking; the
+            // encrypted v2 resolver (MLSGroupMetadataResolver) is the source
+            // of truth for fresh metadata.
+            if (adoptingReset || existing.resetPending || staleServerView) {
+                // Graft item 2 / storage.rs:209: the server view already names
+                // the SUCCESSOR group, but the durable conversation-to-group
+                // mapping must survive until the join lands and the strict
+                // predecessor is deleted. Refresh display metadata only —
+                // `completeResetPendingForUser` is what projects the successor
+                // into `groupId`, under its exact generation + target CAS.
+                //
+                // `staleServerView` gets the same treatment: a lagging server
+                // page must never drag the mapping (or the high-water mark)
+                // backwards.
+                conversationDao.updateConversationServerMetadata(
                     conversationID = convo.conversationId,
-                    generation = serverResetGeneration,
+                    userDID = userDid,
+                    title = existing.title,
+                    avatarURL = existing.avatarURL,
+                    updatedAt = Date(),
+                    lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                    description = existing.description,
                 )
+            } else {
+                // Equal generation and no reset in flight: the server and the
+                // local row must already agree on the mapping. If they don't,
+                // something published a group change without a reset — fail
+                // closed rather than silently repoint the conversation.
+                if (!existing.groupId.contentEquals(groupIdBytes)) {
+                    storageFailure("Equal-generation server view conflicts with adopted MLS mapping")
+                }
+                val updated = conversationDao.updateConversationServerFieldsIfAuthorityUnchanged(
+                    conversationID = convo.conversationId,
+                    userDID = userDid,
+                    expectedGroupId = existing.groupId,
+                    serverGroupId = groupIdBytes,
+                    expectedResetGeneration = existing.lastKnownResetGeneration,
+                    epoch = convo.epoch.toLong(),
+                    title = existing.title,
+                    avatarURL = existing.avatarURL,
+                    updatedAt = Date(),
+                    lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                    description = existing.description,
+                )
+                if (updated != 1) {
+                    // A reset landed between the read and the CAS. Downgrade to
+                    // the metadata-only write instead of forcing the mapping.
+                    val raced = conversationDao.getConversationForUser(
+                        convo.conversationId,
+                        userDid,
+                    ) ?: storageFailure("Conversation owner changed during server sync")
+                    if (raced.resetPending ||
+                        raced.lastKnownResetGeneration > existing.lastKnownResetGeneration
+                    ) {
+                        conversationDao.updateConversationServerMetadata(
+                            conversationID = convo.conversationId,
+                            userDID = userDid,
+                            title = existing.title,
+                            avatarURL = existing.avatarURL,
+                            updatedAt = Date(),
+                            lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                            description = existing.description,
+                        )
+                    } else {
+                        storageFailure("MLS mapping authority changed during server sync")
+                    }
+                }
             }
         }
 
@@ -2403,10 +2472,13 @@ class MLSPlatformLayer @Inject constructor(
                 else -> null // groups: no 1:1 avatar; UI can render an avatar cluster later
             }
 
-        conversationDao.updateConversationServerFields(
+        // Graft item 2: this was always a display-only refresh (it echoed
+        // `existing.groupId` / `existing.epoch` straight back), but it went
+        // through the mapping writer and was not tenant-bound. Say what it
+        // means and scope it to the owner.
+        conversationDao.updateConversationServerMetadata(
             conversationID = convo.conversationId,
-            groupId = existing.groupId,
-            epoch = existing.epoch,
+            userDID = existing.currentUserDID,
             title = displayTitle,
             avatarURL = displayAvatar,
             updatedAt = Date(),

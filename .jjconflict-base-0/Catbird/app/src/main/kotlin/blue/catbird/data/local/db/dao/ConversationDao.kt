@@ -130,6 +130,82 @@ interface ConversationDao {
     )
 
     /**
+     * Graft item 2 (half one): refresh display metadata while an in-flight
+     * reset keeps the predecessor MLS mapping.
+     *
+     * `storage.rs:209` — sync "MUST preserve the durable conversation-to-
+     * current-group mapping until strict predecessor deletion succeeds". The
+     * server's convo view names the SUCCESSOR group the moment the reset is
+     * announced, so the old unconditional writer projected `groupId` (and
+     * `epoch`) to the successor before the join had landed. That destroyed the
+     * only pointer back to the predecessor group, which the External Commit
+     * and the predecessor cleanup both still need. Title/avatar/description
+     * are pure display state and are safe to refresh throughout.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET title = :title,
+            avatarURL = :avatarURL,
+            updatedAt = :updatedAt,
+            lastMessageAt = :lastMessageAt,
+            description = :description
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        """
+    )
+    suspend fun updateConversationServerMetadata(
+        conversationID: String,
+        userDID: String,
+        title: String?,
+        avatarURL: String?,
+        updatedAt: java.util.Date,
+        lastMessageAt: java.util.Date?,
+        description: String?,
+    ): Int
+
+    /**
+     * Graft item 2 (half two): publish the server mapping only if reset
+     * authority has not moved since the row was read.
+     *
+     * The predicate is the CAS: no reset committed, the durable high-water
+     * mark is still the one we read, and the stored mapping is still the one
+     * we read — plus `groupId = :serverGroupId`, which makes the write a
+     * verified no-op rather than a mapping change. A concurrent
+     * `markResetPending` between the read and this write therefore matches 0
+     * rows and the caller falls back to the metadata-only path.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET epoch = :epoch,
+            title = :title,
+            avatarURL = :avatarURL,
+            updatedAt = :updatedAt,
+            lastMessageAt = :lastMessageAt,
+            description = :description
+        WHERE conversationID = :conversationID
+          AND currentUserDID = :userDID
+          AND resetPending = 0
+          AND lastKnownResetGeneration = :expectedResetGeneration
+          AND groupId = :expectedGroupId
+          AND groupId = :serverGroupId
+        """
+    )
+    suspend fun updateConversationServerFieldsIfAuthorityUnchanged(
+        conversationID: String,
+        userDID: String,
+        expectedGroupId: ByteArray,
+        serverGroupId: ByteArray,
+        expectedResetGeneration: Int,
+        epoch: Long,
+        title: String?,
+        avatarURL: String?,
+        updatedAt: java.util.Date,
+        lastMessageAt: java.util.Date?,
+        description: String?,
+    ): Int
+
+    /**
      * Delete a conversation
      */
     @Delete
