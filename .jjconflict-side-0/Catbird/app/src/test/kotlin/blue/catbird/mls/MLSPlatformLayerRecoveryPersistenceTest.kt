@@ -176,7 +176,8 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertEquals(4, reset.resetGeneration)
         assertEquals(123_456L, reset.notifiedAtMs)
 
-        offMain { layer.clearResetPending("convo-1") }
+        // Completing the exact staged generation+target projects durable Active.
+        assertTrue(offMain { layer.completeResetPending("convo-1", 4, "aabbcc", 9uL) })
         assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
     }
 
@@ -380,7 +381,9 @@ class MLSPlatformLayerRecoveryPersistenceTest {
 
         storageFailure { layer.getConversationState("convo-1") }
         storageFailure { layer.markResetPending("convo-1", "aa", 1, 2L) }
-        storageFailure { layer.clearResetPending("convo-1") }
+        storageFailure { layer.adoptResetPendingTarget("convo-1", 1, "aa", "bb") }
+        storageFailure { layer.completeResetPending("convo-1", 1, "aa", 2uL) }
+        storageFailure { layer.clearResetPendingForDelete("convo-1", 1) }
         storageFailure { layer.markQuarantined("convo-1", "peer_bad_commit", 3L) }
         storageFailure { layer.clearQuarantine("convo-1") }
         storageFailure { layer.storePendingMessage("convo-1", "message-1") }
