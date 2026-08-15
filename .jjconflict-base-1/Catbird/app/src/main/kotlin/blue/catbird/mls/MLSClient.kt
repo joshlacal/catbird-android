@@ -1,0 +1,324 @@
+package blue.catbird.mls
+
+import android.app.Application
+import blue.catbird.crypto.KeyStoreManager
+import dagger.Lazy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import java.io.File
+import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Mirror of catbird-mls `SECURITY_STORAGE_CAPABILITIES_VERSION` (= 1). Kept as a
+ * file-level `val` because `UShort` has no compile-time literal usable in a
+ * `const val`. The Rust const is `pub(crate)`, so it is not exported through the
+ * UniFFI surface — this must be updated by hand if the contract version bumps.
+ */
+private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 1u.toUShort()
+
+@Singleton
+class MLSClient @Inject constructor(
+    private val appContext: Application,
+    private val keyStoreManager: KeyStoreManager,
+    private val platformLayer: MLSPlatformLayer,
+    // Lazy-injected to avoid a dependency cycle: MLSBlockCoordinator's
+    // MLSGroupEnumerator adapter depends on MLSClient.
+    private val blockCoordinator: Lazy<MLSBlockCoordinator>,
+    // Layer 3 quarantine observer — registered with the OrchestratorBridge
+    // after `initialize` so the Rust orchestrator can fire
+    // on_conversation_quarantined / on_conversation_quarantine_cleared.
+    private val quarantineObserver: MLSQuarantineObserver,
+) {
+    private var currentUserDid: String? = null
+    private var mlsContext: MlsContext? = null
+    private var clientBridge: CatbirdClientBridge? = null
+    // OrchestratorBridge is a parallel FFI handle exposing a narrower, more
+    // recent surface (handleGroupReset, reportUnrecoverableLocal) that isn't
+    // on CatbirdClientBridge. Constructed alongside with the same callbacks
+    // so both route to the same MLSPlatformLayer singleton. See
+    // MLSRecoveryManager Phase 1 / #61 for usage.
+    private var orchestratorBridge: OrchestratorBridge? = null
+    private var reconciledForDid: String? = null
+
+    private val reconcileScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val isInitialized: Boolean get() = clientBridge != null
+
+    /**
+     * Create or retrieve the CatbirdClientBridge for a user.
+     * Lazy — only called on first MLS operation after authentication.
+     */
+    @Synchronized
+    fun ensureContext(userDid: String): CatbirdClientBridge {
+        if (currentUserDid == userDid && clientBridge != null) {
+            return clientBridge!!
+        }
+
+        shutdown()
+
+        val didHash = sha256Hex(userDid)
+        val dbDir = File(appContext.filesDir, "mls-state").apply { mkdirs() }
+        val dbPath = File(dbDir, "$didHash.db").absolutePath
+
+        val encryptionKey = keyStoreManager.getOrCreateDatabaseKey()
+            .joinToString("") { "%02x".format(it) }
+
+        val keychainImpl = AndroidKeychainAccess(appContext, userDid)
+        val context = MlsContext(dbPath, encryptionKey, keychainImpl)
+        // Route Rust-side log output (info_log!/warn_log!/error_log! macros in
+        // catbird-mls) to Timber so Rust-layer diagnostics appear in logcat
+        // under the MLSRust tag.
+        context.setLogger(AndroidMLSLogger())
+
+        // Field-level encryption (Stage 3, Task 14): load the per-user content
+        // root key and install it into the Rust context BEFORE any encrypt or
+        // decrypt is attempted. The key lives in a separate
+        // EncryptedSharedPreferences file from the SQLCipher DB key (different
+        // MasterKey alias) for defense-in-depth. See KeyStoreManager.
+        try {
+            val rootKey = keyStoreManager.getOrCreateContentRootKey(userDid)
+            context.setContentRootKey(rootKey)
+        } catch (e: Throwable) {
+            // Hard-failure: without a root key we cannot encrypt or decrypt
+            // payloads. Log + rethrow so the caller surfaces a setup error
+            // instead of silently degrading to legacy plaintext writes.
+            Timber.e(e, "Failed to install content root key for MLS context")
+            throw e
+        }
+
+        val config = FfiOrchestratorConfig(
+            maxDevices = 5u,
+            targetKeyPackageCount = 50u,
+            keyPackageReplenishThreshold = 10u,
+            syncCooldownSeconds = 5uL,
+            maxConsecutiveSyncFailures = 5u,
+            syncPauseDurationSeconds = 60uL,
+            rejoinCooldownSeconds = 30uL,
+            maxRejoinAttempts = 3u,
+        )
+
+        // Declares which security-relevant storage callbacks this platform
+        // layer actually backs. The Rust bridge constructor validates this and
+        // REFUSES to construct unless the version matches and EVERY capability
+        // is true (catbird-mls bridge_mappers::validate_security_capabilities).
+        // MLSPlatformLayer implements all of them against Room/SQLCipher —
+        // including authorizedDeviceResolution, whose getAuthorizedDeviceKeys
+        // returns null ("no resolver / unknown", the valid no-op response), so
+        // the callback IS implemented and the capability is honestly true.
+        val capabilities = SecurityStorageCapabilities(
+            // Must equal catbird-mls SECURITY_STORAGE_CAPABILITIES_VERSION (1).
+            // The Rust const is pub(crate) so it isn't in the UniFFI surface;
+            // the bridge constructor rejects any other value.
+            version = SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION,
+            resetState = true,
+            quarantine = true,
+            pendingMessageProtection = true,
+            sequencerReceipts = true,
+            recoveryBackoff = true,
+            pendingDeletion = true,
+            authorizedDeviceResolution = true,
+        )
+
+        val bridge = CatbirdClientBridge(
+            userDid = userDid,
+            mlsContext = context,
+            storage = platformLayer,
+            apiClient = platformLayer,
+            credentials = platformLayer,
+            capabilities = capabilities,
+            config = config,
+        )
+
+        val orchestrator = OrchestratorBridge(
+            mlsContext = context,
+            storage = platformLayer,
+            apiClient = platformLayer,
+            credentials = platformLayer,
+            capabilities = capabilities,
+            config = config,
+        )
+        orchestrator.initialize(userDid)
+
+        // Layer 3: register the quarantine event observer. UniFFI Optional
+        // wrapper — passing null detaches. Survives the OrchestratorBridge
+        // lifetime; cleared on shutdown() below.
+        try {
+            orchestrator.setEventCallback(quarantineObserver)
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to register OrchestratorEventCallback (quarantine UI will be silent)")
+        }
+
+        this.mlsContext = context
+        this.clientBridge = bridge
+        this.orchestratorBridge = orchestrator
+        this.currentUserDid = userDid
+
+        Timber.i("MLS context created for user ${didHash.take(8)}...")
+
+        // Kick off one-shot block reconciliation per-login. Runs in the
+        // background so context creation stays fast; the coordinator is
+        // idempotent and tolerates network failures. See MLSBlockCoordinator.
+        if (reconciledForDid != userDid) {
+            reconciledForDid = userDid
+            reconcileScope.launch {
+                runCatching { blockCoordinator.get().reconcile() }
+                    .onFailure { Timber.w(it, "MLS block reconciliation failed") }
+            }
+        }
+
+        // Cold-start key-package sync: enumerate this device's local KP
+        // hashes and tell the server to evict any it holds that we no
+        // longer have. Fixes the NoMatchingKeyPackage failure mode where
+        // a sender uses a server-stored KP that the recipient evicted
+        // (e.g., app reinstall, DB wipe, device rotation). Skipped if
+        // the local manifest is empty — that happens on first install
+        // before publish, and syncing zero hashes would nuke any KPs the
+        // server has for this device, briefly leaving us with none until
+        // replenish runs.
+        reconcileScope.launch {
+            runCatching {
+                val hashes = context.debugListKeyPackageHashes()
+                if (hashes.isEmpty()) {
+                    Timber.i("MLS cold-start KP sync skipped — local manifest empty")
+                    return@runCatching
+                }
+                val deviceId = platformLayer.getDeviceUuid(userDid).orEmpty()
+                if (deviceId.isEmpty()) {
+                    Timber.w("MLS cold-start KP sync skipped — no device UUID yet")
+                    return@runCatching
+                }
+                val result = platformLayer.syncKeyPackages(hashes, deviceId)
+                Timber.i(
+                    "MLS cold-start KP sync: ${result.orphanedCount} orphaned, " +
+                        "${result.deletedCount} deleted (local=${hashes.size})"
+                )
+            }.onFailure { Timber.w(it, "MLS cold-start KP sync failed") }
+        }
+
+        return bridge
+    }
+
+    fun getClientBridge(): CatbirdClientBridge =
+        clientBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+
+    fun getOrchestrator(): OrchestratorBridge =
+        orchestratorBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+
+    /** Sign only while the initialized MLS context is still owned by [userDid]. */
+    @Synchronized
+    fun signDeviceAuthChallenge(userDid: String, challenge: ByteArray): ByteArray {
+        if (currentUserDid != userDid) {
+            throw IllegalStateException("MLS context changed during device authentication")
+        }
+        val orchestrator = orchestratorBridge
+            ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+        return orchestrator.signDeviceAuthChallenge(challenge)
+    }
+
+    fun getContext(): MlsContext =
+        mlsContext ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
+
+    /**
+     * Query the server for this user's published key-package count via
+     * `getKeyPackageStatus`. Used by [MLSInitializer] and
+     * [MLSPlatformLayer.processExternalCommit] to gate rejoin attempts:
+     * rejoining via External Commit while 0 key packages are published
+     * produces a "ghost" leaf node that peers can't communicate with —
+     * the failure mode that previously poisoned shared groups.
+     *
+     * Returns the count of currently-available KPs on the server. Returns
+     * 0 on any error so callers fail-safe (refuse the rejoin).
+     */
+    fun getServerKeyPackageCount(): UInt =
+        try {
+            platformLayer.getKeyPackageStats().available
+        } catch (e: Throwable) {
+            Timber.w(e, "getServerKeyPackageCount failed; treating as 0")
+            0u
+        }
+
+    @Synchronized
+    fun shutdown() {
+        try {
+            orchestratorBridge?.setEventCallback(null)
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to clear OrchestratorEventCallback during shutdown")
+        }
+        // Field-level encryption (Task 14): zero out the in-memory content
+        // root key in Rust before dropping the context. The key itself stays
+        // in EncryptedSharedPreferences for the next sign-in.
+        try {
+            mlsContext?.clearContentRootKey()
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to clear content root key during shutdown")
+        }
+        clientBridge?.shutdown()
+        orchestratorBridge?.close()
+        mlsContext?.close()
+        clientBridge = null
+        orchestratorBridge = null
+        mlsContext = null
+        currentUserDid = null
+        reconciledForDid = null
+        Timber.i("MLS context shut down")
+    }
+
+    private fun sha256Hex(input: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Android Keychain implementation for MlsContext.
+ * Routes to EncryptedSharedPreferences via KeyStoreManager.
+ */
+private class AndroidKeychainAccess(
+    private val context: android.content.Context,
+    private val userDid: String,
+) : KeychainAccess {
+
+    private val prefs by lazy {
+        val masterKey = androidx.security.crypto.MasterKey.Builder(context)
+            .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        androidx.security.crypto.EncryptedSharedPreferences.create(
+            context,
+            "catbird_mls_keychain_$userDid",
+            masterKey,
+            androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+
+    override suspend fun read(key: String): ByteArray? {
+        val hex = prefs.getString("mls_${userDid}_$key", null) ?: return null
+        return hexToBytes(hex)
+    }
+
+    override suspend fun write(key: String, value: ByteArray) {
+        prefs.edit().putString("mls_${userDid}_$key", value.toHex()).apply()
+    }
+
+    override suspend fun delete(key: String) {
+        prefs.edit().remove("mls_${userDid}_$key").apply()
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+    private fun hexToBytes(hex: String): ByteArray {
+        val len = hex.length
+        val data = ByteArray(len / 2)
+        var i = 0
+        while (i < len) {
+            data[i / 2] = ((Character.digit(hex[i], 16) shl 4) + Character.digit(hex[i + 1], 16)).toByte()
+            i += 2
+        }
+        return data
+    }
+}

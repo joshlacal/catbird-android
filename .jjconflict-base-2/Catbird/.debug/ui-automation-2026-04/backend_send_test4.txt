@@ -1,0 +1,68 @@
+INSTRUMENTATION_STATUS: class=blue.catbird.LiveBackendValidationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+blue.catbird.LiveBackendValidationTest:
+INSTRUMENTATION_STATUS: test=sendMessagePersistsDeliveredMessageInHealthyCatConversation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=blue.catbird.LiveBackendValidationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: MessagingRepository.sendMessage failed: Failed to send message
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at blue.catbird.LiveBackendValidationTest$sendMessagePersistsDeliveredMessageInHealthyCatConversation$1.invokeSuspend(LiveBackendValidationTest.kt:93)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at blue.catbird.LiveBackendValidationTest.sendMessagePersistsDeliveredMessageInHealthyCatConversation(LiveBackendValidationTest.kt:80)
+
+INSTRUMENTATION_STATUS: stream=
+Error in sendMessagePersistsDeliveredMessageInHealthyCatConversation(blue.catbird.LiveBackendValidationTest):
+java.lang.AssertionError: MessagingRepository.sendMessage failed: Failed to send message
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at blue.catbird.LiveBackendValidationTest$sendMessagePersistsDeliveredMessageInHealthyCatConversation$1.invokeSuspend(LiveBackendValidationTest.kt:93)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at blue.catbird.LiveBackendValidationTest.sendMessagePersistsDeliveredMessageInHealthyCatConversation(LiveBackendValidationTest.kt:80)
+
+INSTRUMENTATION_STATUS: test=sendMessagePersistsDeliveredMessageInHealthyCatConversation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.389
+There was 1 failure:
+1) sendMessagePersistsDeliveredMessageInHealthyCatConversation(blue.catbird.LiveBackendValidationTest)
+java.lang.AssertionError: MessagingRepository.sendMessage failed: Failed to send message
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at blue.catbird.LiveBackendValidationTest$sendMessagePersistsDeliveredMessageInHealthyCatConversation$1.invokeSuspend(LiveBackendValidationTest.kt:93)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at blue.catbird.LiveBackendValidationTest.sendMessagePersistsDeliveredMessageInHealthyCatConversation(LiveBackendValidationTest.kt:80)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

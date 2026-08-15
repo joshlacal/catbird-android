@@ -1,0 +1,10 @@
+{
+  "action": "search_create",
+  "timestampMs": 1774484159576,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "catbird",
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}

@@ -1,0 +1,14 @@
+{
+  "action": "search_create",
+  "timestampMs": 1774485454490,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "catbirdbot",
+  "rawResultCount": 1,
+  "handles": [
+    "catbirdbot.bsky.social"
+  ],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}

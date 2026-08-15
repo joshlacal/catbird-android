@@ -1,0 +1,146 @@
+package blue.catbird.data.auth
+
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+
+/**
+ * Manages secure storage of user session data.
+ *
+ * Gateway session IDs are the canonical Android auth state. Legacy access/refresh
+ * token fields are retained only so older installs can be detected and cleaned up
+ * during the gateway migration.
+ */
+class SessionManager(context: Context) {
+
+    companion object {
+        private const val PREFS_FILENAME = "catbird_auth_prefs"
+        private const val KEY_USER_DID = "user_did"
+        private const val KEY_ACCESS_TOKEN = "access_token"
+        private const val KEY_REFRESH_TOKEN = "refresh_token"
+        private const val KEY_GATEWAY_SESSION_ID = "gateway_session_id"
+        private const val KEY_EMAIL = "email"
+        private const val KEY_HANDLE = "handle"
+    }
+
+    private val masterKey = MasterKey.Builder(context)
+        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+        .build()
+
+    private val prefs = EncryptedSharedPreferences.create(
+        context,
+        PREFS_FILENAME,
+        masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    fun saveSession(
+        did: String,
+        accessToken: String? = null,
+        refreshToken: String? = null,
+        email: String? = null,
+        handle: String? = null,
+        gatewaySessionId: String? = null
+    ) {
+        prefs.edit()
+            .putString(KEY_USER_DID, did)
+            .putString(KEY_ACCESS_TOKEN, accessToken)
+            .putString(KEY_REFRESH_TOKEN, refreshToken)
+            .putString(KEY_GATEWAY_SESSION_ID, gatewaySessionId)
+            .putString(KEY_EMAIL, email)
+            .putString(KEY_HANDLE, handle)
+            .apply()
+    }
+
+    fun saveGatewaySession(
+        did: String,
+        gatewaySessionId: String,
+        handle: String?
+    ) {
+        saveSession(
+            did = did,
+            handle = handle,
+            gatewaySessionId = gatewaySessionId
+        )
+    }
+
+    /**
+     * Save an OAuth-based session (no gateway session ID needed).
+     */
+    fun saveOAuthSession(
+        did: String,
+        handle: String?
+    ) {
+        prefs.edit()
+            .putString(KEY_USER_DID, did)
+            .putString(KEY_HANDLE, handle)
+            .apply()
+    }
+
+    fun getGatewaySession(): GatewaySessionData? {
+        val did = prefs.getString(KEY_USER_DID, null) ?: return null
+        val gatewaySessionId = prefs.getString(KEY_GATEWAY_SESSION_ID, null) ?: return null
+        val handle = prefs.getString(KEY_HANDLE, null)
+
+        return GatewaySessionData(
+            did = did,
+            gatewaySessionId = gatewaySessionId,
+            handle = handle
+        )
+    }
+
+    fun hasLegacyTokenSession(): Boolean {
+        return !prefs.getString(KEY_ACCESS_TOKEN, null).isNullOrBlank() ||
+            !prefs.getString(KEY_REFRESH_TOKEN, null).isNullOrBlank()
+    }
+
+    fun getSession(): SessionData? {
+        val did = prefs.getString(KEY_USER_DID, null) ?: return null
+        val access = prefs.getString(KEY_ACCESS_TOKEN, null)
+        val refresh = prefs.getString(KEY_REFRESH_TOKEN, null)
+        val gatewaySessionId = prefs.getString(KEY_GATEWAY_SESSION_ID, null)
+        val email = prefs.getString(KEY_EMAIL, null)
+        val handle = prefs.getString(KEY_HANDLE, null)
+
+        if (gatewaySessionId == null && (access == null || refresh == null)) {
+            return null
+        }
+
+        return SessionData(
+            did = did,
+            accessToken = access,
+            refreshToken = refresh,
+            gatewaySessionId = gatewaySessionId,
+            email = email,
+            handle = handle
+        )
+    }
+
+    fun clearSession() {
+        prefs.edit().clear().apply()
+    }
+
+    fun getAccessToken(): String? {
+        return prefs.getString(KEY_ACCESS_TOKEN, null)
+    }
+
+    fun getRefreshToken(): String? {
+        return prefs.getString(KEY_REFRESH_TOKEN, null)
+    }
+}
+
+data class SessionData(
+    val did: String,
+    val accessToken: String? = null,
+    val refreshToken: String? = null,
+    val gatewaySessionId: String? = null,
+    val email: String?,
+    val handle: String?
+)
+
+data class GatewaySessionData(
+    val did: String,
+    val gatewaySessionId: String,
+    val handle: String?
+)

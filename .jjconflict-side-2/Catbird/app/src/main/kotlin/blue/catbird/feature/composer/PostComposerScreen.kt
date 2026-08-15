@@ -1,0 +1,520 @@
+package blue.catbird.feature.composer
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import blue.catbird.ui.components.AvatarImage
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PostComposerScreen(
+    onClose: () -> Unit,
+    onPosted: (String) -> Unit,
+    replyToUri: String? = null,
+    quoteUri: String? = null,
+    viewModel: PostComposerViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val focusRequester = FocusRequester()
+    val context = LocalContext.current
+
+    var editingImageId by remember { mutableStateOf<String?>(null) }
+    var editingAltText by remember { mutableStateOf("") }
+    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
+    var showSelfLabelSheet by rememberSaveable { mutableStateOf(false) }
+    var showThreadgateSheet by rememberSaveable { mutableStateOf(false) }
+
+    var textFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = uiState.text,
+                selection = TextRange(uiState.selectionStart, uiState.selectionEnd)
+            )
+        )
+    }
+
+    LaunchedEffect(uiState.text, uiState.selectionStart, uiState.selectionEnd) {
+        val currentSelection = TextRange(uiState.selectionStart, uiState.selectionEnd)
+        if (uiState.text != textFieldValue.text || currentSelection != textFieldValue.selection) {
+            textFieldValue = TextFieldValue(
+                text = uiState.text,
+                selection = currentSelection
+            )
+        }
+    }
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(4)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.addImages(uris, context.contentResolver)
+        }
+    }
+
+    LaunchedEffect(uiState.postedUri) {
+        uiState.postedUri?.let { uri -> onPosted(uri) }
+    }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    androidx.compose.material3.Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    val titleText = when {
+                        uiState.isReplying -> "Reply"
+                        uiState.isQuoting -> "Quote"
+                        else -> ""
+                    }
+                    if (titleText.isNotEmpty()) {
+                        Text(titleText)
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    }
+                },
+                actions = {
+                    Button(
+                        onClick = viewModel::post,
+                        enabled = uiState.canPost,
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        if (uiState.isPosting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Text("Post")
+                        }
+                    }
+                },
+            )
+        },
+        modifier = Modifier.imePadding(),
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if ((uiState.isReplying || uiState.isQuoting) && (uiState.isLoadingTarget || uiState.targetAuthorHandle != null || uiState.targetError != null)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        if (uiState.isLoadingTarget) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .align(Alignment.CenterHorizontally),
+                                strokeWidth = 2.dp
+                            )
+                        } else if (uiState.targetError != null) {
+                            Text(
+                                text = uiState.targetError ?: "Error loading target post",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        } else {
+                            Text(
+                                text = "@${uiState.targetAuthorHandle}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            Text(
+                                text = uiState.targetText.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            TextField(
+                value = textFieldValue,
+                onValueChange = { newValue ->
+                    textFieldValue = newValue
+                    viewModel.onTextChanged(newValue.text, newValue.selection.start)
+                },
+                placeholder = {
+                    val hint = when {
+                        uiState.isReplying -> "Write your reply..."
+                        uiState.isQuoting -> "Write your quote..."
+                        else -> "What's up?"
+                    }
+                    Text(hint)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .focusRequester(focusRequester),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+                textStyle = MaterialTheme.typography.bodyLarge,
+            )
+
+            if (uiState.mentionSuggestions.isNotEmpty()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 2.dp
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        uiState.mentionSuggestions.take(6).forEach { suggestion ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.acceptMention(suggestion.handle)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AvatarImage(
+                                    avatarUrl = suggestion.avatarUrl,
+                                    displayName = suggestion.displayName,
+                                    size = 32.dp
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (!suggestion.displayName.isNullOrBlank()) {
+                                        Text(
+                                            text = suggestion.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "@${suggestion.handle}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // LazyRow of 80.dp thumbnails
+            if (uiState.images.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(uiState.images, key = { it.id }) { image ->
+                        Box(
+                            modifier = Modifier.size(80.dp)
+                        ) {
+                            AsyncImage(
+                                model = image.previewUri ?: image.bytes,
+                                contentDescription = "Image preview",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+
+                            // Remove button (top-right overlay)
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                                    .clickable { viewModel.removeImage(image.id) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Remove image",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+
+                            // ALT badge (bottom-left; filled style when altText.isNotEmpty())
+                            val badgeBgColor = if (image.altText.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.Black.copy(alpha = 0.6f)
+                            }
+                            val badgeTextColor = if (image.altText.isNotEmpty()) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                Color.White
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(badgeBgColor)
+                                    .clickable {
+                                        editingImageId = image.id
+                                        editingAltText = image.altText
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "ALT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeTextColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom bar with image-picker, options, and char count
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Image picker button
+                    IconButton(
+                        onClick = {
+                            launcher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        enabled = uiState.images.size < 4
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = "Add image"
+                        )
+                    }
+
+                    // Globe (Language) button
+                    IconButton(onClick = { showLanguageSheet = true }) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = "Language"
+                            )
+                            val defaultLang = listOf(java.util.Locale.getDefault().language)
+                            if (uiState.languages != defaultLang) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                )
+                            }
+                        }
+                    }
+
+                    // Shield/Warning (SelfLabel) button
+                    IconButton(onClick = { showSelfLabelSheet = true }) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Content Warning"
+                            )
+                            if (uiState.labels.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                )
+                            }
+                        }
+                    }
+
+                    // Lock (Threadgate) button
+                    IconButton(onClick = { showThreadgateSheet = true }) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Reply Restriction"
+                            )
+                            if (uiState.threadgate != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val charCount = uiState.charCount
+                val isOverLimit = charCount > 300
+                Text(
+                    "$charCount / 300",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isOverLimit) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // Error
+            uiState.error?.let { error ->
+                Text(
+                    error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+
+    // AltTextDialog display
+    editingImageId?.let { id ->
+        AltTextDialog(
+            initialText = editingAltText,
+            onSave = { text ->
+                viewModel.setAltText(id, text)
+                editingImageId = null
+            },
+            onDismissRequest = {
+                editingImageId = null
+            }
+        )
+    }
+
+    if (showLanguageSheet) {
+        LanguageSheet(
+            current = uiState.languages,
+            onSave = { selectedLangs ->
+                viewModel.setLanguages(selectedLangs)
+                showLanguageSheet = false
+            },
+            onDismiss = { showLanguageSheet = false }
+        )
+    }
+
+    if (showSelfLabelSheet) {
+        SelfLabelSheet(
+            current = uiState.labels,
+            onSave = { selectedLabels ->
+                viewModel.setLabels(selectedLabels)
+                showSelfLabelSheet = false
+            },
+            onDismiss = { showSelfLabelSheet = false }
+        )
+    }
+
+    if (showThreadgateSheet) {
+        ThreadgateSheet(
+            current = uiState.threadgate,
+            onSave = { selectedThreadgate ->
+                viewModel.setThreadgate(selectedThreadgate)
+                showThreadgateSheet = false
+            },
+            onDismiss = { showThreadgateSheet = false }
+        )
+    }
+}
