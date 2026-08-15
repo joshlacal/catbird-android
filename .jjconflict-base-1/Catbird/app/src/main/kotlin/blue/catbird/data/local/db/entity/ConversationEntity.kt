@@ -29,6 +29,31 @@ data class ConversationEntity(
 
     val epoch: Long,
 
+    /**
+     * Epoch at which this device most recently joined the current MLS group
+     * (graft item 8). Distinct from [epoch], which tracks the group's CURRENT
+     * epoch and is overwritten on every sync tick.
+     *
+     * Added to the BASE schema, not via a migration: Android has never been
+     * deployed, so there are zero rows to migrate from, and `exportSchema` is
+     * false so there is no schema JSON whose hash would need a version bump.
+     * A pre-existing local dev database at v16 will fail Room's identity-hash
+     * check and must be reinstalled.
+     *
+     * The trait sentence this satisfies was written against the iOS schema,
+     * which has a real `joinEpoch` column that `withJoinInfo` updates ALONE.
+     * Aliasing both meanings onto `epoch` satisfied the sentence at the CAS
+     * instant but the value was destroyed by the very next sync tick, which
+     * is why iOS's pre-reset replay filter
+     * (`MLSConversationManager+Messaging.swift:3698` — drop replayed messages
+     * with `epoch < joinEpoch`) was unimplementable here.
+     *
+     * FOLLOW-UP TICKET: consume this in message ingestion. Until the replay
+     * filter lands it is a write-only column and Android still processes
+     * post-reset replay traffic from the predecessor group.
+     */
+    val joinEpoch: Long = 0L,
+
     val title: String? = null,
 
     val avatarURL: String? = null,

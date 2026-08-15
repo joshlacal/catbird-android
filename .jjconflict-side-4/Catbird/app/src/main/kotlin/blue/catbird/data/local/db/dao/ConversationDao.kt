@@ -220,6 +220,19 @@ interface ConversationDao {
     /**
      * Update conversation epoch
      */
+    /**
+     * Graft item 8: record the epoch at which this device joined, and ONLY
+     * that. Deliberately does not touch `epoch` — this mirrors iOS's
+     * `withJoinInfo`, which updates joinEpoch alone. (Codex wrote both columns
+     * here, which reintroduces the aliasing the separate column exists to
+     * remove: the next sync tick overwrites `epoch` regardless.)
+     */
+    @Query(
+        "UPDATE conversations SET joinEpoch = :joinEpoch, updatedAt = :updatedAt " +
+            "WHERE conversationID = :conversationID",
+    )
+    suspend fun updateJoinEpoch(conversationID: String, joinEpoch: Long, updatedAt: java.util.Date)
+
     @Query("UPDATE conversations SET epoch = :epoch, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun updateEpoch(conversationID: String, epoch: Long, updatedAt: java.util.Date)
 
@@ -381,10 +394,11 @@ interface ConversationDao {
 
     /**
      * CAS: complete an exact reset generation and target — project the durable
-     * group mapping to the new group, set the epoch to the authoritative landed
-     * MLS epoch (this schema's single `epoch` column serves as both current and
-     * join epoch; see `updateJoinInfo`), clear the payload, go durably Active,
-     * and clear the rejoin flag. A generation or target mismatch updates 0 rows.
+     * group mapping to the new group, set BOTH the current epoch and the join
+     * epoch to the authoritative landed MLS epoch (graft item 8 — this is the
+     * instant the device joined the successor group, so the two genuinely
+     * coincide here), clear the payload, go durably Active, and clear the
+     * rejoin flag. A generation or target mismatch updates 0 rows.
      *
      * Also clears quarantine (ruling 2a). Without this the wedge returns
      * through the back door: a legacy both-set row projects `reset_pending`
@@ -397,6 +411,7 @@ interface ConversationDao {
         UPDATE conversations
         SET groupId = :newGroupId,
             epoch = :landedEpoch,
+            joinEpoch = :landedEpoch,
             resetPending = 0,
             pendingNewGroupId = NULL,
             pendingResetGeneration = NULL,
