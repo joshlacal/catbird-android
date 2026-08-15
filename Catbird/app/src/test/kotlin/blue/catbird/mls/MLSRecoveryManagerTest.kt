@@ -89,6 +89,33 @@ class MLSRecoveryManagerTest {
         )
     }
 
+    /**
+     * Graft item 4: [MLSRecoveryManager] makes NO Room write that retires reset
+     * authority — not on success, not on failure. The Rust recovery path calls
+     * the platform `completeResetPending` callback synchronously, and that
+     * exact generation + target CAS is the sole authority for projecting the
+     * mapping and clearing the reset + rejoin state.
+     *
+     * The unbound clears that used to live here (clearResetPendingAt +
+     * markNeedsRejoin(false) + setRejoinAttempts(0)) raced that CAS two ways:
+     * they were not tenant-scoped, and they named no generation in their
+     * predicate, so they could erase a NEWER reset that arrived while the FFI
+     * call was in flight.
+     */
+    private fun assertNoKotlinResetRetirement(dao: ConversationDao) {
+        coVerify(exactly = 0) {
+            dao.completeResetPendingForUser(any(), any(), any(), any(), any(), any(), any())
+        }
+        coVerify(exactly = 0) {
+            dao.clearResetPendingForDeleteForUser(any(), any(), any(), any())
+        }
+        coVerify(exactly = 0) { dao.clearRejoinForUser(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.markNeedsRejoinForUser(any(), any(), any()) }
+        coVerify(exactly = 0) {
+            dao.setResetPendingForUser(any(), any(), any(), any(), any(), any())
+        }
+    }
+
     private fun MLSRecoveryManager.forceCooldownExpiredForTest() {
         val field = MLSRecoveryManager::class.java.getDeclaredField("lastRejoinAttemptTime")
         field.isAccessible = true
@@ -148,13 +175,7 @@ class MLSRecoveryManagerTest {
             7,
             genSlot.captured,
         )
-        coVerify {
-            dao.clearResetPendingAt(
-                conversationID = "convo-1",
-                generation = 7,
-                updatedAt = any<Date>(),
-            )
-        }
+        assertNoKotlinResetRetirement(dao)
     }
 
     @Test
@@ -221,13 +242,7 @@ class MLSRecoveryManagerTest {
             mgr.runDeferredRecovery()
 
             assertEquals("initial recovery attempt should run once", 1, attempts)
-            coVerify(exactly = 0) {
-                dao.clearResetPendingAt(
-                    conversationID = any(),
-                    generation = any(),
-                    updatedAt = any<Date>(),
-                )
-            }
+            assertNoKotlinResetRetirement(dao)
 
             advanceTimeBy(10_000)
             runCurrent()
@@ -237,13 +252,7 @@ class MLSRecoveryManagerTest {
                 2,
                 attempts,
             )
-            coVerify {
-                dao.clearResetPendingAt(
-                    conversationID = "convo-1",
-                    generation = 9,
-                    updatedAt = any<Date>(),
-                )
-            }
+            assertNoKotlinResetRetirement(dao)
         }
 
     @Test
@@ -273,13 +282,7 @@ class MLSRecoveryManagerTest {
             mgr.runDeferredRecovery()
 
             assertEquals("initial recovery attempt should run once", 1, attempts)
-            coVerify(exactly = 0) {
-                dao.clearResetPendingAt(
-                    conversationID = any(),
-                    generation = any(),
-                    updatedAt = any<Date>(),
-                )
-            }
+            assertNoKotlinResetRetirement(dao)
 
             advanceTimeBy(10_000)
             runCurrent()
@@ -289,13 +292,7 @@ class MLSRecoveryManagerTest {
                 2,
                 attempts,
             )
-            coVerify {
-                dao.clearResetPendingAt(
-                    conversationID = "convo-1",
-                    generation = 10,
-                    updatedAt = any<Date>(),
-                )
-            }
+            assertNoKotlinResetRetirement(dao)
         }
 
     @Test
@@ -325,12 +322,6 @@ class MLSRecoveryManagerTest {
         verify(exactly = 5) {
             orchestrator.handleGroupReset("convo-1", newGroupIdHex, 12)
         }
-        coVerify(exactly = 0) {
-            dao.clearResetPendingAt(
-                conversationID = any(),
-                generation = any(),
-                updatedAt = any<Date>(),
-            )
-        }
+        assertNoKotlinResetRetirement(dao)
     }
 }
