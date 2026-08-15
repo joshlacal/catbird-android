@@ -3,7 +3,10 @@
 # constant so Android unit tests can pin MLSClient's hand-declared literal
 # without loading the Android .so (which the JVM test runtime cannot do).
 #
-# Run by regenerate.sh after the bindings are rebuilt. Safe to run standalone.
+# Run by regenerate.sh after the bindings are rebuilt. NOT safe to run
+# standalone: it now also fingerprints the artifacts of the invocation that
+# produced them, and stamping fingerprints of a tree this script did not just
+# build would bless a stale pair. See the guard below.
 #
 # This deliberately reads the Rust SOURCE constant rather than the exported
 # security_storage_capabilities_version() function: the JVM test runtime has no
@@ -17,6 +20,23 @@
 # resolved path and revision so a stale pair is visible on inspection. Set
 # CATBIRD_MLS_DIR to emit from a different checkout.
 set -euo pipefail
+
+# The fingerprints below are only evidence if ONE regenerate.sh invocation
+# produced the bindings, the four .so files, and this constant. Run by hand
+# against a stale tree, this script would hash that tree and stamp its own
+# fingerprints, and MlsffiArtifactCoherenceTest would go green on a
+# mismatched pair — the exact failure it exists to catch. So: only
+# regenerate.sh may emit.
+if [[ -z "${MLSFFI_REGEN_INVOCATION:-}" ]]; then
+    echo "emit-contract-version: refusing to emit outside a regenerate.sh run." >&2
+    echo "  The emitted fingerprints attest that the bindings, the four .so" >&2
+    echo "  files, and this constant came from ONE build. Emitting standalone" >&2
+    echo "  would stamp whatever is already on disk and silently bless a stale" >&2
+    echo "  pair." >&2
+    echo "  Run: cd android/Catbird/mlsffi && \\" >&2
+    echo "       CATBIRD_MLS_DIR=<pinned catbird-mls checkout> ./regenerate.sh" >&2
+    exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
@@ -77,6 +97,29 @@ resolve_source_rev() {
 
 SOURCE_REV="$(resolve_source_rev "$SOURCE_DIR")"
 
+# Fingerprint the artifacts this invocation just produced. Hashing ~1.7 GB of
+# .so costs a few seconds inside a ~12-minute regen; the test side decides what
+# it can afford to verify (currently: all of it, ~3.4s).
+BINDINGS_FILE="$SCRIPT_DIR/src/main/kotlin/blue/catbird/mls/catbird_mls.kt"
+JNILIBS_DIR="$SCRIPT_DIR/src/main/jniLibs"
+
+if [[ ! -f "$BINDINGS_FILE" ]]; then
+    echo "emit-contract-version: missing generated bindings at $BINDINGS_FILE" >&2
+    echo "emit-contract-version: build-android.sh should have synced them before this ran" >&2
+    exit 1
+fi
+BINDINGS_SHA="$(shasum -a 256 "$BINDINGS_FILE" | cut -d' ' -f1)"
+
+JNILIBS_MANIFEST=""
+for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+    so="$JNILIBS_DIR/$abi/libcatbird_mls.so"
+    if [[ ! -f "$so" ]]; then
+        echo "emit-contract-version: missing $abi native library at $so" >&2
+        exit 1
+    fi
+    JNILIBS_MANIFEST+="$abi $(stat -f%z "$so") $(shasum -a 256 "$so" | cut -d' ' -f1)"$'\n'
+done
+
 mkdir -p "$OUT_DIR"
 cat > "$OUT_FILE" <<KOTLIN
 // GENERATED FILE — DO NOT EDIT.
@@ -93,6 +136,16 @@ cat > "$OUT_FILE" <<KOTLIN
 package blue.catbird.mls
 
 const val CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION: Int = $VERSION
+
+/** The catbird-mls revision the artifacts in this module were built from. */
+const val CATBIRD_MLS_SOURCE_REVISION: String = "$SOURCE_REV"
+
+/** SHA-256 of the catbird_mls.kt this invocation generated. */
+const val CATBIRD_MLS_BINDINGS_SHA256: String = "$BINDINGS_SHA"
+
+/** One "<abi> <size> <sha256>" line per packaged native library. */
+const val CATBIRD_MLS_JNILIBS_MANIFEST: String = """
+$JNILIBS_MANIFEST"""
 KOTLIN
 
 echo "emit-contract-version: wrote $OUT_FILE (version $VERSION)"
