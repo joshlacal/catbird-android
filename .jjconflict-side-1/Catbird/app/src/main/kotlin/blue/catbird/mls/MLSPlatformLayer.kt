@@ -346,11 +346,25 @@ class MLSPlatformLayer @Inject constructor(
     override fun setConversationState(conversationId: String, state: String) = runBlocking {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
-        val updated = when (state) {
-            "reset_pending" -> conversationDao.setResetOrchestratorStateForUser(
-                conversationId,
-                tenantDid,
+        if (state == "reset_pending") {
+            // Graft item 6. This callback is a bare tag — it carries none of
+            // the ResetPending authority tuple (new group id, generation,
+            // notification instant). Persisting it wrote resetPending = 1 with
+            // a NULL payload, which is precisely the partial ResetPending
+            // storage.rs:141 says MUST NOT be produced, and which main's own
+            // read validation then rejects — bricking the row. Rust never
+            // fires it today (debug_assert at recovery.rs:1747), so this was a
+            // loaded gun rather than a live bug.
+            //
+            // `markResetPending` is the only way reset authority is published.
+            // Defer to it and leave the last committed state intact.
+            Timber.d(
+                "setConversationState($conversationId): reset tag ignored — " +
+                    "authority is published by markResetPending only",
             )
+            return@runBlocking
+        }
+        val updated = when (state) {
             "quarantined" -> conversationDao.setQuarantinedOrchestratorStateForUser(
                 conversationId,
                 tenantDid,
@@ -488,23 +502,74 @@ class MLSPlatformLayer @Inject constructor(
         notifiedAtMs: Long,
     ) = runBlocking {
         assertNotMain()
-        val tenantDid = requireTenantConversation(conversationId).first
+        val (tenantDid, current) = requireTenantConversation(conversationId)
+
+        // Graft item 3: the DAO predicate rejects stale generations by not
+        // matching, which makes `updated == 0` ambiguous — it means "stale",
+        // "idempotent replay we already hold", "conflicting payload", or "the
+        // row moved out from under us". Main collapsed all four into a
+        // storageFailure, so a routine duplicate delivery (both the global and
+        // per-convo WS subscriptions carry the same reset) threw across the
+        // FFI boundary. Disambiguate on both sides of the write.
+        val committedGeneration = current.pendingResetGeneration
+            ?.takeIf { current.resetPending }
+        if (current.resetPending && committedGeneration == null) {
+            storageFailure("reset_pending is missing its committed generation")
+        }
+        if (committedGeneration != null && committedGeneration >= resetGeneration) {
+            if (committedGeneration == resetGeneration &&
+                (current.pendingNewGroupId != newGroupIdHex ||
+                    current.pendingResetNotifiedAtMs != notifiedAtMs)
+            ) {
+                storageFailure("Conflicting reset payload for committed generation")
+            }
+            Timber.d(
+                "markResetPending($conversationId): ignoring stale/idempotent reset at " +
+                    "generation $resetGeneration (committed $committedGeneration)",
+            )
+            return@runBlocking
+        }
+        if (!current.resetPending && current.lastKnownResetGeneration >= resetGeneration) {
+            Timber.d(
+                "markResetPending($conversationId): ignoring already-adopted reset at " +
+                    "generation $resetGeneration (high-water ${current.lastKnownResetGeneration})",
+            )
+            return@runBlocking
+        }
+
         // Called by Rust `handle_group_reset` when a server-initiated reset
-        // lands. Flip resetPending and persist the advertised generation so the
-        // next reconciler tick observes the same gen and the polling-path
-        // auto-flag is consistent with the SSE/handle_group_reset path.
+        // lands. Publishes the full tuple, the durable rejoin route, and the
+        // advertised generation in one statement so the next reconciler tick
+        // observes the same gen and the polling-path auto-flag is consistent
+        // with the SSE/handle_group_reset path.
         Timber.i(
             "markResetPending($conversationId): gen=$resetGeneration newGroupId=${newGroupIdHex.take(16)}…",
         )
         val updated = conversationDao.setResetPendingForUser(
             conversationID = conversationId,
             userDID = tenantDid,
-            resetPending = true,
             pendingNewGroupId = newGroupIdHex,
             pendingResetGeneration = resetGeneration,
             pendingResetNotifiedAtMs = notifiedAtMs,
         )
-        if (updated != 1) storageFailure("Reset state owner changed during persistence")
+        if (updated != 1) {
+            // Lost a race between the read above and the write. Re-read and
+            // classify: a row that moved FORWARD (or landed exactly what we
+            // were about to write) is a success for our purposes; anything
+            // else is a genuine authority change.
+            val raced = requireTenantConversation(conversationId).second
+            val racedGeneration = raced.pendingResetGeneration?.takeIf { raced.resetPending }
+            when {
+                racedGeneration != null && racedGeneration > resetGeneration -> Unit
+                racedGeneration == resetGeneration &&
+                    raced.pendingNewGroupId == newGroupIdHex &&
+                    raced.pendingResetNotifiedAtMs == notifiedAtMs -> Unit
+                racedGeneration == resetGeneration ->
+                    storageFailure("Conflicting reset payload for committed generation")
+                !raced.resetPending && raced.lastKnownResetGeneration >= resetGeneration -> Unit
+                else -> storageFailure("Reset authority changed during persistence")
+            }
+        }
     }
 
     override fun adoptResetPendingTarget(
