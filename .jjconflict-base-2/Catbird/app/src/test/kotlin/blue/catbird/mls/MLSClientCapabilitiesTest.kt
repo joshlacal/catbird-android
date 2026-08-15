@@ -10,9 +10,12 @@ import org.junit.Test
  *
  * COUNTERPART: catbird-mls `src/bridge_mappers.rs` —
  * `SECURITY_STORAGE_CAPABILITIES_VERSION` and
- * `validate_security_capabilities`. The Rust constant is `pub(crate)`, so it
- * is not exported through the UniFFI surface and nothing links these two
- * numbers at compile time. A stale value compiles and unit-tests clean, then
+ * `validate_security_capabilities`. The Rust constant is `pub(crate)`; a
+ * test-guard accessor `security_storage_capabilities_version()` is exported
+ * through UniFFI, but the JVM unit-test runtime cannot load the Android .so,
+ * so nothing links these two numbers at compile time — the regen-time emitted
+ * `CatbirdMlsContractVersion` constant is the JVM-visible mirror this test
+ * reads. A stale value compiles and unit-tests clean, then
  * refuses to construct the orchestrator at app runtime with
  * `MissingSecurityCapability{capability: "contract_version"}`. When the Rust
  * constant moves, this test and MLSClient.kt must move with it.
