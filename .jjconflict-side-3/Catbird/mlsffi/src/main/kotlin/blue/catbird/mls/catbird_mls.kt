@@ -1847,6 +1847,8 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -2285,6 +2287,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_func_mls_skip_server_epoch_fence(uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    fun uniffi_catbird_mls_fn_func_security_storage_capabilities_version(uniffi_out_err: UniffiRustCallStatus, 
+    ): Short
     fun ffi_catbird_mls_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_catbird_mls_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2442,6 +2446,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_func_mls_set_logger(
     ): Short
     fun uniffi_catbird_mls_checksum_func_mls_skip_server_epoch_fence(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_security_storage_capabilities_version(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants(
     ): Short
@@ -3037,6 +3043,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_func_mls_skip_server_epoch_fence() != 10918.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_security_storage_capabilities_version() != 19278.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants() != 9190.toShort()) {
@@ -19223,6 +19232,32 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
             return FfiConverterULong.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_mls_skip_server_epoch_fence(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The `SecurityStorageCapabilities.version` this build's bridge constructor
+         * requires, exposed so platform test suites can pin their hand-declared value
+         * against the library they actually ship.
+         *
+         * TEST-TIME USE ONLY. Production platform code MUST keep declaring a literal
+         * version: the declaration is an attestation of which contract the platform
+         * has actually implemented, so echoing this value back into
+         * `SecurityStorageCapabilities` would make the check compare the library to
+         * itself and defeat the gate entirely. The whole point of
+         * `validate_security_capabilities` is to refuse a platform whose
+         * implementation predates the contract it is being handed.
+         *
+         * Without this, the constant is `pub(crate)` and absent from the UniFFI
+         * surface, so a stale platform literal compiles and unit-tests clean and only
+         * fails when the real library rejects bridge construction at app runtime.
+         */ fun `securityStorageCapabilitiesVersion`(): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_security_storage_capabilities_version(
         _status)
 }
     )

@@ -40,7 +40,42 @@ if [[ -z "$VERSION" ]]; then
 fi
 
 SOURCE_DIR="$(cd "$(dirname "$RUST_SOURCE")/.." && pwd)"
-SOURCE_REV="$(/usr/bin/git -C "$SOURCE_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+
+# Resolve the revision of THIS checkout — nothing else.
+#
+# STALENESS TRAP, SECOND ORDER: a secondary jj workspace has no .git of its
+# own, so `git -C <workspace> rev-parse HEAD` does not fail. It walks UP to the
+# nearest enclosing Git repo (the Catbird+Petrel workspace root) and succeeds
+# with a revision from a completely different project. That is a silent-success
+# trap: an `|| echo unknown` fallback never fires, and the header ends up
+# attesting a docs commit as the provenance of a native library. So: ask jj
+# first, and accept a Git answer only when the resolved repo root IS this
+# directory.
+resolve_source_rev() {
+    local dir="$1" rev git_top
+    if command -v jj >/dev/null 2>&1 && jj -R "$dir" root >/dev/null 2>&1; then
+        # Empty commits carry no content, so the file tree being compiled
+        # belongs to the nearest non-empty ancestor (typically @- when the
+        # working copy is a clean checkout).
+        rev="$(jj -R "$dir" log --no-graph -r 'latest(::@ & ~empty())' \
+            -T 'commit_id.short(8)' 2>/dev/null || true)"
+        if [[ -n "$rev" ]]; then
+            printf '%s\n' "$rev"
+            return 0
+        fi
+    fi
+    git_top="$(/usr/bin/git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -n "$git_top" && "$git_top" -ef "$dir" ]]; then
+        rev="$(/usr/bin/git -C "$dir" rev-parse --short=8 HEAD 2>/dev/null || true)"
+        if [[ -n "$rev" ]]; then
+            printf '%s\n' "$rev"
+            return 0
+        fi
+    fi
+    printf 'unknown\n'
+}
+
+SOURCE_REV="$(resolve_source_rev "$SOURCE_DIR")"
 
 mkdir -p "$OUT_DIR"
 cat > "$OUT_FILE" <<KOTLIN
