@@ -29,22 +29,27 @@ class MLSResetGenerationReconcilerTest {
     ): BranchOutcome {
         // Mirror of the production branch in MLSPlatformLayer.kt so the test
         // breaks when behavior drifts.
-        var flaggedResetPending = false
-        var persistedGeneration: Int? = null
+        val adoptingReset = serverResetGeneration > existing.lastKnownResetGeneration
+        val staleServerView = serverResetGeneration < existing.lastKnownResetGeneration
 
-        if (serverResetGeneration > existing.lastKnownResetGeneration) {
-            flaggedResetPending = true
-        }
-        if (serverResetGeneration != existing.lastKnownResetGeneration) {
-            persistedGeneration = serverResetGeneration
-        }
+        // Graft item 2: the authority commit advances lastKnownResetGeneration
+        // in the SAME statement that publishes the reset. There is no longer a
+        // separate `setLastKnownResetGeneration` write, and in particular the
+        // high-water mark is never LOWERED from a lagging server view.
+        val persistedGeneration = if (adoptingReset) serverResetGeneration else null
 
-        return BranchOutcome(flaggedResetPending, persistedGeneration)
+        // Graft item 2 / storage.rs:209: the durable conversation-to-group
+        // mapping survives until the join lands. Anything other than a settled,
+        // equal-generation view is a metadata-only refresh.
+        val mappingProjected = !(adoptingReset || existing.resetPending || staleServerView)
+
+        return BranchOutcome(adoptingReset, persistedGeneration, mappingProjected)
     }
 
     private data class BranchOutcome(
         val flaggedResetPending: Boolean,
         val persistedGeneration: Int?,
+        val mappingProjected: Boolean,
     )
 
     private fun convo(gen: Int, resetPending: Boolean = false) = ConversationEntity(
@@ -98,18 +103,57 @@ class MLSResetGenerationReconcilerTest {
     }
 
     @Test
-    fun `server gen lower than local gen (clock skew) does not flag but still rewrites`() = runTest {
-        // Paranoid branch: if the server somehow reported a lower generation
-        // than we have (replication lag, bug), we should not flag RESET_PENDING
-        // — but we should overwrite lastKnownResetGeneration to whatever server
-        // says so the comparison resumes making sense once the server catches up.
-        // Current policy: only flag when strictly greater, but still persist
-        // any delta. The test pins the invariant.
-        val existing = convo(gen = 5)
-        val out = applyResetGenerationBranch(existing, serverResetGeneration = 4)
+    fun `server gen lower than local gen (clock skew) never lowers the high-water mark`() =
+        runTest {
+            // Graft item 2 inverted the old policy here. Previously a lagging
+            // server view (replication lag, a paginated stale read) overwrote
+            // lastKnownResetGeneration DOWNWARD, which re-armed the reconciler
+            // to re-flag a reset it had already adopted and — with the old
+            // unconditional writer — repointed groupId at the same time.
+            // The high-water mark is monotonic now, and a stale view is
+            // metadata-only.
+            val existing = convo(gen = 5)
+            val out = applyResetGenerationBranch(existing, serverResetGeneration = 4)
 
-        assertFalse("never flag on downward deltas", out.flaggedResetPending)
-        assertEquals(4, out.persistedGeneration)
+            assertFalse("never flag on downward deltas", out.flaggedResetPending)
+            assertEquals("never lower the durable high-water mark", null, out.persistedGeneration)
+            assertFalse("a stale server view must not project the mapping", out.mappingProjected)
+        }
+
+    @Test
+    fun `an in-flight reset keeps the predecessor mapping even at an equal generation`() = runTest {
+        // storage.rs:209 — the server view names the SUCCESSOR group as soon
+        // as the reset is announced, so between markResetPending and the join
+        // landing, sync must not project it. completeResetPending's exact
+        // generation + target CAS is what moves the mapping.
+        val existing = convo(gen = 3, resetPending = true)
+        val out = applyResetGenerationBranch(existing, serverResetGeneration = 3)
+
+        assertFalse(out.flaggedResetPending)
+        assertEquals(null, out.persistedGeneration)
+        assertFalse("reset in flight must stay metadata-only", out.mappingProjected)
+    }
+
+    @Test
+    fun `a settled equal-generation view is the only case that touches the mapping`() = runTest {
+        val existing = convo(gen = 3)
+        val out = applyResetGenerationBranch(existing, serverResetGeneration = 3)
+
+        assertFalse(out.flaggedResetPending)
+        assertEquals(null, out.persistedGeneration)
+        assertTrue(out.mappingProjected)
+    }
+
+    @Test
+    fun `adopting a reset stays metadata-only in the same pass`() = runTest {
+        // The pass that flags the reset is also the pass that first sees the
+        // successor group id. It must publish authority and stop there.
+        val existing = convo(gen = 0)
+        val out = applyResetGenerationBranch(existing, serverResetGeneration = 2)
+
+        assertTrue(out.flaggedResetPending)
+        assertEquals(2, out.persistedGeneration)
+        assertFalse(out.mappingProjected)
     }
 
     @Test
