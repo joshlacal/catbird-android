@@ -14,12 +14,56 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Mirror of catbird-mls `SECURITY_STORAGE_CAPABILITIES_VERSION` (= 1). Kept as a
- * file-level `val` because `UShort` has no compile-time literal usable in a
- * `const val`. The Rust const is `pub(crate)`, so it is not exported through the
- * UniFFI surface — this must be updated by hand if the contract version bumps.
+ * Mirror of catbird-mls `SECURITY_STORAGE_CAPABILITIES_VERSION` (= 3, see
+ * catbird-mls `src/bridge_mappers.rs`). Kept as a file-level `val` because
+ * `UShort` has no compile-time literal usable in a `const val`.
+ *
+ * LOCKSTEP RULE: the Rust const is `pub(crate)`, so it is NOT exported through
+ * the UniFFI surface and there is no compile-time link between the two. A stale
+ * value here compiles and unit-tests clean, then fails at app runtime — the
+ * bridge constructor rejects with `MissingSecurityCapability{capability:
+ * "contract_version"}` and no orchestrator is ever created. This KDoc and
+ * `MLSClientCapabilitiesTest` are the only guards; update both whenever the
+ * Rust constant moves.
  */
-private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 1u.toUShort()
+private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 3u.toUShort()
+
+/**
+ * Declares which security-relevant storage callbacks this platform layer
+ * actually backs. The Rust bridge constructor validates this and REFUSES to
+ * construct unless the version matches AND every capability is true
+ * (catbird-mls `bridge_mappers::validate_security_capabilities`).
+ *
+ * The gate is all-or-nothing, so a flag must never be set merely to get past
+ * it. Each one below is backed by tenant-scoped Room/SQLCipher writes in
+ * [MLSPlatformLayer]: the reset trio (`markResetPending`,
+ * `adoptResetPendingTarget`, `completeResetPending`,
+ * `clearResetPendingForDelete`), the quarantine pair, recovery backoff,
+ * pending local deletes, pending-message protection, sequencer receipts, and
+ * `getAuthorizedDeviceKeys`.
+ *
+ * `authorizedDeviceResolution` is backed by a live resolver
+ * ([AndroidAuthorizedDeviceKeyResolver]) and therefore NEVER returns null.
+ * Null is not a no-op: Rust reads it as "this platform has no DID-resolution
+ * surface" and caches that reject verdict for `DEVICE_KEY_CACHE_TTL`, so
+ * returning it while declaring the capability true would be a capability lie.
+ * The resolver instead returns the authorized key set (empty = resolved-zero,
+ * a cached reject) or throws, which crosses the FFI as `Err` and is not cached.
+ *
+ * Extracted from the bridge-construction path so it is assertable without a
+ * live orchestrator; see `MLSClientCapabilitiesTest`.
+ */
+internal fun declaredSecurityStorageCapabilities(): SecurityStorageCapabilities =
+    SecurityStorageCapabilities(
+        version = SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION,
+        resetState = true,
+        quarantine = true,
+        pendingMessageProtection = true,
+        sequencerReceipts = true,
+        recoveryBackoff = true,
+        pendingDeletion = true,
+        authorizedDeviceResolution = true,
+    )
 
 @Singleton
 class MLSClient @Inject constructor(
@@ -102,32 +146,7 @@ class MLSClient @Inject constructor(
             maxRejoinAttempts = 3u,
         )
 
-        // Declares which security-relevant storage callbacks this platform
-        // layer actually backs. The Rust bridge constructor validates this and
-        // REFUSES to construct unless the version matches and EVERY capability
-        // is true (catbird-mls bridge_mappers::validate_security_capabilities).
-        // MLSPlatformLayer implements all of them against Room/SQLCipher —
-        // including authorizedDeviceResolution, which is backed by a live
-        // resolver (AndroidAuthorizedDeviceKeyResolver) and therefore NEVER
-        // returns null. Null is not a no-op: Rust reads it as "this platform
-        // has no DID-resolution surface" and caches that reject verdict for
-        // DEVICE_KEY_CACHE_TTL, so returning it while declaring the
-        // capability true would be a capability lie. The resolver instead
-        // returns the authorized key set (empty = resolved-zero, a cached
-        // reject) or throws, which crosses the FFI as Err and is not cached.
-        val capabilities = SecurityStorageCapabilities(
-            // Must equal catbird-mls SECURITY_STORAGE_CAPABILITIES_VERSION (1).
-            // The Rust const is pub(crate) so it isn't in the UniFFI surface;
-            // the bridge constructor rejects any other value.
-            version = SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION,
-            resetState = true,
-            quarantine = true,
-            pendingMessageProtection = true,
-            sequencerReceipts = true,
-            recoveryBackoff = true,
-            pendingDeletion = true,
-            authorizedDeviceResolution = true,
-        )
+        val capabilities = declaredSecurityStorageCapabilities()
 
         val bridge = CatbirdClientBridge(
             userDid = userDid,
