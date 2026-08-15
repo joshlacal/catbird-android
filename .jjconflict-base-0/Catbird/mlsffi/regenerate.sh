@@ -17,4 +17,11 @@ export CATBIRD_MLS_DIR
 # Re-emit the contract-version constant from the same catbird-mls source the
 # bindings were just built from, so a contract bump fails the next :app unit
 # test run instead of surviving to app runtime.
-"$SCRIPT_DIR/emit-contract-version.sh"
+#
+# This token is the emitter's proof that it is running inside the invocation
+# that just built the artifacts it is about to fingerprint. It is deliberately
+# set here and nowhere else: the emitter refuses without it, which is what stops
+# anyone from re-stamping a stale tree's fingerprints and turning
+# MlsffiArtifactCoherenceTest into a rubber stamp.
+MLSFFI_REGEN_INVOCATION="$$@$(date -u +%Y%m%dT%H%M%SZ)" \
+    "$SCRIPT_DIR/emit-contract-version.sh"
