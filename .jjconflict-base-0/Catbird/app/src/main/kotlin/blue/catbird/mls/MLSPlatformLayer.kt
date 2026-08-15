@@ -433,7 +433,10 @@ class MLSPlatformLayer @Inject constructor(
         conversationId: String, userDid: String, joinMethod: String, joinEpoch: ULong,
     ) = runBlocking {
         assertNotMain()
-        conversationDao.updateEpoch(conversationId, joinEpoch.toLong(), Date())
+        // Graft item 8: writes joinEpoch ONLY, matching iOS's `withJoinInfo`.
+        // This used to write `epoch`, which the next sync tick overwrote — so
+        // the join epoch never survived long enough to be read.
+        conversationDao.updateJoinEpoch(conversationId, joinEpoch.toLong(), Date())
     }
 
     override fun getConversation(userDid: String, conversationId: String): FfiConversationView? =
