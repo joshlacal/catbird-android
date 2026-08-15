@@ -327,6 +327,85 @@ class MLSRecoveryStatePersistenceTest {
         assertEquals(1L, row.epoch)
     }
 
+    // ── Graft item 8: joinEpoch is a real column, not an alias for epoch ────
+
+    @Test
+    fun `updateJoinEpoch writes only joinEpoch and survives a sync overwrite`() = runTest {
+        val dao = db.conversationDao()
+        dao.insertConversation(conversation())
+
+        dao.updateJoinEpoch("convo-1", joinEpoch = 4L, updatedAt = Date(100L))
+
+        var row = dao.getConversation("convo-1")!!
+        assertEquals("joinEpoch recorded", 4L, row.joinEpoch)
+        assertEquals("current epoch untouched", 1L, row.epoch)
+
+        // The whole point of the separate column: the next sync tick advances
+        // the group's current epoch and the join epoch stays put. Aliasing
+        // both onto `epoch` made iOS's pre-reset replay filter
+        // (drop replayed messages with epoch < joinEpoch) unimplementable.
+        dao.updateConversationServerFieldsIfAuthorityUnchanged(
+            conversationID = "convo-1",
+            userDID = "did:plc:test",
+            expectedGroupId = ByteArray(32) { 0x02 },
+            serverGroupId = ByteArray(32) { 0x02 },
+            expectedResetGeneration = 0,
+            epoch = 9L,
+            title = null,
+            avatarURL = null,
+            updatedAt = Date(200L),
+            lastMessageAt = null,
+            description = null,
+        )
+
+        row = dao.getConversation("convo-1")!!
+        assertEquals(9L, row.epoch)
+        assertEquals("joinEpoch must survive the sync overwrite", 4L, row.joinEpoch)
+    }
+
+    @Test
+    fun `joinEpoch defaults to zero and completion sets both epochs`() = runTest {
+        val dao = db.conversationDao()
+        dao.insertConversation(
+            conversation(
+                needsRejoin = true,
+                resetPending = true,
+                pendingNewGroupId = "cafebabe".repeat(8),
+                pendingResetGeneration = 4,
+            ),
+        )
+        assertEquals("base-schema default", 0L, dao.getConversation("convo-1")!!.joinEpoch)
+
+        // Completing a reset is the one moment the two genuinely coincide:
+        // this device joins the successor group AT the landed epoch.
+        assertEquals(
+            1,
+            dao.completeResetPendingForUser(
+                conversationID = "convo-1",
+                userDID = "did:plc:test",
+                expectedGeneration = 4,
+                expectedNewGroupIdHex = "cafebabe".repeat(8),
+                newGroupId = ByteArray(32) { 0x07 },
+                landedEpoch = 31L,
+                updatedAt = Date(300L),
+            ),
+        )
+
+        val row = dao.getConversation("convo-1")!!
+        assertEquals(31L, row.epoch)
+        assertEquals(31L, row.joinEpoch)
+    }
+
+    @Test
+    fun `joinEpoch survives Room reopen`() = runTest {
+        db.conversationDao().insertConversation(conversation())
+        db.conversationDao().updateJoinEpoch("convo-1", joinEpoch = 17L, updatedAt = Date(100L))
+
+        reopenDb()
+
+        assertEquals(17L, db.conversationDao().getConversation("convo-1")!!.joinEpoch)
+    }
+
     private fun reopenDb() {
         db.close()
         db = openDb()
