@@ -1,0 +1,150 @@
+package blue.catbird.di
+
+import blue.catbird.data.repository.ModerationRepository
+import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.mls.ConvoSnapshot
+import blue.catbird.mls.AndroidAuthorizedDeviceKeyResolver
+import blue.catbird.mls.AuthorizedDeviceKeyResolver
+import blue.catbird.mls.DeviceRecordHttpTransport
+import blue.catbird.mls.DeviceRecordWriter
+import blue.catbird.mls.HardenedDeviceRecordHttpTransport
+import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MLSGraphBlockPublisher
+import blue.catbird.mls.MLSGroupEnumerator
+import blue.catbird.mls.PetrelDeviceRecordWriter
+import blue.catbird.feature.settings.DeviceManagementGateway
+import blue.catbird.feature.settings.MlsDeviceManagementGateway
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import javax.inject.Singleton
+
+/**
+ * MLS Dependency Injection Module.
+ *
+ * Most MLS layer components use @Singleton @Inject constructor and are
+ * auto-discovered by Hilt. This module provides the small adapters that
+ * bridge the MLS layer to repositories (ProfileRepository, ModerationRepository)
+ * for the block-aware coordinator.
+ *
+ * Auto-discovered MLS components:
+ * - MLSClient (wraps catbird-mls UniFFI bindings, manages MlsContext lifecycle)
+ * - MLSPlatformLayer (Room DAO bridge for Orchestrator*Callback)
+ * - MLSDeviceManager, MLSKeyPackageManager, MLSMessageProcessor
+ * - MLSSyncEngine, MLSEventStream, MLSRecoveryManager
+ * - MLSBlockCoordinator
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object MLSModule {
+
+    @Provides
+    @Singleton
+    fun provideDeviceRecordHttpTransport(
+        transport: HardenedDeviceRecordHttpTransport,
+    ): DeviceRecordHttpTransport = transport
+
+    @Provides
+    @Singleton
+    fun provideAuthorizedDeviceKeyResolver(
+        resolver: AndroidAuthorizedDeviceKeyResolver,
+    ): AuthorizedDeviceKeyResolver = resolver
+
+    @Provides
+    @Singleton
+    fun provideDeviceRecordWriter(
+        writer: PetrelDeviceRecordWriter,
+    ): DeviceRecordWriter = writer
+
+    @Provides
+    @Singleton
+    fun provideDeviceManagementGateway(
+        gateway: MlsDeviceManagementGateway,
+    ): DeviceManagementGateway = gateway
+
+    /**
+     * Adapts [MLSClient] + its CatbirdClientBridge to the narrow
+     * [MLSGroupEnumerator] surface the block coordinator needs.
+     *
+     * Note: CatbirdClientBridge's `conversations()` and `leaveConversation()`
+     * are blocking UniFFI calls; we dispatch on IO to avoid blocking the
+     * coroutine scheduler.
+     */
+    @Provides
+    @Singleton
+    fun provideMlsGroupEnumerator(mlsClient: MLSClient): MLSGroupEnumerator =
+        object : MLSGroupEnumerator {
+            override suspend fun listConversationSnapshots(): List<ConvoSnapshot> =
+                withContext(Dispatchers.IO) {
+                    if (!mlsClient.isInitialized) {
+                        Timber.d("MLSGroupEnumerator: MLS not initialized, returning empty list")
+                        return@withContext emptyList()
+                    }
+                    runCatching {
+                        mlsClient.getClientBridge().conversations().map { convo ->
+                            ConvoSnapshot(
+                                id = convo.id,
+                                memberDids = convo.participants.map { it.did },
+                            )
+                        }
+                    }.getOrElse {
+                        Timber.e(it, "MLSGroupEnumerator: listConversations failed")
+                        emptyList()
+                    }
+                }
+
+            override suspend fun leaveConversation(convoId: String) {
+                withContext(Dispatchers.IO) {
+                    mlsClient.getClientBridge().leaveConversation(convoId)
+                }
+            }
+        }
+
+    /**
+     * Adapts [ProfileRepository] (for block/unblock record write) and
+     * [ModerationRepository] (for the paginated own-blocks read) to the
+     * [MLSGraphBlockPublisher] interface.
+     *
+     * [ProfileRepository.unblockUser] expects a block record URI, so the
+     * adapter resolves DID → blockUri via `getProfile` before deleting.
+     */
+    @Provides
+    @Singleton
+    fun provideMlsGraphBlockPublisher(
+        profileRepository: ProfileRepository,
+        moderationRepository: ModerationRepository,
+    ): MLSGraphBlockPublisher = object : MLSGraphBlockPublisher {
+
+        override suspend fun blockUser(did: String) {
+            profileRepository.blockUser(did).getOrThrow()
+        }
+
+        override suspend fun unblockUser(did: String) {
+            val profile = profileRepository.getProfile(did).getOrNull()
+            val blockUri = profile?.blockUri
+            if (blockUri == null) {
+                Timber.w("MLSGraphBlockPublisher: no block record found for $did, nothing to unblock")
+                return
+            }
+            profileRepository.unblockUser(blockUri).getOrThrow()
+        }
+
+        override suspend fun listOwnBlocks(): Set<String> {
+            val dids = mutableSetOf<String>()
+            var cursor: String? = null
+            do {
+                val page = moderationRepository.getBlockedAccounts(cursor).getOrElse {
+                    Timber.e(it, "MLSGraphBlockPublisher: getBlockedAccounts failed")
+                    return dids
+                }
+                page.profiles.forEach { dids += it.did }
+                cursor = page.cursor
+            } while (!cursor.isNullOrEmpty())
+            return dids
+        }
+    }
+}
