@@ -3726,7 +3726,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_conversation_state() != 39371.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending() != 60873.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending() != 45552.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_adopt_reset_pending_target() != 908.toShort()) {
@@ -16591,6 +16591,14 @@ public interface OrchestratorStorageCallback {
      * `needs_rejoin = true`, rejecting stale generations while preserving the
      * old durable group mapping for restart-safe predecessor cleanup. Missing
      * support fails closed.
+     *
+     * That same commit must also clear any persisted quarantine for the
+     * conversation: a server reset is a documented quarantine exit (ruling 2a,
+     * 2026-08-15), so tag, payload, rejoin route, and quarantine clear land
+     * together. Deferring the clear to the separate `clear_quarantine`
+     * callback leaves a window in which the platform can persist a row that
+     * is both reset-pending and quarantined, which rehydrates quarantined
+     * forever because the replayed reset dedupes before reaching the clear.
      */
     fun `markResetPending`(`conversationId`: kotlin.String, `newGroupIdHex`: kotlin.String, `resetGeneration`: kotlin.Int, `notifiedAtMs`: kotlin.Long)
     
