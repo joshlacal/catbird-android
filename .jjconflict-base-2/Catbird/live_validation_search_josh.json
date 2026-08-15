@@ -1,0 +1,13 @@
+{
+  "action": "search_create",
+  "timestampMs": 1774485558714,
+  "success": false,
+  "error": "Missing key packages for: did:plc:sgti3jsgu3luif24tokvth3a",
+  "query": "josh",
+  "selectedDid": "did:plc:sgti3jsgu3luif24tokvth3a",
+  "selectedHandle": "joshtpm.bsky.social",
+  "title": "LiveJosh",
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}

@@ -11009,7 +11009,6 @@ public object FfiConverterTypeFFISendResult: FfiConverterRustBuffer<FfiSendResul
 data class FfiSequencerReceipt (
     var `convoId`: kotlin.String, 
     var `epoch`: kotlin.Int, 
-    var `sequencerTerm`: kotlin.ULong, 
     var `commitHash`: kotlin.ByteArray, 
     var `sequencerDid`: kotlin.String, 
     var `issuedAt`: kotlin.Long, 
@@ -11027,7 +11026,6 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
         return FfiSequencerReceipt(
             FfiConverterString.read(buf),
             FfiConverterInt.read(buf),
-            FfiConverterULong.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterString.read(buf),
             FfiConverterLong.read(buf),
@@ -11038,7 +11036,6 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
     override fun allocationSize(value: FfiSequencerReceipt) = (
             FfiConverterString.allocationSize(value.`convoId`) +
             FfiConverterInt.allocationSize(value.`epoch`) +
-            FfiConverterULong.allocationSize(value.`sequencerTerm`) +
             FfiConverterByteArray.allocationSize(value.`commitHash`) +
             FfiConverterString.allocationSize(value.`sequencerDid`) +
             FfiConverterLong.allocationSize(value.`issuedAt`) +
@@ -11048,7 +11045,6 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
     override fun write(value: FfiSequencerReceipt, buf: ByteBuffer) {
             FfiConverterString.write(value.`convoId`, buf)
             FfiConverterInt.write(value.`epoch`, buf)
-            FfiConverterULong.write(value.`sequencerTerm`, buf)
             FfiConverterByteArray.write(value.`commitHash`, buf)
             FfiConverterString.write(value.`sequencerDid`, buf)
             FfiConverterLong.write(value.`issuedAt`, buf)

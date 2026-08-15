@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <activity
+            android:name=".debug.LiveValidationActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Catbird" />
+
+        <!--
+            Disable Firebase auto-init in debug builds when no
+            google-services.json is present. Without this, FirebaseInitProvider
+            crashes the app on startup with NoClassDefFoundError because the
+            google-services Gradle plugin isn't applied (no FCM in dev). FCM
+            push notifications are unavailable when this is removed; everything
+            else (including MLS sync) works normally.
+        -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            android:exported="false"
+            tools:node="remove" />
+    </application>
+</manifest>
