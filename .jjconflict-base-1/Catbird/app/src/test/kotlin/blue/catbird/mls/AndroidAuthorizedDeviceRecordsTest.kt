@@ -275,6 +275,36 @@ class AndroidAuthorizedDeviceRecordsTest {
         assertFalse(error.errorMessage.contains("secret"))
     }
 
+    @Test
+    fun `FFI resolver collapses a device fragment onto the root DID`() {
+        var observed: String? = null
+        resolveAuthorizedDeviceKeysForFfi(
+            object : AuthorizedDeviceKeyResolver {
+                override suspend fun resolve(rootDid: String): List<ByteArray> {
+                    observed = rootDid
+                    return emptyList()
+                }
+            },
+            "$did#device-uuid",
+        )
+        assertEquals(did, observed)
+    }
+
+    @Test
+    fun `FFI resolver leaves a bare root DID untouched`() {
+        var observed: String? = null
+        resolveAuthorizedDeviceKeysForFfi(
+            object : AuthorizedDeviceKeyResolver {
+                override suspend fun resolve(rootDid: String): List<ByteArray> {
+                    observed = rootDid
+                    return emptyList()
+                }
+            },
+            did,
+        )
+        assertEquals(did, observed)
+    }
+
     private fun failureFrom(transport: DeviceRecordHttpTransport): DeviceRecordSecurityException =
         assertThrows(DeviceRecordSecurityException::class.java) {
             kotlinx.coroutines.runBlocking { AndroidAuthorizedDeviceKeyResolver(transport).resolve(did) }

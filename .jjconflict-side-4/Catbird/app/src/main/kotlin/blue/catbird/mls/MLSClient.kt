@@ -107,9 +107,14 @@ class MLSClient @Inject constructor(
         // REFUSES to construct unless the version matches and EVERY capability
         // is true (catbird-mls bridge_mappers::validate_security_capabilities).
         // MLSPlatformLayer implements all of them against Room/SQLCipher —
-        // including authorizedDeviceResolution, whose getAuthorizedDeviceKeys
-        // returns null ("no resolver / unknown", the valid no-op response), so
-        // the callback IS implemented and the capability is honestly true.
+        // including authorizedDeviceResolution, which is backed by a live
+        // resolver (AndroidAuthorizedDeviceKeyResolver) and therefore NEVER
+        // returns null. Null is not a no-op: Rust reads it as "this platform
+        // has no DID-resolution surface" and caches that reject verdict for
+        // DEVICE_KEY_CACHE_TTL, so returning it while declaring the
+        // capability true would be a capability lie. The resolver instead
+        // returns the authorized key set (empty = resolved-zero, a cached
+        // reject) or throws, which crosses the FFI as Err and is not cached.
         val capabilities = SecurityStorageCapabilities(
             // Must equal catbird-mls SECURITY_STORAGE_CAPABILITIES_VERSION (1).
             // The Rust const is pub(crate) so it isn't in the UniFFI surface;
