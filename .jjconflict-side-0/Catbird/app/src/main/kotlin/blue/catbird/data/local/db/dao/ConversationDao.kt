@@ -533,47 +533,10 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
 
-    @Query("UPDATE conversations SET needsRejoin = :needsRejoin, updatedAt = :updatedAt WHERE conversationID = :conversationID")
-    suspend fun markNeedsRejoin(conversationID: String, needsRejoin: Boolean, updatedAt: java.util.Date = java.util.Date())
-
-    @Query(
-        """
-        UPDATE conversations
-        SET resetPending = :resetPending,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID
-        """
-    )
-    suspend fun setResetPending(conversationID: String, resetPending: Boolean, updatedAt: java.util.Date = java.util.Date())
-
-    /**
-     * Flip resetPending and persist the new group_id + reset_generation that the
-     * server announced via `groupResetEvent`. The recovery loop reads
-     * `pendingNewGroupId` to drive the External Commit instead of the
-     * now-tombstoned `groupId` column.
-     */
-    @Query(
-        """
-        UPDATE conversations
-        SET resetPending = :resetPending,
-            orchestratorState = CASE WHEN :resetPending THEN 'reset_pending' ELSE orchestratorState END,
-            pendingNewGroupId = :pendingNewGroupId,
-            pendingResetGeneration = :pendingResetGeneration,
-            pendingResetNotifiedAtMs = :updatedAt,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID
-        """
-    )
-    suspend fun setResetPending(
-        conversationID: String,
-        resetPending: Boolean,
-        pendingNewGroupId: String?,
-        pendingResetGeneration: Int?,
-        updatedAt: java.util.Date = java.util.Date(),
-    )
+    // Deleted (graft items 4-6), all unbound — keyed on conversationID with no
+    // tenant predicate, so a stale lookup could mutate another account's row:
+    //   markNeedsRejoin      -> markNeedsRejoinForUser
+    //   setResetPending x2   -> setResetPendingForUser (monotonic, full tuple)
 
     /**
      * Lossless reset transition for the FFI storage callback. The owner check
@@ -669,25 +632,10 @@ interface ConversationDao {
     @Query("UPDATE conversations SET unrecoverableLocal = :unrecoverable, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun setUnrecoverableLocal(conversationID: String, unrecoverable: Boolean, updatedAt: java.util.Date = java.util.Date())
 
-    @Query("UPDATE conversations SET rejoinAttempts = :attempts, updatedAt = :updatedAt WHERE conversationID = :conversationID")
-    suspend fun setRejoinAttempts(conversationID: String, attempts: Int, updatedAt: java.util.Date = java.util.Date())
-
-    @Query(
-        """
-        UPDATE conversations
-        SET needsRejoin = 0,
-            orchestratorState = 'active',
-            resetPending = 0,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            unrecoverableLocal = 0,
-            rejoinAttempts = 0,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID
-        """
-    )
-    suspend fun markHealthy(conversationID: String, updatedAt: java.util.Date = java.util.Date())
+    // Deleted (graft item 4): setRejoinAttempts and markHealthy. Both were
+    // unbound, and markHealthy in particular projected durable Active while
+    // wiping the whole reset tuple with no generation predicate at all — a
+    // second, weaker authority racing completeResetPendingForUser.
 
     // Layer 3 quarantine — persisted via OrchestratorEventCallback. The
     // orchestrator's in-memory tracker survives across restart by re-emitting
@@ -780,86 +728,17 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE currentUserDID = :userDID AND needsRejoin = 1 AND unrecoverableLocal = 0")
     suspend fun getNeedsRejoinConversations(userDID: String): List<ConversationEntity>
 
-    @Query(
-        """
-        UPDATE conversations
-        SET resetPending = 0,
-            orchestratorState = CASE
-                WHEN isQuarantined = 1 THEN 'quarantined'
-                WHEN orchestratorState = 'reset_pending' THEN 'active'
-                ELSE orchestratorState
-            END,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID
-        """
-    )
-    suspend fun clearResetPending(conversationID: String, updatedAt: java.util.Date = java.util.Date())
-
-    @Query(
-        """
-        UPDATE conversations
-        SET resetPending = 0,
-            orchestratorState = CASE
-                WHEN isQuarantined = 1 THEN 'quarantined'
-                WHEN orchestratorState = 'reset_pending' THEN 'active'
-                ELSE orchestratorState
-            END,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID AND currentUserDID = :userDID
-        """
-    )
-    suspend fun clearResetPendingForUser(
-        conversationID: String,
-        userDID: String,
-        updatedAt: java.util.Date = java.util.Date(),
-    ): Int
-
-    /**
-     * Persist the server's reset generation after we've observed it. Called by
-     * the reconciler both when bumping a generation (with optional resetPending
-     * flip) and by the recovery path after a successful rejoin so we don't
-     * re-flag on the next sync pass.
-     */
-    @Query("UPDATE conversations SET lastKnownResetGeneration = :generation, updatedAt = :updatedAt WHERE conversationID = :conversationID")
-    suspend fun setLastKnownResetGeneration(
-        conversationID: String,
-        generation: Int,
-        updatedAt: java.util.Date = java.util.Date(),
-    )
-
-    /**
-     * Clear resetPending AND persist the matched server generation in one shot.
-     * Used after a successful recovery pass — prevents the next reconciler tick
-     * from re-flagging RESET_PENDING against an already-processed generation.
-     */
-    @Query(
-        """
-        UPDATE conversations
-        SET resetPending = 0,
-            orchestratorState = CASE
-                WHEN isQuarantined = 1 THEN 'quarantined'
-                WHEN orchestratorState = 'reset_pending' THEN 'active'
-                ELSE orchestratorState
-            END,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            lastKnownResetGeneration = :generation,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID
-        """
-    )
-    suspend fun clearResetPendingAt(
-        conversationID: String,
-        generation: Int,
-        updatedAt: java.util.Date = java.util.Date(),
-    )
+    // Deleted (graft items 4-5): clearResetPending, clearResetPendingForUser,
+    // setLastKnownResetGeneration, clearResetPendingAt.
+    //
+    // All four retired reset authority WITHOUT naming the generation they were
+    // retiring, so each could erase a newer reset that arrived while a recovery
+    // pass was in flight. clearResetPendingAt was the worst of them: it took a
+    // generation argument but used it only in the SET clause, never the WHERE.
+    // Reset authority is now retired by exactly two exact-CAS writers:
+    // completeResetPendingForUser and clearResetPendingForDeleteForUser. The
+    // high-water mark is advanced only by setResetPendingForUser and
+    // completeResetPendingForUser, and never lowered.
 
     /**
      * Get all conversation IDs (for orphan detection during sync reconciliation).
