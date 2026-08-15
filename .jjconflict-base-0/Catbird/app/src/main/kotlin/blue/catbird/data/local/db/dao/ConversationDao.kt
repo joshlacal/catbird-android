@@ -264,11 +264,21 @@ interface ConversationDao {
      * the currently-staged target are both part of the predicate, so a row that
      * moved on (newer generation, different target, or no longer reset-pending)
      * is left untouched and the caller sees 0 rows updated.
+     *
+     * Clears quarantine too (ruling 2a). Not strictly required — the predicate
+     * already demands `resetPending = 1`, so the read-path precedence covers a
+     * legacy both-set row here — but this is another point where the row is
+     * indisputably under server reset authority, so healing it costs nothing
+     * and removes a state the row has no business being in.
      */
     @Query(
         """
         UPDATE conversations
         SET pendingNewGroupId = :authoritativeNewTarget,
+            isQuarantined = 0,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            quarantineSuspectedDids = NULL,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
           AND resetPending = 1
@@ -291,6 +301,12 @@ interface ConversationDao {
      * MLS epoch (this schema's single `epoch` column serves as both current and
      * join epoch; see `updateJoinInfo`), clear the payload, go durably Active,
      * and clear the rejoin flag. A generation or target mismatch updates 0 rows.
+     *
+     * Also clears quarantine (ruling 2a). Without this the wedge returns
+     * through the back door: a legacy both-set row projects `reset_pending`
+     * via the read-path precedence, completes adoption here, and would then
+     * re-project `quarantined` the instant reset state is cleared — leaving a
+     * row that is durably Active by every other column but still quarantined.
      */
     @Query(
         """
@@ -306,6 +322,10 @@ interface ConversationDao {
             rejoinRequestedAt = NULL,
             rejoinAttempts = 0,
             unrecoverableLocal = 0,
+            isQuarantined = 0,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            quarantineSuspectedDids = NULL,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
           AND resetPending = 1
@@ -327,6 +347,14 @@ interface ConversationDao {
      * CAS: clear an exact reset generation for local deletion WITHOUT
      * projecting Active — the row keeps whatever state tag it has while the
      * delete proceeds. A generation mismatch updates 0 rows.
+     *
+     * Deliberately does NOT clear quarantine, unlike the other three reset
+     * writes (ruling 2a). This path retires reset authority instead of acting
+     * on it — the row is on its way out, not being restored to service — and
+     * preserving the existing state tag is this query's stated contract. Post-
+     * fix, `setResetPendingForUser` has already cleared quarantine before any
+     * row can reach here, so the only rows affected are legacy both-set ones
+     * that are being deleted anyway.
      */
     @Query(
         """
@@ -452,6 +480,15 @@ interface ConversationDao {
      * Lossless reset transition for the FFI storage callback. The owner check
      * is part of the UPDATE so a stale lookup cannot mutate another account's
      * row. Also advances the authoritative observed reset generation.
+     *
+     * Exits quarantine in the SAME statement that publishes reset authority
+     * (Josh's ruling 2a, 2026-08-15: a server reset exits quarantine, durably
+     * and atomically). The Rust runtime agrees on policy but not on atomicity —
+     * recovery.rs calls `clear_quarantine` as a SEPARATE storage call after
+     * `mark_reset_pending`, and only warns if it fails, so a crash or a failed
+     * clear between the two leaves a both-set row. Folding the clear in here
+     * closes that window, and because same-generation replay re-runs this path,
+     * it also self-heals rows already wedged that way.
      */
     @Query(
         """
@@ -462,6 +499,10 @@ interface ConversationDao {
             pendingResetGeneration = :pendingResetGeneration,
             pendingResetNotifiedAtMs = :pendingResetNotifiedAtMs,
             lastKnownResetGeneration = :pendingResetGeneration,
+            isQuarantined = 0,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            quarantineSuspectedDids = NULL,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
         """
