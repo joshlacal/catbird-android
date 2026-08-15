@@ -259,6 +259,95 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
 
+    /**
+     * CAS: adopt the server-verified winner of a reset race. The generation and
+     * the currently-staged target are both part of the predicate, so a row that
+     * moved on (newer generation, different target, or no longer reset-pending)
+     * is left untouched and the caller sees 0 rows updated.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET pendingNewGroupId = :authoritativeNewTarget,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+          AND resetPending = 1
+          AND pendingResetGeneration = :expectedGeneration
+          AND pendingNewGroupId = :expectedOldTarget
+        """
+    )
+    suspend fun adoptResetPendingTargetForUser(
+        conversationID: String,
+        userDID: String,
+        expectedGeneration: Int,
+        expectedOldTarget: String,
+        authoritativeNewTarget: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
+    /**
+     * CAS: complete an exact reset generation and target — project the durable
+     * group mapping to the new group, set the epoch to the authoritative landed
+     * MLS epoch (this schema's single `epoch` column serves as both current and
+     * join epoch; see `updateJoinInfo`), clear the payload, go durably Active,
+     * and clear the rejoin flag. A generation or target mismatch updates 0 rows.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET groupId = :newGroupId,
+            epoch = :landedEpoch,
+            resetPending = 0,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
+            orchestratorState = 'active',
+            needsRejoin = 0,
+            rejoinRequestedAt = NULL,
+            rejoinAttempts = 0,
+            unrecoverableLocal = 0,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+          AND resetPending = 1
+          AND pendingResetGeneration = :expectedGeneration
+          AND pendingNewGroupId = :expectedNewGroupIdHex
+        """
+    )
+    suspend fun completeResetPendingForUser(
+        conversationID: String,
+        userDID: String,
+        expectedGeneration: Int,
+        expectedNewGroupIdHex: String,
+        newGroupId: ByteArray,
+        landedEpoch: Long,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
+    /**
+     * CAS: clear an exact reset generation for local deletion WITHOUT
+     * projecting Active — the row keeps whatever state tag it has while the
+     * delete proceeds. A generation mismatch updates 0 rows.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = 0,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+          AND resetPending = 1
+          AND pendingResetGeneration = :expectedGeneration
+        """
+    )
+    suspend fun clearResetPendingForDeleteForUser(
+        conversationID: String,
+        userDID: String,
+        expectedGeneration: Int,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
     /** Quarantine overlays a possible reset; do not destroy its recovery payload. */
     @Query(
         """
