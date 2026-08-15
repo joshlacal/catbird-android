@@ -30,6 +30,7 @@ import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.Bytes
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeInput
+import blue.catbird.petrel.generated.BlueCatbirdMlsChatReissueWelcomeInput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatCreateConvoInput
 import blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView
@@ -59,6 +60,7 @@ import blue.catbird.petrel.generated.getMessages
 import blue.catbird.petrel.generated.commitGroupChange
 import blue.catbird.petrel.generated.createConvo
 import blue.catbird.petrel.generated.leaveConvo
+import blue.catbird.petrel.generated.reissueWelcome
 import blue.catbird.petrel.generated.listDevices
 import blue.catbird.petrel.generated.publishKeyPackages
 import blue.catbird.petrel.generated.registerDevice
@@ -497,14 +499,78 @@ class MLSPlatformLayer @Inject constructor(
         if (updated != 1) storageFailure("Reset state owner changed during persistence")
     }
 
-    override fun clearResetPending(conversationId: String) = runBlocking {
+    override fun adoptResetPendingTarget(
+        conversationId: String,
+        expectedGeneration: Int,
+        expectedOldTarget: String,
+        authoritativeNewTarget: String,
+    ): Boolean = runBlocking {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
-        // Rust's adopted-the-new-group signal. Leave lastKnownResetGeneration
-        // alone — the reconciler owns that; clearing here would cause a
-        // re-flag on the next sync if the server's gen hasn't been reobserved.
-        if (conversationDao.clearResetPendingForUser(conversationId, tenantDid) != 1) {
-            storageFailure("Reset state owner changed during clear")
+        // CAS: the generation AND currently-staged target are both in the
+        // UPDATE predicate, so a row that moved on returns false untouched.
+        val updated = conversationDao.adoptResetPendingTargetForUser(
+            conversationID = conversationId,
+            userDID = tenantDid,
+            expectedGeneration = expectedGeneration,
+            expectedOldTarget = expectedOldTarget,
+            authoritativeNewTarget = authoritativeNewTarget,
+        )
+        if (updated == 1) {
+            Timber.i(
+                "adoptResetPendingTarget($conversationId): gen=$expectedGeneration " +
+                    "${expectedOldTarget.take(16)}… → ${authoritativeNewTarget.take(16)}…",
+            )
+        }
+        updated == 1
+    }
+
+    override fun completeResetPending(
+        conversationId: String,
+        expectedGeneration: Int,
+        expectedNewGroupIdHex: String,
+        landedEpoch: ULong,
+    ): Boolean = runBlocking {
+        assertNotMain()
+        val tenantDid = requireTenantConversation(conversationId).first
+        val newGroupId = hexToBytesOrNull(expectedNewGroupIdHex)
+            ?: storageFailure("completeResetPending target is not valid hex")
+        val updated = conversationDao.completeResetPendingForUser(
+            conversationID = conversationId,
+            userDID = tenantDid,
+            expectedGeneration = expectedGeneration,
+            expectedNewGroupIdHex = expectedNewGroupIdHex,
+            newGroupId = newGroupId,
+            landedEpoch = landedEpoch.toLong(),
+        )
+        if (updated == 1) {
+            Timber.i(
+                "completeResetPending($conversationId): gen=$expectedGeneration " +
+                    "→ ${expectedNewGroupIdHex.take(16)}… epoch=$landedEpoch",
+            )
+        }
+        updated == 1
+    }
+
+    override fun clearResetPendingForDelete(
+        conversationId: String,
+        expectedGeneration: Int,
+    ): Boolean = runBlocking {
+        assertNotMain()
+        val tenantDid = requireTenantConversation(conversationId).first
+        conversationDao.clearResetPendingForDeleteForUser(
+            conversationID = conversationId,
+            userDID = tenantDid,
+            expectedGeneration = expectedGeneration,
+        ) == 1
+    }
+
+    private fun hexToBytesOrNull(hex: String): ByteArray? {
+        if (hex.length % 2 != 0 || hex.isEmpty()) return null
+        return try {
+            hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        } catch (_: NumberFormatException) {
+            null
         }
     }
 
@@ -943,6 +1009,33 @@ class MLSPlatformLayer @Inject constructor(
             commitData = commitData,
             welcomeData = welcomeData,
         )
+    }
+
+    override fun requestWelcomeReissue(
+        convoId: String,
+        recipientDeviceDid: String,
+        reason: String,
+    ) = runBlocking {
+        assertNotMain()
+        // Recovery path for a Welcome sealed to a key package this device no
+        // longer holds: ask an active inviter/admin to reseal against a CURRENT
+        // key package. Errors surface to Rust (not swallowed) — the
+        // orchestrator records the attempt either way so its reissue backoff
+        // ladder keeps moving.
+        val response = atProtoClient.blue.catbird.mlsChat.reissueWelcome(
+            BlueCatbirdMlsChatReissueWelcomeInput(
+                convoId = convoId,
+                recipientDeviceDid = recipientDeviceDid,
+                reason = reason,
+            )
+        )
+        if (response.data == null) {
+            Timber.e("reissueWelcome failed: HTTP ${response.responseCode} body=${response.errorBody}")
+            throw OrchestratorBridgeException.Api(
+                "reissueWelcome failed: HTTP ${response.responseCode}"
+            )
+        }
+        Unit
     }
 
     override fun leaveConversation(convoId: String) = runBlocking {
