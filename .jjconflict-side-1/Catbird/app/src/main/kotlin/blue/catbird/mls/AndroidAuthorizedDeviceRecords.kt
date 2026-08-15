@@ -92,11 +92,19 @@ interface AuthorizedDeviceKeyResolver {
     suspend fun resolve(rootDid: String): List<ByteArray>
 }
 
+// Collapse a DID-rooted device identity (`did:...#device-id`) onto its root
+// DID. catbird-mls already strips the fragment (credential_binding.rs
+// credential_root_did) before calling, so this is defence in depth: without
+// it a fragment would fail the canonical-DID check and resolve as a permanent
+// INVALID_DID error rather than against the owner's repo.
+internal fun deviceIdentityRootDid(identity: String): String =
+    identity.substringBefore('#')
+
 internal fun resolveAuthorizedDeviceKeysForFfi(
     resolver: AuthorizedDeviceKeyResolver,
     rootDid: String,
 ): List<ByteArray> = try {
-    runBlocking { resolver.resolve(rootDid) }
+    runBlocking { resolver.resolve(deviceIdentityRootDid(rootDid)) }
 } catch (error: DeviceRecordSecurityException) {
     throw OrchestratorBridgeException.Credential(
         "Authorized device resolution failed: ${error.failure.name}",
