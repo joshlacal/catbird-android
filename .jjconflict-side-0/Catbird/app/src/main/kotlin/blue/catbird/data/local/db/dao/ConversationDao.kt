@@ -260,26 +260,12 @@ interface ConversationDao {
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
 
-    /** Persist the coarse reset state before its mandatory payload callback arrives. */
-    @Query(
-        """
-        UPDATE conversations
-        SET orchestratorState = 'reset_pending',
-            resetPending = 1,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            needsRejoin = 0,
-            unrecoverableLocal = 0,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID AND currentUserDID = :userDID
-        """
-    )
-    suspend fun setResetOrchestratorStateForUser(
-        conversationID: String,
-        userDID: String,
-        updatedAt: java.util.Date = java.util.Date(),
-    ): Int
+    // `setResetOrchestratorStateForUser` deleted (graft item 6): it persisted
+    // a payload-free `reset_pending` tag — resetPending = 1 with NULL
+    // new-group/generation/notification — which is exactly the partial
+    // ResetPending `storage.rs:141` forbids. `MLSPlatformLayer
+    // .setConversationState` now no-ops that tag; `setResetPendingForUser` is
+    // the only writer of reset authority.
 
     /**
      * CAS: adopt the server-verified winner of a reset race. The generation and
@@ -526,28 +512,78 @@ interface ConversationDao {
      * clear between the two leaves a both-set row. Folding the clear in here
      * closes that window, and because same-generation replay re-runs this path,
      * it also self-heals rows already wedged that way.
+     *
+     * Graft item 3 — this is the one query the graft MERGES rather than
+     * replaces. It gains codex's monotonic predicate and durable rejoin route
+     * on top of main's ruling-2a quarantine clears:
+     *
+     *  - `needsRejoin = 1, unrecoverableLocal = 0`: the reset IS the durable
+     *    recovery route (`storage.rs:202`). Main published reset authority
+     *    without ever arming the flag the recovery loop reads.
+     *  - a three-shape monotonic WHERE (`storage.rs:206`, "while rejecting
+     *    stale generations"). Main had NO generation predicate at all, so a
+     *    late-delivered older generation overwrote a newer committed reset AND
+     *    lowered `lastKnownResetGeneration`, re-arming the reconciler.
+     *
+     * The three legal shapes, and nothing else:
+     *  1. a clean row (no reset committed, no residue) whose durable
+     *     high-water mark is strictly below the incoming generation;
+     *  2. a fully-committed reset at a strictly OLDER generation — a real
+     *     server advance supersedes the staged target;
+     *  3. an exact idempotent replay of the same target + generation +
+     *     notification instant. Same-generation replay is routine (both the
+     *     global and per-convo WS subscriptions deliver it), and keeping it a
+     *     matching row is what lets this write self-heal a both-set row.
+     *
+     * `resetPending` is no longer a parameter: every shape here publishes
+     * authority, so it is unconditionally 1. Retirement goes through
+     * `completeResetPendingForUser` or `clearResetPendingForDeleteForUser`.
      */
     @Query(
         """
         UPDATE conversations
-        SET resetPending = :resetPending,
+        SET resetPending = 1,
             orchestratorState = 'reset_pending',
             pendingNewGroupId = :pendingNewGroupId,
             pendingResetGeneration = :pendingResetGeneration,
             pendingResetNotifiedAtMs = :pendingResetNotifiedAtMs,
             lastKnownResetGeneration = :pendingResetGeneration,
+            needsRejoin = 1,
+            unrecoverableLocal = 0,
             isQuarantined = 0,
             quarantineReasonTag = NULL,
             quarantineSinceMs = NULL,
             quarantineSuspectedDids = NULL,
             updatedAt = :updatedAt
-        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+        WHERE conversationID = :conversationID
+          AND currentUserDID = :userDID
+          AND (
+              (
+                  resetPending = 0
+                  AND pendingNewGroupId IS NULL
+                  AND pendingResetGeneration IS NULL
+                  AND pendingResetNotifiedAtMs IS NULL
+                  AND COALESCE(lastKnownResetGeneration, -1) < :pendingResetGeneration
+              )
+              OR (
+                  resetPending = 1
+                  AND pendingNewGroupId IS NOT NULL
+                  AND pendingResetGeneration IS NOT NULL
+                  AND pendingResetNotifiedAtMs IS NOT NULL
+                  AND pendingResetGeneration < :pendingResetGeneration
+              )
+              OR (
+                  resetPending = 1
+                  AND pendingNewGroupId = :pendingNewGroupId
+                  AND pendingResetGeneration = :pendingResetGeneration
+                  AND pendingResetNotifiedAtMs = :pendingResetNotifiedAtMs
+              )
+          )
         """
     )
     suspend fun setResetPendingForUser(
         conversationID: String,
         userDID: String,
-        resetPending: Boolean,
         pendingNewGroupId: String,
         pendingResetGeneration: Int,
         pendingResetNotifiedAtMs: Long,
