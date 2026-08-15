@@ -30,7 +30,10 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDirs("src/main/kotlin")
+            // src/generated/kotlin holds emit-contract-version.sh output. It is
+            // a separate tree because .gitignore excludes src/main/kotlin/blue/
+            // (the UniFFI bindings), and this constant must stay tracked.
+            java.srcDirs("src/main/kotlin", "src/generated/kotlin")
             jniLibs.srcDirs("src/main/jniLibs")
         }
     }
