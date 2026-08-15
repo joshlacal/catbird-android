@@ -409,15 +409,15 @@ class MLSPlatformLayer @Inject constructor(
             storageFailure("Unknown persisted conversation state")
         }
 
+        // Reset outranks quarantine (Josh's ruling 2a, 2026-08-15: a server
+        // reset exits quarantine). A both-set row is the crash-window artifact
+        // of the Rust runtime clearing quarantine in a separate storage call
+        // after mark_reset_pending (recovery.rs, warning-only on failure) — it
+        // is legal input here, not corruption, so the validations above leave
+        // it alone and this projection heals it forward. The DAO writes now
+        // clear quarantine atomically with reset authority, so this is the
+        // backstop for rows wedged before that landed.
         when {
-            convo.isQuarantined -> FfiConversationState(
-                state = "quarantined",
-                newGroupId = convo.pendingNewGroupId,
-                resetGeneration = convo.pendingResetGeneration,
-                notifiedAtMs = convo.pendingResetNotifiedAtMs,
-                quarantineReason = convo.quarantineReasonTag,
-                quarantinedSinceMs = convo.quarantineSinceMs,
-            )
             convo.resetPending -> FfiConversationState(
                 state = "reset_pending",
                 newGroupId = convo.pendingNewGroupId,
@@ -425,6 +425,14 @@ class MLSPlatformLayer @Inject constructor(
                 notifiedAtMs = convo.pendingResetNotifiedAtMs,
                 quarantineReason = null,
                 quarantinedSinceMs = null,
+            )
+            convo.isQuarantined -> FfiConversationState(
+                state = "quarantined",
+                newGroupId = convo.pendingNewGroupId,
+                resetGeneration = convo.pendingResetGeneration,
+                notifiedAtMs = convo.pendingResetNotifiedAtMs,
+                quarantineReason = convo.quarantineReasonTag,
+                quarantinedSinceMs = convo.quarantineSinceMs,
             )
             convo.unrecoverableLocal -> FfiConversationState(
                 state = "failed",

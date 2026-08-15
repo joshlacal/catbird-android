@@ -142,6 +142,16 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         )
     }
 
+    /** Every quarantine column, not just the flag — a stale reason or since
+     *  would fail getConversationState's metadata-consistency validation. */
+    private suspend fun assertQuarantineResidueCleared(id: String) {
+        val row = db.conversationDao().getConversation(id)!!
+        assertFalse("isQuarantined", row.isQuarantined)
+        assertNull("quarantineReasonTag", row.quarantineReasonTag)
+        assertNull("quarantineSinceMs", row.quarantineSinceMs)
+        assertNull("quarantineSuspectedDids", row.quarantineSuspectedDids)
+    }
+
     private suspend fun storageFailure(block: () -> Unit): OrchestratorBridgeException.Storage {
         val error = runCatching { offMain(block) }.exceptionOrNull()
         assertTrue("expected typed Storage, got $error", error is OrchestratorBridgeException.Storage)
@@ -149,7 +159,10 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `restart hydrates lowercase quarantine before reset and clear reveals exact reset`() = runTest {
+    fun `reset outranks a later quarantine across restart and completes to active`() = runTest {
+        // Ruling 2a: reset authority wins regardless of arrival order. The
+        // reset write already cleared the suspected-DID list, so a later
+        // quarantine only re-arms reason and since.
         insertConversation(suspectedDids = "did:plc:mallory,did:plc:eve")
         offMain {
             layer.markResetPending("convo-1", "aabbcc", 4, 123_456L)
@@ -157,43 +170,86 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         }
 
         layer = newLayer()
-        val quarantined = offMain { layer.getConversationState("convo-1") }!!
-        assertEquals("quarantined", quarantined.state)
-        assertEquals("aabbcc", quarantined.newGroupId)
-        assertEquals(4, quarantined.resetGeneration)
-        assertEquals(123_456L, quarantined.notifiedAtMs)
-        assertEquals("peer_bad_commit", quarantined.quarantineReason)
-        assertEquals(234_567L, quarantined.quarantinedSinceMs)
-        assertEquals(
-            "did:plc:mallory,did:plc:eve",
-            db.conversationDao().getConversation("convo-1")!!.quarantineSuspectedDids,
-        )
+        val state = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", state.state)
+        assertEquals("aabbcc", state.newGroupId)
+        assertEquals(4, state.resetGeneration)
+        assertEquals(123_456L, state.notifiedAtMs)
+        // reset_pending never projects quarantine payload, even while the
+        // underlying row still carries the later quarantine columns.
+        assertNull(state.quarantineReason)
+        assertNull(state.quarantinedSinceMs)
+        assertNull(db.conversationDao().getConversation("convo-1")!!.quarantineSuspectedDids)
 
-        offMain { layer.clearQuarantine("convo-1") }
-        val reset = offMain { layer.getConversationState("convo-1") }!!
-        assertEquals("reset_pending", reset.state)
-        assertEquals("aabbcc", reset.newGroupId)
-        assertEquals(4, reset.resetGeneration)
-        assertEquals(123_456L, reset.notifiedAtMs)
-
-        // Completing the exact staged generation+target projects durable Active.
+        // Completing the exact staged generation+target projects durable Active
+        // and takes the residual quarantine columns with it.
         assertTrue(offMain { layer.completeResetPending("convo-1", 4, "aabbcc", 9uL) })
         assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
+        assertQuarantineResidueCleared("convo-1")
     }
 
     @Test
-    fun `quarantine then reset retains both states in the same order after restart`() = runTest {
-        insertConversation()
+    fun `reset exits quarantine atomically and leaves no residue`() = runTest {
+        insertConversation(suspectedDids = "did:plc:mallory")
         offMain {
             layer.markQuarantined("convo-1", "multi_peer_bad_commits", 55L)
             layer.markResetPending("convo-1", "ddeeff", 6, 66L)
         }
+        // Assert before restart too: the clear is durable in the same write,
+        // not a projection artifact recomputed on hydration.
+        assertQuarantineResidueCleared("convo-1")
+
         layer = newLayer()
         val state = offMain { layer.getConversationState("convo-1") }!!
-        assertEquals("quarantined", state.state)
+        assertEquals("reset_pending", state.state)
         assertEquals("ddeeff", state.newGroupId)
         assertEquals(6, state.resetGeneration)
         assertEquals(66L, state.notifiedAtMs)
+        assertQuarantineResidueCleared("convo-1")
+    }
+
+    @Test
+    fun `quarantine without reset authority still projects quarantined`() = runTest {
+        // Precedence flips only when reset authority is actually present; the
+        // plain Layer 3 quarantine path is untouched by ruling 2a.
+        insertConversation()
+        offMain { layer.markQuarantined("convo-1", "peer_bad_commit", 4_242L) }
+
+        layer = newLayer()
+        val state = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("quarantined", state.state)
+        assertEquals("peer_bad_commit", state.quarantineReason)
+        assertEquals(4_242L, state.quarantinedSinceMs)
+        assertNull(state.newGroupId)
+    }
+
+    @Test
+    fun `legacy both-set crash-window row heals through adoption to active`() = runTest {
+        // Simulates the artifact of the Rust runtime clearing quarantine in a
+        // separate storage call after mark_reset_pending: a row persisted with
+        // BOTH flags set, which no post-ruling write can produce.
+        insertConversation(
+            resetPending = true,
+            pendingGroup = "beefed",
+            pendingGeneration = 11,
+            notifiedAtMs = 111L,
+            quarantined = true,
+            quarantineReason = "peer_bad_commit",
+            quarantineSince = 222L,
+            suspectedDids = "did:plc:mallory",
+        )
+
+        layer = newLayer()
+        val state = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", state.state)
+        assertEquals("beefed", state.newGroupId)
+        assertEquals(11, state.resetGeneration)
+
+        // Rust proceeds to adoption; the row must not re-project quarantined
+        // once reset state is cleared.
+        assertTrue(offMain { layer.completeResetPending("convo-1", 11, "beefed", 12uL) })
+        assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
+        assertQuarantineResidueCleared("convo-1")
     }
 
     @Test
@@ -317,7 +373,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `set quarantined preserves reset payload beneath overlay after restart`() = runTest {
+    fun `set quarantined preserves reset payload and reset keeps outranking it`() = runTest {
         insertConversation()
         offMain {
             layer.markResetPending("convo-1", "c0ffee", 9, 99L)
@@ -326,20 +382,23 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         }
 
         layer = newLayer()
-        val quarantined = offMain { layer.getConversationState("convo-1") }!!
-        assertEquals("quarantined", quarantined.state)
-        assertEquals("c0ffee", quarantined.newGroupId)
-        assertEquals(9, quarantined.resetGeneration)
-        assertEquals(99L, quarantined.notifiedAtMs)
+        val state = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", state.state)
+        assertEquals("c0ffee", state.newGroupId)
+        assertEquals(9, state.resetGeneration)
+        assertEquals(99L, state.notifiedAtMs)
 
+        // Clearing quarantine leaves the reset projection unchanged — the
+        // payload was never destroyed by the overlay.
         offMain { layer.clearQuarantine("convo-1") }
         val reset = offMain { layer.getConversationState("convo-1") }!!
         assertEquals("reset_pending", reset.state)
         assertEquals("c0ffee", reset.newGroupId)
+        assertQuarantineResidueCleared("convo-1")
     }
 
     @Test
-    fun `clearing rejoin flag preserves quarantine and reset overlay`() = runTest {
+    fun `clearing rejoin flag preserves the reset projection`() = runTest {
         insertConversation()
         offMain {
             layer.markResetPending("convo-1", "decafe", 10, 101L)
@@ -349,11 +408,13 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         }
 
         layer = newLayer()
-        val quarantined = offMain { layer.getConversationState("convo-1") }!!
-        assertEquals("quarantined", quarantined.state)
-        assertEquals("decafe", quarantined.newGroupId)
+        val state = offMain { layer.getConversationState("convo-1") }!!
+        assertEquals("reset_pending", state.state)
+        assertEquals("decafe", state.newGroupId)
         assertFalse(offMain { layer.needsRejoin("convo-1") })
 
+        // Reset payload is independent of the rejoin flag and of the quarantine
+        // overlay's lifecycle.
         offMain { layer.clearQuarantine("convo-1") }
         val reset = offMain { layer.getConversationState("convo-1") }!!
         assertEquals("reset_pending", reset.state)
