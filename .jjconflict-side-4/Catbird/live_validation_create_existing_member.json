@@ -1,0 +1,13 @@
+{
+  "action": "create_existing_member",
+  "timestampMs": 1774484633332,
+  "success": false,
+  "error": "Failed to fetch key packages",
+  "sourceConversationId": "7c3453057bfe309e477e922c945a76f2",
+  "sourceConversationTitle": "Cat",
+  "selectedDid": "did:plc:7nmnou7umkr46rp7u2hbd3nb",
+  "title": "Live",
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}

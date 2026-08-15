@@ -1,0 +1,13 @@
+# Gradle build outputs
+/build/
+
+# Generated Kotlin bindings from UniFFI
+/src/main/kotlin/blue/
+
+# Native libraries (built from Rust)
+/src/main/jniLibs/
+
+# IDE files
+.idea/
+*.iml
+local.properties
