@@ -340,6 +340,20 @@ class MLSPlatformLayer @Inject constructor(
      * A masking tag is the one borderline case: it is item 1's exact bug
      * signature, so it is worth shouting about, but the payload underneath is
      * still intact and still the authority.
+     *
+     * This split is RATIFIED (2026-08-15): hard-fail on unactionable tuples,
+     * warn on the three post-fix invariants, and NO migration or heal pass —
+     * the invariants are violable only by rows written before items 1/3/6, a
+     * defect no new write can produce.
+     *
+     * BEFORE PROMOTING ANY OF THE THREE WARNINGS TO A HARD FAILURE: that is
+     * the moment a heal pass becomes required. Android has never shipped
+     * today, so the legacy population is local dev databases only and the
+     * warnings are free. Once it ships, rows written by an older build survive
+     * upgrade, and failing closed on them would strand real conversations —
+     * so a promotion must come WITH a pass that repairs the tag, arms
+     * `needsRejoin`, and reconciles `lastKnownResetGeneration` for every row
+     * with a committed reset, not instead of one.
      */
     private fun validateStoredResetTuple(
         conversation: ConversationEntity,
