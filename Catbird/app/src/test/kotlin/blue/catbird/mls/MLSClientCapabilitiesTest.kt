@@ -24,6 +24,31 @@ class MLSClientCapabilitiesTest {
         assertEquals(3, declaredSecurityStorageCapabilities().version.toInt())
     }
 
+    /**
+     * The drift guard that does not depend on anyone remembering to edit a
+     * literal. CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION is emitted by
+     * mlsffi/emit-contract-version.sh from catbird-mls src/bridge_mappers.rs
+     * every time the bindings are regenerated, so the first unit-test run after
+     * a regen that bumps the contract fails here — instead of the app shipping
+     * and refusing to construct its orchestrator on device.
+     *
+     * MLSClient must keep declaring its own literal rather than reading this
+     * constant: the declaration attests which contract the platform actually
+     * implements, so auto-echoing the library's value would compare the library
+     * to itself and disarm the gate.
+     */
+    @Test
+    fun `declared contract version matches the regenerated catbird-mls constant`() {
+        assertEquals(
+            "MLSClient's declared capabilities version has drifted from the catbird-mls " +
+                "contract the shipped bindings were generated from. Reconcile MLSClient.kt " +
+                "with catbird-mls src/bridge_mappers.rs — and verify every capability is " +
+                "still truthfully implemented before bumping the number.",
+            CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION,
+            declaredSecurityStorageCapabilities().version.toInt(),
+        )
+    }
+
     @Test
     fun `every gated capability is declared true`() {
         val capabilities = declaredSecurityStorageCapabilities()
