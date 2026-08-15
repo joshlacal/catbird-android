@@ -283,7 +283,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `reset and quarantine state tags fail closed until required metadata is persisted`() = runTest {
+    fun `the payload-free reset tag is a no-op and the quarantine tag fails closed`() = runTest {
         insertConversation(id = "convo-reset")
         insertConversation(id = "convo-quarantine")
 
@@ -293,29 +293,49 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         }
         layer = newLayer()
 
-        storageFailure { layer.getConversationState("convo-reset") }
+        // Graft item 6: the reset tag carries none of the authority tuple, so
+        // it no longer writes anything at all. Main persisted resetPending = 1
+        // with a NULL payload — the partial ResetPending storage.rs:141
+        // forbids — and its own read validation then bricked the row.
+        val untouched = db.conversationDao().getConversation("convo-reset")!!
+        assertFalse(untouched.resetPending)
+        assertNull(untouched.pendingNewGroupId)
+        assertNull(untouched.pendingResetGeneration)
+        assertNull(untouched.pendingResetNotifiedAtMs)
+        assertNull(untouched.orchestratorState)
+        assertNull(offMain { layer.getConversationState("convo-reset") })
+
+        // The quarantine tag is unchanged: it still writes isQuarantined = 1
+        // with NULL reason/since and so still fails its read validation until
+        // `markQuarantined` supplies the metadata.
         storageFailure { layer.getConversationState("convo-quarantine") }
     }
 
     @Test
-    fun `new coarse state write cannot hydrate stale reset or quarantine metadata`() = runTest {
+    fun `a coarse state tag cannot hydrate stale reset or quarantine metadata`() = runTest {
         insertConversation(id = "convo-reset")
         insertConversation(id = "convo-quarantine")
         offMain {
-            layer.markResetPending("convo-reset", "old-reset", 1, 11L)
+            layer.markResetPending("convo-reset", "abcd01", 1, 11L)
             layer.markQuarantined("convo-quarantine", "peer_bad_commit", 12L)
             layer.setConversationState("convo-reset", "reset_pending")
             layer.setConversationState("convo-quarantine", "quarantined")
         }
 
-        storageFailure { layer.getConversationState("convo-reset") }
+        // The reset tag left the committed tuple exactly as published.
+        val reset = offMain { layer.getConversationState("convo-reset") }!!
+        assertEquals("reset_pending", reset.state)
+        assertEquals("abcd01", reset.newGroupId)
+        assertEquals(1, reset.resetGeneration)
+        // The quarantine tag blanked reason/since on an already-quarantined
+        // row, so that one still fails closed until re-supplied.
         storageFailure { layer.getConversationState("convo-quarantine") }
 
         offMain {
-            layer.markResetPending("convo-reset", "new-reset", 2, 21L)
+            layer.markResetPending("convo-reset", "abcd02", 2, 21L)
             layer.markQuarantined("convo-quarantine", "multi_peer_bad_commits", 22L)
         }
-        assertEquals("new-reset", offMain { layer.getConversationState("convo-reset") }!!.newGroupId)
+        assertEquals("abcd02", offMain { layer.getConversationState("convo-reset") }!!.newGroupId)
         assertEquals(
             "multi_peer_bad_commits",
             offMain { layer.getConversationState("convo-quarantine") }!!.quarantineReason,
@@ -747,6 +767,115 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         val done = db.conversationDao().getConversation("convo-1")!!
         assertFalse(done.needsRejoin)
         assertFalse(done.resetPending)
+    }
+
+    // ── Graft item 3: monotonic reset authority ────────────────────────────
+    // storage.rs:206 — the commit must reject stale generations. Main had no
+    // generation predicate at all: a late-delivered older generation
+    // overwrote a newer committed reset AND lowered lastKnownResetGeneration.
+    // Three WHERE shapes are legal; every other row state matches nothing.
+
+    @Test
+    fun `shape 1 - a clean row accepts a reset above its high-water mark`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertTrue(row.resetPending)
+        assertEquals("aabbcc", row.pendingNewGroupId)
+        assertEquals(4, row.pendingResetGeneration)
+        assertEquals(123_456L, row.pendingResetNotifiedAtMs)
+        assertEquals(4, row.lastKnownResetGeneration)
+        assertTrue("reset publishes the durable rejoin route", row.needsRejoin)
+        assertFalse(row.unrecoverableLocal)
+    }
+
+    @Test
+    fun `shape 2 - a committed reset is superseded only by a strictly newer generation`() =
+        runTest {
+            insertConversation()
+            offMain { layer.markResetPending("convo-1", "aabbcc", 4, 100L) }
+            offMain { layer.markResetPending("convo-1", "ddeeff", 7, 200L) }
+
+            val row = db.conversationDao().getConversation("convo-1")!!
+            assertEquals("ddeeff", row.pendingNewGroupId)
+            assertEquals(7, row.pendingResetGeneration)
+            assertEquals(200L, row.pendingResetNotifiedAtMs)
+            assertEquals(7, row.lastKnownResetGeneration)
+        }
+
+    @Test
+    fun `shape 3 - an exact replay is idempotent and does not disturb the row`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+        val first = db.conversationDao().getConversation("convo-1")!!
+
+        // Both the global (AppState) and per-convo WS subscriptions deliver
+        // the same reset, so duplicate calls are the routine case.
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+
+        val second = db.conversationDao().getConversation("convo-1")!!
+        assertEquals(first.pendingNewGroupId, second.pendingNewGroupId)
+        assertEquals(first.pendingResetGeneration, second.pendingResetGeneration)
+        assertEquals(first.pendingResetNotifiedAtMs, second.pendingResetNotifiedAtMs)
+        assertEquals(first.lastKnownResetGeneration, second.lastKnownResetGeneration)
+        assertEquals("reset_pending", offMain { layer.getConversationState("convo-1") }!!.state)
+    }
+
+    @Test
+    fun `a stale generation is a logged no-op, not an ownership failure`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "ddeeff", 7, 200L) }
+
+        // Late delivery of an older generation. Main overwrote the newer
+        // committed reset with it and lowered lastKnownResetGeneration.
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 100L) }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("ddeeff", row.pendingNewGroupId)
+        assertEquals(7, row.pendingResetGeneration)
+        assertEquals(200L, row.pendingResetNotifiedAtMs)
+        assertEquals(7, row.lastKnownResetGeneration)
+    }
+
+    @Test
+    fun `a stale generation below an already-adopted high-water mark is a no-op`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 100L) }
+        assertTrue(offMain { layer.completeResetPending("convo-1", 4, "aabbcc", 9uL) })
+
+        // The row is clean again but carries the high-water mark. Replaying
+        // the generation we already adopted must not re-arm reset authority.
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 100L) }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertFalse("adopted generation must not re-arm reset", row.resetPending)
+        assertNull(row.pendingNewGroupId)
+        assertNull(row.pendingResetGeneration)
+        assertEquals(4, row.lastKnownResetGeneration)
+        assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
+    }
+
+    @Test
+    fun `an equal-generation conflicting target fails closed`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 100L) }
+
+        // Same generation, different target: this is a real disagreement about
+        // who won the reset race, not a replay. It must not be swallowed.
+        val error = storageFailure { layer.markResetPending("convo-1", "ddeeff", 4, 100L) }
+        assertTrue(
+            "unexpected message: ${error.message}",
+            error.message.orEmpty().contains("Conflicting reset payload for committed generation"),
+        )
+
+        // …and an equal generation with a different notification instant is
+        // the same class of disagreement.
+        storageFailure { layer.markResetPending("convo-1", "aabbcc", 4, 999L) }
+
+        val row = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("aabbcc", row.pendingNewGroupId)
+        assertEquals(100L, row.pendingResetNotifiedAtMs)
     }
 
     @Test
