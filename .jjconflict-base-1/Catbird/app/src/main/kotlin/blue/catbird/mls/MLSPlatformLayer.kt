@@ -700,7 +700,16 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun adoptResetPendingTarget(
+    override fun clearResetPending(conversationId: String) = runBlocking {
+        assertNotMain()
+        // c7ed exposes only the payload-free clear callback. Clearing the
+        // durable reset tuple without the authoritative generation/target
+        // would violate the local CAS contract, so retain it until the typed
+        // adoption/completion adapter supplies those values.
+        Timber.w("clearResetPending($conversationId) deferred: typed reset completion required")
+    }
+
+    fun adoptResetPendingTarget(
         conversationId: String,
         expectedGeneration: Int,
         expectedOldTarget: String,
@@ -737,7 +746,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun completeResetPending(
+    fun completeResetPending(
         conversationId: String,
         expectedGeneration: Int,
         expectedNewGroupIdHex: String,
@@ -775,7 +784,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun clearResetPendingForDelete(
+    fun clearResetPendingForDelete(
         conversationId: String,
         expectedGeneration: Int,
     ): Boolean = runBlocking {
@@ -1039,7 +1048,10 @@ class MLSPlatformLayer @Inject constructor(
                 tenantKey = securityTenantKey(tenantDid),
                 convoId = receipt.convoId,
                 epoch = receipt.epoch,
-                sequencerTerm = receipt.sequencerTerm.toLong(),
+                // c7ed's receipt DTO no longer carries a sequencer term. Keep
+                // the durable column at its compatibility sentinel until the
+                // dedicated receipt-term adapter is propagated.
+                sequencerTerm = 0L,
                 commitHash = receipt.commitHash,
                 sequencerDid = receipt.sequencerDid,
                 issuedAt = receipt.issuedAt,
@@ -1062,7 +1074,6 @@ class MLSPlatformLayer @Inject constructor(
             FfiSequencerReceipt(
                 convoId = row.convoId,
                 epoch = row.epoch,
-                sequencerTerm = row.sequencerTerm.toULong(),
                 commitHash = row.commitHash,
                 sequencerDid = row.sequencerDid,
                 issuedAt = row.issuedAt,
@@ -1242,7 +1253,7 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    override fun requestWelcomeReissue(
+    fun requestWelcomeReissue(
         convoId: String,
         recipientDeviceDid: String,
         reason: String,

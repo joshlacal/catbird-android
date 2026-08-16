@@ -239,9 +239,10 @@ class MLSClient @Inject constructor(
         if (currentUserDid != userDid) {
             throw IllegalStateException("MLS context changed during device authentication")
         }
-        val orchestrator = orchestratorBridge
-            ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
-        return orchestrator.signDeviceAuthChallenge(challenge)
+        // c7ed's generated clean-chat API no longer exposes a device-auth
+        // signing method. Keep the account/lifecycle guard, then fail closed
+        // until the dedicated signed-auth adapter is propagated.
+        throw CanonicalChatBindingUnavailableException("deviceAuthSigning")
     }
 
     fun getContext(): MlsContext =

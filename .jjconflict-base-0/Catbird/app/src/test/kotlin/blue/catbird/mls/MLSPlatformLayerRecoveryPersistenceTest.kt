@@ -481,7 +481,6 @@ class MLSPlatformLayerRecoveryPersistenceTest {
                 FfiSequencerReceipt(
                     convoId = "convo-1",
                     epoch = 7,
-                    sequencerTerm = 8uL,
                     commitHash = byteArrayOf(1),
                     sequencerDid = "did:web:seq",
                     issuedAt = 9L,
@@ -517,12 +516,11 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `sequencer receipt term and bytes survive restart with tenant isolation`() = runTest {
+    fun `sequencer receipt bytes survive restart with tenant isolation`() = runTest {
         insertConversation()
         val receipt = FfiSequencerReceipt(
             convoId = "convo-1",
             epoch = 7,
-            sequencerTerm = ULong.MAX_VALUE,
             commitHash = byteArrayOf(0, 0x80.toByte(), 0xff.toByte()),
             sequencerDid = "did:web:seq",
             issuedAt = Long.MIN_VALUE,
@@ -531,7 +529,6 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         offMain { layer.storeSequencerReceipt(receipt) }
         layer = newLayer()
         val loaded = offMain { layer.getSequencerReceipts("convo-1", 7) }.single()
-        assertEquals(ULong.MAX_VALUE, loaded.sequencerTerm)
         assertTrue(receipt.commitHash.contentEquals(loaded.commitHash))
         assertTrue(receipt.signature.contentEquals(loaded.signature))
     }
