@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import blue.catbird.mls.chatv2.CanonicalChatClient
+import blue.catbird.mls.chatv2.ChatGatewayException
 import blue.catbird.mls.chatv2.CanonicalChatRequestException
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessage
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsOutput
@@ -62,22 +63,55 @@ class CanonicalSubscriptionClient(
 
     /**
      * Obtain a one-use short-lived ticket for the current device, bound to the
-     * inventory session's snapshot event cursor. Reuses the cached inventory
-     * session when it is still valid; re-acquires it when the mint reports a
-     * stale session.
+     * inventory session's snapshot event cursor. A reconnect cursor that differs
+     * from the retained snapshot forces a fresh inventory session, so the mint body
+     * and direct upgrade carry the same byte-exact cursor.
      */
-    suspend fun fetchTicket(): SubscriptionTicket {
+    suspend fun fetchTicket(resumeCursor: String? = null): SubscriptionTicket {
         val did = didProvider()
             ?: throw CanonicalChatRequestException("No authenticated DID for the subscription ticket")
-        val session = inventorySession ?: acquireInventorySession(did)
-        val output = mintTicket(did, session)
-        return SubscriptionTicket(
-            ticket = output.ticket,
-            endpoint = output.endpoint.toString(),
-            expiresAt = output.expiresAt.value,
-            cursor = session.snapshotEventCursor,
-        )
+        var session = inventorySession
+        if (session == null || (resumeCursor != null && session.snapshotEventCursor != resumeCursor)) {
+            session = acquireInventorySession(did)
+        }
+        if (resumeCursor != null && session.snapshotEventCursor != resumeCursor) {
+            throw CanonicalChatRequestException(
+                "Inventory snapshot cursor does not match reconnect cursor",
+            )
+        }
+        return try {
+            mintTicket(did, session).toSubscriptionTicket(session)
+        } catch (error: ChatGatewayException) {
+            if (!isStaleTicketError(error)) throw error
+            invalidateInventorySession()
+            val fresh = acquireInventorySession(did)
+            if (resumeCursor != null && fresh.snapshotEventCursor != resumeCursor) {
+                throw CanonicalChatRequestException(
+                    "Fresh inventory snapshot cursor does not match reconnect cursor",
+                )
+            }
+            mintTicket(did, fresh).toSubscriptionTicket(fresh)
+        }
     }
+
+    /** Discard the inventory session after a consumed, expired, or cursor-invalid ticket. */
+    fun invalidateInventorySession() {
+        inventorySession = null
+    }
+
+    /** Whether an error means the cached ticket/session cannot be reused. */
+    internal fun isStaleTicketError(error: Throwable): Boolean =
+        (error as? ChatGatewayException)?.error?.errorName in
+            setOf("InvalidTicket", "CursorExpired")
+
+    private fun BlueCatbirdChatGetSubscriptionTicketOutput.toSubscriptionTicket(
+        session: InventorySession,
+    ) = SubscriptionTicket(
+        ticket = ticket,
+        endpoint = endpoint.toString(),
+        expiresAt = expiresAt.value,
+        cursor = session.snapshotEventCursor,
+    )
 
     /**
      * Open the direct delivery-service socket with the ticket. The returned

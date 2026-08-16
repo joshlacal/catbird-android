@@ -57,8 +57,9 @@ class CanonicalChatClient(
         }
 
         val establishesCapability = endpoint.authClass == ChatWireContract.AuthClass.ENROLLMENT ||
-            endpoint.authClass == ChatWireContract.AuthClass.REBIND
-        if (normalizedMethod == "POST" && !establishesCapability && !session.isSendAllowed()) {
+            endpoint.authClass == ChatWireContract.AuthClass.REBIND ||
+            endpoint.authClass == ChatWireContract.AuthClass.SUBSCRIPTION_TICKET
+        if (normalizedMethod == "POST" && !establishesCapability && !session.isSendAllowed(did)) {
             throw CanonicalChatCapabilityException(session.capability())
         }
 

@@ -7,6 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatDeviceSessionTest {
+    private companion object {
+        const val DEVICE_ID = "e9a27f41-d4a6-4507-8687-b921733ec41a"
+    }
+
 
     private val did = "did:plc:abcdefghijklmnopqrstuvwx"
 
@@ -161,4 +165,18 @@ class ChatDeviceSessionTest {
         session(gate = gate).observe(response)
         assertTrue("a 200 must not close the gate", gate.isSendAllowed())
     }
+    @Test
+    fun `persistent device binding is the production capability source`() {
+        val gate = CleanChatGate()
+        val session = ChatDeviceSession(
+            identityStore = FakeStore(),
+            gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+            gate = gate,
+            deviceBindingAuthority = { DEVICE_ID },
+        )
+
+        assertTrue(session.isSendAllowed(did))
+        assertEquals(CleanChatCapability.Capable(DEVICE_ID), gate.capability())
+    }
+
 }
