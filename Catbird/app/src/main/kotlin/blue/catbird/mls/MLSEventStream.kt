@@ -5,21 +5,13 @@ import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.ReactionDao
 import blue.catbird.data.local.db.entity.ReactionEntity
 import java.util.Date
-import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.generated.blue
-import blue.catbird.petrel.client.MlsChatGroupInfoRefreshRequestedEvent
 import blue.catbird.petrel.client.MlsChatGroupResetEvent
-import blue.catbird.petrel.client.MlsChatInfoEvent
-import blue.catbird.petrel.client.MlsChatMembershipChangeEvent
-import blue.catbird.petrel.client.MlsChatMessageEvent
-import blue.catbird.petrel.client.MlsChatNewDeviceEvent
-import blue.catbird.petrel.client.MlsChatReactionEvent
-import blue.catbird.petrel.client.MlsChatReadditionRequestedEvent
-import blue.catbird.petrel.client.MlsChatReadEvent
-import blue.catbird.petrel.client.MlsChatRealtimeMessage
 import blue.catbird.petrel.client.MlsChatResetRequestedEvent
-import blue.catbird.petrel.client.MlsChatTypingEvent
-import blue.catbird.petrel.client.subscribeEvents
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsProtocolEventPayload
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessage
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessageError
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessageUnexpected
+import blue.catbird.petrel.generated.BlueCatbirdChatSubscribeEventsMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,40 +28,44 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Spec §7: Real-Time Event Stream (POST-OPTION-A wiring).
+ * Spec §7: Real-Time Event Stream (ticket-only canonical transport).
  *
- * Consumes `blue.catbird.mlsChat.subscribeEvents` via the petrel-kotlin
- * extension `ATProtoClient.Blue.Catbird.MlsChat.subscribeEvents(...)`, which
- * internally:
- *   1. POSTs to `getSubscriptionTicket` to obtain a JWT + ws endpoint.
- *   2. Opens a ktor WebSocket to that endpoint with `?ticket=…`.
- *   3. Parses text-JSON and DAG-CBOR binary frames into typed
- *      [MlsChatRealtimeMessage] values.
+ * Consumes `blue.catbird.chat.subscribeEvents` via [CanonicalSubscriptionClient]:
+ *   1. Acquires the inventory session through the canonical seam
+ *      (`getConversations` → `getPendingWelcomes` → `getLeafRecoveryInbox`).
+ *   2. Mints a one-use ticket bound to the session's snapshot event cursor
+ *      (`getSubscriptionTicket`).
+ *   3. Opens the direct delivery-service socket with `?ticket=…&cursor=…`.
+ *   4. Decodes text-JSON frames into canonical subscription messages.
  *
- * Our job is to consume the resulting Flow and route events into the existing
- * Android MLS machinery. The core architectural point: **we do NOT decrypt
- * here**. The Rust orchestrator owns decrypt + persist via its own
- * `getMessages` pull path inside `bridge.sync()`. On every event that implies
- * new server-side state, we call `syncEngine.triggerSync(scope)` — which
- * acquires `MLSSyncEngine.syncMutex.tryLock()` and no-ops on re-entry, so
- * redundant kicks are safe.
+ * The legacy `blue.catbird.mlsChat.subscribeEvents` fallback branch is gone:
+ * the canonical stream is the only realtime path. The core architectural
+ * point is unchanged — **we do NOT decrypt here**. The Rust orchestrator owns
+ * decrypt + persist via its own `getMessages` pull path inside
+ * `bridge.sync()`. On every event that implies new server-side state, we call
+ * `syncEngine.triggerSync(scope)` — which acquires
+ * `MLSSyncEngine.syncMutex.tryLock()` and no-ops on re-entry, so redundant
+ * kicks are safe.
  *
- * Net effect vs. polling-only: p50 incoming-message latency drops from ~2.5s
- * (half a polling interval) to ~100ms (server push + decrypt RTT). The
- * correctness contract is unchanged — polling every 5s stays on as a
- * belt-and-suspenders fallback.
+ * Canonical events are notification-style: `MessageAvailableEvent` etc. only
+ * signal state changes; the client pulls via sync. `ResetRequestedEvent`
+ * carries only `resetRequestId` + `conversationId` (NOT the legacy
+ * cryptoSessionId/generation/trigger/requestEventId/expectedNewMlsGroupId),
+ * so it cannot drive the legacy reset handlers; the polling path
+ * (`MLSPlatformLayer` sync detects `serverResetGeneration` bump →
+ * `setResetPendingForUser`) is the reset authority.
  *
  * Lifecycle: started from [MLSInitializer.initializeMLS] after the sync loop
  * is running, stopped from [MLSInitializer.onStop] or `shutdownMLS`.
  */
 @Singleton
 class MLSEventStream @Inject constructor(
-    private val atProtoClient: ATProtoClient,
     private val conversationDao: ConversationDao,
     private val reactionDao: ReactionDao,
     private val syncEngine: MLSSyncEngine,
     private val mlsClient: MLSClient,
     private val sessionManager: SessionManager,
+    private val subscriptionClient: CanonicalSubscriptionClient,
 ) {
     companion object {
         /** Starting reconnect delay after a stream failure. */
@@ -82,8 +78,9 @@ class MLSEventStream @Inject constructor(
     private var streamJob: Job? = null
 
     /**
-     * In-memory resume cursor. Updated on every received event; passed to the
-     * next `subscribeEvents(..., cursor=...)` call on reconnect. Not persisted
+     * In-memory resume cursor. Updated on every received envelope; the ticket
+     * mint binds the inventory session's snapshot cursor, and the first
+     * durable envelope's `previousCursor` equals that cursor. Not persisted
      * across process death in Phase 1 — the polling loop provides fallback
      * backfill, so a missed cursor just means the next `getConvos` tick does
      * the work.
@@ -105,14 +102,14 @@ class MLSEventStream @Inject constructor(
             while (isActive) {
                 var receivedAny = false
                 try {
-                    Timber.i("MLSEventStream: connecting (cursor=${cursor?.take(16) ?: "null"}…)")
-                    atProtoClient.blue.catbird.mlsChat
-                        .subscribeEvents(convoIds = null, cursor = cursor)
-                        .collect { message ->
-                            dispatch(message, scope)
-                            receivedAny = true
-                            backoff = INITIAL_BACKOFF_MS
-                        }
+                    Timber.i("MLSEventStream: minting ticket (cursor=${cursor?.take(16) ?: "null"}…)")
+                    val ticket = subscriptionClient.fetchTicket()
+                    Timber.i("MLSEventStream: connecting to ${ticket.endpoint}")
+                    subscriptionClient.subscribe(ticket).collect { message ->
+                        dispatch(message, scope)
+                        receivedAny = true
+                        backoff = INITIAL_BACKOFF_MS
+                    }
                     // Flow completed normally (ws closed by server). Two cases:
                     // 1. Productive close (events received): legitimate rotation —
                     //    sleep INITIAL_BACKOFF_MS with jitter and reconnect.
@@ -385,144 +382,108 @@ class MLSEventStream @Inject constructor(
         java.util.UUID.randomUUID().toString().replace("-", "").lowercase()
 
     /**
-     * Route a realtime message. Events that imply new server state trigger an
-     * immediate sync; UI-transient events (typing/reaction/read) are logged
-     * and dropped pending a dedicated consumer.
+     * Route a canonical subscription message. Durable envelopes update the
+     * resume cursor and kick a sync for state-changing payloads; typing
+     * events are dropped pending a dedicated consumer.
      */
-    private suspend fun dispatch(message: MlsChatRealtimeMessage, scope: CoroutineScope) {
+    private suspend fun dispatch(message: BlueCatbirdChatSubscribeEventsMessage, scope: CoroutineScope) {
         when (message) {
-            is MlsChatRealtimeMessage.Event -> dispatchEvent(message, scope)
-            is MlsChatRealtimeMessage.Error -> {
-                // The extension emits these for server-side error frames and
-                // parse failures. Log and continue — the stream itself is
-                // still alive.
-                Timber.w("MLSEventStream: server error ${message.error}: ${message.message}")
+            is BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope -> {
+                val envelope = message.value
+                cursor = envelope.cursor
+                dispatchPayload(envelope.payload, scope)
             }
-            is MlsChatRealtimeMessage.Unknown -> {
-                // Captures event types the petrel-kotlin wrapper doesn't
-                // model as typed classes yet: memberJoined, memberLeft,
-                // epochAdvanced, conversationUpdated, treeChanged. The
-                // polling loop picks up their state changes on the next
-                // tick, so we don't need to do anything here.
-                Timber.d("MLSEventStream: unknown event type=${message.type} seq=${message.seq}")
+            is BlueCatbirdChatDefsSubscriptionMessage.TypingEvent -> {
+                // TODO(POST-OPTION-A): expose via a transient StateFlow when
+                // the chat typing indicator UI ships.
+                Timber.v("MLSEventStream: typingEvent — dropped (no consumer yet)")
+            }
+            is BlueCatbirdChatDefsSubscriptionMessage.Unexpected -> {
+                Timber.d("MLSEventStream: unexpected frame — polling loop covers it")
+            }
+            is BlueCatbirdChatDefsSubscriptionMessageError -> {
+                Timber.w("MLSEventStream: server error ${message.name}: ${message.message}")
+            }
+            is BlueCatbirdChatDefsSubscriptionMessageUnexpected -> {
+                Timber.d("MLSEventStream: unexpected frame — polling loop covers it")
             }
         }
     }
 
-    private suspend fun dispatchEvent(
-        event: MlsChatRealtimeMessage.Event,
+    private suspend fun dispatchPayload(
+        payload: BlueCatbirdChatDefsProtocolEventPayload,
         scope: CoroutineScope,
     ) {
-        when (val payload = event.payload) {
-            is MlsChatMessageEvent -> {
-                val convoId = payload.message.convoId
-                val messageId = payload.message.id
+        when (payload) {
+            is BlueCatbirdChatDefsProtocolEventPayload.MessageAvailableEvent -> {
                 Timber.i(
-                    "MLSEventStream: messageEvent convo=$convoId " +
-                        "id=$messageId type=${payload.message.messageType ?: "app"} " +
-                        "epoch=${payload.message.epoch} — kicking sync",
+                    "MLSEventStream: messageAvailable convo=${payload.value.conversationId} " +
+                        "seq=${payload.value.seq} — kicking sync",
                 )
-                cursor = payload.cursor
-                // KNOWN GAP: this is the pre-fix state where messageEvent only
-                // kicks a sync, but the sync's catch-up filters with
-                // Some("commit") (sync.rs:445), so APP MESSAGES NEVER ARRIVE
-                // on this device. The inline-decrypt fast-path attempt caused
-                // the MLS init scope to cancel mid-flight in field test
-                // (debugging in progress). Once that's understood, restore
-                // either inline processIncoming or an orchestrator
-                // fetchMessages (None message-type filter) call.
                 syncEngine.triggerSync(scope)
             }
-            is MlsChatMembershipChangeEvent -> {
+            is BlueCatbirdChatDefsProtocolEventPayload.ConversationChangedEvent -> {
                 Timber.i(
-                    "MLSEventStream: membershipChange convo=${payload.convoId} " +
-                        "did=${payload.did} action=${payload.action} — kicking sync",
+                    "MLSEventStream: conversationChanged convo=${payload.value.conversationId} — kicking sync",
                 )
-                cursor = payload.cursor
                 syncEngine.triggerSync(scope)
             }
-            is MlsChatGroupResetEvent -> {
-                cursor = payload.cursor
-                handleGroupResetEvent(payload)
-                syncEngine.triggerSync(scope)
-            }
-            is MlsChatResetRequestedEvent -> {
-                cursor = payload.cursor
-                handleResetRequestedEvent(payload)
-                syncEngine.triggerSync(scope)
-            }
-            is MlsChatGroupInfoRefreshRequestedEvent -> {
+            is BlueCatbirdChatDefsProtocolEventPayload.ConversationClosedEvent -> {
                 Timber.i(
-                    "MLSEventStream: groupInfoRefreshRequested convo=${payload.convoId} — kicking sync",
+                    "MLSEventStream: conversationClosed convo=${payload.value.conversationId} — kicking sync",
                 )
-                cursor = payload.cursor
                 syncEngine.triggerSync(scope)
             }
-            is MlsChatReadditionRequestedEvent -> {
+            is BlueCatbirdChatDefsProtocolEventPayload.WelcomeAvailableEvent -> {
                 Timber.i(
-                    "MLSEventStream: readditionRequested convo=${payload.convoId} — kicking sync",
+                    "MLSEventStream: welcomeAvailable convo=${payload.value.conversationId} — kicking sync",
                 )
-                cursor = payload.cursor
                 syncEngine.triggerSync(scope)
             }
-            is MlsChatInfoEvent -> {
-                // Heartbeats, notices, subtype-routed control-plane messages.
-                // Routine; log at debug. Update cursor so we don't re-receive
-                // the same heartbeat on reconnect.
-                Timber.d(
-                    "MLSEventStream: infoEvent type=${payload.infoType ?: "(none)"} " +
-                        "info=${payload.info}",
+            is BlueCatbirdChatDefsProtocolEventPayload.WelcomeDispositionEvent -> {
+                Timber.i(
+                    "MLSEventStream: welcomeDisposition welcome=${payload.value.welcomeId} " +
+                        "status=${payload.value.status} — kicking sync",
                 )
-                cursor = payload.cursor
+                syncEngine.triggerSync(scope)
             }
-            is MlsChatReactionEvent -> {
-                cursor = payload.cursor
-                val senderDid = payload.did.toString()
-                if (payload.action == "add") {
-                    reactionDao.insertReaction(
-                        ReactionEntity(
-                            messageId = payload.messageId,
-                            conversationId = payload.convoId,
-                            senderDid = senderDid,
-                            emoji = payload.reaction,
-                            action = payload.action,
-                            createdAt = Date()
-                        )
-                    )
-                } else if (payload.action == "remove") {
-                    reactionDao.deleteReaction(
-                        messageId = payload.messageId,
-                        senderDid = senderDid,
-                        emoji = payload.reaction
-                    )
-                }
-            }
-            is MlsChatTypingEvent -> {
-                // TODO(POST-OPTION-A): expose via a transient StateFlow when
-                // the chat typing indicator UI ships.
-                Timber.v(
-                    "MLSEventStream: typingEvent convo=${payload.convoId} " +
-                        "did=${payload.did} isTyping=${payload.isTyping} — dropped (no consumer yet)",
+            is BlueCatbirdChatDefsProtocolEventPayload.ResetRequestedEvent -> {
+                // Canonical ResetRequestedEvent carries only resetRequestId +
+                // conversationId — NOT the legacy cryptoSessionId/generation/
+                // trigger/requestEventId/expectedNewMlsGroupId — so it cannot
+                // drive handleResetRequestedEvent. The polling path
+                // (MLSPlatformLayer sync detects serverResetGeneration bump →
+                // setResetPendingForUser) is the reset authority.
+                Timber.i(
+                    "MLSEventStream: resetRequested convo=${payload.value.conversationId} " +
+                        "request=${payload.value.resetRequestId} — kicking sync (polling path owns reset)",
                 )
-                cursor = payload.cursor
+                syncEngine.triggerSync(scope)
             }
-            is MlsChatReadEvent -> {
-                // TODO(POST-OPTION-A): wire to read-frontier store.
-                Timber.d(
-                    "MLSEventStream: readEvent convo=${payload.convoId} " +
-                        "did=${payload.did} msg=${payload.messageId} — dropped (no consumer yet)",
+            is BlueCatbirdChatDefsProtocolEventPayload.LeafRecoveryEvent -> {
+                Timber.i(
+                    "MLSEventStream: leafRecovery convo=${payload.value.conversationId} — kicking sync",
                 )
-                cursor = payload.cursor
+                syncEngine.triggerSync(scope)
             }
-            is MlsChatNewDeviceEvent -> {
-                // Admin-path event: a peer added a new device. Not
-                // user-initiated from the Android client; logging only for
-                // observability.
-                Timber.d(
-                    "MLSEventStream: newDeviceEvent convo=${payload.convoId} " +
-                        "user=${payload.userDid} device=${payload.deviceId}",
+            is BlueCatbirdChatDefsProtocolEventPayload.LeaveRequestEvent -> {
+                Timber.i(
+                    "MLSEventStream: leaveRequest convo=${payload.value.conversationId} — kicking sync",
                 )
-                cursor = payload.cursor
+                syncEngine.triggerSync(scope)
+            }
+            is BlueCatbirdChatDefsProtocolEventPayload.AccessEndedEvent -> {
+                Timber.i(
+                    "MLSEventStream: accessEnded convo=${payload.value.conversationId} — kicking sync",
+                )
+                syncEngine.triggerSync(scope)
+            }
+            is BlueCatbirdChatDefsProtocolEventPayload.WatermarkEvent -> {
+                // Cursor-only notice; no state change to pull.
+                Timber.d("MLSEventStream: watermark ${payload.value.issuedAt}")
+            }
+            is BlueCatbirdChatDefsProtocolEventPayload.Unexpected -> {
+                Timber.d("MLSEventStream: unexpected payload — polling loop covers it")
             }
         }
     }

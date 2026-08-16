@@ -1,0 +1,205 @@
+package blue.catbird.mls
+
+import blue.catbird.mls.chatv2.CanonicalChatClient
+import blue.catbird.mls.chatv2.CanonicalChatRequestException
+import blue.catbird.mls.chatv2.ChatDeviceIdentityStore
+import blue.catbird.mls.chatv2.ChatDeviceSession
+import blue.catbird.mls.chatv2.ChatGatewayClient
+import blue.catbird.mls.chatv2.ChatGatewayRequest
+import blue.catbird.mls.chatv2.ChatGatewayResponse
+import blue.catbird.mls.chatv2.ChatWireContract
+import blue.catbird.mls.chatv2.CleanChatGate
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessage
+import blue.catbird.petrel.generated.BlueCatbirdChatSubscribeEventsMessage
+import io.mockk.mockk
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Task 5 Step 2 tests: the canonical subscription seam must be the ONLY path
+ * to the socket (never a proxied upgrade, never a synthesized ticket), the
+ * ticket must bind the inventory-session snapshot cursor, and the
+ * delivery-service text frames must decode into canonical messages.
+ */
+class CanonicalSubscriptionClientTest {
+
+    private val did = "did:plc:abcdefghijklmnopqrstuvwx"
+    private val deviceId = "e9a27f41-d4a6-4507-8687-b921733ec41a"
+
+    private val ticket = SubscriptionTicket(
+        ticket = "ticket",
+        endpoint = "wss://ds.example/xrpc/blue.catbird.chat.subscribeEvents",
+        expiresAt = "2026-08-16T12:00:00.000Z",
+        cursor = "snapshot-cursor",
+    )
+
+    private class FakeStore : ChatDeviceIdentityStore {
+        override fun deviceIdFor(did: String): String? = DEVICE_ID
+        override fun saveDeviceId(did: String, deviceId: String) = Unit
+    }
+
+    private class FakeGateway(
+        private val responses: MutableList<ChatGatewayResponse>,
+    ) : ChatGatewayClient {
+        val calls = mutableListOf<ChatGatewayRequest>()
+
+        override suspend fun call(request: ChatGatewayRequest): ChatGatewayResponse {
+            calls += request
+            return responses.removeAt(0)
+        }
+    }
+
+    private fun canonical(gateway: FakeGateway): CanonicalChatClient =
+        CanonicalChatClient(ChatDeviceSession(FakeStore(), gateway, CleanChatGate().apply { markCapable(DEVICE_ID) }))
+
+    private fun client(
+        canonical: CanonicalChatClient,
+        did: String? = this.did,
+        socketFactory: SubscriptionSocketFactory = SubscriptionSocketFactory { url ->
+            flowOf(BlueCatbirdChatDefsSubscriptionMessage.Unexpected(
+                kotlinx.serialization.json.Json.parseToJsonElement("{}"),
+            ))
+        },
+    ) = CanonicalSubscriptionClient(canonical, didProvider = { did }, socketFactory = socketFactory)
+
+    private fun conversationsPage() = ChatGatewayResponse(
+        200,
+        emptyMap(),
+        """{"items":[],"inventorySessionId":"session-1","snapshotEventCursor":"snapshot-cursor",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+    )
+
+    private fun welcomesPage() = ChatGatewayResponse(
+        200,
+        emptyMap(),
+        """{"items":[],"inventorySessionId":"session-1","snapshotEventCursor":"snapshot-cursor",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+    )
+
+    private fun recoveryPage() = ChatGatewayResponse(
+        200,
+        emptyMap(),
+        """{"items":[],"inventorySessionId":"session-1","snapshotEventCursor":"snapshot-cursor",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+    )
+
+    private fun ticketResponse() = ChatGatewayResponse(
+        200,
+        emptyMap(),
+        """{"ticket":"ticket","endpoint":"wss://ds.example/xrpc/blue.catbird.chat.subscribeEvents",
+            "expiresAt":"2026-08-16T12:00:00.000Z"}""",
+    )
+
+    @Test
+    fun `a missing authenticated did fails closed before any ticket call`() = runTest {
+        val gateway = FakeGateway(mutableListOf())
+        val error = runCatching { client(canonical(gateway), did = null).fetchTicket() }.exceptionOrNull()
+        assertTrue(error is CanonicalChatRequestException)
+        assertTrue(error!!.message!!.contains("DID"))
+        assertEquals(0, gateway.calls.size)
+    }
+
+    @Test
+    fun `ticket fetch acquires the inventory session through the canonical seam`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse()),
+        )
+        val stream = client(canonical(gateway))
+
+        val ticket = stream.fetchTicket()
+
+        assertEquals("ticket", ticket.ticket)
+        assertEquals("wss://ds.example/xrpc/blue.catbird.chat.subscribeEvents", ticket.endpoint)
+        assertEquals("snapshot-cursor", ticket.cursor)
+        // 3 inventory reads + 1 ticket mint, all through the canonical NSIDs.
+        assertEquals(4, gateway.calls.size)
+        assertEquals("blue.catbird.chat.getConversations", gateway.calls[0].nsid)
+        assertEquals("blue.catbird.chat.getPendingWelcomes", gateway.calls[1].nsid)
+        assertEquals("blue.catbird.chat.getLeafRecoveryInbox", gateway.calls[2].nsid)
+        assertEquals("blue.catbird.chat.getSubscriptionTicket", gateway.calls[3].nsid)
+        assertEquals("POST", gateway.calls[3].method)
+        // The mint body carries the session id and the exact snapshot cursor.
+        val body = String(gateway.calls[3].body!!, Charsets.UTF_8)
+        assertTrue(body.contains("session-1"))
+        assertTrue(body.contains("snapshot-cursor"))
+    }
+
+    @Test
+    fun `ticket fetch reuses the retained inventory session on reconnect`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(), ticketResponse()),
+        )
+        val stream = client(canonical(gateway))
+
+        stream.fetchTicket()
+        stream.fetchTicket()
+
+        // Second mint reuses the session: no new inventory reads.
+        assertEquals(5, gateway.calls.size)
+        assertEquals("blue.catbird.chat.getSubscriptionTicket", gateway.calls[4].nsid)
+    }
+
+    @Test
+    fun `subscribe opens the direct delivery-service socket with ticket and cursor`() = runTest {
+        val captured = mutableListOf<String>()
+        val factory = SubscriptionSocketFactory { url ->
+            captured += url
+            flowOf(BlueCatbirdChatDefsSubscriptionMessage.Unexpected(
+                kotlinx.serialization.json.Json.parseToJsonElement("{}"),
+            ))
+        }
+        val stream = client(mockk(relaxed = true), socketFactory = factory)
+
+        stream.subscribe(ticket).first()
+
+        assertEquals(1, captured.size)
+        val url = captured.single()
+        assertTrue("direct delivery-service URL, not a proxied nest URL", url.startsWith("wss://ds.example/xrpc/blue.catbird.chat.subscribeEvents?"))
+        assertTrue(url.contains("ticket=ticket"))
+        assertTrue(url.contains("cursor=snapshot-cursor"))
+    }
+
+    @Test
+    fun `delivery-service text frames decode into canonical subscription messages`() {
+        val frame = """
+            {"${'$'}type":"blue.catbird.chat.defs#eventEnvelope",
+             "previousCursor":"snapshot-cursor",
+             "cursor":"cursor-2",
+             "createdAt":"2026-08-16T12:00:01.000Z",
+             "payload":{"${'$'}type":"blue.catbird.chat.defs#messageAvailableEvent",
+                        "conversationId":"convo-1","seq":7}}
+        """.trimIndent()
+        val decoded = decodeSubscriptionTextFrame(frame)
+        assertNotNull("a canonical eventEnvelope text frame must decode", decoded)
+        val envelope = (decoded as BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope).value
+        assertEquals("snapshot-cursor", envelope.previousCursor)
+        assertEquals("cursor-2", envelope.cursor)
+        val payload = envelope.payload as blue.catbird.petrel.generated.BlueCatbirdChatDefsProtocolEventPayload.MessageAvailableEvent
+        assertEquals("convo-1", payload.value.conversationId)
+        assertEquals(7, payload.value.seq)
+    }
+
+    @Test
+    fun `malformed delivery-service text frames decode to null`() {
+        assertNull(decodeSubscriptionTextFrame("not json"))
+        assertNull(decodeSubscriptionTextFrame("""{"${'$'}type":""""))
+    }
+
+    @Test
+    fun `unknown delivery-service type tags decode to Unexpected not null`() {
+        val decoded = decodeSubscriptionTextFrame("""{"${'$'}type":"unknown.type"}""")
+        assertNotNull(decoded)
+        assertTrue(decoded is BlueCatbirdChatDefsSubscriptionMessage.Unexpected)
+    }
+
+    private companion object {
+        const val DEVICE_ID = "e9a27f41-d4a6-4507-8687-b921733ec41a"
+    }
+}

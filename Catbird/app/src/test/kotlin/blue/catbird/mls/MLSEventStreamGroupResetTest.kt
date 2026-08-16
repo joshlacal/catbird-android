@@ -34,7 +34,6 @@ class MLSEventStreamGroupResetTest {
 
     private fun mkStream(convoDao: ConversationDao, sessionDid: String? = "did:plc:test") =
         MLSEventStream(
-            atProtoClient = mockk<ATProtoClient>(relaxed = true),
             conversationDao = convoDao,
             reactionDao = mockk<ReactionDao>(relaxed = true),
             syncEngine = mockk<MLSSyncEngine>(relaxed = true),
@@ -44,6 +43,7 @@ class MLSEventStreamGroupResetTest {
                     SessionData(did = did, email = null, handle = null)
                 }
             },
+            subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
         )
 
     private fun event(newGroupId: String = "aabbcc", generation: Int = 1) =
