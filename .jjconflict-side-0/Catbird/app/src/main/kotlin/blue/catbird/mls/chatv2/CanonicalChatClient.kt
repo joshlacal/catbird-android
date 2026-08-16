@@ -34,6 +34,7 @@ class CanonicalChatClient(
         nsid: String,
         method: String,
         body: ByteArray? = null,
+        queryItems: List<Pair<String, String>>? = null,
     ): ChatGatewayResponse {
         val endpoint = ChatWireContract.endpoint(nsid)
             ?: throw CanonicalChatRequestException("Unknown canonical chat endpoint: $nsid")
@@ -67,6 +68,7 @@ class CanonicalChatClient(
                 method = normalizedMethod,
                 headers = session.requestHeaders(did),
                 body = body,
+                queryItems = queryItems,
             ),
         )
         session.observe(response)

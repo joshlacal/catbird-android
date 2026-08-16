@@ -147,15 +147,16 @@ data class ChatGatewayRequest(
     val method: String,
     val headers: Map<String, String>,
     val body: ByteArray?,
+    val queryItems: List<Pair<String, String>>? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || (other is ChatGatewayRequest &&
             nsid == other.nsid && method == other.method && headers == other.headers &&
-            body.contentEquals(other.body))
+            body.contentEquals(other.body) && queryItems == other.queryItems)
 
     override fun hashCode(): Int =
-        (((nsid.hashCode() * 31) + method.hashCode()) * 31 + headers.hashCode()) * 31 +
-            (body?.contentHashCode() ?: 0)
+        ((((nsid.hashCode() * 31) + method.hashCode()) * 31 + headers.hashCode()) * 31 +
+            (body?.contentHashCode() ?: 0)) * 31 + (queryItems?.hashCode() ?: 0)
 }
 
 data class ChatGatewayResponse(
