@@ -93,6 +93,22 @@ class CanonicalChatClientTest {
         assertFalse(gate.isSendAllowed())
         assertEquals(0, gateway.calls.size)
     }
+    @Test
+    fun `subscription ticket mint is reachable before clean chat write capability`() = runBlocking {
+        val gate = CleanChatGate()
+        val gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}"))
+
+        client(gateway, gate).call(
+            did = did,
+            nsid = "blue.catbird.chat.getSubscriptionTicket",
+            method = "POST",
+            body = "{}".encodeToByteArray(),
+        )
+
+        assertEquals(1, gateway.calls.size)
+        assertEquals("blue.catbird.chat.getSubscriptionTicket", gateway.calls.single().nsid)
+    }
+
 
     @Test
     fun `cutover refusal closes the gate and preserves protocol error for UX`() = runBlocking {
