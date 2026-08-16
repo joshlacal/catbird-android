@@ -11,6 +11,8 @@ import blue.catbird.mls.HardenedDeviceRecordHttpTransport
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.CanonicalBlobReader
 import blue.catbird.mls.CanonicalBlobUploader
+import blue.catbird.mls.CanonicalSubscriptionClient
+import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.PetrelCanonicalBlobReader
 import blue.catbird.mls.UnavailableCanonicalBlobUploader
 import blue.catbird.mls.MLSGraphBlockPublisher
@@ -18,12 +20,22 @@ import blue.catbird.mls.MLSGroupEnumerator
 import blue.catbird.mls.PetrelDeviceRecordWriter
 import blue.catbird.feature.settings.DeviceManagementGateway
 import blue.catbird.feature.settings.MlsDeviceManagementGateway
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.mls.chatv2.CanonicalChatClient
+import blue.catbird.mls.chatv2.ChatDeviceIdentityStore
+import blue.catbird.mls.chatv2.ChatDeviceSession
+import blue.catbird.mls.chatv2.ChatGatewayClient
+import blue.catbird.mls.chatv2.ChatGatewayRequest
+import blue.catbird.mls.chatv2.ChatGatewayResponse
+import blue.catbird.mls.chatv2.CleanChatGate
+import blue.catbird.petrel.client.ATProtoClient
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 import timber.log.Timber
 import javax.inject.Singleton
 
@@ -57,6 +69,73 @@ object MLSModule {
     fun provideCanonicalBlobUploader(
         uploader: UnavailableCanonicalBlobUploader,
     ): CanonicalBlobUploader = uploader
+
+    // ------------------------------------------------------------------
+    // Clean-chat canonical seam (chatv2). The gate starts blocked and is
+    // only ever opened by explicit enrollment evidence, so every canonical
+    // write and the subscription ticket mint fail closed in production
+    // until the enrollment flow lands.
+    // ------------------------------------------------------------------
+
+    @Provides
+    @Singleton
+    fun provideCleanChatGate(): CleanChatGate = CleanChatGate()
+
+    @Provides
+    @Singleton
+    fun provideChatDeviceIdentityStore(
+        credentialStore: MLSCredentialStore,
+    ): ChatDeviceIdentityStore = object : ChatDeviceIdentityStore {
+        override fun deviceIdFor(did: String): String? = credentialStore.getDeviceUuid(did)
+        override fun saveDeviceId(did: String, deviceId: String) {
+            credentialStore.storeDeviceUuid(did, deviceId)
+        }
+    }
+
+    @Provides
+    @Singleton
+    fun provideChatGatewayClient(
+        client: ATProtoClient,
+    ): ChatGatewayClient = object : ChatGatewayClient {
+        override suspend fun call(request: ChatGatewayRequest): ChatGatewayResponse {
+            val response = client.networkService.performRequest<JsonElement>(
+                method = request.method,
+                endpoint = request.nsid,
+                queryItems = request.queryItems,
+                headers = request.headers,
+                body = request.body?.let { String(it, Charsets.UTF_8) },
+            )
+            return ChatGatewayResponse(
+                status = response.responseCode,
+                headers = emptyMap(),
+                body = response.data?.toString() ?: response.errorBody.orEmpty(),
+            )
+        }
+    }
+
+    @Provides
+    @Singleton
+    fun provideCanonicalChatClient(
+        session: ChatDeviceSession,
+    ): CanonicalChatClient = CanonicalChatClient(session)
+
+    @Provides
+    @Singleton
+    fun provideChatDeviceSession(
+        identityStore: ChatDeviceIdentityStore,
+        gateway: ChatGatewayClient,
+        gate: CleanChatGate,
+    ): ChatDeviceSession = ChatDeviceSession(identityStore, gateway, gate)
+
+    @Provides
+    @Singleton
+    fun provideCanonicalSubscriptionClient(
+        canonicalClient: CanonicalChatClient,
+        sessionManager: SessionManager,
+    ): CanonicalSubscriptionClient = CanonicalSubscriptionClient(
+        canonicalClient = canonicalClient,
+        didProvider = { sessionManager.getSession()?.did },
+    )
 
     @Provides
     @Singleton
