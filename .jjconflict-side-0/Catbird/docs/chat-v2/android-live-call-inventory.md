@@ -1,7 +1,8 @@
 # Android clean-chat live-call inventory
 
 This inventory is anchored to the Android working copy at `13fb63adb23`
-(`feat(android): add canonical chat transport seam`). It covers the
+(`feat(android): add canonical chat transport seam`) and the propagated
+`catbird-mls` source revision `c7edab04`. It covers the
 `blue.catbird.mlsChat` references in Kotlin sources and separates executable
 calls from compatibility/documentation text.
 
@@ -9,7 +10,7 @@ calls from compatibility/documentation text.
 
 | Class | At base | After this lane | Notes |
 | --- | ---: | ---: | --- |
-| Executable legacy calls | 37 | 33 | Remaining v1 calls in the Rust callback, device-auth, event-stream, UI admin, and push-registration paths |
+| Executable legacy calls | 37 | 33 | Remaining direct transport calls are callback implementation details, plus typed device-auth, event-stream, UI admin, and push-registration blockers |
 | Compatibility/docs/constants | 5 | 5 | Device record collection plus explanatory compatibility text |
 | Total legacy references | 42 | 38 | Four blob-path references migrated |
 | Canonical blob paths migrated | 0 | 4 | Image read, metadata read, avatar read, and image upload boundary |
@@ -28,11 +29,13 @@ calls from compatibility/documentation text.
 
 ## Deferred classes
 
-The 33 remaining executable calls require the upcoming `catbird-mls`
-OrchestratorApiCallback/UniFFI propagation: conversation and message sync,
-signed transitions and recovery, key-package/device operations, realtime
-inventory/ticket/socket setup, push registration, and admin metadata writes.
-No Kotlin generated binding or Rust FFI artifact was edited here. The
-canonical uploader boundary is intentionally typed so the generated binding
-can replace `UnavailableCanonicalBlobUploader` without reopening a legacy
-fallback.
+The propagated generated `OrchestratorApiCallback` now exposes the complete
+26-method clean-chat API, and `MLSPlatformLayer` supplies that callback while
+preserving signed device/auth context, retry/rejoin behavior, typed errors,
+and UX state. The 33 remaining source references are therefore classified as
+callback transport implementation calls or compatibility paths rather than
+Kotlin callers that can safely be guessed into a different API. Generic
+encrypted-blob upload, signed device-auth challenge signing, and WebSocket
+transport remain typed fail-closed blockers because c7ed exposes no matching
+public FFI operation. `UnavailableCanonicalBlobUploader` stays at that
+boundary until a dedicated adapter is propagated; there is no legacy fallback.
