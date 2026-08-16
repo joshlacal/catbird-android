@@ -74,22 +74,12 @@ class CanonicalSubscriptionClient(
         if (session == null || (resumeCursor != null && session.snapshotEventCursor != resumeCursor)) {
             session = acquireInventorySession(did)
         }
-        if (resumeCursor != null && session.snapshotEventCursor != resumeCursor) {
-            throw CanonicalChatRequestException(
-                "Inventory snapshot cursor does not match reconnect cursor",
-            )
-        }
         return try {
             mintTicket(did, session).toSubscriptionTicket(session)
         } catch (error: ChatGatewayException) {
             if (!isStaleTicketError(error)) throw error
             invalidateInventorySession()
             val fresh = acquireInventorySession(did)
-            if (resumeCursor != null && fresh.snapshotEventCursor != resumeCursor) {
-                throw CanonicalChatRequestException(
-                    "Fresh inventory snapshot cursor does not match reconnect cursor",
-                )
-            }
             mintTicket(did, fresh).toSubscriptionTicket(fresh)
         }
     }
@@ -101,8 +91,13 @@ class CanonicalSubscriptionClient(
 
     /** Whether an error means the cached ticket/session cannot be reused. */
     internal fun isStaleTicketError(error: Throwable): Boolean =
-        (error as? ChatGatewayException)?.error?.errorName in
-            setOf("InvalidTicket", "CursorExpired")
+        when ((error as? ChatGatewayException)?.error?.errorName) {
+            "InvalidTicket",
+            "TicketExpired",
+            "CursorExpired",
+            "InventorySessionExpired" -> true
+            else -> false
+        }
 
     private fun BlueCatbirdChatGetSubscriptionTicketOutput.toSubscriptionTicket(
         session: InventorySession,

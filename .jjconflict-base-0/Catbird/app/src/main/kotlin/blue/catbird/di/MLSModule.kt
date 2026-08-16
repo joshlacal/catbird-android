@@ -123,12 +123,21 @@ object MLSModule {
                     )
                 } ?: builder.method(request.method, null)
                 httpClient.newCall(builder.build()).execute().use { response ->
+                    val responseBody = response.body?.string().orEmpty()
+                    if (response.code == 401) {
+                        runCatching {
+                            network.unauthorizedHandler?.invoke(
+                                network.getBaseUrl().toHttpUrl().host,
+                                responseBody.toByteArray(),
+                            )
+                        }
+                    }
                     ChatGatewayResponse(
                         status = response.code,
                         headers = response.headers.toMultimap().mapValues { (_, values) ->
                             values.joinToString(",")
                         },
-                        body = response.body?.string().orEmpty(),
+                        body = responseBody,
                     )
                 }
             }

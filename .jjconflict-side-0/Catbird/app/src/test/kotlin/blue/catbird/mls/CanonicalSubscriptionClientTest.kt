@@ -175,6 +175,43 @@ class CanonicalSubscriptionClientTest {
     }
 
     @Test
+    fun `fresh inventory snapshot replaces a stale reconnect cursor`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(
+                conversationsPageWithCursor("cursor-3"),
+                welcomesPageWithCursor("cursor-3"),
+                recoveryPageWithCursor("cursor-3"),
+                ticketResponseWithCursor("cursor-3"),
+            ),
+        )
+        val stream = client(canonical(gateway))
+
+        val refreshed = stream.fetchTicket("cursor-2")
+
+        assertEquals("cursor-3", refreshed.cursor)
+        assertTrue(String(gateway.calls.last().body!!).contains("cursor-3"))
+    }
+
+    @Test
+    fun `inventory session expired re-fetches a fresh inventory session`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+                ChatGatewayResponse(400, emptyMap(), """{"error":"InventorySessionExpired"}"""),
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+            ),
+        )
+        val stream = client(canonical(gateway))
+
+        stream.fetchTicket()
+        val retried = stream.fetchTicket()
+
+        assertEquals("ticket", retried.ticket)
+        assertEquals(9, gateway.calls.size)
+    }
+
+
+    @Test
     fun `stale ticket re-fetches a fresh inventory session`() = runTest {
         val gateway = FakeGateway(
             mutableListOf(
