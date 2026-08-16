@@ -43,6 +43,14 @@ class ChatDeviceSession(
     fun requestHeaders(did: String): Map<String, String> =
         mapOf(ChatWireContract.DEVICE_ID_HEADER to deviceId(did))
 
+    /** Execute a request after a caller has validated its canonical route. */
+    internal suspend fun callGateway(request: ChatGatewayRequest): ChatGatewayResponse =
+        gateway.call(request)
+
+    internal fun isSendAllowed(): Boolean = gate.isSendAllowed()
+
+    internal fun capability(): CleanChatCapability = gate.capability()
+
     /**
      * How a call to [nsid] must be dispatched. A GET against either bootstrap endpoint
      * is a device-key preflight; `subscribeEvents` is not proxied at all.
