@@ -108,4 +108,39 @@ class MLSPlatformLayerResetPersistenceTest {
             )
         }
     }
+
+    @Test
+    fun `clearResetPending callback durably retires tuple for restart`() = runTest {
+        val conversationDao = mockk<ConversationDao>(relaxUnitFun = true)
+        val pending = ConversationEntity(
+            conversationID = "convo-1",
+            currentUserDID = "did:plc:test",
+            groupId = byteArrayOf(1),
+            epoch = 1,
+            createdAt = Date(100L),
+            updatedAt = Date(100L),
+            resetPending = true,
+            pendingNewGroupId = "cafebabe".repeat(8),
+            pendingResetGeneration = 14,
+            pendingResetNotifiedAtMs = 1234L,
+        )
+        coEvery { conversationDao.getConversationForUser("convo-1", "did:plc:test") } returns pending
+        coEvery {
+            conversationDao.clearResetPendingForDeleteForUser(any(), any(), any(), any())
+        } returns 1
+        val layer = mkLayer(conversationDao)
+
+        withContext(Dispatchers.Default) {
+            layer.clearResetPending("convo-1")
+        }
+
+        coVerify {
+            conversationDao.clearResetPendingForDeleteForUser(
+                conversationID = "convo-1",
+                userDID = "did:plc:test",
+                expectedGeneration = 14,
+                updatedAt = any<Date>(),
+            )
+        }
+    }
 }
