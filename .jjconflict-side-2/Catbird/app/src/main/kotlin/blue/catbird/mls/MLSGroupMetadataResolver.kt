@@ -2,10 +2,6 @@ package blue.catbird.mls
 
 import android.content.Context
 import android.net.Uri
-import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.generated.blue
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupMetadataBlobParameters
-import blue.catbird.petrel.generated.getGroupMetadataBlob
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -27,7 +23,7 @@ import javax.inject.Singleton
  *      present, the JSON-encoded `MetadataReference` stored in the
  *      group's `app_data_dictionary` (`MlsContext.getCurrentMetadata`).
  *   2. Fetch the encrypted metadata blob pointed to by the reference
- *      via `blue.catbird.mlsChat.getGroupMetadataBlob`, decrypt it
+ *      via canonical `blue.catbird.chat.getBlob`, decrypt it
  *      with ChaCha20-Poly1305 through the `mlsDecryptMetadataBlob` FFI
  *      (AAD = groupId || epoch || metadata_version), and parse the
  *      plaintext [GroupMetadataV1Json].
@@ -44,7 +40,7 @@ import javax.inject.Singleton
 @Singleton
 class MLSGroupMetadataResolver @Inject constructor(
     @ApplicationContext private val appContext: Context,
-    private val atProtoClient: ATProtoClient,
+    private val blobReader: CanonicalBlobReader,
     private val mlsClientProvider: Provider<MLSClient>,
 ) {
 
@@ -157,21 +153,15 @@ class MLSGroupMetadataResolver @Inject constructor(
         metadataVersion: ULong,
     ): GroupMetadataV1Json? {
         val ciphertext = try {
-            val response = atProtoClient.blue.catbird.mlsChat.getGroupMetadataBlob(
-                BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
-                    blobLocator = blobLocator,
-                    groupId = groupIdHex,
-                )
-            )
-            val data = response.data
+            val data = blobReader.getBlob(blobLocator)
             if (data == null) {
                 Timber.w(
                     "v2 metadata: getGroupMetadataBlob failed for ${groupIdHex.take(16)}… " +
-                        "locator=${blobLocator.take(8)}… HTTP=${response.responseCode}"
+                        "locator=${blobLocator.take(8)}…"
                 )
                 return null
             }
-            data.data
+            data
         } catch (e: Exception) {
             Timber.w(e, "v2 metadata: metadata blob fetch threw for ${groupIdHex.take(16)}…")
             return null
@@ -212,21 +202,15 @@ class MLSGroupMetadataResolver @Inject constructor(
         metadataVersion: ULong,
     ): String? {
         val ciphertext = try {
-            val response = atProtoClient.blue.catbird.mlsChat.getGroupMetadataBlob(
-                BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
-                    blobLocator = avatarLocator,
-                    groupId = groupIdHex,
-                )
-            )
-            val data = response.data
+            val data = blobReader.getBlob(avatarLocator)
             if (data == null) {
                 Timber.w(
                     "v2 avatar: fetch failed for ${groupIdHex.take(16)}… " +
-                        "locator=${avatarLocator.take(8)}… HTTP=${response.responseCode}"
+                        "locator=${avatarLocator.take(8)}…"
                 )
                 return null
             }
-            data.data
+            data
         } catch (e: Exception) {
             Timber.w(e, "v2 avatar: fetch threw for ${groupIdHex.take(16)}…")
             return null

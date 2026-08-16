@@ -9,6 +9,10 @@ import blue.catbird.mls.DeviceRecordHttpTransport
 import blue.catbird.mls.DeviceRecordWriter
 import blue.catbird.mls.HardenedDeviceRecordHttpTransport
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.CanonicalBlobReader
+import blue.catbird.mls.CanonicalBlobUploader
+import blue.catbird.mls.PetrelCanonicalBlobReader
+import blue.catbird.mls.UnavailableCanonicalBlobUploader
 import blue.catbird.mls.MLSGraphBlockPublisher
 import blue.catbird.mls.MLSGroupEnumerator
 import blue.catbird.mls.PetrelDeviceRecordWriter
@@ -41,6 +45,18 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object MLSModule {
+
+    @Provides
+    @Singleton
+    fun provideCanonicalBlobReader(
+        reader: PetrelCanonicalBlobReader,
+    ): CanonicalBlobReader = reader
+
+    @Provides
+    @Singleton
+    fun provideCanonicalBlobUploader(
+        uploader: UnavailableCanonicalBlobUploader,
+    ): CanonicalBlobUploader = uploader
 
     @Provides
     @Singleton
