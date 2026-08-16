@@ -65,8 +65,7 @@ class MLSEventStreamResetRequestedTest {
             every { mlsClient.getOrchestrator() } returns orchestrator
 
             val stream = MLSEventStream(
-                atProtoClient = mockk<ATProtoClient>(relaxed = true),
-                conversationDao = convoDao,
+                                conversationDao = convoDao,
                 reactionDao = mockk<ReactionDao>(relaxed = true),
                 syncEngine = mockk<MLSSyncEngine>(relaxed = true),
                 mlsClient = mlsClient,
@@ -74,6 +73,7 @@ class MLSEventStreamResetRequestedTest {
                     every { it.getSession() } returns
                         SessionData(did = TENANT, email = null, handle = null)
                 },
+                subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
             )
 
             val event = MlsChatResetRequestedEvent(
@@ -158,8 +158,7 @@ class MLSEventStreamResetRequestedTest {
             every { mlsClient.getOrchestrator() } returns orchestrator
 
             val stream = MLSEventStream(
-                atProtoClient = mockk<ATProtoClient>(relaxed = true),
-                conversationDao = convoDao,
+                                conversationDao = convoDao,
                 reactionDao = mockk<ReactionDao>(relaxed = true),
                 syncEngine = mockk<MLSSyncEngine>(relaxed = true),
                 mlsClient = mlsClient,
@@ -167,6 +166,7 @@ class MLSEventStreamResetRequestedTest {
                     every { it.getSession() } returns
                         SessionData(did = TENANT, email = null, handle = null)
                 },
+                subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
             )
 
             val event = MlsChatResetRequestedEvent(
@@ -219,8 +219,7 @@ class MLSEventStreamResetRequestedTest {
         every { mlsClient.getOrchestrator() } returns orchestrator
 
         val stream = MLSEventStream(
-            atProtoClient = mockk<ATProtoClient>(relaxed = true),
-            conversationDao = convoDao,
+                        conversationDao = convoDao,
             reactionDao = mockk<ReactionDao>(relaxed = true),
             syncEngine = mockk<MLSSyncEngine>(relaxed = true),
             mlsClient = mlsClient,
@@ -228,6 +227,7 @@ class MLSEventStreamResetRequestedTest {
                 every { it.getSession() } returns
                     SessionData(did = TENANT, email = null, handle = null)
             },
+            subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
         )
 
         val event = MlsChatResetRequestedEvent(
