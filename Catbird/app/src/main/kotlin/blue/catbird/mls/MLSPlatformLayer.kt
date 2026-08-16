@@ -710,7 +710,7 @@ class MLSPlatformLayer @Inject constructor(
             // generation first, then use the tenant-scoped CAS delete query;
             // this clears resetPending and every payload column atomically so
             // restart cannot rehydrate a retired ResetPending authority.
-            val updated = conversationDao.clearResetPendingForDeleteForUser(
+            val updated = conversationDao.clearResetPendingForCallbackForUser(
                 conversationID = conversationId,
                 userDID = tenantDid,
                 expectedGeneration = tuple.second,

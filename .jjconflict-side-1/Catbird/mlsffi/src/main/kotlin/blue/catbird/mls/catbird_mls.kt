@@ -1812,6 +1812,14 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -2200,6 +2208,12 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_init_callback_vtable_orchestratorstoragecallback(`vtable`: UniffiVTableCallbackInterfaceOrchestratorStorageCallback,
     ): Unit
+    fun uniffi_catbird_mls_fn_func_decode_clean_chat_blob(`responseBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_decode_clean_chat_error(`operation`: RustBuffer.ByValue,`errorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_decode_clean_chat_response(`operation`: RustBuffer.ByValue,`responseJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_func_ffi_decode_opus_to_pcm(`opusData`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_func_ffi_prepare_voice_message(`pcmPath`: RustBuffer.ByValue,`sampleRate`: Int,uniffi_out_err: UniffiRustCallStatus, 
@@ -2236,6 +2250,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_func_mls_skip_server_epoch_fence(uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    fun uniffi_catbird_mls_fn_func_prepare_clean_chat_request(`auth`: RustBuffer.ByValue,`operation`: RustBuffer.ByValue,`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun ffi_catbird_mls_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_catbird_mls_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2348,6 +2364,12 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_catbird_mls_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_checksum_func_decode_clean_chat_blob(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_decode_clean_chat_error(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_decode_clean_chat_response(
+    ): Short
     fun uniffi_catbird_mls_checksum_func_ffi_decode_opus_to_pcm(
     ): Short
     fun uniffi_catbird_mls_checksum_func_ffi_prepare_voice_message(
@@ -2383,6 +2405,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_func_mls_set_logger(
     ): Short
     fun uniffi_catbird_mls_checksum_func_mls_skip_server_epoch_fence(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_prepare_clean_chat_request(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants(
     ): Short
@@ -2901,6 +2925,15 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_catbird_mls_checksum_func_decode_clean_chat_blob() != 40562.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_decode_clean_chat_error() != 3689.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_decode_clean_chat_response() != 24580.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_func_ffi_decode_opus_to_pcm() != 476.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2953,6 +2986,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_func_mls_skip_server_epoch_fence() != 10918.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_prepare_clean_chat_request() != 38872.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants() != 9190.toShort()) {
@@ -9343,6 +9379,106 @@ public object FfiConverterTypeChatMessage: FfiConverterRustBuffer<ChatMessage> {
 
 
 /**
+ * UniFFI-safe authenticated transport context. Token/proof contents remain
+ * opaque to Rust; the device/JKT/generation are checked against signed bodies.
+ */
+data class CleanChatAuthContextFfi (
+    var `authorization`: kotlin.String, 
+    var `dpopProof`: kotlin.String, 
+    var `dpopJkt`: kotlin.String, 
+    var `deviceId`: kotlin.String, 
+    var `authGeneration`: kotlin.Long?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCleanChatAuthContextFfi: FfiConverterRustBuffer<CleanChatAuthContextFfi> {
+    override fun read(buf: ByteBuffer): CleanChatAuthContextFfi {
+        return CleanChatAuthContextFfi(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CleanChatAuthContextFfi) = (
+            FfiConverterString.allocationSize(value.`authorization`) +
+            FfiConverterString.allocationSize(value.`dpopProof`) +
+            FfiConverterString.allocationSize(value.`dpopJkt`) +
+            FfiConverterString.allocationSize(value.`deviceId`) +
+            FfiConverterOptionalLong.allocationSize(value.`authGeneration`)
+    )
+
+    override fun write(value: CleanChatAuthContextFfi, buf: ByteBuffer) {
+            FfiConverterString.write(value.`authorization`, buf)
+            FfiConverterString.write(value.`dpopProof`, buf)
+            FfiConverterString.write(value.`dpopJkt`, buf)
+            FfiConverterString.write(value.`deviceId`, buf)
+            FfiConverterOptionalLong.write(value.`authGeneration`, buf)
+    }
+}
+
+
+
+/**
+ * UniFFI-safe prepared request. The request body is the generated DTO's JSON
+ * bytes; platform clients own the actual HTTP execution.
+ */
+data class CleanChatPreparedRequestFfi (
+    var `operation`: CleanChatOperationFfi, 
+    var `method`: kotlin.String, 
+    var `path`: kotlin.String, 
+    var `authorization`: kotlin.String, 
+    var `dpop`: kotlin.String, 
+    var `body`: kotlin.ByteArray?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCleanChatPreparedRequestFfi: FfiConverterRustBuffer<CleanChatPreparedRequestFfi> {
+    override fun read(buf: ByteBuffer): CleanChatPreparedRequestFfi {
+        return CleanChatPreparedRequestFfi(
+            FfiConverterTypeCleanChatOperationFfi.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CleanChatPreparedRequestFfi) = (
+            FfiConverterTypeCleanChatOperationFfi.allocationSize(value.`operation`) +
+            FfiConverterString.allocationSize(value.`method`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`authorization`) +
+            FfiConverterString.allocationSize(value.`dpop`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`body`)
+    )
+
+    override fun write(value: CleanChatPreparedRequestFfi, buf: ByteBuffer) {
+            FfiConverterTypeCleanChatOperationFfi.write(value.`operation`, buf)
+            FfiConverterString.write(value.`method`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`authorization`, buf)
+            FfiConverterString.write(value.`dpop`, buf)
+            FfiConverterOptionalByteArray.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
  * Metadata key material derived from a commit's next-epoch exporter.
  *
  * Returned alongside commit processing results so the caller (Swift/FFI layer)
@@ -11009,7 +11145,6 @@ public object FfiConverterTypeFFISendResult: FfiConverterRustBuffer<FfiSendResul
 data class FfiSequencerReceipt (
     var `convoId`: kotlin.String, 
     var `epoch`: kotlin.Int, 
-    var `sequencerTerm`: kotlin.ULong, 
     var `commitHash`: kotlin.ByteArray, 
     var `sequencerDid`: kotlin.String, 
     var `issuedAt`: kotlin.Long, 
@@ -11027,7 +11162,6 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
         return FfiSequencerReceipt(
             FfiConverterString.read(buf),
             FfiConverterInt.read(buf),
-            FfiConverterULong.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterString.read(buf),
             FfiConverterLong.read(buf),
@@ -11038,7 +11172,6 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
     override fun allocationSize(value: FfiSequencerReceipt) = (
             FfiConverterString.allocationSize(value.`convoId`) +
             FfiConverterInt.allocationSize(value.`epoch`) +
-            FfiConverterULong.allocationSize(value.`sequencerTerm`) +
             FfiConverterByteArray.allocationSize(value.`commitHash`) +
             FfiConverterString.allocationSize(value.`sequencerDid`) +
             FfiConverterLong.allocationSize(value.`issuedAt`) +
@@ -11048,7 +11181,6 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
     override fun write(value: FfiSequencerReceipt, buf: ByteBuffer) {
             FfiConverterString.write(value.`convoId`, buf)
             FfiConverterInt.write(value.`epoch`, buf)
-            FfiConverterULong.write(value.`sequencerTerm`, buf)
             FfiConverterByteArray.write(value.`commitHash`, buf)
             FfiConverterString.write(value.`sequencerDid`, buf)
             FfiConverterLong.write(value.`issuedAt`, buf)
@@ -12344,6 +12476,125 @@ public object FfiConverterTypeWelcomeResult: FfiConverterRustBuffer<WelcomeResul
     override fun write(value: WelcomeResult, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`groupId`, buf)
     }
+}
+
+
+
+
+enum class CleanChatOperationFfi {
+    
+    ACCEPT_CONVERSATION,
+    ACKNOWLEDGE_WELCOME,
+    ACTIVATE_RESET,
+    CANCEL_LEAF_RECOVERY,
+    CANCEL_LEAVE,
+    CLOSE_CONVERSATION,
+    GET_CONVERSATIONS,
+    CREATE_CONVERSATION,
+    DELETE_BLOB,
+    SEND_MESSAGE,
+    GET_BLOB,
+    GET_BLOB_USAGE,
+    GET_CONVERSATION_STATE,
+    GET_DEVICES,
+    GET_ENTRIES,
+    GET_LEAF_RECOVERY_INBOX,
+    GET_OWN_DEVICES,
+    GET_PENDING_WELCOMES,
+    GET_SUBSCRIPTION_TICKET,
+    PREPARE_BLOB_UPLOAD,
+    PUBLISH_TYPING,
+    REBIND_DEVICE_AUTHENTICATION,
+    REJECT_WELCOME,
+    REPLENISH_KEY_PACKAGES,
+    REQUEST_LEAF_RECOVERY,
+    ENROLL_DEVICE,
+    REQUEST_LEAVE,
+    REQUEST_RESET,
+    REVOKE_DEVICE,
+    SUBMIT_TRANSITION,
+    SUBSCRIBE_EVENTS,
+    UPLOAD_BLOB;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCleanChatOperationFfi: FfiConverterRustBuffer<CleanChatOperationFfi> {
+    override fun read(buf: ByteBuffer) = try {
+        CleanChatOperationFfi.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CleanChatOperationFfi) = 4UL
+
+    override fun write(value: CleanChatOperationFfi, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+
+sealed class CleanChatTransportFfiException: kotlin.Exception() {
+    
+    class InvalidRequest(
+        
+        val `errorMessage`: kotlin.String
+        ) : CleanChatTransportFfiException() {
+        override val message
+            get() = "message=${ `errorMessage` }"
+    }
+    
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CleanChatTransportFfiException> {
+        override fun lift(error_buf: RustBuffer.ByValue): CleanChatTransportFfiException = FfiConverterTypeCleanChatTransportFfiError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCleanChatTransportFfiError : FfiConverterRustBuffer<CleanChatTransportFfiException> {
+    override fun read(buf: ByteBuffer): CleanChatTransportFfiException {
+        
+
+        return when(buf.getInt()) {
+            1 -> CleanChatTransportFfiException.InvalidRequest(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CleanChatTransportFfiException): ULong {
+        return when(value) {
+            is CleanChatTransportFfiException.InvalidRequest -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`errorMessage`)
+            )
+        }
+    }
+
+    override fun write(value: CleanChatTransportFfiException, buf: ByteBuffer) {
+        when(value) {
+            is CleanChatTransportFfiException.InvalidRequest -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`errorMessage`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
 }
 
 
@@ -17884,6 +18135,44 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
 
 
 
+    @Throws(CleanChatTransportFfiException::class) fun `decodeCleanChatBlob`(`responseBytes`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CleanChatTransportFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_decode_clean_chat_blob(
+        FfiConverterByteArray.lower(`responseBytes`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Strictly decode one generated clean-chat XRPC error body and return its
+         * canonical generated JSON for the platform adapter.
+         */
+    @Throws(CleanChatTransportFfiException::class) fun `decodeCleanChatError`(`operation`: CleanChatOperationFfi, `errorJson`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CleanChatTransportFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_decode_clean_chat_error(
+        FfiConverterTypeCleanChatOperationFfi.lower(`operation`),FfiConverterByteArray.lower(`errorJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Strictly decode a successful clean-chat response through its generated
+         * output type and return canonical generated JSON for the platform adapter.
+         */
+    @Throws(CleanChatTransportFfiException::class) fun `decodeCleanChatResponse`(`operation`: CleanChatOperationFfi, `responseJson`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CleanChatTransportFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_decode_clean_chat_response(
+        FfiConverterTypeCleanChatOperationFfi.lower(`operation`),FfiConverterByteArray.lower(`responseJson`),_status)
+}
+    )
+    }
+    
+
         /**
          * Decode Opus-in-OGG back to 16-bit LE mono PCM at 48kHz.
          * iOS can't play OGG natively, so this decodes for AVAudioPlayer.
@@ -18162,4 +18451,16 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
     }
     
 
-
+        /**
+         * Prepare one generated clean-chat route for iOS/Android. `request_json` must
+         * be the platform's generated DTO JSON, not a hand-maintained wire schema.
+         */
+    @Throws(CleanChatTransportFfiException::class) fun `prepareCleanChatRequest`(`auth`: CleanChatAuthContextFfi, `operation`: CleanChatOperationFfi, `requestJson`: kotlin.ByteArray): CleanChatPreparedRequestFfi {
+            return FfiConverterTypeCleanChatPreparedRequestFfi.lift(
+    uniffiRustCallWithError(CleanChatTransportFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_prepare_clean_chat_request(
+        FfiConverterTypeCleanChatAuthContextFfi.lower(`auth`),FfiConverterTypeCleanChatOperationFfi.lower(`operation`),FfiConverterByteArray.lower(`requestJson`),_status)
+}
+    )
+    }
+    

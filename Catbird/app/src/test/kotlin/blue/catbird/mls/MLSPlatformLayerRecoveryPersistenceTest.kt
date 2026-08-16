@@ -768,6 +768,29 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertFalse(done.resetPending)
     }
 
+    @Test
+    fun `clear callback retires reset tuple and reloads as active`() = runTest {
+        insertConversation()
+        offMain { layer.markResetPending("convo-1", "aabbcc", 4, 123_456L) }
+
+        offMain { layer.clearResetPending("convo-1") }
+
+        val reloaded = db.conversationDao().getConversation("convo-1")!!
+        assertFalse(reloaded.resetPending)
+        assertNull(reloaded.pendingNewGroupId)
+        assertNull(reloaded.pendingResetGeneration)
+        assertNull(reloaded.pendingResetNotifiedAtMs)
+        assertEquals("active", reloaded.orchestratorState)
+        assertFalse(reloaded.needsRejoin)
+        assertEquals("active", offMain { layer.getConversationState("convo-1") }!!.state)
+
+        // A later stale callback cannot clear or alter the already-retired row.
+        offMain { layer.clearResetPending("convo-1") }
+        val afterStale = db.conversationDao().getConversation("convo-1")!!
+        assertEquals("active", afterStale.orchestratorState)
+        assertFalse(afterStale.resetPending)
+    }
+
     // ── Graft item 3: monotonic reset authority ────────────────────────────
     // storage.rs:206 — the commit must reject stale generations. Main had no
     // generation predicate at all: a late-delivered older generation
