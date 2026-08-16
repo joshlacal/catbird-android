@@ -103,7 +103,7 @@ class MLSEventStream @Inject constructor(
                 var receivedAny = false
                 try {
                     Timber.i("MLSEventStream: minting ticket (cursor=${cursor?.take(16) ?: "null"}…)")
-                    val ticket = subscriptionClient.fetchTicket()
+                    val ticket = subscriptionClient.fetchTicket(cursor)
                     Timber.i("MLSEventStream: connecting to ${ticket.endpoint}")
                     subscriptionClient.subscribe(ticket).collect { message ->
                         dispatch(message, scope)
@@ -127,6 +127,10 @@ class MLSEventStream @Inject constructor(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
+                    if (subscriptionClient.isStaleTicketError(e)) {
+                        subscriptionClient.invalidateInventorySession()
+                        Timber.i("MLSEventStream: stale subscription ticket; inventory session invalidated")
+                    }
                     val sleep = jitter(backoff)
                     Timber.w(e, "MLSEventStream: disconnected, reconnecting in ${sleep}ms")
                     delay(sleep)

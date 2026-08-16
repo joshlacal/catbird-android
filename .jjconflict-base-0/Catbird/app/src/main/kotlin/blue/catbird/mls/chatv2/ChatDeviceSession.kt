@@ -17,6 +17,7 @@ class ChatDeviceSession(
     private val identityStore: ChatDeviceIdentityStore,
     private val gateway: ChatGatewayClient,
     private val gate: CleanChatGate,
+    private val deviceBindingAuthority: (String) -> String? = { null },
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -46,8 +47,10 @@ class ChatDeviceSession(
     /** Execute a request after a caller has validated its canonical route. */
     internal suspend fun callGateway(request: ChatGatewayRequest): ChatGatewayResponse =
         gateway.call(request)
-
-    internal fun isSendAllowed(): Boolean = gate.isSendAllowed()
+    internal fun isSendAllowed(did: String): Boolean {
+        gate.authorizeFromDeviceBinding(deviceBindingAuthority(did))
+        return gate.isSendAllowed()
+    }
 
     internal fun capability(): CleanChatCapability = gate.capability()
 

@@ -48,6 +48,9 @@ object ChatWireContract {
         /** Reads, signed procedures, replenishment. */
         ORDINARY,
 
+        /** The one-use ticket mint authorizes the realtime direct upgrade. */
+        SUBSCRIPTION_TICKET,
+
         /** `enrollDevice`: needs a completed purpose-bound OAuth flow plus a signed body. */
         ENROLLMENT,
 
@@ -90,9 +93,9 @@ object ChatWireContract {
         post("$NSID_PREFIX.cancelLeafRecovery"),
         post("$NSID_PREFIX.cancelLeave"),
         post("$NSID_PREFIX.closeConversation"),
+        Endpoint("$NSID_PREFIX.getSubscriptionTicket", "POST", AuthClass.SUBSCRIPTION_TICKET),
         post("$NSID_PREFIX.createConversation"),
         post("$NSID_PREFIX.deleteBlob"),
-        post("$NSID_PREFIX.getSubscriptionTicket"),
         post("$NSID_PREFIX.prepareBlobUpload"),
         post("$NSID_PREFIX.publishTyping"),
         post("$NSID_PREFIX.rejectWelcome"),

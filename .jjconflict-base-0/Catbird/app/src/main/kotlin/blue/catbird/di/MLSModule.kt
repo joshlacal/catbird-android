@@ -36,9 +36,13 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import timber.log.Timber
 import javax.inject.Singleton
-
 /**
  * MLS Dependency Injection Module.
  *
@@ -71,10 +75,10 @@ object MLSModule {
     ): CanonicalBlobUploader = uploader
 
     // ------------------------------------------------------------------
-    // Clean-chat canonical seam (chatv2). The gate starts blocked and is
-    // only ever opened by explicit enrollment evidence, so every canonical
-    // write and the subscription ticket mint fail closed in production
-    // until the enrollment flow lands.
+    // Clean-chat canonical seam (chatv2). The gate starts blocked; the
+    // ChatDeviceSession opens it only from the persistent device-binding authority.
+    // Subscription ticket minting is a read-authorizing exception and remains
+    // reachable while ordinary signed writes stay fail-closed.
     // ------------------------------------------------------------------
 
     @Provides
@@ -97,20 +101,37 @@ object MLSModule {
     fun provideChatGatewayClient(
         client: ATProtoClient,
     ): ChatGatewayClient = object : ChatGatewayClient {
-        override suspend fun call(request: ChatGatewayRequest): ChatGatewayResponse {
-            val response = client.networkService.performRequest<JsonElement>(
-                method = request.method,
-                endpoint = request.nsid,
-                queryItems = request.queryItems,
-                headers = request.headers,
-                body = request.body?.let { String(it, Charsets.UTF_8) },
-            )
-            return ChatGatewayResponse(
-                status = response.responseCode,
-                headers = emptyMap(),
-                body = response.data?.toString() ?: response.errorBody.orEmpty(),
-            )
-        }
+        private val httpClient = OkHttpClient()
+
+        override suspend fun call(request: ChatGatewayRequest): ChatGatewayResponse =
+            withContext(Dispatchers.IO) {
+                val network = client.networkService
+                val url = "${network.getBaseUrl().trimEnd('/')}/xrpc/${request.nsid}"
+                    .toHttpUrl()
+                    .newBuilder()
+                    .apply { request.queryItems?.forEach { (name, value) -> addQueryParameter(name, value) } }
+                    .build()
+                val builder = Request.Builder().url(url)
+                request.headers.forEach { (name, value) -> builder.header(name, value) }
+                network.authorizationHeader?.let {
+                    builder.header("Authorization", it)
+                }
+                request.body?.let {
+                    builder.method(
+                        request.method,
+                        it.toRequestBody("application/json".toMediaType()),
+                    )
+                } ?: builder.method(request.method, null)
+                httpClient.newCall(builder.build()).execute().use { response ->
+                    ChatGatewayResponse(
+                        status = response.code,
+                        headers = response.headers.toMultimap().mapValues { (_, values) ->
+                            values.joinToString(",")
+                        },
+                        body = response.body?.string().orEmpty(),
+                    )
+                }
+            }
     }
 
     @Provides
@@ -125,7 +146,12 @@ object MLSModule {
         identityStore: ChatDeviceIdentityStore,
         gateway: ChatGatewayClient,
         gate: CleanChatGate,
-    ): ChatDeviceSession = ChatDeviceSession(identityStore, gateway, gate)
+    ): ChatDeviceSession = ChatDeviceSession(
+        identityStore = identityStore,
+        gateway = gateway,
+        gate = gate,
+        deviceBindingAuthority = identityStore::deviceIdFor,
+    )
 
     @Provides
     @Singleton
