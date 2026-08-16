@@ -476,6 +476,40 @@ interface ConversationDao {
     ): Int
 
     /**
+     * CAS used by the payload-free Rust clear callback. Retire exactly the
+     * generation currently persisted and project a restart-valid Active row;
+     * a stale callback must update nothing.
+     */
+    @Query(
+        """
+        UPDATE conversations
+        SET resetPending = 0,
+            pendingNewGroupId = NULL,
+            pendingResetGeneration = NULL,
+            pendingResetNotifiedAtMs = NULL,
+            orchestratorState = 'active',
+            needsRejoin = 0,
+            rejoinRequestedAt = NULL,
+            rejoinAttempts = 0,
+            unrecoverableLocal = 0,
+            isQuarantined = 0,
+            quarantineReasonTag = NULL,
+            quarantineSinceMs = NULL,
+            quarantineSuspectedDids = NULL,
+            updatedAt = :updatedAt
+        WHERE conversationID = :conversationID AND currentUserDID = :userDID
+          AND resetPending = 1
+          AND pendingResetGeneration = :expectedGeneration
+        """
+    )
+    suspend fun clearResetPendingForCallbackForUser(
+        conversationID: String,
+        userDID: String,
+        expectedGeneration: Int,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Int
+
+    /**
      * Quarantine overlays a possible reset; do not destroy its recovery payload.
      *
      * Graft item 1: `needsRejoin` is preserved while a reset is committed. A

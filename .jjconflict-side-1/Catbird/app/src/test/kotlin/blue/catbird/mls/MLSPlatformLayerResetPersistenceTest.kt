@@ -126,7 +126,7 @@ class MLSPlatformLayerResetPersistenceTest {
         )
         coEvery { conversationDao.getConversationForUser("convo-1", "did:plc:test") } returns pending
         coEvery {
-            conversationDao.clearResetPendingForDeleteForUser(any(), any(), any(), any())
+            conversationDao.clearResetPendingForCallbackForUser(any(), any(), any(), any())
         } returns 1
         val layer = mkLayer(conversationDao)
 
@@ -135,7 +135,7 @@ class MLSPlatformLayerResetPersistenceTest {
         }
 
         coVerify {
-            conversationDao.clearResetPendingForDeleteForUser(
+            conversationDao.clearResetPendingForCallbackForUser(
                 conversationID = "convo-1",
                 userDID = "did:plc:test",
                 expectedGeneration = 14,
