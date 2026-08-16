@@ -18464,5 +18464,3 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
     )
     }
     
-
-
