@@ -39,6 +39,26 @@ class CleanChatGate(initial: CleanChatCapability = CleanChatCapability.Blocked(B
         state.set(CleanChatCapability.Capable(deviceId))
     }
 
+    /**
+     * Fold evidence from the persistent device-binding authority into the gate.
+     * This is the production capability source; callers cannot open the gate from
+     * a locally minted identity or an arbitrary success response.
+     */
+    internal fun authorizeFromDeviceBinding(deviceId: String?): Boolean {
+        val canonical = CanonicalUuid.canonicalOrNull(deviceId) ?: return false
+        while (true) {
+            when (val current = state.get()) {
+                is CleanChatCapability.Capable -> return current.deviceId == canonical
+                is CleanChatCapability.Blocked -> {
+                    if (current.reason != BlockReason.NOT_YET_EVALUATED) return false
+                    if (state.compareAndSet(current, CleanChatCapability.Capable(canonical))) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+
     /** Close the gate. Idempotent; a later reason replaces an earlier one. */
     fun block(reason: BlockReason) {
         state.set(CleanChatCapability.Blocked(reason))

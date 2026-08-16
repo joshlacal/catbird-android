@@ -145,6 +145,67 @@ class CanonicalSubscriptionClientTest {
         assertEquals(5, gateway.calls.size)
         assertEquals("blue.catbird.chat.getSubscriptionTicket", gateway.calls[4].nsid)
     }
+    @Test
+    fun `reconnect mints and opens with the latest event cursor`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+                conversationsPageWithCursor("cursor-2"), welcomesPageWithCursor("cursor-2"),
+                recoveryPageWithCursor("cursor-2"), ticketResponseWithCursor("cursor-2"),
+            ),
+        )
+        val captured = mutableListOf<String>()
+        val stream = client(
+            canonical(gateway),
+            socketFactory = SubscriptionSocketFactory { url ->
+                captured += url
+                flowOf(BlueCatbirdChatDefsSubscriptionMessage.Unexpected(
+                    kotlinx.serialization.json.Json.parseToJsonElement("{}"),
+                ))
+            },
+        )
+
+        stream.fetchTicket()
+        val reconnectTicket = stream.fetchTicket("cursor-2")
+        stream.subscribe(reconnectTicket).first()
+
+        assertEquals("cursor-2", reconnectTicket.cursor)
+        assertTrue(String(gateway.calls.last { it.nsid.endsWith("getSubscriptionTicket") }.body!!).contains("cursor-2"))
+        assertTrue(captured.single().contains("cursor=cursor-2"))
+    }
+
+    @Test
+    fun `stale ticket re-fetches a fresh inventory session`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+                ChatGatewayResponse(400, emptyMap(), """{"error":"InvalidTicket"}"""),
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+            ),
+        )
+        val stream = client(canonical(gateway))
+
+        stream.fetchTicket()
+        val retried = stream.fetchTicket()
+
+        assertEquals("ticket", retried.ticket)
+        assertEquals(9, gateway.calls.size)
+        assertEquals(
+            listOf(
+                "blue.catbird.chat.getConversations",
+                "blue.catbird.chat.getPendingWelcomes",
+                "blue.catbird.chat.getLeafRecoveryInbox",
+                "blue.catbird.chat.getSubscriptionTicket",
+                "blue.catbird.chat.getSubscriptionTicket",
+                "blue.catbird.chat.getConversations",
+                "blue.catbird.chat.getPendingWelcomes",
+                "blue.catbird.chat.getLeafRecoveryInbox",
+                "blue.catbird.chat.getSubscriptionTicket",
+            ),
+            gateway.calls.map { it.nsid },
+        )
+    }
+
 
     @Test
     fun `subscribe opens the direct delivery-service socket with ticket and cursor`() = runTest {
@@ -198,6 +259,19 @@ class CanonicalSubscriptionClientTest {
         assertNotNull(decoded)
         assertTrue(decoded is BlueCatbirdChatDefsSubscriptionMessage.Unexpected)
     }
+
+    private fun conversationsPageWithCursor(cursor: String) = ChatGatewayResponse(
+        200,
+        emptyMap(),
+        """{"items":[],"inventorySessionId":"session-2","snapshotEventCursor":"$cursor",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+    )
+
+    private fun welcomesPageWithCursor(cursor: String) = conversationsPageWithCursor(cursor)
+
+    private fun recoveryPageWithCursor(cursor: String) = conversationsPageWithCursor(cursor)
+
+    private fun ticketResponseWithCursor(cursor: String) = ticketResponse()
 
     private companion object {
         const val DEVICE_ID = "e9a27f41-d4a6-4507-8687-b921733ec41a"
