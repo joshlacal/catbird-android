@@ -702,11 +702,26 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearResetPending(conversationId: String) = runBlocking {
         assertNotMain()
-        // c7ed exposes only the payload-free clear callback. Clearing the
-        // durable reset tuple without the authoritative generation/target
-        // would violate the local CAS contract, so retain it until the typed
-        // adoption/completion adapter supplies those values.
-        Timber.w("clearResetPending($conversationId) deferred: typed reset completion required")
+        val tenantDid = requireTenantConversation(conversationId).first
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val current = requireTenantConversation(conversationId).second
+            val tuple = validateStoredResetTuple(current) ?: return@withLock
+            // c7ed's callback carries no tuple fields. Read the exact durable
+            // generation first, then use the tenant-scoped CAS delete query;
+            // this clears resetPending and every payload column atomically so
+            // restart cannot rehydrate a retired ResetPending authority.
+            val updated = conversationDao.clearResetPendingForDeleteForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedGeneration = tuple.second,
+            )
+            if (updated != 1) {
+                val reread = requireTenantConversation(conversationId).second
+                if (validateStoredResetTuple(reread) != null) {
+                    storageFailure("Reset authority changed during callback clear")
+                }
+            }
+        }
     }
 
     fun adoptResetPendingTarget(
