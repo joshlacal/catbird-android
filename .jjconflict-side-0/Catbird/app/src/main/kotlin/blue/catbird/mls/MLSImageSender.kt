@@ -3,11 +3,6 @@ package blue.catbird.mls
 import blue.catbird.data.local.db.dao.PendingMessageDao
 import blue.catbird.data.local.db.entity.PendingMessageEntity
 import blue.catbird.di.IoDispatcher
-import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.generated.blue
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatUploadBlobInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatUploadBlobParameters
-import blue.catbird.petrel.generated.uploadBlob
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -19,7 +14,7 @@ import javax.inject.Singleton
 @Singleton
 class MLSImageSender @Inject constructor(
     private val mlsClient: MLSClient,
-    private val atProtoClient: ATProtoClient,
+    private val blobUploader: CanonicalBlobUploader,
     private val pendingMessageDao: PendingMessageDao,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
@@ -41,15 +36,17 @@ class MLSImageSender @Inject constructor(
             MessageDigest.getInstance("SHA-256").digest(ciphertext)
         )
 
-        // 3. Upload encrypted blob via ATProto/XRPC
-        val input = BlueCatbirdMlsChatUploadBlobInput(data = ciphertext)
-        val params = BlueCatbirdMlsChatUploadBlobParameters(convoId = conversationId)
-        val response = atProtoClient.blue.catbird.mlsChat.uploadBlob(input, params)
-
-        val output = response.data ?: throw Exception(
-            "Failed to upload blob: HTTP ${response.responseCode} ${response.errorBody ?: ""}"
+        // 3. Upload through the canonical signed-request boundary. The current
+        // Rust callback has no canonical signing API, so its implementation is
+        // explicitly fail-closed rather than falling back to mlsChat.uploadBlob.
+        val blobId = blobUploader.upload(
+            CanonicalBlobUploadRequest(
+                conversationId = conversationId,
+                ciphertext = ciphertext,
+                ciphertextSha256Hex = sha256Hex,
+                ciphertextSize = ciphertext.size,
+            ),
         )
-        val blobId = output.blobId
 
         // 4. Build payload JSON matching verified wire contract
         val embedData = MLSImageEmbedData(
