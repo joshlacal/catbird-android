@@ -1,133 +1,116 @@
 #!/usr/bin/env python3
-"""Apply the bounded Android compatibility fix to generated Clean Chat bindings.
-
-The Rust generator owns the input.  This pass is deliberately fail-closed so a
-generator layout change cannot silently produce a partially patched ABI/API.
-"""
+"""Fail-closed compatibility pass for known generated Clean Chat blocks."""
 
 from pathlib import Path
+import os
 import sys
-
+import tempfile
 
 CLASS_HEAD = "sealed class CleanChatTransportFfiException: kotlin.Exception() {"
-CLASS_TAIL = "\n\n    companion object ErrorHandler"
+CLASS_TAIL = "\n\n    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CleanChatTransportFfiException> {"
 CONVERTER_HEAD = "public object FfiConverterTypeCleanChatTransportFfiError"
-CONVERTER_TAIL = "\npublic object "
-TOKEN_RAW = "`message`"
-TOKEN_PATCHED = "`errorMessage`"
+CONVERTER_TAIL = "\n\n\n\n/**\n * The kind of commit to stage."
+
+
+def _class_template(field: str) -> str:
+    return f'''sealed class CleanChatTransportFfiException: kotlin.Exception() {{
+    
+    class InvalidRequest(
+        
+        val `{field}`: kotlin.String
+        ) : CleanChatTransportFfiException() {{
+        override val message
+            get() = "message=${{ `{field}` }}"
+    }}
+    '''
+
+
+def _converter_template(field: str) -> str:
+    return f'''public object FfiConverterTypeCleanChatTransportFfiError : FfiConverterRustBuffer<CleanChatTransportFfiException> {{
+    override fun read(buf: ByteBuffer): CleanChatTransportFfiException {{
+        
+
+        return when(buf.getInt()) {{
+            1 -> CleanChatTransportFfiException.InvalidRequest(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }}
+    }}
+
+    override fun allocationSize(value: CleanChatTransportFfiException): ULong {{
+        return when(value) {{
+            is CleanChatTransportFfiException.InvalidRequest -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`{field}`)
+            )
+        }}
+    }}
+
+    override fun write(value: CleanChatTransportFfiException, buf: ByteBuffer) {{
+        when(value) {{
+            is CleanChatTransportFfiException.InvalidRequest -> {{
+                buf.putInt(1)
+                FfiConverterString.write(value.`{field}`, buf)
+                Unit
+            }}
+        }}.let {{ /* this makes the `when` an expression, which ensures it is exhaustive */ }}
+    }}
+
+}}'''
 
 
 def _one_block(text: str, head: str, tail: str, label: str) -> tuple[int, int, str]:
-    if text.count(head) != 1:
-        raise ValueError(f"expected exactly one {label} marker")
+    if text.count(head) != 1 or text.count(tail) != 1:
+        raise ValueError(f"expected exactly one {label} block and delimiters")
     start = text.index(head)
-    try:
-        end = text.index(tail, start)
-    except ValueError as exc:
-        raise ValueError(f"missing {label} tail marker") from exc
+    end = text.index(tail, start)
     if end <= start:
-        raise ValueError(f"invalid {label} marker ordering")
+        raise ValueError(f"invalid {label} delimiter ordering")
     return start, end, text[start:end]
 
 
-def _validate_raw_class(block: str) -> None:
-    if block.count(TOKEN_RAW) != 2 or block.count(TOKEN_PATCHED) != 0:
-        raise ValueError("unexpected raw CleanChat exception token counts")
-    expected = (
-        "val `message`: kotlin.String",
-        "override val message",
-        'get() = "message=${ `message` }"',
-    )
-    if any(fragment not in block for fragment in expected):
-        raise ValueError("unknown raw CleanChat exception layout")
-
-
-def _validate_patched_class(block: str) -> None:
-    if block.count(TOKEN_RAW) != 0 or block.count(TOKEN_PATCHED) != 2:
-        raise ValueError("unexpected patched CleanChat exception token counts")
-    expected = (
-        "val `errorMessage`: kotlin.String",
-        "override val message",
-        'get() = "message=${ `errorMessage` }"',
-    )
-    if any(fragment not in block for fragment in expected):
-        raise ValueError("unknown patched CleanChat exception layout")
-
-
-def _validate_raw_converter(block: str) -> None:
-    if block.count(TOKEN_RAW) != 2 or block.count(TOKEN_PATCHED) != 0:
-        raise ValueError("unexpected raw CleanChat converter token counts")
-    expected = (
-        "FfiConverterString.allocationSize(value.`message`)",
-        "FfiConverterString.write(value.`message`, buf)",
-    )
-    if any(fragment not in block for fragment in expected):
-        raise ValueError("unknown raw CleanChat converter layout")
-
-
-def _validate_patched_converter(block: str) -> None:
-    if block.count(TOKEN_RAW) != 0 or block.count(TOKEN_PATCHED) != 2:
-        raise ValueError("unexpected patched CleanChat converter token counts")
-    expected = (
-        "FfiConverterString.allocationSize(value.`errorMessage`)",
-        "FfiConverterString.write(value.`errorMessage`, buf)",
-    )
-    if any(fragment not in block for fragment in expected):
-        raise ValueError("unknown patched CleanChat converter layout")
-
-
 def patch_text(text: str) -> str:
-    class_start, class_end, class_block = _one_block(
-        text, CLASS_HEAD, CLASS_TAIL, "CleanChat exception"
-    )
-    converter_start, converter_end, converter_block = _one_block(
-        text, CONVERTER_HEAD, CONVERTER_TAIL, "CleanChat converter"
-    )
-
-    class_raw = class_block.count(TOKEN_RAW) == 2 and class_block.count(TOKEN_PATCHED) == 0
-    class_patched = class_block.count(TOKEN_RAW) == 0 and class_block.count(TOKEN_PATCHED) == 2
-    converter_raw = converter_block.count(TOKEN_RAW) == 2 and converter_block.count(TOKEN_PATCHED) == 0
-    converter_patched = converter_block.count(TOKEN_RAW) == 0 and converter_block.count(TOKEN_PATCHED) == 2
-
-    if class_raw:
-        _validate_raw_class(class_block)
-    elif class_patched:
-        _validate_patched_class(class_block)
-    else:
-        raise ValueError("mixed, partial, or unknown CleanChat exception layout")
-
-    if converter_raw:
-        _validate_raw_converter(converter_block)
-    elif converter_patched:
-        _validate_patched_converter(converter_block)
-    else:
-        raise ValueError("mixed, partial, or unknown CleanChat converter layout")
-
-    if class_patched and converter_patched:
+    class_start, class_end, class_block = _one_block(text, CLASS_HEAD, CLASS_TAIL, "CleanChat exception")
+    converter_start, converter_end, converter_block = _one_block(text, CONVERTER_HEAD, CONVERTER_TAIL, "CleanChat converter")
+    raw_class, patched_class = _class_template("message"), _class_template("errorMessage")
+    raw_converter, patched_converter = _converter_template("message"), _converter_template("errorMessage")
+    if class_block == patched_class and converter_block == patched_converter:
         return text
+    if class_block != raw_class or converter_block != raw_converter:
+        raise ValueError("unknown, partial, mixed, or reordered CleanChat layout")
+    return text[:class_start] + patched_class + text[class_end:converter_start] + patched_converter + text[converter_end:]
 
-    if not (class_raw and converter_raw):
-        raise ValueError("refusing mixed raw/patched CleanChat blocks")
 
-    patched_class = class_block.replace(TOKEN_RAW, TOKEN_PATCHED)
-    patched_converter = converter_block.replace(TOKEN_RAW, TOKEN_PATCHED)
-    return (
-        text[:class_start]
-        + patched_class
-        + text[class_end:converter_start]
-        + patched_converter
-        + text[converter_end:]
-    )
+def _write_atomically(path: Path, data: bytes) -> None:
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(name, path)
+    except BaseException:
+        try:
+            os.unlink(name)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit(f"usage: {sys.argv[0]} GENERATED_KOTLIN")
     path = Path(sys.argv[1])
-    original = path.read_text()
-    updated = patch_text(original)
-    if updated != original:
-        path.write_text(updated)
+    original = path.read_bytes()
+    try:
+        updated_bytes = patch_text(original.decode("utf-8")).encode("utf-8")
+    except (UnicodeDecodeError, ValueError) as exc:
+        print(f"patch-clean-chat-bindings: refusing input: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    if updated_bytes != original:
+        _write_atomically(path, updated_bytes)
 
 
 if __name__ == "__main__":
