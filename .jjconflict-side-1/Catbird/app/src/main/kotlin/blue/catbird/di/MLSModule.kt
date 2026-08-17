@@ -22,6 +22,7 @@ import blue.catbird.feature.settings.DeviceManagementGateway
 import blue.catbird.feature.settings.MlsDeviceManagementGateway
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.mls.chatv2.CanonicalChatClient
+import blue.catbird.mls.chatv2.CanonicalSignedRequestPreparer
 import blue.catbird.mls.chatv2.ChatDeviceIdentityStore
 import blue.catbird.mls.chatv2.ChatDeviceSession
 import blue.catbird.mls.chatv2.ChatGatewayClient
@@ -90,9 +91,18 @@ object MLSModule {
     fun provideChatDeviceIdentityStore(
         credentialStore: MLSCredentialStore,
     ): ChatDeviceIdentityStore = object : ChatDeviceIdentityStore {
-        override fun deviceIdFor(did: String): String? = credentialStore.getDeviceUuid(did)
+        override fun deviceIdFor(did: String): String? =
+            credentialStore.getServerDeviceId(did) ?: credentialStore.getDeviceUuid(did)
         override fun saveDeviceId(did: String, deviceId: String) {
+            // This is only the local fallback identity used before server
+            // enrollment. Mutations select getServerDeviceId through their
+            // binding snapshot and never authorize with this value.
             credentialStore.storeDeviceUuid(did, deviceId)
+        }
+        override fun observedJktFor(did: String): String? =
+            credentialStore.getDeviceAuthBinding(did)?.dpopJkt
+        override fun saveObservedJkt(did: String, jkt: String) {
+            credentialStore.saveObservedDeviceAuthJkt(did, jkt)
         }
     }
 
@@ -147,7 +157,13 @@ object MLSModule {
     @Singleton
     fun provideCanonicalChatClient(
         session: ChatDeviceSession,
-    ): CanonicalChatClient = CanonicalChatClient(session)
+        mlsClient: MLSClient,
+    ): CanonicalChatClient = CanonicalChatClient(
+        session = session,
+        signedRequestPreparer = CanonicalSignedRequestPreparer { binding, operation, bodyJson ->
+            mlsClient.getOrchestrator().prepareCleanChatSignedRequest(binding, operation, bodyJson)
+        },
+    )
 
     @Provides
     @Singleton
@@ -161,6 +177,7 @@ object MLSModule {
         gateway = gateway,
         gate = gate,
         serverEnrollmentEvidence = { did -> credentialStore.getDeviceAuthBinding(did) },
+        authGenerationFor = { did -> credentialStore.deviceAuthGeneration(did) },
     )
 
     @Provides
