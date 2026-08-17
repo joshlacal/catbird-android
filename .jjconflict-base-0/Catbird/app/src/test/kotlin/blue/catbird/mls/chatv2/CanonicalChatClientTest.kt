@@ -108,12 +108,14 @@ class CanonicalChatClientTest {
                 DeviceAuthBindingStatus(serverDeviceId, 1, "2026-08-16T00:00:00Z")
             },
         )
+        val request1 = session.beginRequest(did)
         session.observe(
             ChatGatewayResponse(
                 status = 200,
                 headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
                 body = "{}",
-            )
+            ),
+            request1,
         )
 
         CanonicalChatClient(session).call(
@@ -147,12 +149,14 @@ class CanonicalChatClientTest {
             },
             authGenerationFor = { 7L },
         )
+        val request2 = session.beginRequest(did)
         session.observe(
             ChatGatewayResponse(
                 status = 200,
                 headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
                 body = "{}",
-            )
+            ),
+            request2,
         )
 
         CanonicalChatClient(session, preparer).callSigned(

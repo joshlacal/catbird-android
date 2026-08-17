@@ -172,12 +172,18 @@ object MLSModule {
         gateway: ChatGatewayClient,
         gate: CleanChatGate,
         credentialStore: MLSCredentialStore,
+        sessionManager: SessionManager,
     ): ChatDeviceSession = ChatDeviceSession(
         identityStore = identityStore,
         gateway = gateway,
         gate = gate,
         serverEnrollmentEvidence = { did -> credentialStore.getDeviceAuthBinding(did) },
         authGenerationFor = { did -> credentialStore.deviceAuthGeneration(did) },
+        sessionRevisionFor = { did ->
+            sessionManager.getSession()
+                ?.takeIf { it.did == did }
+                ?.let { "${it.did}:${it.gatewaySessionId.orEmpty()}" }
+        },
     )
 
     @Provides
