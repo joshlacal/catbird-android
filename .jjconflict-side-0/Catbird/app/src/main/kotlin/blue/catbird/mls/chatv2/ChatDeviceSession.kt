@@ -1,5 +1,7 @@
 package blue.catbird.mls.chatv2
 
+import blue.catbird.mls.CanonicalChatBindingUnavailableException
+import blue.catbird.mls.CleanChatSigningContextFfi
 import blue.catbird.mls.DeviceAuthBindingStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -19,6 +21,7 @@ class ChatDeviceSession(
     private val gateway: ChatGatewayClient,
     private val gate: CleanChatGate,
     private val serverEnrollmentEvidence: (String) -> DeviceAuthBindingStatus? = { null },
+    private val authGenerationFor: (String) -> Long? = { null },
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -41,14 +44,34 @@ class ChatDeviceSession(
         return CanonicalUuid.generate().also { identityStore.saveDeviceId(did, it) }
     }
 
-    /** Headers every proxied chat request must carry, on top of the nest session. */
-    fun requestHeaders(did: String): Map<String, String> =
-        mapOf(ChatWireContract.DEVICE_ID_HEADER to deviceId(did))
+    /**
+     * Headers every proxied chat request must carry, on top of the nest session.
+     *
+     * Reads and bootstrap calls may use the locally persisted identity while the
+     * server authority is being established. A mutation must carry the exact
+     * server-issued device id from the enrollment snapshot; the local UUID is
+     * never an authorization claim.
+     */
+    fun requestHeaders(did: String, forMutation: Boolean = false): Map<String, String> {
+        activeDid = did
+        val id = if (forMutation) {
+            serverEnrollmentEvidence(did)
+                ?.deviceId
+                ?.takeIf { it.isNotBlank() }
+                ?: throw CanonicalChatBindingUnavailableException("deviceId")
+        } else {
+            deviceId(did)
+        }
+        return mapOf(ChatWireContract.DEVICE_ID_HEADER to id)
+    }
 
     /** Execute a request after a caller has validated its canonical route. */
     internal suspend fun callGateway(request: ChatGatewayRequest): ChatGatewayResponse =
         gateway.call(request)
     internal fun isSendAllowed(did: String): Boolean {
+        if (lastObservedJkt == null) {
+            lastObservedJkt = identityStore.observedJktFor(did)
+        }
         val evidence = serverEnrollmentEvidence(did)
         if (evidence == null) {
             // No server-enrollment evidence: the locally minted/persisted UUID
@@ -58,6 +81,22 @@ class ChatDeviceSession(
         }
         gate.authorizeFromDeviceBinding(evidence.deviceId, lastObservedJkt)
         return gate.isSendAllowed()
+    }
+
+    /** Return the authenticated server binding used by the signed FFI call. */
+    internal fun signingContext(did: String): CleanChatSigningContextFfi {
+        val evidence = serverEnrollmentEvidence(did)
+            ?: throw CanonicalChatBindingUnavailableException("deviceBinding")
+        val jkt = lastObservedJkt?.takeIf { it.isNotBlank() }
+            ?: throw CanonicalChatBindingUnavailableException("dpopJkt")
+        val generation = authGenerationFor(did)?.takeIf { it > 0L }
+            ?: throw CanonicalChatBindingUnavailableException("authGeneration")
+        return CleanChatSigningContextFfi(
+            actorDid = did,
+            deviceId = evidence.deviceId,
+            dpopJkt = jkt,
+            authGeneration = generation,
+        )
     }
 
     internal fun capability(): CleanChatCapability = gate.capability()
@@ -89,6 +128,7 @@ class ChatDeviceSession(
      * reaches the delivery service.
      */
     suspend fun preflight(did: String, slot: ChatRoute.KeySlot): DeviceKeyPreflightResult {
+        activeDid = did
         val nsid = when (slot) {
             ChatRoute.KeySlot.ACTIVE -> "${ChatWireContract.NSID_PREFIX}.enrollDevice"
             ChatRoute.KeySlot.ROTATION -> "${ChatWireContract.NSID_PREFIX}.rebindDeviceAuthentication"
@@ -115,9 +155,15 @@ class ChatDeviceSession(
      * capability-relevant failure close the gate.
      */
     fun observe(response: ChatGatewayResponse) {
-        response.headers[ChatWireContract.DPOP_JKT_HEADER]?.let { lastObservedJkt = it }
+        response.headers[ChatWireContract.DPOP_JKT_HEADER]?.let {
+            lastObservedJkt = it
+            activeDid?.let { did -> identityStore.saveObservedJkt(did, it) }
+        }
         response.protocolError()?.let(gate::observe)
     }
+
+    @Volatile
+    private var activeDid: String? = null
 
     private fun parsePreflight(body: String, slot: ChatRoute.KeySlot): DeviceKeyPreflightResult {
         val field = when (slot) {
@@ -151,6 +197,12 @@ data class DeviceKeyPreflightResult(
 interface ChatDeviceIdentityStore {
     fun deviceIdFor(did: String): String?
     fun saveDeviceId(did: String, deviceId: String)
+
+    /** Persisted only as non-secret binding metadata; implementations may omit it. */
+    fun observedJktFor(did: String): String? = null
+
+    /** Persisted only as non-secret binding metadata; implementations may omit it. */
+    fun saveObservedJkt(did: String, jkt: String) = Unit
 }
 
 data class ChatGatewayRequest(

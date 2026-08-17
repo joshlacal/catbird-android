@@ -21,6 +21,8 @@ data class DeviceAuthBindingStatus(
     val deviceId: String,
     val bindingVersion: Int,
     val boundAt: String,
+    /** DPoP JKT observed from the authenticated gateway binding, when known. */
+    val dpopJkt: String? = null,
 )
 
 internal class BeginBinding(

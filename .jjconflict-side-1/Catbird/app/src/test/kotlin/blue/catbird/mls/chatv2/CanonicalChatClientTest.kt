@@ -1,6 +1,8 @@
 package blue.catbird.mls.chatv2
 
 import blue.catbird.mls.CanonicalChatBindingUnavailableException
+import blue.catbird.mls.CleanChatOperationFfi
+import blue.catbird.mls.CleanChatPreparedRequestFfi
 import blue.catbird.mls.DeviceAuthBindingStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -26,6 +28,26 @@ class CanonicalChatClientTest {
         override suspend fun call(request: ChatGatewayRequest): ChatGatewayResponse {
             calls += request
             return response
+        }
+    }
+
+    private class FakePreparer : CanonicalSignedRequestPreparer {
+        val bindings = mutableListOf<blue.catbird.mls.CleanChatSigningContextFfi>()
+
+        override fun prepare(
+            binding: blue.catbird.mls.CleanChatSigningContextFfi,
+            operation: CleanChatOperationFfi,
+            bodyJson: ByteArray,
+        ): CleanChatPreparedRequestFfi {
+            bindings += binding
+            return CleanChatPreparedRequestFfi(
+                operation = operation,
+                method = "POST",
+                path = "/xrpc/blue.catbird.chat.sendMessage",
+                authorization = null,
+                dpop = null,
+                body = "{\"signedRequest\":{}}".encodeToByteArray(),
+            )
         }
     }
 
@@ -68,6 +90,86 @@ class CanonicalChatClientTest {
             deviceId,
             gateway.calls.single().headers[ChatWireContract.DEVICE_ID_HEADER],
         )
+    }
+
+    @Test
+    fun `canonical writes carry the server enrolled device id, never the local identity`() = runBlocking {
+        val localDeviceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        val serverDeviceId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        val gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}"))
+        val session = ChatDeviceSession(
+            identityStore = object : ChatDeviceIdentityStore {
+                override fun deviceIdFor(did: String): String = localDeviceId
+                override fun saveDeviceId(did: String, deviceId: String) = Unit
+            },
+            gateway = gateway,
+            gate = CleanChatGate(),
+            serverEnrollmentEvidence = {
+                DeviceAuthBindingStatus(serverDeviceId, 1, "2026-08-16T00:00:00Z")
+            },
+        )
+        session.observe(
+            ChatGatewayResponse(
+                status = 200,
+                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                body = "{}",
+            )
+        )
+
+        CanonicalChatClient(session).call(
+            did = did,
+            nsid = "blue.catbird.chat.sendMessage",
+            method = "POST",
+            body = "{}".encodeToByteArray(),
+        )
+
+        assertEquals(
+            serverDeviceId,
+            gateway.calls.single().headers[ChatWireContract.DEVICE_ID_HEADER],
+        )
+    }
+
+    @Test
+    fun `signed send uses the FFI binding snapshot and prepared wire body`() = runBlocking {
+        val localDeviceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        val serverDeviceId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        val gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}"))
+        val preparer = FakePreparer()
+        val session = ChatDeviceSession(
+            identityStore = object : ChatDeviceIdentityStore {
+                override fun deviceIdFor(did: String): String = localDeviceId
+                override fun saveDeviceId(did: String, deviceId: String) = Unit
+            },
+            gateway = gateway,
+            gate = CleanChatGate(),
+            serverEnrollmentEvidence = {
+                DeviceAuthBindingStatus(serverDeviceId, 1, "2026-08-16T00:00:00Z")
+            },
+            authGenerationFor = { 7L },
+        )
+        session.observe(
+            ChatGatewayResponse(
+                status = 200,
+                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                body = "{}",
+            )
+        )
+
+        CanonicalChatClient(session, preparer).callSigned(
+            did = did,
+            nsid = "blue.catbird.chat.sendMessage",
+            operation = CleanChatOperationFfi.SEND_MESSAGE,
+            bodyJson = "{\"actorDid\":\"$did\"}".encodeToByteArray(),
+        )
+
+        assertEquals(serverDeviceId, preparer.bindings.single().deviceId)
+        assertEquals("thumb-abc", preparer.bindings.single().dpopJkt)
+        assertEquals(7L, preparer.bindings.single().authGeneration)
+        assertEquals(
+            "{\"signedRequest\":{}}",
+            gateway.calls.single().body?.decodeToString(),
+        )
+        assertEquals(serverDeviceId, gateway.calls.single().headers[ChatWireContract.DEVICE_ID_HEADER])
     }
 
     @Test

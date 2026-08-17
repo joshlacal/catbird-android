@@ -1728,7 +1728,13 @@ class MLSPlatformLayer @Inject constructor(
             )
         }
         credentialStore.storeDeviceUuid(userDid, deviceUuid)
+        credentialStore.storeServerDeviceId(userDid, output.deviceId)
         credentialStore.storeMlsDid(userDid, output.mlsDid)
+        // registerDevice receives the public half used by the server. The
+        // orchestrator subsequently stores its full private key blob through
+        // storeSigningKey; keep this copy separate for the non-exporting
+        // clean-chat signer and derive its keyId from exactly these bytes.
+        credentialStore.storeSigningPublicKey(userDid, signatureKey)
         credentialStore.storeSigningKey(userDid, signatureKey)
         FfiDeviceInfo(
             deviceId = output.deviceId,
@@ -2281,6 +2287,31 @@ class MLSPlatformLayer @Inject constructor(
     override fun getSigningKey(userDid: String): ByteArray? {
         assertNotMain()
         return credentialStore.getSigningKey(userDid)
+    }
+
+    /**
+     * Sign the exact transcript while the initialized Rust MLS context retains
+     * the private key. Only public/signature/binding metadata crosses FFI;
+     * serialized key material is never returned from this callback.
+     */
+    override fun signCleanChatTranscript(
+        userDid: String,
+        transcript: ByteArray,
+        keyId: String,
+    ): CleanChatSigningAuthorityFfi? {
+        assertNotMain()
+        return buildCleanChatSigningAuthority(
+            authenticatedDid = sessionManager.getSession()?.did,
+            userDid = userDid,
+            transcript = transcript,
+            keyId = keyId,
+            binding = credentialStore.getDeviceAuthBinding(userDid),
+            authGeneration = credentialStore.deviceAuthGeneration(userDid),
+            publicKey = credentialStore.getSigningPublicKey(userDid),
+            sign = { did, bytes ->
+                mlsClientProvider.get().getContext().signWithIdentityKey(did, bytes)
+            },
+        )
     }
 
     override fun deleteSigningKey(userDid: String) {
