@@ -1,5 +1,6 @@
 package blue.catbird.mls.chatv2
 
+import blue.catbird.mls.DeviceAuthBindingStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,7 +18,7 @@ class ChatDeviceSession(
     private val identityStore: ChatDeviceIdentityStore,
     private val gateway: ChatGatewayClient,
     private val gate: CleanChatGate,
-    private val deviceBindingAuthority: (String) -> String? = { null },
+    private val serverEnrollmentEvidence: (String) -> DeviceAuthBindingStatus? = { null },
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -48,7 +49,14 @@ class ChatDeviceSession(
     internal suspend fun callGateway(request: ChatGatewayRequest): ChatGatewayResponse =
         gateway.call(request)
     internal fun isSendAllowed(did: String): Boolean {
-        gate.authorizeFromDeviceBinding(deviceBindingAuthority(did))
+        val evidence = serverEnrollmentEvidence(did)
+        if (evidence == null) {
+            // No server-enrollment evidence: the locally minted/persisted UUID
+            // is not authority. Keep the gate closed for mutations.
+            gate.block(BlockReason.DEVICE_NOT_ENROLLED)
+            return false
+        }
+        gate.authorizeFromDeviceBinding(evidence.deviceId, lastObservedJkt)
         return gate.isSendAllowed()
     }
 
