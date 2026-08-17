@@ -1,7 +1,9 @@
 package blue.catbird.mls.chatv2
 
+import blue.catbird.mls.DeviceAuthBindingStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,7 +36,8 @@ class ChatDeviceSessionTest {
         store: ChatDeviceIdentityStore = FakeStore(),
         gateway: ChatGatewayClient = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
         gate: CleanChatGate = CleanChatGate(),
-    ) = ChatDeviceSession(store, gateway, gate)
+        evidence: (String) -> DeviceAuthBindingStatus? = { null },
+    ) = ChatDeviceSession(store, gateway, gate, evidence)
 
     @Test
     fun `a device id is minted once and then reused`() {
@@ -172,11 +175,70 @@ class ChatDeviceSessionTest {
             identityStore = FakeStore(),
             gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
             gate = gate,
-            deviceBindingAuthority = { DEVICE_ID },
+            serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
+        )
+
+        // Enrollment evidence alone is not enough: the signer thumbprint must
+        // have been observed on a real proxied response.
+        assertFalse(session.isSendAllowed(did))
+        assertFalse(gate.isCapable())
+
+        // A preflight (or any proxied call) echoes the JKT nest signs with.
+        session.observe(
+            ChatGatewayResponse(
+                status = 200,
+                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                body = "{}",
+            )
         )
 
         assertTrue(session.isSendAllowed(did))
         assertEquals(CleanChatCapability.Capable(DEVICE_ID), gate.capability())
+    }
+
+    @Test
+    fun `a locally minted uuid without server enrollment evidence stays fail closed`() {
+        val gate = CleanChatGate()
+        val session = ChatDeviceSession(
+            identityStore = FakeStore(),
+            gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+            gate = gate,
+            serverEnrollmentEvidence = { null },
+        )
+
+        assertFalse(session.isSendAllowed(did))
+        assertEquals(
+            CleanChatCapability.Blocked(BlockReason.DEVICE_NOT_ENROLLED),
+            gate.capability(),
+        )
+    }
+
+    @Test
+    fun `enrollment evidence for a different device cannot open the gate`() {
+        val gate = CleanChatGate()
+        val session = ChatDeviceSession(
+            identityStore = FakeStore(),
+            gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+            gate = gate,
+            serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
+        )
+        session.observe(
+            ChatGatewayResponse(
+                status = 200,
+                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                body = "{}",
+            )
+        )
+
+        // The gate is bound to the enrolled device; a different device id
+        // cannot re-open it.
+        val other = ChatDeviceSession(
+            identityStore = FakeStore(),
+            gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+            gate = gate,
+            serverEnrollmentEvidence = { DeviceAuthBindingStatus("11111111-1111-4111-8111-111111111111", 1, "2026-08-16T00:00:00Z") },
+        )
+        assertFalse(other.isSendAllowed(did))
     }
 
 }
