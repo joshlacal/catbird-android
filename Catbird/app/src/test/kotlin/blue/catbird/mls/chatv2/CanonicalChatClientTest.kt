@@ -1,5 +1,7 @@
 package blue.catbird.mls.chatv2
 
+import blue.catbird.mls.CanonicalChatBindingUnavailableException
+import blue.catbird.mls.DeviceAuthBindingStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,8 +31,25 @@ class CanonicalChatClientTest {
 
     private fun client(
         gateway: FakeGateway,
-        gate: CleanChatGate = CleanChatGate().apply { markCapable(deviceId) },
-    ): CanonicalChatClient = CanonicalChatClient(ChatDeviceSession(FakeStore(), gateway, gate))
+        gate: CleanChatGate = CleanChatGate(),
+    ): CanonicalChatClient {
+        val session = ChatDeviceSession(
+            FakeStore(),
+            gateway,
+            gate,
+            serverEnrollmentEvidence = { DeviceAuthBindingStatus(deviceId, 1, "2026-08-16T00:00:00Z") },
+        )
+        // A real proxied response echoes the signer thumbprint; without it the
+        // gate stays closed even with enrollment evidence.
+        session.observe(
+            ChatGatewayResponse(
+                status = 200,
+                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                body = "{}",
+            )
+        )
+        return CanonicalChatClient(session)
+    }
 
     @Test
     fun `canonical calls use the canonical NSID and device binding`() = runBlocking {
@@ -79,9 +98,17 @@ class CanonicalChatClientTest {
     fun `a blocked capability prevents canonical writes and leaves state unchanged`() = runBlocking {
         val gate = CleanChatGate()
         val gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}"))
+        // Enrollment evidence exists but no signer thumbprint has been observed
+        // on a real proxied response, so the gate stays closed.
+        val session = ChatDeviceSession(
+            FakeStore(),
+            gateway,
+            gate,
+            serverEnrollmentEvidence = { DeviceAuthBindingStatus(deviceId, 1, "2026-08-16T00:00:00Z") },
+        )
 
         val thrown = runCatching {
-            client(gateway, gate).call(
+            CanonicalChatClient(session).call(
                 did = did,
                 nsid = "blue.catbird.chat.sendMessage",
                 method = "POST",
@@ -89,7 +116,7 @@ class CanonicalChatClientTest {
             )
         }.exceptionOrNull()
 
-        assertTrue(thrown is CanonicalChatCapabilityException)
+        assertTrue(thrown is CanonicalChatBindingUnavailableException)
         assertFalse(gate.isSendAllowed())
         assertEquals(0, gateway.calls.size)
     }
