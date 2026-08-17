@@ -6,6 +6,8 @@ import blue.catbird.mls.DeviceAuthBindingStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The client's half of the ordinary clean-chat call path.
@@ -22,15 +24,16 @@ class ChatDeviceSession(
     private val gate: CleanChatGate,
     private val serverEnrollmentEvidence: (String) -> DeviceAuthBindingStatus? = { null },
     private val authGenerationFor: (String) -> Long? = { null },
+    private val sessionRevisionFor: (String) -> String? = { it },
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val requestIds = AtomicLong(0L)
+    private val requests = ConcurrentHashMap<Long, ChatRequestContext>()
+    private val observedJkts = ConcurrentHashMap<String, String>()
 
-    @Volatile
-    private var lastObservedJkt: String? = null
-
-    /** The thumbprint nest most recently reported signing with, if any call has run. */
-    fun lastObservedJkt(): String? = lastObservedJkt
+    /** The thumbprint observed for this DID, never from another request/account. */
+    fun lastObservedJkt(did: String): String? = observedJktFor(did)
 
     /**
      * This DID's device identity, minting and persisting one on first use.
@@ -52,8 +55,9 @@ class ChatDeviceSession(
      * server-issued device id from the enrollment snapshot; the local UUID is
      * never an authorization claim.
      */
-    fun requestHeaders(did: String, forMutation: Boolean = false): Map<String, String> {
-        activeDid = did
+    internal fun beginRequest(did: String, forMutation: Boolean = false): ChatRequestContext {
+        val sessionRevision = sessionRevisionFor(did)
+            ?: throw CanonicalChatBindingUnavailableException("sessionRevision")
         val id = if (forMutation) {
             serverEnrollmentEvidence(did)
                 ?.deviceId
@@ -62,16 +66,22 @@ class ChatDeviceSession(
         } else {
             deviceId(did)
         }
-        return mapOf(ChatWireContract.DEVICE_ID_HEADER to id)
+        return ChatRequestContext(
+            did = did,
+            sessionRevision = sessionRevision,
+            requestId = requestIds.incrementAndGet(),
+            headers = mapOf(ChatWireContract.DEVICE_ID_HEADER to id),
+        ).also { requests[it.requestId] = it }
     }
+
+    /** Compatibility view for callers that only need headers; response paths use the context. */
+    fun requestHeaders(did: String, forMutation: Boolean = false): Map<String, String> =
+        beginRequest(did, forMutation).headers
 
     /** Execute a request after a caller has validated its canonical route. */
     internal suspend fun callGateway(request: ChatGatewayRequest): ChatGatewayResponse =
         gateway.call(request)
     internal fun isSendAllowed(did: String): Boolean {
-        if (lastObservedJkt == null) {
-            lastObservedJkt = identityStore.observedJktFor(did)
-        }
         val evidence = serverEnrollmentEvidence(did)
         if (evidence == null) {
             // No server-enrollment evidence: the locally minted/persisted UUID
@@ -79,7 +89,7 @@ class ChatDeviceSession(
             gate.block(BlockReason.DEVICE_NOT_ENROLLED)
             return false
         }
-        gate.authorizeFromDeviceBinding(evidence.deviceId, lastObservedJkt)
+        gate.authorizeFromDeviceBinding(evidence.deviceId, observedJktFor(did))
         return gate.isSendAllowed()
     }
 
@@ -87,7 +97,7 @@ class ChatDeviceSession(
     internal fun signingContext(did: String): CleanChatSigningContextFfi {
         val evidence = serverEnrollmentEvidence(did)
             ?: throw CanonicalChatBindingUnavailableException("deviceBinding")
-        val jkt = lastObservedJkt?.takeIf { it.isNotBlank() }
+        val jkt = observedJktFor(did)?.takeIf { it.isNotBlank() }
             ?: throw CanonicalChatBindingUnavailableException("dpopJkt")
         val generation = authGenerationFor(did)?.takeIf { it > 0L }
             ?: throw CanonicalChatBindingUnavailableException("authGeneration")
@@ -128,20 +138,20 @@ class ChatDeviceSession(
      * reaches the delivery service.
      */
     suspend fun preflight(did: String, slot: ChatRoute.KeySlot): DeviceKeyPreflightResult {
-        activeDid = did
         val nsid = when (slot) {
             ChatRoute.KeySlot.ACTIVE -> "${ChatWireContract.NSID_PREFIX}.enrollDevice"
             ChatRoute.KeySlot.ROTATION -> "${ChatWireContract.NSID_PREFIX}.rebindDeviceAuthentication"
         }
+        val request = beginRequest(did)
         val response = gateway.call(
             ChatGatewayRequest(
                 nsid = nsid,
                 method = "GET",
-                headers = requestHeaders(did),
+                headers = request.headers,
                 body = null,
             )
         )
-        observe(response)
+        observe(response, request)
         if (response.status != 200) {
             throw ChatGatewayException(
                 response.protocolError() ?: ChatProtocolError.Other("HTTP${response.status}", null)
@@ -154,16 +164,28 @@ class ChatDeviceSession(
      * Fold a response into local state: capture the echoed thumbprint, and let a
      * capability-relevant failure close the gate.
      */
-    fun observe(response: ChatGatewayResponse) {
+    internal fun observe(response: ChatGatewayResponse, request: ChatRequestContext) {
+        val issued = requests.remove(request.requestId)
+        if (issued != request) {
+            throw CanonicalChatBindingUnavailableException("requestIdentity")
+        }
+        if (sessionRevisionFor(request.did) != request.sessionRevision) {
+            throw CanonicalChatBindingUnavailableException("sessionRevision")
+        }
         response.headers[ChatWireContract.DPOP_JKT_HEADER]?.let {
-            lastObservedJkt = it
-            activeDid?.let { did -> identityStore.saveObservedJkt(did, it) }
+            observedJkts[request.did] = it
+            identityStore.saveObservedJkt(request.did, it)
         }
         response.protocolError()?.let(gate::observe)
     }
 
-    @Volatile
-    private var activeDid: String? = null
+    /** Error-only compatibility hook; JKT-bearing responses require request identity. */
+    fun observe(response: ChatGatewayResponse) {
+        response.protocolError()?.let(gate::observe)
+    }
+
+    private fun observedJktFor(did: String): String? =
+        observedJkts[did] ?: identityStore.observedJktFor(did)?.also { observedJkts[did] = it }
 
     private fun parsePreflight(body: String, slot: ChatRoute.KeySlot): DeviceKeyPreflightResult {
         val field = when (slot) {
@@ -184,6 +206,13 @@ class ChatDeviceSession(
         )
     }
 }
+
+internal data class ChatRequestContext(
+    val did: String,
+    val sessionRevision: String,
+    val requestId: Long,
+    val headers: Map<String, String>,
+)
 
 /** The thumbprint a signed enrollment or rebind body must name. */
 data class DeviceKeyPreflightResult(

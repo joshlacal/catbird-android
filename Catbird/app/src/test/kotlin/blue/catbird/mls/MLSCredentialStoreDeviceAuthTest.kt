@@ -1,8 +1,14 @@
 package blue.catbird.mls
 
 import android.app.Application
+import blue.catbird.mls.chatv2.ChatDeviceIdentityStore
+import blue.catbird.mls.chatv2.ChatDeviceSession
+import blue.catbird.mls.chatv2.ChatGatewayClient
+import blue.catbird.mls.chatv2.ChatGatewayResponse
+import blue.catbird.mls.chatv2.CleanChatGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,6 +60,69 @@ class MLSCredentialStoreDeviceAuthTest {
         assertEquals(DEVICE_ID, store.getServerDeviceId(USER_DID))
         assertEquals(publicKey.toList(), store.getSigningPublicKey(USER_DID)?.toList())
         assertEquals(durableKey.toList(), store.getSigningKey(USER_DID)?.toList())
+    }
+
+    @Test
+    fun `orchestrator callback routes the server minted id without touching the local uuid`() {
+        val store = testStore()
+        store.storeDeviceUuid(USER_DID, LOCAL_DEVICE_ID)
+
+        // The Rust orchestrator's store_device_uuid callback delivers the
+        // server-minted id (the delivery service mints its own id and ignores
+        // the client-supplied UUID). It must land in the server slot even when
+        // that slot is not yet populated; the local UUID is what listDevices
+        // records are matched against and must survive.
+        store.storeOrchestratorDeviceId(USER_DID, DEVICE_ID)
+
+        assertEquals(LOCAL_DEVICE_ID, store.getDeviceUuid(USER_DID))
+        assertEquals(DEVICE_ID, store.getServerDeviceId(USER_DID))
+    }
+
+    @Test
+    fun `registration callback then listDevices resolution feeds signed preparation`() {
+        val store = testStore()
+        val localUuid = LOCAL_DEVICE_ID
+        val serverDeviceId = DEVICE_ID
+        store.storeDeviceUuid(USER_DID, localUuid)
+        store.storeServerDeviceId(USER_DID, serverDeviceId)
+
+        // This is the Rust callback after registerDevice: the server-minted ID
+        // must not overwrite the local UUID used to match listDevices records.
+        store.storeOrchestratorDeviceId(USER_DID, serverDeviceId)
+        assertEquals(localUuid, store.getDeviceUuid(USER_DID))
+        assertEquals(serverDeviceId, store.getServerDeviceId(USER_DID))
+
+        val resolved = resolveServerDeviceId(
+            localUuid,
+            listOf(ServerDeviceRecord(serverDeviceId, localUuid)),
+        )
+        assertEquals(serverDeviceId, resolved)
+
+        val session = ChatDeviceSession(
+            identityStore = object : ChatDeviceIdentityStore {
+                override fun deviceIdFor(did: String): String? = store.getDeviceUuid(did)
+                override fun saveDeviceId(did: String, deviceId: String) = store.storeDeviceUuid(did, deviceId)
+                override fun observedJktFor(did: String): String? = store.getDeviceAuthBinding(did)?.dpopJkt
+                override fun saveObservedJkt(did: String, jkt: String) = store.saveObservedDeviceAuthJkt(did, jkt)
+            },
+            gateway = object : ChatGatewayClient {
+                override suspend fun call(request: blue.catbird.mls.chatv2.ChatGatewayRequest) =
+                    ChatGatewayResponse(200, emptyMap(), "{}")
+            },
+            gate = CleanChatGate(),
+            serverEnrollmentEvidence = {
+                resolved?.let { DeviceAuthBindingStatus(it, 1, BOUND_AT, "thumb-a") }
+            },
+            authGenerationFor = { 3L },
+            sessionRevisionFor = { "session-a" },
+        )
+        val request = session.beginRequest(USER_DID, forMutation = true)
+        session.observe(
+            ChatGatewayResponse(200, mapOf("x-catbird-chat-dpop-jkt" to "thumb-a"), "{}"),
+            request,
+        )
+        assertTrue(session.isSendAllowed(USER_DID))
+        assertEquals(serverDeviceId, session.signingContext(USER_DID).deviceId)
     }
 
     private fun testStore(): MLSCredentialStore = MLSCredentialStore {

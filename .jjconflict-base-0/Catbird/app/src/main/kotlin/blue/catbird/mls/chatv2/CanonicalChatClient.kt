@@ -70,16 +70,17 @@ class CanonicalChatClient(
         ) {
             throw CanonicalChatRequestException("signed FFI returned an invalid $nsid request")
         }
+        val request = session.beginRequest(did, forMutation = true)
         val response = session.callGateway(
             ChatGatewayRequest(
                 nsid = nsid,
                 method = "POST",
-                headers = session.requestHeaders(did, forMutation = true),
+                headers = request.headers,
                 body = prepared.body,
                 queryItems = queryItems,
             ),
         )
-        session.observe(response)
+        session.observe(response, request)
         if (response.status !in 200..299) {
             throw ChatGatewayException(
                 response.protocolError() ?: ChatProtocolError.Other("HTTP${response.status}", null),
@@ -164,19 +165,20 @@ class CanonicalChatClient(
             throw CanonicalChatBindingUnavailableException(nsid)
         }
 
+        val request = session.beginRequest(
+            did,
+            forMutation = normalizedMethod == "POST" && !establishesCapability,
+        )
         val response = session.callGateway(
             ChatGatewayRequest(
                 nsid = nsid,
                 method = normalizedMethod,
-                headers = session.requestHeaders(
-                    did,
-                    forMutation = normalizedMethod == "POST" && !establishesCapability,
-                ),
+                headers = request.headers,
                 body = body,
                 queryItems = queryItems,
             ),
         )
-        session.observe(response)
+        session.observe(response, request)
         if (response.status !in 200..299) {
             throw ChatGatewayException(
                 response.protocolError()

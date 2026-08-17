@@ -1,5 +1,6 @@
 package blue.catbird.mls.chatv2
 
+import blue.catbird.mls.CanonicalChatBindingUnavailableException
 import blue.catbird.mls.DeviceAuthBindingStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -18,9 +19,14 @@ class ChatDeviceSessionTest {
 
     private class FakeStore(var stored: MutableMap<String, String> = mutableMapOf()) :
         ChatDeviceIdentityStore {
+        val observed = mutableMapOf<String, String>()
         override fun deviceIdFor(did: String): String? = stored[did]
         override fun saveDeviceId(did: String, deviceId: String) {
             stored[did] = deviceId
+        }
+        override fun observedJktFor(did: String): String? = observed[did]
+        override fun saveObservedJkt(did: String, jkt: String) {
+            observed[did] = jkt
         }
     }
 
@@ -63,6 +69,49 @@ class ChatDeviceSessionTest {
         val headers = session.requestHeaders(did)
         assertEquals(setOf(ChatWireContract.DEVICE_ID_HEADER), headers.keys)
         assertTrue(CanonicalUuid.isValid(headers.getValue(ChatWireContract.DEVICE_ID_HEADER)))
+    }
+
+    @Test
+    fun `overlapping A and B responses retain immutable DID attribution`() {
+        val store = FakeStore()
+        val revisions = mutableMapOf("did:plc:alice" to "session-a", "did:plc:bob" to "session-b")
+        val session = ChatDeviceSession(
+            identityStore = store,
+            gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+            gate = CleanChatGate(),
+            sessionRevisionFor = { revisions[it] },
+        )
+        val requestA = session.beginRequest("did:plc:alice")
+        val requestB = session.beginRequest("did:plc:bob")
+
+        session.observe(ChatGatewayResponse(200, mapOf(ChatWireContract.DPOP_JKT_HEADER to "jkt-b"), "{}"), requestB)
+        session.observe(ChatGatewayResponse(200, mapOf(ChatWireContract.DPOP_JKT_HEADER to "jkt-a"), "{}"), requestA)
+
+        assertEquals("jkt-a", store.observed["did:plc:alice"])
+        assertEquals("jkt-b", store.observed["did:plc:bob"])
+        assertEquals("did:plc:alice", requestA.did)
+        assertEquals("did:plc:bob", requestB.did)
+    }
+
+    @Test
+    fun `response from a previous session revision is rejected`() {
+        val revisions = mutableMapOf(did to "session-a")
+        val session = ChatDeviceSession(
+            identityStore = FakeStore(),
+            gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+            gate = CleanChatGate(),
+            sessionRevisionFor = { revisions[it] },
+        )
+        val request = session.beginRequest(did)
+        revisions[did] = "session-b"
+
+        val thrown = runCatching {
+            session.observe(
+                ChatGatewayResponse(200, mapOf(ChatWireContract.DPOP_JKT_HEADER to "stale"), "{}"),
+                request,
+            )
+        }.exceptionOrNull()
+        assertTrue(thrown is CanonicalChatBindingUnavailableException)
     }
 
     @Test
@@ -115,7 +164,7 @@ class ChatDeviceSessionTest {
         assertEquals(did, result.actorDid)
         assertEquals("blue.catbird.chat.enrollDevice", gateway.calls.single().nsid)
         assertEquals("GET", gateway.calls.single().method)
-        assertEquals("thumb-abc", session.lastObservedJkt())
+        assertEquals("thumb-abc", session.lastObservedJkt(did))
     }
 
     @Test
@@ -184,12 +233,14 @@ class ChatDeviceSessionTest {
         assertFalse(gate.isCapable())
 
         // A preflight (or any proxied call) echoes the JKT nest signs with.
+        val request = session.beginRequest(did)
         session.observe(
             ChatGatewayResponse(
                 status = 200,
                 headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
                 body = "{}",
-            )
+            ),
+            request,
         )
 
         assertTrue(session.isSendAllowed(did))

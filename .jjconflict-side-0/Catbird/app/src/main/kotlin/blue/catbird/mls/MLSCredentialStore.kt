@@ -99,6 +99,15 @@ class MLSCredentialStore internal constructor(
     fun getServerDeviceId(userDid: String): String? =
         prefs.getString(userKey(userDid, KEY_SERVER_DEVICE_ID), null)
 
+    /**
+     * Adapt the legacy Rust callback without guessing: registration persists the
+     * server-issued ID into the server slot. The local UUID slot is what listDevices
+     * records are matched against and must never be overwritten here.
+     */
+    fun storeOrchestratorDeviceId(userDid: String, deviceId: String) {
+        storeServerDeviceId(userDid, deviceId)
+    }
+
     fun hasCredentials(userDid: String): Boolean =
         prefs.contains(userKey(userDid, KEY_SIGNING)) &&
             prefs.contains(userKey(userDid, KEY_MLS_DID)) &&

@@ -66,6 +66,19 @@ internal interface DeviceAuthBindingApi {
     suspend fun complete(challengeId: String, signature: ByteArray): CompleteBinding?
 }
 
+internal data class ServerDeviceRecord(
+    val deviceId: String,
+    val deviceUUID: String?,
+)
+
+internal fun resolveServerDeviceId(
+    localDeviceUuid: String?,
+    devices: List<ServerDeviceRecord>,
+): String? {
+    val local = localDeviceUuid?.takeIf { it.isNotBlank() } ?: return null
+    return devices.singleOrNull { it.deviceUUID == local }?.deviceId
+}
+
 internal fun interface DeviceAuthChallengeSigner {
     fun sign(userDid: String, challenge: ByteArray): ByteArray
 }
@@ -206,7 +219,10 @@ private class PetrelDeviceAuthBindingApi(
             .data
             ?.devices
             ?: return null
-        return devices.singleOrNull { it.deviceUUID == localDeviceUuid }?.deviceId
+        return resolveServerDeviceId(
+            localDeviceUuid,
+            devices.map { ServerDeviceRecord(deviceId = it.deviceId, deviceUUID = it.deviceUUID) },
+        )
     }
 
     override suspend fun begin(deviceId: String): BeginBinding? {
