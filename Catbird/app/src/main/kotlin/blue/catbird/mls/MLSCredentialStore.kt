@@ -25,12 +25,15 @@ class MLSCredentialStore internal constructor(
     companion object {
         private const val PREFS_NAME = "catbird_mls_credentials"
         private const val KEY_SIGNING = "signing_key"
+        private const val KEY_SIGNING_PUBLIC = "signing_public_key"
         private const val KEY_MLS_DID = "mls_did"
         private const val KEY_DEVICE_UUID = "device_uuid"
+        private const val KEY_SERVER_DEVICE_ID = "server_device_id"
         private const val KEY_DEVICE_AUTH_ID = "device_auth_id"
         private const val KEY_DEVICE_AUTH_VERSION = "device_auth_version"
         private const val KEY_DEVICE_AUTH_BOUND_AT = "device_auth_bound_at"
         private const val KEY_DEVICE_AUTH_GENERATION = "device_auth_generation"
+        private const val KEY_DEVICE_AUTH_JKT = "device_auth_jkt"
 
         private fun encryptedPreferences(appContext: Application): SharedPreferences {
             val masterKey = MasterKey.Builder(appContext)
@@ -56,8 +59,20 @@ class MLSCredentialStore internal constructor(
     fun getSigningKey(userDid: String): ByteArray? =
         prefs.getString(userKey(userDid, KEY_SIGNING), null)?.hexToBytes()
 
+    /** The immutable Ed25519 public key paired with the Rust-owned signer. */
+    fun storeSigningPublicKey(userDid: String, publicKey: ByteArray) {
+        require(publicKey.size == 32) { "Ed25519 public key must be 32 bytes" }
+        prefs.edit().putString(userKey(userDid, KEY_SIGNING_PUBLIC), publicKey.toHex()).apply()
+    }
+
+    fun getSigningPublicKey(userDid: String): ByteArray? =
+        prefs.getString(userKey(userDid, KEY_SIGNING_PUBLIC), null)?.hexToBytes()
+
     fun deleteSigningKey(userDid: String) {
-        prefs.edit().remove(userKey(userDid, KEY_SIGNING)).apply()
+        prefs.edit()
+            .remove(userKey(userDid, KEY_SIGNING))
+            .remove(userKey(userDid, KEY_SIGNING_PUBLIC))
+            .apply()
     }
 
     fun storeMlsDid(userDid: String, mlsDid: String) {
@@ -75,6 +90,15 @@ class MLSCredentialStore internal constructor(
     fun getDeviceUuid(userDid: String): String? =
         prefs.getString(userKey(userDid, KEY_DEVICE_UUID), null)
 
+    /** The server-issued device id is distinct from the locally minted UUID. */
+    fun storeServerDeviceId(userDid: String, deviceId: String) {
+        require(deviceId.isNotBlank())
+        prefs.edit().putString(userKey(userDid, KEY_SERVER_DEVICE_ID), deviceId).apply()
+    }
+
+    fun getServerDeviceId(userDid: String): String? =
+        prefs.getString(userKey(userDid, KEY_SERVER_DEVICE_ID), null)
+
     fun hasCredentials(userDid: String): Boolean =
         prefs.contains(userKey(userDid, KEY_SIGNING)) &&
             prefs.contains(userKey(userDid, KEY_MLS_DID)) &&
@@ -88,6 +112,7 @@ class MLSCredentialStore internal constructor(
             .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
+            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
             .apply()
         return generation
     }
@@ -103,6 +128,13 @@ class MLSCredentialStore internal constructor(
             .putString(userKey(userDid, KEY_DEVICE_AUTH_ID), status.deviceId)
             .putInt(userKey(userDid, KEY_DEVICE_AUTH_VERSION), status.bindingVersion)
             .putString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), status.boundAt)
+            .apply {
+                if (status.dpopJkt.isNullOrBlank()) {
+                    remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
+                } else {
+                    putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), status.dpopJkt)
+                }
+            }
             .apply()
         return true
     }
@@ -112,8 +144,19 @@ class MLSCredentialStore internal constructor(
         val versionKey = userKey(userDid, KEY_DEVICE_AUTH_VERSION)
         if (!prefs.contains(versionKey)) return null
         val boundAt = prefs.getString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), null) ?: return null
-        return DeviceAuthBindingStatus(deviceId, prefs.getInt(versionKey, 0), boundAt)
+        val jkt = prefs.getString(userKey(userDid, KEY_DEVICE_AUTH_JKT), null)
+        return DeviceAuthBindingStatus(deviceId, prefs.getInt(versionKey, 0), boundAt, jkt)
     }
+
+    /** Capture the gateway's DPoP thumbprint only while a server binding exists. */
+    @Synchronized
+    fun saveObservedDeviceAuthJkt(userDid: String, jkt: String) {
+        if (jkt.isBlank() || !prefs.contains(userKey(userDid, KEY_DEVICE_AUTH_ID))) return
+        prefs.edit().putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), jkt).apply()
+    }
+
+    fun deviceAuthGeneration(userDid: String): Long =
+        prefs.getLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), 0L)
 
     @Synchronized
     private fun invalidateDeviceAuthBinding(userDid: String) {
@@ -122,6 +165,7 @@ class MLSCredentialStore internal constructor(
             .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
+            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
             .apply()
     }
 
@@ -137,20 +181,20 @@ class MLSCredentialStore internal constructor(
         val generation = nextDeviceAuthGeneration(userDid)
         prefs.edit()
             .remove(userKey(userDid, KEY_SIGNING))
+            .remove(userKey(userDid, KEY_SIGNING_PUBLIC))
             .remove(userKey(userDid, KEY_MLS_DID))
             .remove(userKey(userDid, KEY_DEVICE_UUID))
+            .remove(userKey(userDid, KEY_SERVER_DEVICE_ID))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
+            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
             .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
             .apply()
         Timber.i("Cleared all MLS credentials for ${userDid.take(16)}...")
     }
 
     private fun userKey(userDid: String, key: String): String = "${userDid}__$key"
-
-    private fun deviceAuthGeneration(userDid: String): Long =
-        prefs.getLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), 0L)
 
     private fun nextDeviceAuthGeneration(userDid: String): Long =
         deviceAuthGeneration(userDid).let { if (it == Long.MAX_VALUE) 1L else it + 1L }
