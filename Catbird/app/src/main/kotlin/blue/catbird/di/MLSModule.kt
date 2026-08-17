@@ -155,11 +155,12 @@ object MLSModule {
         identityStore: ChatDeviceIdentityStore,
         gateway: ChatGatewayClient,
         gate: CleanChatGate,
+        credentialStore: MLSCredentialStore,
     ): ChatDeviceSession = ChatDeviceSession(
         identityStore = identityStore,
         gateway = gateway,
         gate = gate,
-        deviceBindingAuthority = identityStore::deviceIdFor,
+        serverEnrollmentEvidence = { did -> credentialStore.getDeviceAuthBinding(did) },
     )
 
     @Provides

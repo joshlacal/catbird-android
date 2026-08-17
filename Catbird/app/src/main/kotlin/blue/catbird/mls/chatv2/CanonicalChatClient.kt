@@ -1,5 +1,7 @@
 package blue.catbird.mls.chatv2
 
+import blue.catbird.mls.CanonicalChatBindingUnavailableException
+
 /**
  * The Android transport boundary for generated `blue.catbird.chat.*` procedures.
  *
@@ -60,7 +62,10 @@ class CanonicalChatClient(
             endpoint.authClass == ChatWireContract.AuthClass.REBIND ||
             endpoint.authClass == ChatWireContract.AuthClass.SUBSCRIPTION_TICKET
         if (normalizedMethod == "POST" && !establishesCapability && !session.isSendAllowed(did)) {
-            throw CanonicalChatCapabilityException(session.capability())
+            // Fail closed for mutations: the gate only opens on server-enrollment
+            // evidence plus an observed signer thumbprint. Without both, a write
+            // must not reach the transport.
+            throw CanonicalChatBindingUnavailableException(nsid)
         }
 
         val response = session.callGateway(
@@ -88,8 +93,3 @@ class CanonicalChatClient(
  * require direct delivery-service handling.
  */
 class CanonicalChatRequestException(message: String) : IllegalArgumentException(message)
-
-/** A canonical write was attempted before the device capability gate opened. */
-class CanonicalChatCapabilityException(
-    val capability: CleanChatCapability,
-) : IllegalStateException("Clean chat is not available: $capability")
