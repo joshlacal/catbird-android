@@ -2331,7 +2331,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storeDeviceUuid(userDid: String, uuid: String) {
         assertNotMain()
-        credentialStore.storeDeviceUuid(userDid, uuid)
+        credentialStore.storeOrchestratorDeviceId(userDid, uuid)
     }
 
     override fun getDeviceUuid(userDid: String): String? {
