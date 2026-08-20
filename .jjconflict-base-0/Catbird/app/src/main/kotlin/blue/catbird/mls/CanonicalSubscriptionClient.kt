@@ -26,10 +26,10 @@ import java.net.URLEncoder
  *
  * `subscribeEvents` is direct ticketed transport (locked decision D6b): nest
  * never proxies the upgrade. The one-use ticket comes from
- * `blue.catbird.chat.getSubscriptionTicket`, which *is* an ordinary DPoP'd
- * proxied call through nest, and the socket then opens straight against the
- * delivery-service endpoint the ticket names. No DPoP is invented on the
- * upgrade — the ticket is the entire authorization.
+ * `blue.catbird.chat.getSubscriptionTicket`, which is an ordinary standard
+ * AppView call through Nest/PDS, and the socket then opens straight against
+ * the delivery-service endpoint the ticket names. The ticket is the entire
+ * upgrade authorization.
  *
  * The ticket binds the inventory session's snapshot event cursor: the server
  * mints only after conversations, pending Welcomes, and the recovery inbox
@@ -49,6 +49,7 @@ import java.net.URLEncoder
 class CanonicalSubscriptionClient(
     private val canonicalClient: CanonicalChatClient,
     private val didProvider: () -> String?,
+    private val deviceIdProvider: (String) -> String?,
     private val socketFactory: SubscriptionSocketFactory = DefaultSubscriptionSocketFactory(),
 ) {
 
@@ -123,6 +124,8 @@ class CanonicalSubscriptionClient(
     // ------------------------------------------------------------------
 
     private suspend fun acquireInventorySession(did: String): InventorySession {
+        val actorDeviceId = deviceIdProvider(did)
+            ?: throw CanonicalChatRequestException("No enrolled MLS device for subscription inventory")
         // 1. getConversations — first call creates the retained session.
         var pageCursor: String? = null
         var conversations: BlueCatbirdChatGetConversationsOutput? = null
@@ -132,6 +135,7 @@ class CanonicalSubscriptionClient(
                 nsid = "blue.catbird.chat.getConversations",
                 method = "GET",
                 queryItems = buildList {
+                    add("actorDeviceId" to actorDeviceId)
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
                 },
@@ -153,6 +157,7 @@ class CanonicalSubscriptionClient(
                 nsid = "blue.catbird.chat.getPendingWelcomes",
                 method = "GET",
                 queryItems = buildList {
+                    add("actorDeviceId" to actorDeviceId)
                     add("inventorySessionId" to sessionId)
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
@@ -170,6 +175,7 @@ class CanonicalSubscriptionClient(
                 nsid = "blue.catbird.chat.getLeafRecoveryInbox",
                 method = "GET",
                 queryItems = buildList {
+                    add("actorDeviceId" to actorDeviceId)
                     add("inventorySessionId" to sessionId)
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
@@ -183,9 +189,12 @@ class CanonicalSubscriptionClient(
     }
 
     private suspend fun mintTicket(did: String, session: InventorySession): BlueCatbirdChatGetSubscriptionTicketOutput {
+        val actorDeviceId = deviceIdProvider(did)
+            ?: throw CanonicalChatRequestException("No enrolled MLS device for subscription ticket")
         val body = json.encodeToString(
             BlueCatbirdChatGetSubscriptionTicketInput.serializer(),
             BlueCatbirdChatGetSubscriptionTicketInput(
+                actorDeviceId = actorDeviceId,
                 inventorySessionId = session.inventorySessionId,
                 eventCursor = session.snapshotEventCursor,
             ),

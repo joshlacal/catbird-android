@@ -83,6 +83,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         ownCommitDao = mockk<OwnCommitDao>(relaxed = true),
         recoveryStateDao = recoveryStateDao,
         sequencerReceiptDao = db.sequencerReceiptDao(),
+        chatGatewayClient = mockk<blue.catbird.mls.chatv2.ChatGatewayClient>(relaxed = true),
         atProtoClient = mockk<ATProtoClient>(relaxed = true),
         credentialStore = mockk<MLSCredentialStore>(relaxed = true),
         authorizedDeviceKeyResolver = mockk<AuthorizedDeviceKeyResolver>(relaxed = true),
@@ -481,6 +482,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
                 FfiSequencerReceipt(
                     convoId = "convo-1",
                     epoch = 7,
+                    sequencerTerm = 0uL,
                     commitHash = byteArrayOf(1),
                     sequencerDid = "did:web:seq",
                     issuedAt = 9L,
@@ -521,6 +523,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         val receipt = FfiSequencerReceipt(
             convoId = "convo-1",
             epoch = 7,
+            sequencerTerm = 0uL,
             commitHash = byteArrayOf(0, 0x80.toByte(), 0xff.toByte()),
             sequencerDid = "did:web:seq",
             issuedAt = Long.MIN_VALUE,

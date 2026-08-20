@@ -44,7 +44,7 @@ class SequencerReceiptDaoTest {
         epoch: Int = 1,
         sequencerTerm: Long = 9L,
         commitHash: ByteArray = byteArrayOf(0x01, 0x02, 0x03),
-        sequencerDid: String = "did:web:mlschat.catbird.blue",
+        sequencerDid: String = "did:web:chat.catbird.blue",
         issuedAt: Long = 1_700_000_000_000L,
         signature: ByteArray = ByteArray(64) { it.toByte() },
     ) = SequencerReceiptEntity(
@@ -72,7 +72,7 @@ class SequencerReceiptDaoTest {
         assertEquals("convo-1", row.convoId)
         assertEquals(5, row.epoch)
         assertEquals(9L, row.sequencerTerm)
-        assertEquals("did:web:mlschat.catbird.blue", row.sequencerDid)
+        assertEquals("did:web:chat.catbird.blue", row.sequencerDid)
         assertEquals(42L, row.issuedAt)
         // ByteArray columns must survive the BLOB round-trip byte-for-byte.
         assertArrayEquals(commitHash, row.commitHash)

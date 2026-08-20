@@ -56,6 +56,7 @@ class MLSPlatformLayerResetPersistenceTest {
             ownCommitDao = mockk<OwnCommitDao>(relaxed = true),
             recoveryStateDao = mockk<RecoveryStateDao>(relaxed = true),
             sequencerReceiptDao = mockk<SequencerReceiptDao>(relaxed = true),
+            chatGatewayClient = mockk<blue.catbird.mls.chatv2.ChatGatewayClient>(relaxed = true),
             atProtoClient = mockk<ATProtoClient>(relaxed = true),
             credentialStore = mockk<MLSCredentialStore>(relaxed = true),
             authorizedDeviceKeyResolver = mockk<AuthorizedDeviceKeyResolver>(relaxed = true),

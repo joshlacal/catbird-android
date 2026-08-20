@@ -14,16 +14,6 @@ import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.generated.blue
-import blue.catbird.petrel.core.types.Bytes
-import blue.catbird.petrel.core.types.DID
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatUpdateConvoInput
-import blue.catbird.petrel.generated.commitGroupChange
-import blue.catbird.petrel.generated.putGroupMetadataBlob
-import blue.catbird.petrel.generated.updateConvo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -188,97 +178,29 @@ class GroupDetailViewModel @Inject constructor(
                 )
                 return@launch
             }
-            val groupIdBytes = convo.groupId
-            val ctx = try {
-                mlsClient.getContext()
-            } catch (e: Exception) {
+            val userDid = sessionManager.getSession()?.did ?: run {
                 _uiState.value = _uiState.value.copy(
                     isRenaming = false,
-                    error = e.message ?: "MLS not initialized",
+                    error = "Not authenticated",
                 )
                 return@launch
             }
 
             try {
-                // 1. Atomic FFI: stages commit + encrypts new metadata blob.
-                val result = guardFfi("MlsContext.updateGroupMetadataEncrypted") {
-                    ctx.updateGroupMetadataEncrypted(
-                        groupId = groupIdBytes,
+                mlsClient.ensureContext(userDid)
+                val orchestrator = mlsClient.getOrchestrator()
+                guardFfi("OrchestratorBridge.updateGroupMetadataEncrypted") {
+                    orchestrator.updateGroupMetadataEncrypted(
+                        conversationId = conversationId,
                         title = trimmed,
                         description = convo.description,
                         avatarBlobLocator = null,
                         avatarContentType = null,
+                        avatarBytes = null,
                     )
                 }
 
-                // 2. Upload ciphertext first. If this fails the commit hasn't been
-                // sent to the DS, so clearing pending leaves us in a clean state.
-                try {
-                    val blobResp = atProtoClient.blue.catbird.mlsChat.putGroupMetadataBlob(
-                        input = BlueCatbirdMlsChatPutGroupMetadataBlobInput(
-                            data = result.metadataBlobCiphertext,
-                        ),
-                        params = BlueCatbirdMlsChatPutGroupMetadataBlobParameters(
-                            blobLocator = result.metadataBlobLocator,
-                            groupId = conversationId,
-                            convoId = conversationId,
-                            metadataVersion = result.metadataVersion.toInt(),
-                            kind = "metadata",
-                        ),
-                    )
-                    if (blobResp.responseCode !in 200..299) {
-                        runCatching {
-                            guardFfi("MlsContext.clearPendingCommit") {
-                                ctx.clearPendingCommit(groupIdBytes)
-                            }
-                        }
-                        throw IllegalStateException("Blob upload failed (HTTP ${blobResp.responseCode})")
-                    }
-                } catch (e: Exception) {
-                    runCatching {
-                        guardFfi("MlsContext.clearPendingCommit") {
-                            ctx.clearPendingCommit(groupIdBytes)
-                        }
-                    }
-                    throw e
-                }
-
-                // 3. Submit the commit. Failure here also requires rollback.
-                val commitResp = try {
-                    atProtoClient.blue.catbird.mlsChat.commitGroupChange(
-                        BlueCatbirdMlsChatCommitGroupChangeInput(
-                            convoId = conversationId,
-                            action = "updateMetadata",
-                            commit = Bytes(data = result.commitBytes),
-                        ),
-                    )
-                } catch (e: Exception) {
-                    runCatching {
-                        guardFfi("MlsContext.clearPendingCommit") {
-                            ctx.clearPendingCommit(groupIdBytes)
-                        }
-                    }
-                    throw e
-                }
-                if (commitResp.responseCode != 200 || commitResp.data == null) {
-                    runCatching {
-                        guardFfi("MlsContext.clearPendingCommit") {
-                            ctx.clearPendingCommit(groupIdBytes)
-                        }
-                    }
-                    throw IllegalStateException(
-                        "Server rejected metadata commit (HTTP ${commitResp.responseCode})",
-                    )
-                }
-
-                // 4. Merge locally — advances epoch.
-                guardFfi("MlsContext.mergePendingCommit") {
-                    ctx.mergePendingCommit(groupIdBytes)
-                }
-
-                // 5. Reflect the new title in the local DB so the UI updates.
                 conversationDao.updateTitle(conversationId, trimmed, Date())
-
                 _uiState.value = _uiState.value.copy(
                     isRenaming = false,
                     conversationName = trimmed,
@@ -298,31 +220,14 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     /**
-     * Issue an admin action via blue.catbird.mlsChat.updateConvo. iOS uses the same
-     * consolidated endpoint — it dispatches on `action:` (`promoteAdmin`,
-     * `demoteAdmin`, `updatePolicy`, `updateGroupInfo`, etc.).
+     * Group admin actions (promoteAdmin, demoteAdmin) are retired from the v1 endpoint.
+     * Fail closed with ProtocolUpgradeRequired per contract.
      */
     private fun updateConvoAction(action: String, targetDid: String, errorPrefix: String) {
         viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null)
-            try {
-                val response = atProtoClient.blue.catbird.mlsChat.updateConvo(
-                    BlueCatbirdMlsChatUpdateConvoInput(
-                        convoId = conversationId,
-                        action = action,
-                        targetDid = DID.parse(targetDid),
-                    ),
-                )
-                if (response.responseCode != 200 || response.data?.success != true) {
-                    _uiState.value = _uiState.value.copy(
-                        error = "$errorPrefix (HTTP ${response.responseCode})",
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: errorPrefix,
-                )
-            }
+            _uiState.value = _uiState.value.copy(
+                error = "ProtocolUpgradeRequired: $action is not supported on this protocol version",
+            )
         }
     }
 

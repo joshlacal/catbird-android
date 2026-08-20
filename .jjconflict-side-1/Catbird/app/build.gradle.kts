@@ -175,6 +175,9 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all {
+                it.maxHeapSize = "2048m"
+            }
         }
     }
 
@@ -235,7 +238,10 @@ fun resolveCli(name: String): String {
 val pklCodegenKotlinBin = resolveCli("pkl-codegen-kotlin")
 val pklBin = resolveCli("pkl")
 
-val tokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens")
+val sharedDocsDir = file("${rootProject.projectDir}/../../docs").let { defaultDocs ->
+    if (defaultDocs.isDirectory) defaultDocs else file("${rootProject.projectDir}/../../workspace-root/docs")
+}
+val tokensDir = file("$sharedDocsDir/brand/tokens")
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
 val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")

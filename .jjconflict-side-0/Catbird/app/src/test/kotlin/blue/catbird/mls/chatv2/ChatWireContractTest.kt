@@ -9,8 +9,8 @@ import org.junit.Test
 class ChatWireContractTest {
 
     @Test
-    fun `the endpoint set is exactly the 32 protocol version 1 endpoints`() {
-        assertEquals(32, ChatWireContract.ENDPOINTS.size)
+    fun `the endpoint set is exactly the 31 protocol version 1 endpoints`() {
+        assertEquals(31, ChatWireContract.ENDPOINTS.size)
     }
 
     @Test
@@ -26,15 +26,15 @@ class ChatWireContractTest {
     }
 
     @Test
-    fun `only the two bootstrap endpoints carry a non-ordinary token class`() {
+    fun `only the bootstrap and ticket endpoints carry a non-ordinary token class`() {
         val byClass = ChatWireContract.ENDPOINTS.values.groupBy { it.authClass }
         assertEquals(
             listOf("blue.catbird.chat.enrollDevice"),
             byClass[ChatWireContract.AuthClass.ENROLLMENT]?.map { it.nsid },
         )
         assertEquals(
-            listOf("blue.catbird.chat.rebindDeviceAuthentication"),
-            byClass[ChatWireContract.AuthClass.REBIND]?.map { it.nsid },
+            listOf("blue.catbird.chat.getSubscriptionTicket"),
+            byClass[ChatWireContract.AuthClass.SUBSCRIPTION_TICKET]?.map { it.nsid },
         )
         assertEquals(
             listOf("blue.catbird.chat.subscribeEvents"),
@@ -52,10 +52,10 @@ class ChatWireContractTest {
     }
 
     @Test
-    fun `getSubscriptionTicket is a DPoP-carrying POST, unlike the socket it authorizes`() {
+    fun `getSubscriptionTicket is a POST, unlike the socket it authorizes`() {
         val ticket = ChatWireContract.endpoint("blue.catbird.chat.getSubscriptionTicket")
         assertEquals("POST", ticket?.method)
-        assertEquals(ChatWireContract.AuthClass.ORDINARY, ticket?.authClass)
+        assertEquals(ChatWireContract.AuthClass.SUBSCRIPTION_TICKET, ticket?.authClass)
     }
 
     @Test

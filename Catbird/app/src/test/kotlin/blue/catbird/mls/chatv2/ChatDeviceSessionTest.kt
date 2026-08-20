@@ -19,14 +19,9 @@ class ChatDeviceSessionTest {
 
     private class FakeStore(var stored: MutableMap<String, String> = mutableMapOf()) :
         ChatDeviceIdentityStore {
-        val observed = mutableMapOf<String, String>()
         override fun deviceIdFor(did: String): String? = stored[did]
         override fun saveDeviceId(did: String, deviceId: String) {
             stored[did] = deviceId
-        }
-        override fun observedJktFor(did: String): String? = observed[did]
-        override fun saveObservedJkt(did: String, jkt: String) {
-            observed[did] = jkt
         }
     }
 
@@ -64,13 +59,11 @@ class ChatDeviceSessionTest {
     }
 
     @Test
-    fun `every request carries the device id header`() {
+    fun `every request has empty headers on standard auth`() {
         val session = session()
         val headers = session.requestHeaders(did)
-        assertEquals(setOf(ChatWireContract.DEVICE_ID_HEADER), headers.keys)
-        assertTrue(CanonicalUuid.isValid(headers.getValue(ChatWireContract.DEVICE_ID_HEADER)))
+        assertTrue(headers.isEmpty())
     }
-
     @Test
     fun `overlapping A and B responses retain immutable DID attribution`() {
         val store = FakeStore()
@@ -84,11 +77,8 @@ class ChatDeviceSessionTest {
         val requestA = session.beginRequest("did:plc:alice")
         val requestB = session.beginRequest("did:plc:bob")
 
-        session.observe(ChatGatewayResponse(200, mapOf(ChatWireContract.DPOP_JKT_HEADER to "jkt-b"), "{}"), requestB)
-        session.observe(ChatGatewayResponse(200, mapOf(ChatWireContract.DPOP_JKT_HEADER to "jkt-a"), "{}"), requestA)
-
-        assertEquals("jkt-a", store.observed["did:plc:alice"])
-        assertEquals("jkt-b", store.observed["did:plc:bob"])
+        session.observe(ChatGatewayResponse(200, emptyMap(), "{}"), requestB)
+        session.observe(ChatGatewayResponse(200, emptyMap(), "{}"), requestA)
         assertEquals("did:plc:alice", requestA.did)
         assertEquals("did:plc:bob", requestB.did)
     }
@@ -107,33 +97,13 @@ class ChatDeviceSessionTest {
 
         val thrown = runCatching {
             session.observe(
-                ChatGatewayResponse(200, mapOf(ChatWireContract.DPOP_JKT_HEADER to "stale"), "{}"),
+                ChatGatewayResponse(200, emptyMap(), "{}"),
                 request,
             )
         }.exceptionOrNull()
         assertTrue(thrown is CanonicalChatBindingUnavailableException)
     }
 
-    @Test
-    fun `a GET against the two bootstrap endpoints is a preflight, not a call`() {
-        val session = session()
-        assertEquals(
-            ChatRoute.DeviceKeyPreflight(ChatRoute.KeySlot.ACTIVE),
-            session.route("blue.catbird.chat.enrollDevice", "GET"),
-        )
-        assertEquals(
-            ChatRoute.DeviceKeyPreflight(ChatRoute.KeySlot.ROTATION),
-            session.route("blue.catbird.chat.rebindDeviceAuthentication", "GET"),
-        )
-        // Their real POST profile is unaffected.
-        assertTrue(session.route("blue.catbird.chat.enrollDevice", "POST") is ChatRoute.Proxied)
-    }
-
-    @Test
-    fun `a GET against an ordinary POST endpoint is not a preflight`() {
-        val route = session().route("blue.catbird.chat.sendMessage", "GET")
-        assertTrue("only the two bootstrap endpoints preflight", route is ChatRoute.Proxied)
-    }
 
     @Test
     fun `subscribeEvents is never proxied`() {
@@ -146,53 +116,6 @@ class ChatDeviceSessionTest {
     @Test
     fun `an unknown nsid has no route`() {
         assertNull(session().route("blue.catbird.mlsChat.getConvos", "GET"))
-    }
-
-    @Test
-    fun `preflight returns the thumbprint the signed body must name`() = runBlocking {
-        val gateway = FakeGateway(
-            ChatGatewayResponse(
-                status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
-                body = """{"actorDid":"$did","deviceId":"d","dpopJkt":"thumb-abc"}""",
-            )
-        )
-        val session = session(gateway = gateway)
-        val result = session.preflight(did, ChatRoute.KeySlot.ACTIVE)
-
-        assertEquals("thumb-abc", result.jkt)
-        assertEquals(did, result.actorDid)
-        assertEquals("blue.catbird.chat.enrollDevice", gateway.calls.single().nsid)
-        assertEquals("GET", gateway.calls.single().method)
-        assertEquals("thumb-abc", session.lastObservedJkt(did))
-    }
-
-    @Test
-    fun `a rotation preflight reads newDpopJkt`() = runBlocking {
-        val gateway = FakeGateway(
-            ChatGatewayResponse(
-                200,
-                emptyMap(),
-                """{"actorDid":"$did","deviceId":"d","newDpopJkt":"staged-xyz"}""",
-            )
-        )
-        val result = session(gateway = gateway).preflight(did, ChatRoute.KeySlot.ROTATION)
-        assertEquals("staged-xyz", result.jkt)
-        assertEquals(
-            "blue.catbird.chat.rebindDeviceAuthentication",
-            gateway.calls.single().nsid,
-        )
-    }
-
-    @Test
-    fun `a preflight missing its thumbprint fails rather than returning a blank`() {
-        val gateway = FakeGateway(
-            ChatGatewayResponse(200, emptyMap(), """{"actorDid":"$did","deviceId":"d"}""")
-        )
-        val thrown = runCatching {
-            runBlocking { session(gateway = gateway).preflight(did, ChatRoute.KeySlot.ACTIVE) }
-        }.exceptionOrNull()
-        assertTrue(thrown is ChatGatewayException)
     }
 
     @Test
@@ -227,23 +150,8 @@ class ChatDeviceSessionTest {
             serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
         )
 
-        // Enrollment evidence alone is not enough: the signer thumbprint must
-        // have been observed on a real proxied response.
-        assertFalse(session.isSendAllowed(did))
-        assertFalse(gate.isCapable())
-
-        // A preflight (or any proxied call) echoes the JKT nest signs with.
-        val request = session.beginRequest(did)
-        session.observe(
-            ChatGatewayResponse(
-                status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
-                body = "{}",
-            ),
-            request,
-        )
-
         assertTrue(session.isSendAllowed(did))
+        assertTrue(gate.isCapable())
         assertEquals(CleanChatCapability.Capable(DEVICE_ID), gate.capability())
     }
 
@@ -273,13 +181,7 @@ class ChatDeviceSessionTest {
             gate = gate,
             serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
         )
-        session.observe(
-            ChatGatewayResponse(
-                status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
-                body = "{}",
-            )
-        )
+        assertTrue(session.isSendAllowed(did))
 
         // The gate is bound to the enrolled device; a different device id
         // cannot re-open it.

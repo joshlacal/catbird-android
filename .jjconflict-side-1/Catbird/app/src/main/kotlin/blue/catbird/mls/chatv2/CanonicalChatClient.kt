@@ -65,8 +65,7 @@ class CanonicalChatClient(
             ?: throw CanonicalChatBindingUnavailableException("signedFfi")
         val prepared = preparer.prepare(session.signingContext(did), operation, bodyJson)
         if (prepared.operation != operation || prepared.method != "POST" ||
-            prepared.path != "/xrpc/$nsid" || prepared.authorization != null ||
-            prepared.dpop != null || prepared.body == null
+            prepared.path != "/xrpc/$nsid" || prepared.body == null
         ) {
             throw CanonicalChatRequestException("signed FFI returned an invalid $nsid request")
         }
@@ -101,7 +100,6 @@ class CanonicalChatClient(
         "blue.catbird.chat.sendMessage" -> CleanChatOperationFfi.SEND_MESSAGE
         "blue.catbird.chat.prepareBlobUpload" -> CleanChatOperationFfi.PREPARE_BLOB_UPLOAD
         "blue.catbird.chat.publishTyping" -> CleanChatOperationFfi.PUBLISH_TYPING
-        "blue.catbird.chat.rebindDeviceAuthentication" -> CleanChatOperationFfi.REBIND_DEVICE_AUTHENTICATION
         "blue.catbird.chat.rejectWelcome" -> CleanChatOperationFfi.REJECT_WELCOME
         "blue.catbird.chat.replenishKeyPackages" -> CleanChatOperationFfi.REPLENISH_KEY_PACKAGES
         "blue.catbird.chat.requestLeafRecovery" -> CleanChatOperationFfi.REQUEST_LEAF_RECOVERY
@@ -138,9 +136,6 @@ class CanonicalChatClient(
             ChatRoute.DirectToDeliveryService -> throw CanonicalChatRequestException(
                 "$nsid is a direct delivery-service socket and cannot use the nest transport",
             )
-            is ChatRoute.DeviceKeyPreflight -> throw CanonicalChatRequestException(
-                "$nsid GET is a key preflight, not a procedure call",
-            )
             is ChatRoute.Proxied -> Unit
         }
         if (endpoint.method != normalizedMethod) {
@@ -150,7 +145,6 @@ class CanonicalChatClient(
         }
 
         val establishesCapability = endpoint.authClass == ChatWireContract.AuthClass.ENROLLMENT ||
-            endpoint.authClass == ChatWireContract.AuthClass.REBIND ||
             endpoint.authClass == ChatWireContract.AuthClass.SUBSCRIPTION_TICKET
         if (normalizedMethod == "POST" && !establishesCapability && signedRequestPreparer != null) {
             // Once the generated FFI adapter is installed, a raw body is never

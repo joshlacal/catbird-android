@@ -24,7 +24,7 @@ class MLSClientCapabilitiesTest {
 
     @Test
     fun `declared contract version matches the Rust gate`() {
-        assertEquals(1, declaredSecurityStorageCapabilities().version.toInt())
+        assertEquals(3, declaredSecurityStorageCapabilities().version.toInt())
     }
 
     /**

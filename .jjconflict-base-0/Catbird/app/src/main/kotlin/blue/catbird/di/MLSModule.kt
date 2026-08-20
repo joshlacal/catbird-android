@@ -99,11 +99,6 @@ object MLSModule {
             // binding snapshot and never authorize with this value.
             credentialStore.storeDeviceUuid(did, deviceId)
         }
-        override fun observedJktFor(did: String): String? =
-            credentialStore.getDeviceAuthBinding(did)?.dpopJkt
-        override fun saveObservedJkt(did: String, jkt: String) {
-            credentialStore.saveObservedDeviceAuthJkt(did, jkt)
-        }
     }
 
     @Provides
@@ -122,6 +117,7 @@ object MLSModule {
                     .apply { request.queryItems?.forEach { (name, value) -> addQueryParameter(name, value) } }
                     .build()
                 val builder = Request.Builder().url(url)
+                    .header("atproto-proxy", "did:web:chat.catbird.blue#atproto_mls")
                 request.headers.forEach { (name, value) -> builder.header(name, value) }
                 network.authorizationHeader?.let {
                     builder.header("Authorization", it)
@@ -191,9 +187,11 @@ object MLSModule {
     fun provideCanonicalSubscriptionClient(
         canonicalClient: CanonicalChatClient,
         sessionManager: SessionManager,
+        credentialStore: MLSCredentialStore,
     ): CanonicalSubscriptionClient = CanonicalSubscriptionClient(
         canonicalClient = canonicalClient,
         didProvider = { sessionManager.getSession()?.did },
+        deviceIdProvider = { did -> credentialStore.getDeviceAuthBinding(did)?.deviceId },
     )
 
     @Provides

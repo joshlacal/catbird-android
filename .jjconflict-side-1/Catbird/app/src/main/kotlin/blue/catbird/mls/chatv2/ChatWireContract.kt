@@ -3,46 +3,20 @@ package blue.catbird.mls.chatv2
 /**
  * The client half of the clean-chat wire contract with nest.
  *
- * Nest is a *minting proxy*, not a token vendor: the client calls
- * `<nest>/xrpc/blue.catbird.chat.*` with its ordinary nest session, and nest mints
- * the sender-constrained access token and the DPoP proof itself, under a per-device
- * key only nest holds. No chat token ever reaches this process, so there is nothing
- * here to cache, expire, or refresh — the <=120s token lifetime is entirely internal
- * to nest.
+ * The client calls `<nest>/xrpc/blue.catbird.chat.*` with its ordinary opaque
+ * gateway session. Nest forwards the request to the user's PDS with the exact
+ * MLS AppView service reference; the PDS creates short-lived service auth.
  *
- * What the client does owe, and what this file describes, is four things: a device
- * identifier on every request, the thumbprint nest echoes back, the endpoint's
- * canonical method, and the knowledge that two endpoints are not ordinary calls.
+ * Rust owns canonical device-scoped query/body fields and mutation signatures.
+ * This file only closes the route/method set and identifies ticket-only transport.
  */
 object ChatWireContract {
 
     const val NSID_PREFIX: String = "blue.catbird.chat"
 
     /**
-     * Client-supplied device identity, required on every chat request. Nest checks it
-     * against the session's authorized device binding and answers a mismatch with
-     * HTTP 403 [ChatProtocolError.DeviceNotAuthorized].
-     */
-    const val DEVICE_ID_HEADER: String = "x-catbird-chat-device-id"
-
-    /**
-     * Echoed by nest on every intercepted response, carrying the thumbprint it signed
-     * with. This is the only way the client learns that nest rotated its key.
-     */
-    const val DPOP_JKT_HEADER: String = "x-catbird-chat-dpop-jkt"
-
-    /**
-     * The single accepted value of the additive `chat_purpose` parameter on nest's
-     * existing `/auth/login`. First enrollment requires a fresh purpose-bound
-     * `authorization_code` flow; session restore, token refresh, cookie exchange, and
-     * an already-open session are all explicitly incapable of creating the evidence.
-     */
-    const val ENROLLMENT_PURPOSE: String = "blue.catbird.chat.enrollDevice"
-
-    /**
-     * Which credential shape an endpoint admits. The client never builds these, but it
-     * must know which endpoints are not ordinary: two need a signed body bound to a
-     * thumbprint from [ChatRoute.DeviceKeyPreflight], and one is not proxied at all.
+     * Which transport shape an endpoint admits. Account authorization always belongs
+     * to the gateway/PDS; signed procedure bodies belong to Rust.
      */
     enum class AuthClass {
         /** Reads, signed procedures, replenishment. */
@@ -51,11 +25,8 @@ object ChatWireContract {
         /** The one-use ticket mint authorizes the realtime direct upgrade. */
         SUBSCRIPTION_TICKET,
 
-        /** `enrollDevice`: needs a completed purpose-bound OAuth flow plus a signed body. */
+        /** `enrollDevice`: standard service auth plus a Rust-signed generation-zero body. */
         ENROLLMENT,
-
-        /** `rebindDeviceAuthentication`: signed body naming nest's newly staged key. */
-        REBIND,
 
         /** `subscribeEvents`: nest refuses it; the client dials the delivery service directly. */
         TICKET_ONLY,
@@ -63,14 +34,8 @@ object ChatWireContract {
 
     /**
      * An endpoint's canonical method, which the endpoint owns rather than the caller.
-     * Nest binds the DPoP proof's `htm` to this value and enforces the profile at its
-     * own edge, so a wrong verb is a 400 from the gateway that the delivery service
-     * never sees. Exactly 9 endpoints are GET; every other non-socket endpoint is POST,
-     * including `getSubscriptionTicket` despite its name.
-     *
-     * That strictness is also what makes a GET against the two POST-profile bootstrap
-     * endpoints a safe, route-free preflight channel: it could never be mistaken for a
-     * real call.
+     * Exactly 9 endpoints are GET; every other non-socket endpoint is POST, including
+     * `getSubscriptionTicket` despite its name.
      */
     data class Endpoint(
         val nsid: String,
@@ -85,7 +50,6 @@ object ChatWireContract {
     /** All 32 clean-chat endpoints, keyed by NSID. */
     val ENDPOINTS: Map<String, Endpoint> = listOf(
         Endpoint("$NSID_PREFIX.enrollDevice", "POST", AuthClass.ENROLLMENT),
-        Endpoint("$NSID_PREFIX.rebindDeviceAuthentication", "POST", AuthClass.REBIND),
         Endpoint("$NSID_PREFIX.subscribeEvents", null, AuthClass.TICKET_ONLY),
         post("$NSID_PREFIX.acceptConversation"),
         post("$NSID_PREFIX.acknowledgeWelcome"),
@@ -142,21 +106,13 @@ object ChatWireContract {
 /** How a client call to a given NSID must be dispatched. */
 sealed interface ChatRoute {
 
-    /** An ordinary proxied call: session auth plus the device-id header. */
+    /** An ordinary proxied call through the existing authenticated gateway. */
     data class Proxied(val endpoint: ChatWireContract.Endpoint) : ChatRoute
-
-    /**
-     * A GET against `enrollDevice` or `rebindDeviceAuthentication`, which nest answers
-     * itself with the thumbprint of the key it will sign with. A client cannot
-     * construct either signed body without this, because nest is the sole holder of
-     * that key.
-     */
-    data class DeviceKeyPreflight(val slot: KeySlot) : ChatRoute
 
     /**
      * `subscribeEvents`, which nest refuses by design (locked decision D6b: nest never
      * proxies the upgrade). Authorize it with a one-use ticket from
-     * `getSubscriptionTicket`, which *is* DPoP'd through nest, then open the socket
+     * `getSubscriptionTicket`, which uses the ordinary proxied path, then open the socket
      * against the delivery service directly.
      *
      * Take the delivery-service origin from the refusal body or the ticket response —
@@ -166,11 +122,4 @@ sealed interface ChatRoute {
      */
     data object DirectToDeliveryService : ChatRoute
 
-    enum class KeySlot {
-        /** The key ordinary calls use, created on first ask. Field name `dpopJkt`. */
-        ACTIVE,
-
-        /** A freshly staged replacement for a rebind body. Field name `newDpopJkt`. */
-        ROTATION,
-    }
 }

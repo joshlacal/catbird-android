@@ -67,7 +67,12 @@ class CanonicalSubscriptionClientTest {
                 kotlinx.serialization.json.Json.parseToJsonElement("{}"),
             ))
         },
-    ) = CanonicalSubscriptionClient(canonical, didProvider = { did }, socketFactory = socketFactory)
+    ) = CanonicalSubscriptionClient(
+        canonical,
+        didProvider = { did },
+        deviceIdProvider = { DEVICE_ID },
+        socketFactory = socketFactory,
+    )
 
     private fun conversationsPage() = ChatGatewayResponse(
         200,
