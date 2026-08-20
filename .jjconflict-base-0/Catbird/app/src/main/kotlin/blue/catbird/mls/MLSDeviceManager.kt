@@ -15,7 +15,6 @@ import javax.inject.Singleton
 @Singleton
 class MLSDeviceManager @Inject constructor(
     private val mlsClient: MLSClient,
-    private val deviceAuthBinding: MLSDeviceAuthBinding,
 ) {
     /**
      * ENSURE_DEVICE_REGISTERED per spec §3.1.
@@ -43,8 +42,6 @@ class MLSDeviceManager @Inject constructor(
             }
             throw e
         }
-
-        deviceAuthBinding.bind(userDid)
 
         Timber.i("Device registered and synced for ${userDid.take(16)}...")
         return userDid

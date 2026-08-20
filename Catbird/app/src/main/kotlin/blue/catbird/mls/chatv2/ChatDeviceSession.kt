@@ -12,11 +12,8 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * The client's half of the ordinary clean-chat call path.
  *
- * This is deliberately *not* a token cache. Nest mints the access token and the DPoP
- * proof itself and never hands either to the client, so there is no credential here
- * with a lifetime to manage. What the client owns is a stable device identity, the
- * header contract that carries it, and the thumbprint nest reports back — and that is
- * the whole of it.
+ * This is deliberately not a token cache. The gateway owns the opaque account
+ * session; Rust owns the stable device identity and signed request body.
  */
 class ChatDeviceSession(
     private val identityStore: ChatDeviceIdentityStore,
@@ -27,13 +24,8 @@ class ChatDeviceSession(
     private val sessionRevisionFor: (String) -> String? = { it },
 ) {
 
-    private val json = Json { ignoreUnknownKeys = true }
     private val requestIds = AtomicLong(0L)
     private val requests = ConcurrentHashMap<Long, ChatRequestContext>()
-    private val observedJkts = ConcurrentHashMap<String, String>()
-
-    /** The thumbprint observed for this DID, never from another request/account. */
-    fun lastObservedJkt(did: String): String? = observedJktFor(did)
 
     /**
      * This DID's device identity, minting and persisting one on first use.
@@ -70,7 +62,7 @@ class ChatDeviceSession(
             did = did,
             sessionRevision = sessionRevision,
             requestId = requestIds.incrementAndGet(),
-            headers = mapOf(ChatWireContract.DEVICE_ID_HEADER to id),
+            headers = emptyMap(),
         ).also { requests[it.requestId] = it }
     }
 
@@ -89,7 +81,9 @@ class ChatDeviceSession(
             gate.block(BlockReason.DEVICE_NOT_ENROLLED)
             return false
         }
-        gate.authorizeFromDeviceBinding(evidence.deviceId, observedJktFor(did))
+        if (!gate.authorizeFromDeviceBinding(evidence.deviceId)) {
+            return false
+        }
         return gate.isSendAllowed()
     }
 
@@ -97,14 +91,11 @@ class ChatDeviceSession(
     internal fun signingContext(did: String): CleanChatSigningContextFfi {
         val evidence = serverEnrollmentEvidence(did)
             ?: throw CanonicalChatBindingUnavailableException("deviceBinding")
-        val jkt = observedJktFor(did)?.takeIf { it.isNotBlank() }
-            ?: throw CanonicalChatBindingUnavailableException("dpopJkt")
         val generation = authGenerationFor(did)?.takeIf { it > 0L }
             ?: throw CanonicalChatBindingUnavailableException("authGeneration")
         return CleanChatSigningContextFfi(
             actorDid = did,
             deviceId = evidence.deviceId,
-            dpopJkt = jkt,
             authGeneration = generation,
         )
     }
@@ -120,44 +111,7 @@ class ChatDeviceSession(
         if (endpoint.authClass == ChatWireContract.AuthClass.TICKET_ONLY) {
             return ChatRoute.DirectToDeliveryService
         }
-        if (method.equals("GET", ignoreCase = true) && endpoint.method == "POST") {
-            return when (endpoint.authClass) {
-                ChatWireContract.AuthClass.ENROLLMENT ->
-                    ChatRoute.DeviceKeyPreflight(ChatRoute.KeySlot.ACTIVE)
-                ChatWireContract.AuthClass.REBIND ->
-                    ChatRoute.DeviceKeyPreflight(ChatRoute.KeySlot.ROTATION)
-                else -> ChatRoute.Proxied(endpoint)
-            }
-        }
         return ChatRoute.Proxied(endpoint)
-    }
-
-    /**
-     * Ask nest for the thumbprint of the key it will sign with, so the device can bind
-     * it into a signed enrollment or rebind body. Answered by nest locally; nothing
-     * reaches the delivery service.
-     */
-    suspend fun preflight(did: String, slot: ChatRoute.KeySlot): DeviceKeyPreflightResult {
-        val nsid = when (slot) {
-            ChatRoute.KeySlot.ACTIVE -> "${ChatWireContract.NSID_PREFIX}.enrollDevice"
-            ChatRoute.KeySlot.ROTATION -> "${ChatWireContract.NSID_PREFIX}.rebindDeviceAuthentication"
-        }
-        val request = beginRequest(did)
-        val response = gateway.call(
-            ChatGatewayRequest(
-                nsid = nsid,
-                method = "GET",
-                headers = request.headers,
-                body = null,
-            )
-        )
-        observe(response, request)
-        if (response.status != 200) {
-            throw ChatGatewayException(
-                response.protocolError() ?: ChatProtocolError.Other("HTTP${response.status}", null)
-            )
-        }
-        return parsePreflight(response.body, slot)
     }
 
     /**
@@ -172,39 +126,14 @@ class ChatDeviceSession(
         if (sessionRevisionFor(request.did) != request.sessionRevision) {
             throw CanonicalChatBindingUnavailableException("sessionRevision")
         }
-        response.headers[ChatWireContract.DPOP_JKT_HEADER]?.let {
-            observedJkts[request.did] = it
-            identityStore.saveObservedJkt(request.did, it)
-        }
         response.protocolError()?.let(gate::observe)
     }
 
-    /** Error-only compatibility hook; JKT-bearing responses require request identity. */
+    /** Error-only compatibility hook for callers without a request context. */
     fun observe(response: ChatGatewayResponse) {
         response.protocolError()?.let(gate::observe)
     }
 
-    private fun observedJktFor(did: String): String? =
-        observedJkts[did] ?: identityStore.observedJktFor(did)?.also { observedJkts[did] = it }
-
-    private fun parsePreflight(body: String, slot: ChatRoute.KeySlot): DeviceKeyPreflightResult {
-        val field = when (slot) {
-            ChatRoute.KeySlot.ACTIVE -> "dpopJkt"
-            ChatRoute.KeySlot.ROTATION -> "newDpopJkt"
-        }
-        val obj = json.parseToJsonElement(body) as? JsonObject
-            ?: throw ChatGatewayException(ChatProtocolError.Other("MalformedPreflight", "not an object"))
-        fun str(name: String): String = obj[name]?.jsonPrimitive?.content
-            ?: throw ChatGatewayException(
-                ChatProtocolError.Other("MalformedPreflight", "missing $name")
-            )
-        return DeviceKeyPreflightResult(
-            actorDid = str("actorDid"),
-            deviceId = str("deviceId"),
-            jkt = str(field),
-            slot = slot,
-        )
-    }
 }
 
 internal data class ChatRequestContext(
@@ -215,23 +144,11 @@ internal data class ChatRequestContext(
 )
 
 /** The thumbprint a signed enrollment or rebind body must name. */
-data class DeviceKeyPreflightResult(
-    val actorDid: String,
-    val deviceId: String,
-    val jkt: String,
-    val slot: ChatRoute.KeySlot,
-)
-
 /** Persistent per-DID device identity. Backed by encrypted storage in the app layer. */
 interface ChatDeviceIdentityStore {
     fun deviceIdFor(did: String): String?
     fun saveDeviceId(did: String, deviceId: String)
 
-    /** Persisted only as non-secret binding metadata; implementations may omit it. */
-    fun observedJktFor(did: String): String? = null
-
-    /** Persisted only as non-secret binding metadata; implementations may omit it. */
-    fun saveObservedJkt(did: String, jkt: String) = Unit
 }
 
 data class ChatGatewayRequest(

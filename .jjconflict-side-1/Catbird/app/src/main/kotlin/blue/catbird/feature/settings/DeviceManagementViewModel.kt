@@ -3,6 +3,7 @@ package blue.catbird.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.di.IoDispatcher
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.mls.FfiDeviceInfo
 import blue.catbird.mls.MLSPlatformLayer
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,13 +40,20 @@ interface DeviceManagementGateway {
 @Singleton
 class MlsDeviceManagementGateway @Inject constructor(
     private val mlsPlatformLayer: MLSPlatformLayer,
+    private val sessionManager: SessionManager,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : DeviceManagementGateway {
 
     override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
         withContext(ioDispatcher) {
             runCatching {
-                mlsPlatformLayer.listDevices().map { it.toDeviceManagementDevice() }
+                val actorDid = requireNotNull(sessionManager.getSession()?.did) {
+                    "Account session is unavailable"
+                }
+                val actorDeviceId = mlsPlatformLayer.getDeviceUuid(actorDid)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: error("MLS device is not enrolled")
+                mlsPlatformLayer.listDevices(actorDeviceId).map { it.toDeviceManagementDevice() }
             }.onFailure {
                 Timber.e(it, "DeviceManagement: listDevices failed")
             }

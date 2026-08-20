@@ -26,7 +26,7 @@ import javax.inject.Singleton
  * `MLSClientCapabilitiesTest` are the only guards; update both whenever the
  * Rust constant moves.
  */
-private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 1u.toUShort()
+private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 3u.toUShort()
 
 /**
  * Declares which security-relevant storage callbacks this platform layer

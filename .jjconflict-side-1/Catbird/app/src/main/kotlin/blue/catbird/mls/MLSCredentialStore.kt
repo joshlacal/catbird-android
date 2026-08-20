@@ -8,6 +8,13 @@ import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Server-authoritative MLS enrollment evidence. It contains no OAuth/DPoP material. */
+data class DeviceAuthBindingStatus(
+    val deviceId: String,
+    val bindingVersion: Int,
+    val boundAt: String,
+)
+
 /**
  * Encrypted persistent storage for MLS credentials (signing keys, MLS DIDs,
  * device UUIDs). Backs [OrchestratorCredentialCallback] via [MLSPlatformLayer].
@@ -18,7 +25,7 @@ import javax.inject.Singleton
 @Singleton
 class MLSCredentialStore internal constructor(
     private val prefsProvider: () -> SharedPreferences,
-) : DeviceAuthBindingStatusStore {
+) {
     @Inject
     constructor(appContext: Application) : this({ encryptedPreferences(appContext) })
 
@@ -114,7 +121,7 @@ class MLSCredentialStore internal constructor(
             prefs.contains(userKey(userDid, KEY_DEVICE_UUID))
 
     @Synchronized
-    override fun begin(userDid: String): Long {
+    fun begin(userDid: String): Long {
         val generation = nextDeviceAuthGeneration(userDid)
         prefs.edit()
             .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
@@ -127,7 +134,7 @@ class MLSCredentialStore internal constructor(
     }
 
     @Synchronized
-    override fun saveIfCurrent(
+    fun saveIfCurrent(
         userDid: String,
         generation: Long,
         status: DeviceAuthBindingStatus,
@@ -137,15 +144,27 @@ class MLSCredentialStore internal constructor(
             .putString(userKey(userDid, KEY_DEVICE_AUTH_ID), status.deviceId)
             .putInt(userKey(userDid, KEY_DEVICE_AUTH_VERSION), status.bindingVersion)
             .putString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), status.boundAt)
-            .apply {
-                if (status.dpopJkt.isNullOrBlank()) {
-                    remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
-                } else {
-                    putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), status.dpopJkt)
-                }
-            }
+            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
             .apply()
         return true
+    }
+
+    /** Persist enrollment only after the standard AppView accepted the exact device UUID. */
+    @Synchronized
+    fun recordServerEnrollment(
+        userDid: String,
+        deviceId: String,
+        authGeneration: Long,
+        enrolledAt: String,
+    ) {
+        require(authGeneration > 0)
+        prefs.edit()
+            .putString(userKey(userDid, KEY_DEVICE_AUTH_ID), deviceId)
+            .putInt(userKey(userDid, KEY_DEVICE_AUTH_VERSION), authGeneration.toInt())
+            .putString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), enrolledAt)
+            .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), authGeneration)
+            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
+            .apply()
     }
 
     fun getDeviceAuthBinding(userDid: String): DeviceAuthBindingStatus? {
@@ -153,15 +172,7 @@ class MLSCredentialStore internal constructor(
         val versionKey = userKey(userDid, KEY_DEVICE_AUTH_VERSION)
         if (!prefs.contains(versionKey)) return null
         val boundAt = prefs.getString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), null) ?: return null
-        val jkt = prefs.getString(userKey(userDid, KEY_DEVICE_AUTH_JKT), null)
-        return DeviceAuthBindingStatus(deviceId, prefs.getInt(versionKey, 0), boundAt, jkt)
-    }
-
-    /** Capture the gateway's DPoP thumbprint only while a server binding exists. */
-    @Synchronized
-    fun saveObservedDeviceAuthJkt(userDid: String, jkt: String) {
-        if (jkt.isBlank() || !prefs.contains(userKey(userDid, KEY_DEVICE_AUTH_ID))) return
-        prefs.edit().putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), jkt).apply()
+        return DeviceAuthBindingStatus(deviceId, prefs.getInt(versionKey, 0), boundAt)
     }
 
     fun deviceAuthGeneration(userDid: String): Long =

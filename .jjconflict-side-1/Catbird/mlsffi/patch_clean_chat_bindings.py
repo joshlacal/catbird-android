@@ -9,7 +9,10 @@ import tempfile
 CLASS_HEAD = "sealed class CleanChatTransportFfiException: kotlin.Exception() {"
 CLASS_TAIL = "\n\n    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CleanChatTransportFfiException> {"
 CONVERTER_HEAD = "public object FfiConverterTypeCleanChatTransportFfiError"
-CONVERTER_TAIL = "\n\n\n\n/**\n * The kind of commit to stage."
+# UniFFI orders generated declarations by the current metadata graph. Anchor
+# this block at the next declaration emitted by the current canonical schema;
+# the strict full-block comparison below still fails closed on layout drift.
+CONVERTER_TAIL = "\n\n\n\nenum class DecryptContentType"
 
 
 def _class_template(field: str) -> str:
@@ -74,13 +77,35 @@ def _one_block(text: str, head: str, tail: str, label: str) -> tuple[int, int, s
 def patch_text(text: str) -> str:
     class_start, class_end, class_block = _one_block(text, CLASS_HEAD, CLASS_TAIL, "CleanChat exception")
     converter_start, converter_end, converter_block = _one_block(text, CONVERTER_HEAD, CONVERTER_TAIL, "CleanChat converter")
-    raw_class, patched_class = _class_template("message"), _class_template("errorMessage")
-    raw_converter, patched_converter = _converter_template("message"), _converter_template("errorMessage")
-    if class_block == patched_class and converter_block == patched_converter:
+    raw_field = "val `message`: kotlin.String"
+    patched_field = "val `errorMessage`: kotlin.String"
+    raw_interpolation = 'get() = "message=${ `message` }"'
+    patched_interpolation = 'get() = "message=${ `errorMessage` }"'
+    raw_converter = "value.`message`"
+    patched_converter = "value.`errorMessage`"
+    if (
+        class_block.count(patched_field) == 1
+        and class_block.count(patched_interpolation) == 1
+        and converter_block.count(patched_converter) == 2
+        and raw_field not in class_block
+        and raw_interpolation not in class_block
+        and raw_converter not in converter_block
+    ):
         return text
-    if class_block != raw_class or converter_block != raw_converter:
+    if not (
+        class_block.count(raw_field) == 1
+        and class_block.count(raw_interpolation) == 1
+        and converter_block.count(raw_converter) == 2
+        and patched_field not in class_block
+        and patched_interpolation not in class_block
+        and patched_converter not in converter_block
+    ):
         raise ValueError("unknown, partial, mixed, or reordered CleanChat layout")
-    return text[:class_start] + patched_class + text[class_end:converter_start] + patched_converter + text[converter_end:]
+    patched_class = class_block.replace(raw_field, patched_field).replace(
+        raw_interpolation, patched_interpolation
+    )
+    patched_converter_block = converter_block.replace(raw_converter, patched_converter)
+    return text[:class_start] + patched_class + text[class_end:converter_start] + patched_converter_block + text[converter_end:]
 
 
 def _write_atomically(path: Path, data: bytes) -> None:

@@ -79,7 +79,7 @@ class MLSCredentialStoreDeviceAuthTest {
     }
 
     @Test
-    fun `registration callback then listDevices resolution feeds signed preparation`() {
+    fun `registration callback then server enrollment evidence feeds signed preparation`() {
         val store = testStore()
         val localUuid = LOCAL_DEVICE_ID
         val serverDeviceId = DEVICE_ID
@@ -92,18 +92,10 @@ class MLSCredentialStoreDeviceAuthTest {
         assertEquals(localUuid, store.getDeviceUuid(USER_DID))
         assertEquals(serverDeviceId, store.getServerDeviceId(USER_DID))
 
-        val resolved = resolveServerDeviceId(
-            localUuid,
-            listOf(ServerDeviceRecord(serverDeviceId, localUuid)),
-        )
-        assertEquals(serverDeviceId, resolved)
-
         val session = ChatDeviceSession(
             identityStore = object : ChatDeviceIdentityStore {
                 override fun deviceIdFor(did: String): String? = store.getDeviceUuid(did)
                 override fun saveDeviceId(did: String, deviceId: String) = store.storeDeviceUuid(did, deviceId)
-                override fun observedJktFor(did: String): String? = store.getDeviceAuthBinding(did)?.dpopJkt
-                override fun saveObservedJkt(did: String, jkt: String) = store.saveObservedDeviceAuthJkt(did, jkt)
             },
             gateway = object : ChatGatewayClient {
                 override suspend fun call(request: blue.catbird.mls.chatv2.ChatGatewayRequest) =
@@ -111,14 +103,14 @@ class MLSCredentialStoreDeviceAuthTest {
             },
             gate = CleanChatGate(),
             serverEnrollmentEvidence = {
-                resolved?.let { DeviceAuthBindingStatus(it, 1, BOUND_AT, "thumb-a") }
+                DeviceAuthBindingStatus(serverDeviceId, 1, BOUND_AT)
             },
             authGenerationFor = { 3L },
             sessionRevisionFor = { "session-a" },
         )
         val request = session.beginRequest(USER_DID, forMutation = true)
         session.observe(
-            ChatGatewayResponse(200, mapOf("x-catbird-chat-dpop-jkt" to "thumb-a"), "{}"),
+            ChatGatewayResponse(200, emptyMap(), "{}"),
             request,
         )
         assertTrue(session.isSendAllowed(USER_DID))

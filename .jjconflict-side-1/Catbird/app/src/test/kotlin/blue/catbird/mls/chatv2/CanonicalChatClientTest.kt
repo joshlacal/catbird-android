@@ -44,8 +44,6 @@ class CanonicalChatClientTest {
                 operation = operation,
                 method = "POST",
                 path = "/xrpc/blue.catbird.chat.sendMessage",
-                authorization = null,
-                dpop = null,
                 body = "{\"signedRequest\":{}}".encodeToByteArray(),
             )
         }
@@ -66,7 +64,7 @@ class CanonicalChatClientTest {
         session.observe(
             ChatGatewayResponse(
                 status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                headers = emptyMap(),
                 body = "{}",
             )
         )
@@ -86,10 +84,7 @@ class CanonicalChatClientTest {
         assertEquals(1, gateway.calls.size)
         assertEquals("blue.catbird.chat.getConversations", gateway.calls.single().nsid)
         assertEquals("GET", gateway.calls.single().method)
-        assertEquals(
-            deviceId,
-            gateway.calls.single().headers[ChatWireContract.DEVICE_ID_HEADER],
-        )
+        assertTrue(gateway.calls.single().headers.isEmpty())
     }
 
     @Test
@@ -112,7 +107,7 @@ class CanonicalChatClientTest {
         session.observe(
             ChatGatewayResponse(
                 status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                headers = emptyMap(),
                 body = "{}",
             ),
             request1,
@@ -125,10 +120,7 @@ class CanonicalChatClientTest {
             body = "{}".encodeToByteArray(),
         )
 
-        assertEquals(
-            serverDeviceId,
-            gateway.calls.single().headers[ChatWireContract.DEVICE_ID_HEADER],
-        )
+        assertTrue(gateway.calls.single().headers.isEmpty())
     }
 
     @Test
@@ -153,7 +145,7 @@ class CanonicalChatClientTest {
         session.observe(
             ChatGatewayResponse(
                 status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
+                headers = emptyMap(),
                 body = "{}",
             ),
             request2,
@@ -167,13 +159,12 @@ class CanonicalChatClientTest {
         )
 
         assertEquals(serverDeviceId, preparer.bindings.single().deviceId)
-        assertEquals("thumb-abc", preparer.bindings.single().dpopJkt)
         assertEquals(7L, preparer.bindings.single().authGeneration)
         assertEquals(
             "{\"signedRequest\":{}}",
             gateway.calls.single().body?.decodeToString(),
         )
-        assertEquals(serverDeviceId, gateway.calls.single().headers[ChatWireContract.DEVICE_ID_HEADER])
+        assertTrue(gateway.calls.single().headers.isEmpty())
     }
 
     @Test
@@ -210,7 +201,7 @@ class CanonicalChatClientTest {
             FakeStore(),
             gateway,
             gate,
-            serverEnrollmentEvidence = { DeviceAuthBindingStatus(deviceId, 1, "2026-08-16T00:00:00Z") },
+            serverEnrollmentEvidence = { null },
         )
 
         val thrown = runCatching {

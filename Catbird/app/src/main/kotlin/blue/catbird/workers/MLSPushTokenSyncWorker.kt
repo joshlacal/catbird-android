@@ -13,17 +13,10 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import blue.catbird.data.auth.GatewaySessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.services.notifications.FirebaseMessagingSupport
-import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.generated.blue
-import blue.catbird.petrel.client.gatewayRestoreSession
-import blue.catbird.petrel.core.types.Bytes
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
-import blue.catbird.petrel.generated.registerDevice
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
@@ -35,7 +28,6 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val sessionManager: SessionManager,
-    private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val settingsRepository: SettingsRepository,
 ) : CoroutineWorker(appContext, params) {
@@ -65,62 +57,18 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
             )
         }
 
-        return try {
-            syncPushToken(session, deviceUuid, pushToken)
-        } catch (error: Exception) {
-            Timber.e(error, "Failed to synchronize MLS push token")
-            retryOrTerminalFailure(
-                reason = error.message ?: error.javaClass.simpleName,
-                responseCode = null,
-            )
-        }
-    }
-
-    private suspend fun syncPushToken(
-        session: GatewaySessionData,
-        deviceUuid: String,
-        pushToken: String,
-    ): Result {
-        atProtoClient.gatewayRestoreSession(session.did)
-            ?: throw IllegalStateException("No persisted gateway session for ${session.did}")
-        configureDefaultServiceDIDs()
-
-        val response = atProtoClient.blue.catbird.mlsChat.registerDevice(
-            BlueCatbirdMlsChatRegisterDeviceInput(
-                deviceName = deviceName(),
-                deviceUUID = deviceUuid,
-                keyPackages = emptyList(),
-                signaturePublicKey = Bytes(ByteArray(0)),
-                pushToken = pushToken.trim(),
-            )
+        // v2 enrollment is immutable identity/key establishment. There is no
+        // canonical push-token mutation yet, so never fall back to the retired
+        // mlsChat.registerDevice upsert. Notification polling remains active.
+        settingsRepository.recordMlsPushTokenTerminalFailure(
+            responseCode = null,
+            reason = "ProtocolUpgradeRequired: push-token registration not supported on this protocol version",
+            attempts = 1,
         )
-
-        if (response.data != null) {
-            settingsRepository.clearMlsPushTokenTerminalFailure()
-            Timber.i("Synchronized MLS push token for ${session.did.take(16)}...")
-            return Result.success()
-        }
-
         Timber.w(
-            "MLS push token sync failed: HTTP ${response.responseCode} " +
-                "body=${response.errorBody}"
+            "MLS push-token registration is unsupported for v2 device ${deviceUuid.take(8)}…; recorded ProtocolUpgradeRequired terminal failure",
         )
-        val reason = "HTTP ${response.responseCode}: ${response.errorBody ?: "empty response"}"
-        return if (shouldRetryResponse(response.responseCode)) {
-            retryOrTerminalFailure(reason = reason, responseCode = response.responseCode)
-        } else {
-            recordTerminalFailure(
-                settingsRepository = settingsRepository,
-                responseCode = response.responseCode,
-                reason = reason,
-                attempts = runAttemptCount + 1,
-            )
-        }
-    }
-
-    private fun configureDefaultServiceDIDs() {
-        atProtoClient.setServiceDID(BSKY_APPVIEW_DID, "app.bsky")
-        atProtoClient.setServiceDID(BSKY_CHAT_DID, "chat.bsky")
+        return Result.failure()
     }
 
     private fun retryOrTerminalFailure(

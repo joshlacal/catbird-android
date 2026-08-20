@@ -18,7 +18,7 @@ class CleanChatSignerTest {
             userDid = DID,
             transcript = TRANSCRIPT,
             keyId = keyId,
-            binding = DeviceAuthBindingStatus(DEVICE_ID, 1, BOUND_AT, JKT),
+            binding = DeviceAuthBindingStatus(DEVICE_ID, 1, BOUND_AT),
             authGeneration = 9L,
             publicKey = publicKey,
             sign = { _, bytes -> assertEquals(TRANSCRIPT.toList(), bytes.toList()); ByteArray(64) { 7 } },
@@ -28,7 +28,6 @@ class CleanChatSignerTest {
         assertEquals(publicKey.toList(), authority.publicKey.toList())
         assertEquals(ByteArray(64) { 7 }.toList(), authority.signature.toList())
         assertEquals(DEVICE_ID, authority.deviceId)
-        assertEquals(JKT, authority.dpopJkt)
         assertEquals(9L, authority.authGeneration)
     }
 
@@ -40,7 +39,7 @@ class CleanChatSignerTest {
             userDid = DID,
             transcript = TRANSCRIPT,
             keyId = "wrong-key-id",
-            binding = DeviceAuthBindingStatus(DEVICE_ID, 1, BOUND_AT, JKT),
+            binding = DeviceAuthBindingStatus(DEVICE_ID, 1, BOUND_AT),
             authGeneration = 9L,
             publicKey = ByteArray(32),
             sign = { _, _ -> signCalls += 1; ByteArray(64) },
@@ -53,7 +52,7 @@ class CleanChatSignerTest {
                 userDid = DID,
                 transcript = TRANSCRIPT,
                 keyId = "unused",
-                binding = DeviceAuthBindingStatus(DEVICE_ID, 1, BOUND_AT, null),
+                binding = null,
                 authGeneration = 9L,
                 publicKey = ByteArray(32),
                 sign = { _, _ -> ByteArray(64) },
@@ -65,7 +64,6 @@ class CleanChatSignerTest {
         const val DID = "did:plc:abcdefghijklmnopqrstuvwx"
         const val DEVICE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
         const val BOUND_AT = "2026-08-16T00:00:00Z"
-        const val JKT = "thumb-abc"
         val TRANSCRIPT = "CATBIRD-CHAT\u0000body".encodeToByteArray()
     }
 }

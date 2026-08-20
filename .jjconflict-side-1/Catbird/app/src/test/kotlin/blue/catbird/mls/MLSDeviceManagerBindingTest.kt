@@ -13,19 +13,15 @@ class MLSDeviceManagerBindingTest {
     fun `binds device only after authoritative bridge sync`() = runTest {
         val client = mockk<MLSClient>()
         val bridge = mockk<CatbirdClientBridge>()
-        val binding = mockk<MLSDeviceAuthBinding>()
         every { client.ensureContext(USER_DID) } returns bridge
         coEvery { bridge.sync(true) } returns mockk(relaxed = true)
-        coEvery { binding.bind(USER_DID) } returns
-            DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-07-13T12:00:00Z")
-        val subject = MLSDeviceManager(client, binding)
+        val subject = MLSDeviceManager(client)
 
         val result = subject.ensureDeviceRegistered(USER_DID)
 
         assertEquals(USER_DID, result)
         coVerifyOrder {
             bridge.sync(true)
-            binding.bind(USER_DID)
         }
     }
 
