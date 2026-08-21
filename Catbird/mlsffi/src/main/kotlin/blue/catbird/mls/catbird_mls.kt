@@ -698,76 +698,37 @@ internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod1 : com.s
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`limit`: Int,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`method`: RustBuffer.ByValue,`nsid`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod3 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`initialMembers`: RustBuffer.ByValue,`metadataName`: RustBuffer.ByValue,`metadataDescription`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`welcomeData`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`limit`: Int,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod4 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod5 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`welcomeData`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod6 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`welcomeData`: RustBuffer.ByValue,`idempotencyKey`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod7 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod8 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,`epoch`: Long,`msgId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod9 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`limit`: Int,`messageType`: RustBuffer.ByValue,`fromEpoch`: RustBuffer.ByValue,`toEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod10 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`keyPackage`: RustBuffer.ByValue,`cipherSuite`: RustBuffer.ByValue,`expiresAt`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod5 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`actorDeviceId`: RustBuffer.ByValue,`dids`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod11 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`keyPackages`: RustBuffer.ByValue,`cipherSuite`: RustBuffer.ByValue,`expiresAt`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod12 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`dids`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod13 : com.sun.jna.Callback {
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod6 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod14 : com.sun.jna.Callback {
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod7 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`localHashes`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod15 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`deviceUuid`: RustBuffer.ByValue,`deviceName`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`signatureKey`: RustBuffer.ByValue,`keyPackages`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod8 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`actorDeviceId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod16 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod17 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod18 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupInfo`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod19 : com.sun.jna.Callback {
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod9 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod20 : com.sun.jna.Callback {
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod10 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod21 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`groupInfo`: RustBuffer.ByValue,`confirmationTag`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod11 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`messageIds`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod22 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`failureType`: RustBuffer.ByValue,`epochAuthenticator`: RustBuffer.ByValue,`failureMode`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod23 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`blobLocator`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`metadataVersion`: Long,`resetGeneration`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod24 : com.sun.jna.Callback {
+internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod12 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`blobLocator`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod25 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,`confirmationTag`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -842,81 +803,87 @@ internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod7 : c
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`newGroupIdHex`: RustBuffer.ByValue,`resetGeneration`: Int,`notifiedAtMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedOldTarget`: RustBuffer.ByValue,`authoritativeNewTarget`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`reasonTag`: RustBuffer.ByValue,`sinceMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`landedEpoch`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`reasonTag`: RustBuffer.ByValue,`sinceMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`limit`: Int,`beforeSequence`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`limit`: Int,`beforeSequence`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`receipt`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`sinceEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`receipt`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`sinceEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`entry`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`atMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`entry`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`atMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorStorageCallbackMethod35 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("validateCredential", "uniffiFree")
@@ -1014,93 +981,54 @@ internal open class UniffiVTableCallbackInterfaceMlsLogger(
     }
 
 }
-@Structure.FieldOrder("isAuthenticatedAs", "currentDid", "getConversations", "createConversation", "leaveConversation", "addMembers", "addMembersWithIdempotency", "removeMembers", "sendMessage", "getMessages", "publishKeyPackage", "publishKeyPackages", "getKeyPackages", "getKeyPackageStats", "syncKeyPackages", "registerDevice", "listDevices", "removeDevice", "publishGroupInfo", "getGroupInfo", "getWelcome", "processExternalCommit", "reportRecoveryFailure", "putGroupMetadataBlob", "getGroupMetadataBlob", "commitGroupChange", "uniffiFree")
+@Structure.FieldOrder("isAuthenticatedAs", "currentDid", "submitPreparedRequest", "getConversations", "getMessages", "getKeyPackages", "getKeyPackageStats", "syncKeyPackages", "listDevices", "getGroupInfo", "getWelcome", "getDeliveryStatus", "getGroupMetadataBlob", "uniffiFree")
 internal open class UniffiVTableCallbackInterfaceOrchestratorApiCallback(
     @JvmField internal var `isAuthenticatedAs`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod0? = null,
     @JvmField internal var `currentDid`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod1? = null,
-    @JvmField internal var `getConversations`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod2? = null,
-    @JvmField internal var `createConversation`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod3? = null,
-    @JvmField internal var `leaveConversation`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod4? = null,
-    @JvmField internal var `addMembers`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod5? = null,
-    @JvmField internal var `addMembersWithIdempotency`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod6? = null,
-    @JvmField internal var `removeMembers`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod7? = null,
-    @JvmField internal var `sendMessage`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod8? = null,
-    @JvmField internal var `getMessages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod9? = null,
-    @JvmField internal var `publishKeyPackage`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod10? = null,
-    @JvmField internal var `publishKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod11? = null,
-    @JvmField internal var `getKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod12? = null,
-    @JvmField internal var `getKeyPackageStats`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod13? = null,
-    @JvmField internal var `syncKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod14? = null,
-    @JvmField internal var `registerDevice`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod15? = null,
-    @JvmField internal var `listDevices`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod16? = null,
-    @JvmField internal var `removeDevice`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod17? = null,
-    @JvmField internal var `publishGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod18? = null,
-    @JvmField internal var `getGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod19? = null,
-    @JvmField internal var `getWelcome`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod20? = null,
-    @JvmField internal var `processExternalCommit`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod21? = null,
-    @JvmField internal var `reportRecoveryFailure`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod22? = null,
-    @JvmField internal var `putGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod23? = null,
-    @JvmField internal var `getGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod24? = null,
-    @JvmField internal var `commitGroupChange`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod25? = null,
+    @JvmField internal var `submitPreparedRequest`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod2? = null,
+    @JvmField internal var `getConversations`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod3? = null,
+    @JvmField internal var `getMessages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod4? = null,
+    @JvmField internal var `getKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod5? = null,
+    @JvmField internal var `getKeyPackageStats`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod6? = null,
+    @JvmField internal var `syncKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod7? = null,
+    @JvmField internal var `listDevices`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod8? = null,
+    @JvmField internal var `getGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod9? = null,
+    @JvmField internal var `getWelcome`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod10? = null,
+    @JvmField internal var `getDeliveryStatus`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod11? = null,
+    @JvmField internal var `getGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod12? = null,
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
         `isAuthenticatedAs`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod0? = null,
         `currentDid`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod1? = null,
-        `getConversations`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod2? = null,
-        `createConversation`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod3? = null,
-        `leaveConversation`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod4? = null,
-        `addMembers`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod5? = null,
-        `addMembersWithIdempotency`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod6? = null,
-        `removeMembers`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod7? = null,
-        `sendMessage`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod8? = null,
-        `getMessages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod9? = null,
-        `publishKeyPackage`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod10? = null,
-        `publishKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod11? = null,
-        `getKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod12? = null,
-        `getKeyPackageStats`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod13? = null,
-        `syncKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod14? = null,
-        `registerDevice`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod15? = null,
-        `listDevices`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod16? = null,
-        `removeDevice`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod17? = null,
-        `publishGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod18? = null,
-        `getGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod19? = null,
-        `getWelcome`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod20? = null,
-        `processExternalCommit`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod21? = null,
-        `reportRecoveryFailure`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod22? = null,
-        `putGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod23? = null,
-        `getGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod24? = null,
-        `commitGroupChange`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod25? = null,
+        `submitPreparedRequest`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod2? = null,
+        `getConversations`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod3? = null,
+        `getMessages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod4? = null,
+        `getKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod5? = null,
+        `getKeyPackageStats`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod6? = null,
+        `syncKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod7? = null,
+        `listDevices`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod8? = null,
+        `getGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod9? = null,
+        `getWelcome`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod10? = null,
+        `getDeliveryStatus`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod11? = null,
+        `getGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod12? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceOrchestratorApiCallback(`isAuthenticatedAs`,`currentDid`,`getConversations`,`createConversation`,`leaveConversation`,`addMembers`,`addMembersWithIdempotency`,`removeMembers`,`sendMessage`,`getMessages`,`publishKeyPackage`,`publishKeyPackages`,`getKeyPackages`,`getKeyPackageStats`,`syncKeyPackages`,`registerDevice`,`listDevices`,`removeDevice`,`publishGroupInfo`,`getGroupInfo`,`getWelcome`,`processExternalCommit`,`reportRecoveryFailure`,`putGroupMetadataBlob`,`getGroupMetadataBlob`,`commitGroupChange`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceOrchestratorApiCallback(`isAuthenticatedAs`,`currentDid`,`submitPreparedRequest`,`getConversations`,`getMessages`,`getKeyPackages`,`getKeyPackageStats`,`syncKeyPackages`,`listDevices`,`getGroupInfo`,`getWelcome`,`getDeliveryStatus`,`getGroupMetadataBlob`,`uniffiFree`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceOrchestratorApiCallback) {
         `isAuthenticatedAs` = other.`isAuthenticatedAs`
         `currentDid` = other.`currentDid`
+        `submitPreparedRequest` = other.`submitPreparedRequest`
         `getConversations` = other.`getConversations`
-        `createConversation` = other.`createConversation`
-        `leaveConversation` = other.`leaveConversation`
-        `addMembers` = other.`addMembers`
-        `addMembersWithIdempotency` = other.`addMembersWithIdempotency`
-        `removeMembers` = other.`removeMembers`
-        `sendMessage` = other.`sendMessage`
         `getMessages` = other.`getMessages`
-        `publishKeyPackage` = other.`publishKeyPackage`
-        `publishKeyPackages` = other.`publishKeyPackages`
         `getKeyPackages` = other.`getKeyPackages`
         `getKeyPackageStats` = other.`getKeyPackageStats`
         `syncKeyPackages` = other.`syncKeyPackages`
-        `registerDevice` = other.`registerDevice`
         `listDevices` = other.`listDevices`
-        `removeDevice` = other.`removeDevice`
-        `publishGroupInfo` = other.`publishGroupInfo`
         `getGroupInfo` = other.`getGroupInfo`
         `getWelcome` = other.`getWelcome`
-        `processExternalCommit` = other.`processExternalCommit`
-        `reportRecoveryFailure` = other.`reportRecoveryFailure`
-        `putGroupMetadataBlob` = other.`putGroupMetadataBlob`
+        `getDeliveryStatus` = other.`getDeliveryStatus`
         `getGroupMetadataBlob` = other.`getGroupMetadataBlob`
-        `commitGroupChange` = other.`commitGroupChange`
         `uniffiFree` = other.`uniffiFree`
     }
 
@@ -1179,7 +1107,7 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorEventCallback(
     }
 
 }
-@Structure.FieldOrder("ensureConversationExists", "updateJoinInfo", "getConversation", "listConversations", "deleteConversations", "setConversationState", "getConversationState", "markResetPending", "clearResetPending", "markQuarantined", "clearQuarantine", "markNeedsRejoin", "needsRejoin", "clearRejoinFlag", "storeMessage", "getMessages", "messageExists", "storePendingMessage", "removePendingMessage", "storeSequencerReceipt", "getSequencerReceipts", "clearSequencerReceipts", "getSyncCursor", "setSyncCursor", "setGroupState", "getGroupState", "deleteGroupState", "getRecoveryState", "setRecoveryBackoff", "clearRecoveryBackoff", "setLastGlobalRejoinAttemptAt", "markPendingLocalDelete", "clearPendingLocalDelete", "listPendingLocalDeletes", "uniffiFree")
+@Structure.FieldOrder("ensureConversationExists", "updateJoinInfo", "getConversation", "listConversations", "deleteConversations", "setConversationState", "getConversationState", "markResetPending", "adoptResetPendingTarget", "completeResetPending", "clearResetPendingForDelete", "markQuarantined", "clearQuarantine", "markNeedsRejoin", "needsRejoin", "clearRejoinFlag", "storeMessage", "getMessages", "messageExists", "storePendingMessage", "removePendingMessage", "storeSequencerReceipt", "getSequencerReceipts", "clearSequencerReceipts", "getSyncCursor", "setSyncCursor", "setGroupState", "getGroupState", "deleteGroupState", "getRecoveryState", "setRecoveryBackoff", "clearRecoveryBackoff", "setLastGlobalRejoinAttemptAt", "markPendingLocalDelete", "clearPendingLocalDelete", "listPendingLocalDeletes", "uniffiFree")
 internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
     @JvmField internal var `ensureConversationExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod0? = null,
     @JvmField internal var `updateJoinInfo`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod1? = null,
@@ -1189,32 +1117,34 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
     @JvmField internal var `setConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod5? = null,
     @JvmField internal var `getConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod6? = null,
     @JvmField internal var `markResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod7? = null,
-    @JvmField internal var `clearResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
-    @JvmField internal var `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
-    @JvmField internal var `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
-    @JvmField internal var `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
-    @JvmField internal var `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
-    @JvmField internal var `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
-    @JvmField internal var `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
-    @JvmField internal var `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
-    @JvmField internal var `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
-    @JvmField internal var `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
-    @JvmField internal var `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
-    @JvmField internal var `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
-    @JvmField internal var `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
-    @JvmField internal var `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
-    @JvmField internal var `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
-    @JvmField internal var `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
-    @JvmField internal var `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
-    @JvmField internal var `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
-    @JvmField internal var `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
-    @JvmField internal var `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
-    @JvmField internal var `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
-    @JvmField internal var `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
-    @JvmField internal var `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
-    @JvmField internal var `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
-    @JvmField internal var `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
-    @JvmField internal var `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+    @JvmField internal var `adoptResetPendingTarget`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
+    @JvmField internal var `completeResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
+    @JvmField internal var `clearResetPendingForDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
+    @JvmField internal var `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
+    @JvmField internal var `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
+    @JvmField internal var `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
+    @JvmField internal var `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
+    @JvmField internal var `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
+    @JvmField internal var `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
+    @JvmField internal var `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
+    @JvmField internal var `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
+    @JvmField internal var `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
+    @JvmField internal var `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
+    @JvmField internal var `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
+    @JvmField internal var `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
+    @JvmField internal var `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
+    @JvmField internal var `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
+    @JvmField internal var `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
+    @JvmField internal var `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
+    @JvmField internal var `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
+    @JvmField internal var `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
+    @JvmField internal var `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
+    @JvmField internal var `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
+    @JvmField internal var `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
+    @JvmField internal var `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
+    @JvmField internal var `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+    @JvmField internal var `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34? = null,
+    @JvmField internal var `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod35? = null,
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
@@ -1226,34 +1156,36 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
         `setConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod5? = null,
         `getConversationState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod6? = null,
         `markResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod7? = null,
-        `clearResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
-        `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
-        `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
-        `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
-        `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
-        `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
-        `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
-        `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
-        `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
-        `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
-        `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
-        `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
-        `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
-        `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
-        `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
-        `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
-        `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
-        `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
-        `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
-        `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
-        `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
-        `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
-        `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
-        `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
-        `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
-        `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+        `adoptResetPendingTarget`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8? = null,
+        `completeResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9? = null,
+        `clearResetPendingForDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10? = null,
+        `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11? = null,
+        `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12? = null,
+        `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13? = null,
+        `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14? = null,
+        `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15? = null,
+        `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16? = null,
+        `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17? = null,
+        `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18? = null,
+        `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19? = null,
+        `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20? = null,
+        `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21? = null,
+        `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22? = null,
+        `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23? = null,
+        `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24? = null,
+        `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25? = null,
+        `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26? = null,
+        `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27? = null,
+        `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28? = null,
+        `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29? = null,
+        `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30? = null,
+        `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31? = null,
+        `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32? = null,
+        `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33? = null,
+        `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34? = null,
+        `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod35? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceOrchestratorStorageCallback(`ensureConversationExists`,`updateJoinInfo`,`getConversation`,`listConversations`,`deleteConversations`,`setConversationState`,`getConversationState`,`markResetPending`,`clearResetPending`,`markQuarantined`,`clearQuarantine`,`markNeedsRejoin`,`needsRejoin`,`clearRejoinFlag`,`storeMessage`,`getMessages`,`messageExists`,`storePendingMessage`,`removePendingMessage`,`storeSequencerReceipt`,`getSequencerReceipts`,`clearSequencerReceipts`,`getSyncCursor`,`setSyncCursor`,`setGroupState`,`getGroupState`,`deleteGroupState`,`getRecoveryState`,`setRecoveryBackoff`,`clearRecoveryBackoff`,`setLastGlobalRejoinAttemptAt`,`markPendingLocalDelete`,`clearPendingLocalDelete`,`listPendingLocalDeletes`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceOrchestratorStorageCallback(`ensureConversationExists`,`updateJoinInfo`,`getConversation`,`listConversations`,`deleteConversations`,`setConversationState`,`getConversationState`,`markResetPending`,`adoptResetPendingTarget`,`completeResetPending`,`clearResetPendingForDelete`,`markQuarantined`,`clearQuarantine`,`markNeedsRejoin`,`needsRejoin`,`clearRejoinFlag`,`storeMessage`,`getMessages`,`messageExists`,`storePendingMessage`,`removePendingMessage`,`storeSequencerReceipt`,`getSequencerReceipts`,`clearSequencerReceipts`,`getSyncCursor`,`setSyncCursor`,`setGroupState`,`getGroupState`,`deleteGroupState`,`getRecoveryState`,`setRecoveryBackoff`,`clearRecoveryBackoff`,`setLastGlobalRejoinAttemptAt`,`markPendingLocalDelete`,`clearPendingLocalDelete`,`listPendingLocalDeletes`,`uniffiFree`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceOrchestratorStorageCallback) {
         `ensureConversationExists` = other.`ensureConversationExists`
@@ -1264,7 +1196,9 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
         `setConversationState` = other.`setConversationState`
         `getConversationState` = other.`getConversationState`
         `markResetPending` = other.`markResetPending`
-        `clearResetPending` = other.`clearResetPending`
+        `adoptResetPendingTarget` = other.`adoptResetPendingTarget`
+        `completeResetPending` = other.`completeResetPending`
+        `clearResetPendingForDelete` = other.`clearResetPendingForDelete`
         `markQuarantined` = other.`markQuarantined`
         `clearQuarantine` = other.`clearQuarantine`
         `markNeedsRejoin` = other.`markNeedsRejoin`
@@ -1294,6 +1228,25 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
     }
 
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1897,6 +1850,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_add_members_async(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`keyPackages`: RustBuffer.ByValue,
     ): Long
+    fun uniffi_catbird_mls_fn_method_mlscontext_add_members_with_aad(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`keyPackages`: RustBuffer.ByValue,`aad`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_add_members_with_metadata(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`keyPackages`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`avatarBlobLocator`: RustBuffer.ByValue,`avatarContentType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_check_suspended(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1969,8 +1924,14 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_export_identity_key(`ptr`: Pointer,`identity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_mlscontext_export_metadata_key(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`epoch`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_mlscontext_export_metadata_key_from_pending(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`targetEpoch`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_export_secret(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`keyLength`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_mlscontext_finalize_epoch_transition(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`projectedEpoch`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_catbird_mls_fn_method_mlscontext_flush_and_prepare_close(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_mlscontext_flush_storage(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1981,6 +1942,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_get_epoch(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    fun uniffi_catbird_mls_fn_method_mlscontext_get_group_context_hash(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_get_group_debug_state(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_get_group_member_count(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1993,6 +1956,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_group_exists(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_catbird_mls_fn_method_mlscontext_identity_public_key(`ptr`: Pointer,`identity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_import_group_state(`ptr`: Pointer,`stateBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_import_identity_key(`ptr`: Pointer,`identity`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2031,6 +1996,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_remove_members(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`memberIdentities`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_mlscontext_remove_members_with_aad(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`memberIdentities`: RustBuffer.ByValue,`aad`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_remove_proposal(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`proposalRef`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_mlscontext_safe_export_secret(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`componentId`: Short,uniffi_out_err: UniffiRustCallStatus, 
@@ -2066,6 +2033,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_mlscontext_update_group_metadata(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`metadataJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_update_group_metadata_encrypted(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`avatarBlobLocator`: RustBuffer.ByValue,`avatarContentType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_mlscontext_update_group_metadata_encrypted_with_aad(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`avatarBlobLocator`: RustBuffer.ByValue,`avatarContentType`: RustBuffer.ByValue,`aad`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_mlscontext_validate_group_info_format(`ptr`: Pointer,`groupInfoBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -2187,6 +2156,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_shutdown(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_sign_device_auth_challenge(`ptr`: Pointer,`challenge`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_stage_commit(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_startup_reconcile(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -2218,6 +2189,16 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_init_callback_vtable_orchestratoreventcallback(`vtable`: UniffiVTableCallbackInterfaceOrchestratorEventCallback,
     ): Unit
     fun uniffi_catbird_mls_fn_init_callback_vtable_orchestratorstoragecallback(`vtable`: UniffiVTableCallbackInterfaceOrchestratorStorageCallback,
+    ): Unit
+    fun uniffi_catbird_mls_fn_func_chat_v2_basic_credential(`actorDid`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_chat_v2_classify_endpoint_error(`endpoint`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`detail`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_chat_v2_recovery_projection(`reachedRung`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_chat_v2_status(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_chat_v2_validate_identifier(`kind`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_func_decode_clean_chat_blob(`responseBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2263,6 +2244,8 @@ internal interface UniffiLib : Library {
     ): Long
     fun uniffi_catbird_mls_fn_func_prepare_clean_chat_request(`auth`: RustBuffer.ByValue,`operation`: RustBuffer.ByValue,`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_security_storage_capabilities_version(uniffi_out_err: UniffiRustCallStatus, 
+    ): Short
     fun ffi_catbird_mls_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_catbird_mls_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2375,6 +2358,16 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_catbird_mls_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_checksum_func_chat_v2_basic_credential(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_chat_v2_classify_endpoint_error(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_chat_v2_recovery_projection(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_chat_v2_status(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_chat_v2_validate_identifier(
+    ): Short
     fun uniffi_catbird_mls_checksum_func_decode_clean_chat_blob(
     ): Short
     fun uniffi_catbird_mls_checksum_func_decode_clean_chat_error(
@@ -2419,6 +2412,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_func_prepare_clean_chat_request(
     ): Short
+    fun uniffi_catbird_mls_checksum_func_security_storage_capabilities_version(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_conversations(
@@ -2446,6 +2441,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_mlscontext_add_members(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_add_members_async(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_add_members_with_aad(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_add_members_with_metadata(
     ): Short
@@ -2519,7 +2516,13 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_export_identity_key(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_export_metadata_key(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_export_metadata_key_from_pending(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_export_secret(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_finalize_epoch_transition(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_flush_and_prepare_close(
     ): Short
@@ -2530,6 +2533,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_mlscontext_get_current_metadata(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_get_epoch(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_get_group_context_hash(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_get_group_debug_state(
     ): Short
@@ -2542,6 +2547,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_mlscontext_get_tree_hash(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_group_exists(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_identity_public_key(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_import_group_state(
     ): Short
@@ -2581,6 +2588,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_remove_members(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_remove_members_with_aad(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_remove_proposal(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_safe_export_secret(
@@ -2616,6 +2625,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_mlscontext_update_group_metadata(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_update_group_metadata_encrypted(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_mlscontext_update_group_metadata_encrypted_with_aad(
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_validate_group_info_format(
     ): Short
@@ -2731,6 +2742,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_shutdown(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_sign_device_auth_challenge(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_stage_commit(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_startup_reconcile(
@@ -2775,25 +2788,11 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_current_did(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_submit_prepared_request(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_conversations(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_create_conversation(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_leave_conversation(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_add_members(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_add_members_with_idempotency(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_remove_members(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_send_message(
-    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_messages(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_publish_key_package(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_publish_key_packages(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_key_packages(
     ): Short
@@ -2801,27 +2800,15 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_sync_key_packages(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_register_device(
-    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_list_devices(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_remove_device(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_publish_group_info(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_info(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_welcome(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_process_external_commit(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_report_recovery_failure(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_put_group_metadata_blob(
+    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_delivery_status(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_metadata_blob(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_commit_group_change(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key(
     ): Short
@@ -2871,7 +2858,11 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending(
+    fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_adopt_reset_pending_target(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_complete_reset_pending(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending_for_delete(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_quarantined(
     ): Short
@@ -2940,6 +2931,21 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_catbird_mls_checksum_func_chat_v2_basic_credential() != 19557.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_chat_v2_classify_endpoint_error() != 52338.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_chat_v2_recovery_projection() != 32827.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_chat_v2_status() != 50843.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_chat_v2_validate_identifier() != 21313.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_func_decode_clean_chat_blob() != 40562.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3006,6 +3012,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_func_prepare_clean_chat_request() != 38872.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_func_security_storage_capabilities_version() != 19278.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants() != 9190.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3046,6 +3055,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_add_members_async() != 21247.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_add_members_with_aad() != 1815.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_add_members_with_metadata() != 60117.toShort()) {
@@ -3144,7 +3156,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_epoch_authenticator() != 21054.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_export_epoch_secret() != 1660.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_export_epoch_secret() != 49788.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_export_group_info() != 7698.toShort()) {
@@ -3156,7 +3168,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_export_identity_key() != 30521.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_export_metadata_key() != 3232.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_export_metadata_key_from_pending() != 65171.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_export_secret() != 18925.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_finalize_epoch_transition() != 35444.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_flush_and_prepare_close() != 26050.toShort()) {
@@ -3165,13 +3186,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_flush_storage() != 42921.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_get_confirmation_tag() != 39558.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_get_confirmation_tag() != 27123.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_get_current_metadata() != 5665.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_get_epoch() != 51406.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_get_group_context_hash() != 63454.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_get_group_debug_state() != 3494.toShort()) {
@@ -3192,6 +3216,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_group_exists() != 48856.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_identity_public_key() != 46126.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_import_group_state() != 59918.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3210,10 +3237,10 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_list_pending_proposals() != 22913.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_merge_incoming_commit() != 47130.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_merge_incoming_commit() != 27040.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_merge_pending_commit() != 9121.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_merge_pending_commit() != 30340.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_merge_staged_commit() != 13981.toShort()) {
@@ -3249,6 +3276,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_remove_members() != 30219.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_remove_members_with_aad() != 52054.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_remove_proposal() != 3317.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3282,13 +3312,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_sign_with_identity_key() != 63625.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_stage_commit() != 12530.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_stage_commit() != 12424.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_storage_lifecycle_status() != 61806.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_store_proposal() != 33747.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_store_proposal() != 50154.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_swap_members() != 32132.toShort()) {
@@ -3301,6 +3331,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_update_group_metadata_encrypted() != 40933.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_mlscontext_update_group_metadata_encrypted_with_aad() != 39520.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_validate_group_info_format() != 57471.toShort()) {
@@ -3357,7 +3390,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_get_key_package_stats() != 14268.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_handle_group_reset() != 65273.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_handle_group_reset() != 52429.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_initialize() != 22546.toShort()) {
@@ -3474,6 +3507,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_shutdown() != 64932.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_sign_device_auth_challenge() != 36742.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_stage_commit() != 32523.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3540,76 +3576,37 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_current_did() != 11398.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_conversations() != 51159.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_submit_prepared_request() != 22918.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_create_conversation() != 45906.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_conversations() != 37768.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_leave_conversation() != 34061.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_messages() != 12028.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_add_members() != 51707.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_key_packages() != 63192.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_add_members_with_idempotency() != 38276.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_key_package_stats() != 52584.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_remove_members() != 5614.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_sync_key_packages() != 7286.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_send_message() != 35312.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_list_devices() != 48626.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_messages() != 11438.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_info() != 7897.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_publish_key_package() != 53529.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_welcome() != 9001.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_publish_key_packages() != 21647.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_delivery_status() != 62201.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_key_packages() != 4755.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_key_package_stats() != 27036.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_sync_key_packages() != 46258.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_register_device() != 1730.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_list_devices() != 44240.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_remove_device() != 38848.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_publish_group_info() != 63714.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_info() != 7959.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_welcome() != 14448.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_process_external_commit() != 39089.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_report_recovery_failure() != 46497.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_put_group_metadata_blob() != 23395.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_metadata_blob() != 1124.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_commit_group_change() != 20031.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_metadata_blob() != 51954.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key() != 2272.toShort()) {
@@ -3681,85 +3678,91 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_conversation_state() != 39371.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending() != 54157.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_reset_pending() != 45552.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending() != 23175.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_adopt_reset_pending_target() != 908.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_quarantined() != 14855.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_complete_reset_pending() != 37086.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_quarantine() != 22788.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_reset_pending_for_delete() != 22873.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_needs_rejoin() != 47045.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_quarantined() != 26128.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_needs_rejoin() != 19120.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_quarantine() != 24499.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_rejoin_flag() != 9569.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_needs_rejoin() != 56726.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_message() != 62279.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_needs_rejoin() != 22702.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_messages() != 21771.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_rejoin_flag() != 10890.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_message_exists() != 20850.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_message() != 769.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_pending_message() != 40387.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_messages() != 21213.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_remove_pending_message() != 43671.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_message_exists() != 63956.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_sequencer_receipt() != 40131.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_pending_message() != 64461.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sequencer_receipts() != 32336.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_remove_pending_message() != 46670.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_sequencer_receipts() != 62544.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_store_sequencer_receipt() != 26611.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sync_cursor() != 15814.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sequencer_receipts() != 2671.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_sync_cursor() != 53919.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_sequencer_receipts() != 8217.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_group_state() != 60477.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_sync_cursor() != 2908.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_group_state() != 51718.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_sync_cursor() != 19423.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_delete_group_state() != 23759.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_group_state() != 20369.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_recovery_state() != 48900.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_group_state() != 7206.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_recovery_backoff() != 28930.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_delete_group_state() != 35633.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_recovery_backoff() != 241.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_get_recovery_state() != 56098.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_last_global_rejoin_attempt_at() != 64743.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_recovery_backoff() != 14492.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_pending_local_delete() != 56447.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_recovery_backoff() != 39110.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_pending_local_delete() != 10000.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_set_last_global_rejoin_attempt_at() != 16053.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_list_pending_local_deletes() != 58449.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_mark_pending_local_delete() != 13497.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_clear_pending_local_delete() != 62447.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorstoragecallback_list_pending_local_deletes() != 53096.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -4842,6 +4845,8 @@ public interface MlsContextInterface {
      */
     suspend fun `addMembersAsync`(`groupId`: kotlin.ByteArray, `keyPackages`: List<KeyPackageData>): AddMembersResult
     
+    fun `addMembersWithAad`(`groupId`: kotlin.ByteArray, `keyPackages`: List<KeyPackageData>, `aad`: kotlin.ByteArray?): AddMembersResult
+    
     /**
      * Add members to a group AND re-seal the group metadata at the post-add
      * epoch so the newly-added member can decrypt it.
@@ -5110,6 +5115,7 @@ public interface MlsContextInterface {
     fun `epochAuthenticator`(`groupId`: kotlin.ByteArray): kotlin.ByteArray
     
     /**
+     * Get the SHA-256 hash of the TLS-serialized GroupContext.
      * Manually export epoch secret for a group
      * Call this after creating the conversation record in SQLCipher to ensure
      * the foreign key constraint is satisfied when storing the epoch secret
@@ -5138,7 +5144,24 @@ public interface MlsContextInterface {
      */
     fun `exportIdentityKey`(`identity`: kotlin.String): kotlin.ByteArray
     
+    /**
+     * Export the canonical metadata encryption key (MEK) for a specific epoch.
+     */
+    fun `exportMetadataKey`(`groupId`: kotlin.ByteArray, `epoch`: kotlin.ULong): kotlin.ByteArray
+    
+    /**
+     * Export the canonical metadata encryption key (MEK) from a pending staged commit.
+     */
+    fun `exportMetadataKeyFromPending`(`groupId`: kotlin.ByteArray, `targetEpoch`: kotlin.ULong): kotlin.ByteArray
+    
     fun `exportSecret`(`groupId`: kotlin.ByteArray, `label`: kotlin.String, `context`: kotlin.ByteArray, `keyLength`: kotlin.ULong): ExportedSecret
+    
+    /**
+     * Finalize an epoch transition after the host's stable projection is
+     * durable. The caller-provided epoch must exactly match current crypto
+     * state; stale or speculative projections cannot trigger secret pruning.
+     */
+    fun `finalizeEpochTransition`(`groupId`: kotlin.ByteArray, `projectedEpoch`: kotlin.ULong): kotlin.UInt
     
     /**
      * Flush all pending database writes and CLOSE the database connections.
@@ -5170,7 +5193,7 @@ public interface MlsContextInterface {
     
     /**
      * Get the MLS confirmation tag for a group.
-     * Returns the TLS-serialized confirmation tag bytes from storage.
+     * Returns the exact 32-byte confirmation tag bytes from storage.
      */
     fun `getConfirmationTag`(`groupId`: kotlin.ByteArray): kotlin.ByteArray
     
@@ -5184,6 +5207,11 @@ public interface MlsContextInterface {
     fun `getCurrentMetadata`(`groupId`: kotlin.ByteArray): CurrentMetadataInfo?
     
     fun `getEpoch`(`groupId`: kotlin.ByteArray): kotlin.ULong
+    
+    /**
+     * Get the SHA-256 MLS GroupContext hash for a group.
+     */
+    fun `getGroupContextHash`(`groupId`: kotlin.ByteArray): kotlin.ByteArray
     
     /**
      * 🔍 DIAGNOSTIC: Get detailed debug state for a group
@@ -5242,6 +5270,8 @@ public interface MlsContextInterface {
      * - Returns: true if group exists, false otherwise
      */
     fun `groupExists`(`groupId`: kotlin.ByteArray): kotlin.Boolean
+    
+    fun `identityPublicKey`(`identity`: kotlin.String): kotlin.ByteArray
     
     /**
      * Import a group's state from persistent storage
@@ -5305,20 +5335,30 @@ public interface MlsContextInterface {
      *
      * Returns the new (post-merge) epoch.
      *
+     * This method durably flushes the OpenMLS merge before returning, but it
+     * deliberately does not prune retained epoch secrets. The caller must
+     * first persist its own GroupState/projection for `target_epoch`, then use
+     * `finalize_epoch_transition` (or the in-process cleanup hook). Pruning
+     * inside this method could destroy recovery material before the outer
+     * transaction is durable.
+     *
      * Errors:
      * - `MLSError::invalid_input` if no staged commit exists for
      * `(group_id, target_epoch)` — the entry was never staged, or
      * `discard_incoming_commit` already cleared it.
-     * - `MLSError::MergeFailed` if OpenMLS `merge_staged_commit` fails; the
-     * StagedCommit is dropped (caller must re-fetch from the DS if recovery
-     * is needed). This matches the pre-refactor behavior where a failed
-     * merge left no resumable state.
+     * - `MLSError::MergeFailed`, epoch mismatch, or storage failure while
+     * applying the transition. The staged handle is preserved. If OpenMLS
+     * advanced before a barrier failure, retrying completes the barrier
+     * idempotently and only then consumes the handle.
      */
     fun `mergeIncomingCommit`(`groupId`: kotlin.ByteArray, `targetEpoch`: kotlin.ULong): kotlin.ULong
     
     /**
-     * Merge a pending commit after validation
-     * This should be called after the commit has been accepted by the delivery service
+     * Merge a pending commit after validation.
+     *
+     * The merged OpenMLS state is durably flushed before return. Epoch-secret
+     * pruning is deliberately deferred until the host has persisted its
+     * stable GroupState projection and calls finalize_epoch_transition.
      */
     fun `mergePendingCommit`(`groupId`: kotlin.ByteArray): MergePendingCommitResult
     
@@ -5433,6 +5473,8 @@ public interface MlsContextInterface {
      */
     fun `removeMembers`(`groupId`: kotlin.ByteArray, `memberIdentities`: List<kotlin.ByteArray>): kotlin.ByteArray
     
+    fun `removeMembersWithAad`(`groupId`: kotlin.ByteArray, `memberIdentities`: List<kotlin.ByteArray>, `aad`: kotlin.ByteArray?): RemoveMembersResult
+    
     /**
      * Remove a proposal from the proposal queue
      */
@@ -5535,6 +5577,12 @@ public interface MlsContextInterface {
      * Only one pending commit may exist per group at a time (OpenMLS
      * constraint). Staging a second commit while one is already pending
      * returns `MLSError::InvalidInput`.
+     *
+     * Add/Swap authority is derived from the exact multiset of bare DID roots
+     * embedded in the supplied KeyPackage credentials. The direct context has
+     * no platform credential resolver, so authorized-device-key resolution
+     * remains the responsibility of the higher-level orchestrator; callers
+     * that need that policy must use `OrchestratorBridge::stage_commit`.
      */
     fun `stageCommit`(`conversationId`: kotlin.String, `kind`: FfiCommitKind, `signerIdentityBytes`: kotlin.ByteArray): FfiCommitPlan
     
@@ -5595,6 +5643,8 @@ public interface MlsContextInterface {
      * blob via `getGroupMetadataBlob`.
      */
     fun `updateGroupMetadataEncrypted`(`groupId`: kotlin.ByteArray, `title`: kotlin.String?, `description`: kotlin.String?, `avatarBlobLocator`: kotlin.String?, `avatarContentType`: kotlin.String?): UpdateGroupMetadataResultFfi
+    
+    fun `updateGroupMetadataEncryptedWithAad`(`groupId`: kotlin.ByteArray, `title`: kotlin.String?, `description`: kotlin.String?, `avatarBlobLocator`: kotlin.String?, `avatarContentType`: kotlin.String?, `aad`: kotlin.ByteArray?): UpdateGroupMetadataResultFfi
     
     /**
      * 🔒 FIX #3: Validate GroupInfo format before upload
@@ -5769,6 +5819,19 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
         MlsException.ErrorHandler,
     )
     }
+
+    
+    @Throws(MlsException::class)override fun `addMembersWithAad`(`groupId`: kotlin.ByteArray, `keyPackages`: List<KeyPackageData>, `aad`: kotlin.ByteArray?): AddMembersResult {
+            return FfiConverterTypeAddMembersResult.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_add_members_with_aad(
+        it, FfiConverterByteArray.lower(`groupId`),FfiConverterSequenceTypeKeyPackageData.lower(`keyPackages`),FfiConverterOptionalByteArray.lower(`aad`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -6407,6 +6470,7 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
 
     
     /**
+     * Get the SHA-256 hash of the TLS-serialized GroupContext.
      * Manually export epoch secret for a group
      * Call this after creating the conversation record in SQLCipher to ensure
      * the foreign key constraint is satisfied when storing the epoch secret
@@ -6478,12 +6542,62 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
     
 
     
+    /**
+     * Export the canonical metadata encryption key (MEK) for a specific epoch.
+     */
+    @Throws(MlsException::class)override fun `exportMetadataKey`(`groupId`: kotlin.ByteArray, `epoch`: kotlin.ULong): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_export_metadata_key(
+        it, FfiConverterByteArray.lower(`groupId`),FfiConverterULong.lower(`epoch`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Export the canonical metadata encryption key (MEK) from a pending staged commit.
+     */
+    @Throws(MlsException::class)override fun `exportMetadataKeyFromPending`(`groupId`: kotlin.ByteArray, `targetEpoch`: kotlin.ULong): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_export_metadata_key_from_pending(
+        it, FfiConverterByteArray.lower(`groupId`),FfiConverterULong.lower(`targetEpoch`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `exportSecret`(`groupId`: kotlin.ByteArray, `label`: kotlin.String, `context`: kotlin.ByteArray, `keyLength`: kotlin.ULong): ExportedSecret {
             return FfiConverterTypeExportedSecret.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_export_secret(
         it, FfiConverterByteArray.lower(`groupId`),FfiConverterString.lower(`label`),FfiConverterByteArray.lower(`context`),FfiConverterULong.lower(`keyLength`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Finalize an epoch transition after the host's stable projection is
+     * durable. The caller-provided epoch must exactly match current crypto
+     * state; stale or speculative projections cannot trigger secret pruning.
+     */
+    @Throws(MlsException::class)override fun `finalizeEpochTransition`(`groupId`: kotlin.ByteArray, `projectedEpoch`: kotlin.ULong): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_finalize_epoch_transition(
+        it, FfiConverterByteArray.lower(`groupId`),FfiConverterULong.lower(`projectedEpoch`),_status)
 }
     }
     )
@@ -6541,7 +6655,7 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
     
     /**
      * Get the MLS confirmation tag for a group.
-     * Returns the TLS-serialized confirmation tag bytes from storage.
+     * Returns the exact 32-byte confirmation tag bytes from storage.
      */
     @Throws(MlsException::class)override fun `getConfirmationTag`(`groupId`: kotlin.ByteArray): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
@@ -6581,6 +6695,22 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_get_epoch(
+        it, FfiConverterByteArray.lower(`groupId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Get the SHA-256 MLS GroupContext hash for a group.
+     */
+    @Throws(MlsException::class)override fun `getGroupContextHash`(`groupId`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_get_group_context_hash(
         it, FfiConverterByteArray.lower(`groupId`),_status)
 }
     }
@@ -6712,6 +6842,19 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
     
 
     
+    @Throws(MlsException::class)override fun `identityPublicKey`(`identity`: kotlin.String): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_identity_public_key(
+        it, FfiConverterString.lower(`identity`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Import a group's state from persistent storage
      *
@@ -6835,14 +6978,21 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
      *
      * Returns the new (post-merge) epoch.
      *
+     * This method durably flushes the OpenMLS merge before returning, but it
+     * deliberately does not prune retained epoch secrets. The caller must
+     * first persist its own GroupState/projection for `target_epoch`, then use
+     * `finalize_epoch_transition` (or the in-process cleanup hook). Pruning
+     * inside this method could destroy recovery material before the outer
+     * transaction is durable.
+     *
      * Errors:
      * - `MLSError::invalid_input` if no staged commit exists for
      * `(group_id, target_epoch)` — the entry was never staged, or
      * `discard_incoming_commit` already cleared it.
-     * - `MLSError::MergeFailed` if OpenMLS `merge_staged_commit` fails; the
-     * StagedCommit is dropped (caller must re-fetch from the DS if recovery
-     * is needed). This matches the pre-refactor behavior where a failed
-     * merge left no resumable state.
+     * - `MLSError::MergeFailed`, epoch mismatch, or storage failure while
+     * applying the transition. The staged handle is preserved. If OpenMLS
+     * advanced before a barrier failure, retrying completes the barrier
+     * idempotently and only then consumes the handle.
      */
     @Throws(MlsException::class)override fun `mergeIncomingCommit`(`groupId`: kotlin.ByteArray, `targetEpoch`: kotlin.ULong): kotlin.ULong {
             return FfiConverterULong.lift(
@@ -6858,8 +7008,11 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
 
     
     /**
-     * Merge a pending commit after validation
-     * This should be called after the commit has been accepted by the delivery service
+     * Merge a pending commit after validation.
+     *
+     * The merged OpenMLS state is durably flushed before return. Epoch-secret
+     * pruning is deliberately deferred until the host has persisted its
+     * stable GroupState projection and calls finalize_epoch_transition.
      */
     @Throws(MlsException::class)override fun `mergePendingCommit`(`groupId`: kotlin.ByteArray): MergePendingCommitResult {
             return FfiConverterTypeMergePendingCommitResult.lift(
@@ -7114,6 +7267,19 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
     
 
     
+    @Throws(MlsException::class)override fun `removeMembersWithAad`(`groupId`: kotlin.ByteArray, `memberIdentities`: List<kotlin.ByteArray>, `aad`: kotlin.ByteArray?): RemoveMembersResult {
+            return FfiConverterTypeRemoveMembersResult.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_remove_members_with_aad(
+        it, FfiConverterByteArray.lower(`groupId`),FfiConverterSequenceByteArray.lower(`memberIdentities`),FfiConverterOptionalByteArray.lower(`aad`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Remove a proposal from the proposal queue
      */
@@ -7328,6 +7494,12 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
      * Only one pending commit may exist per group at a time (OpenMLS
      * constraint). Staging a second commit while one is already pending
      * returns `MLSError::InvalidInput`.
+     *
+     * Add/Swap authority is derived from the exact multiset of bare DID roots
+     * embedded in the supplied KeyPackage credentials. The direct context has
+     * no platform credential resolver, so authorized-device-key resolution
+     * remains the responsibility of the higher-level orchestrator; callers
+     * that need that policy must use `OrchestratorBridge::stage_commit`.
      */
     @Throws(MlsCommitException::class)override fun `stageCommit`(`conversationId`: kotlin.String, `kind`: FfiCommitKind, `signerIdentityBytes`: kotlin.ByteArray): FfiCommitPlan {
             return FfiConverterTypeFFICommitPlan.lift(
@@ -7456,6 +7628,19 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_update_group_metadata_encrypted(
         it, FfiConverterByteArray.lower(`groupId`),FfiConverterOptionalString.lower(`title`),FfiConverterOptionalString.lower(`description`),FfiConverterOptionalString.lower(`avatarBlobLocator`),FfiConverterOptionalString.lower(`avatarContentType`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `updateGroupMetadataEncryptedWithAad`(`groupId`: kotlin.ByteArray, `title`: kotlin.String?, `description`: kotlin.String?, `avatarBlobLocator`: kotlin.String?, `avatarContentType`: kotlin.String?, `aad`: kotlin.ByteArray?): UpdateGroupMetadataResultFfi {
+            return FfiConverterTypeUpdateGroupMetadataResultFfi.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_mlscontext_update_group_metadata_encrypted_with_aad(
+        it, FfiConverterByteArray.lower(`groupId`),FfiConverterOptionalString.lower(`title`),FfiConverterOptionalString.lower(`description`),FfiConverterOptionalString.lower(`avatarBlobLocator`),FfiConverterOptionalString.lower(`avatarContentType`),FfiConverterOptionalByteArray.lower(`aad`),_status)
 }
     }
     )
@@ -7754,8 +7939,8 @@ public interface OrchestratorBridgeInterface {
      * This method no longer performs an inline `join_or_rejoin`: the
      * orchestrator transitions the conversation to `RESET_PENDING`, persists
      * the payload via `mark_reset_pending`, deletes the old local MLS group,
-     * clears per-conversation recovery trackers, rebinds the group id, and
-     * flags `needs_rejoin`. The deferred-recovery loop driven by
+     * atomically arms `needs_rejoin`, clears per-conversation recovery
+     * trackers, and rebinds the group id. The deferred-recovery loop driven by
      * `sync_with_server` performs the actual rejoin on the next cycle —
      * inline External Commits from event paths are the production
      * epoch-inflation pattern (spec §8.5).
@@ -8025,6 +8210,17 @@ public interface OrchestratorBridgeInterface {
      * Shut down the orchestrator.
      */
     fun `shutdown`()
+    
+    /**
+     * Sign a server-issued device-authentication challenge with the
+     * initialized user's persistent MLS identity key.
+     *
+     * The caller cannot select an identity or access key material. The
+     * signature is bound to the user DID owned by this orchestrator's active
+     * lifecycle, and is therefore refused before initialization or after
+     * shutdown.
+     */
+    fun `signDeviceAuthChallenge`(`challenge`: kotlin.ByteArray): kotlin.ByteArray
     
     /**
      * Stage a commit without sending or merging it. Returns a plan; call
@@ -8455,8 +8651,8 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
      * This method no longer performs an inline `join_or_rejoin`: the
      * orchestrator transitions the conversation to `RESET_PENDING`, persists
      * the payload via `mark_reset_pending`, deletes the old local MLS group,
-     * clears per-conversation recovery trackers, rebinds the group id, and
-     * flags `needs_rejoin`. The deferred-recovery loop driven by
+     * atomically arms `needs_rejoin`, clears per-conversation recovery
+     * trackers, and rebinds the group id. The deferred-recovery loop driven by
      * `sync_with_server` performs the actual rejoin on the next cycle —
      * inline External Commits from event paths are the production
      * epoch-inflation pattern (spec §8.5).
@@ -9135,6 +9331,28 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
 
     
     /**
+     * Sign a server-issued device-authentication challenge with the
+     * initialized user's persistent MLS identity key.
+     *
+     * The caller cannot select an identity or access key material. The
+     * signature is bound to the user DID owned by this orchestrator's active
+     * lifecycle, and is therefore refused before initialization or after
+     * shutdown.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `signDeviceAuthChallenge`(`challenge`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_sign_device_auth_challenge(
+        it, FfiConverterByteArray.lower(`challenge`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Stage a commit without sending or merging it. Returns a plan; call
      * [`confirm_commit`](Self::confirm_commit) on DS success or
      * [`discard_pending`](Self::discard_pending) on failure.
@@ -9289,24 +9507,11 @@ public object FfiConverterTypeOrchestratorBridge: FfiConverter<OrchestratorBridg
 data class AddMembersResult (
     var `commitData`: kotlin.ByteArray, 
     var `welcomeData`: kotlin.ByteArray, 
-    /**
-     * Re-sealed group metadata for the post-add epoch. Present only when the
-     * caller supplied current metadata content (via `add_members_with_metadata`).
-     * The caller MUST upload this blob via `putGroupMetadataBlob(locator, version)`
-     * when (or before) submitting the commit, so newly-added members can decrypt
-     * metadata at their join epoch.
-     */
     var `metadataBlobLocator`: kotlin.String?, 
-    /**
-     * See `metadata_blob_locator`. The encrypted `GroupMetadataV1` blob
-     * (`nonce || ciphertext || tag`) sealed at the post-add epoch.
-     */
     var `metadataBlobCiphertext`: kotlin.ByteArray?, 
-    /**
-     * See `metadata_blob_locator`. The metadata version embedded in the
-     * committed `MetadataReference`; pass it to `putGroupMetadataBlob`.
-     */
-    var `metadataVersion`: kotlin.ULong?
+    var `metadataVersion`: kotlin.ULong?, 
+    var `nextConfirmationTag`: kotlin.ByteArray?, 
+    var `nextGroupContextHash`: kotlin.ByteArray?
 ) {
     
     companion object
@@ -9323,6 +9528,8 @@ public object FfiConverterTypeAddMembersResult: FfiConverterRustBuffer<AddMember
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalByteArray.read(buf),
             FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
         )
     }
 
@@ -9331,7 +9538,9 @@ public object FfiConverterTypeAddMembersResult: FfiConverterRustBuffer<AddMember
             FfiConverterByteArray.allocationSize(value.`welcomeData`) +
             FfiConverterOptionalString.allocationSize(value.`metadataBlobLocator`) +
             FfiConverterOptionalByteArray.allocationSize(value.`metadataBlobCiphertext`) +
-            FfiConverterOptionalULong.allocationSize(value.`metadataVersion`)
+            FfiConverterOptionalULong.allocationSize(value.`metadataVersion`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`nextConfirmationTag`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`nextGroupContextHash`)
     )
 
     override fun write(value: AddMembersResult, buf: ByteBuffer) {
@@ -9340,6 +9549,8 @@ public object FfiConverterTypeAddMembersResult: FfiConverterRustBuffer<AddMember
             FfiConverterOptionalString.write(value.`metadataBlobLocator`, buf)
             FfiConverterOptionalByteArray.write(value.`metadataBlobCiphertext`, buf)
             FfiConverterOptionalULong.write(value.`metadataVersion`, buf)
+            FfiConverterOptionalByteArray.write(value.`nextConfirmationTag`, buf)
+            FfiConverterOptionalByteArray.write(value.`nextGroupContextHash`, buf)
     }
 }
 
@@ -9429,13 +9640,316 @@ public object FfiConverterTypeChatMessage: FfiConverterRustBuffer<ChatMessage> {
 
 
 /**
- * UniFFI-safe authenticated transport context. Token/proof contents remain
- * opaque to Rust; the device/JKT/generation are checked against signed bodies.
+ * One named capability, with the sentence that explains it.
+ *
+ * The description is not decoration. These lists coordinate lanes and outlive
+ * the context of whoever wrote them: an entry reading only `mls-crypto-seam`
+ * tells a reader in six months that something is missing but not what, and a
+ * bare name in the outstanding list is the kind of thing that gets deleted
+ * because nobody remembers why it is there.
+ */
+data class ChatV2Capability (
+    /**
+     * The stable identifier lanes coordinate on.
+     */
+    var `name`: kotlin.String, 
+    /**
+     * One line: what it is, and for an outstanding entry, why it is not done.
+     */
+    var `description`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2Capability: FfiConverterRustBuffer<ChatV2Capability> {
+    override fun read(buf: ByteBuffer): ChatV2Capability {
+        return ChatV2Capability(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatV2Capability) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`description`)
+    )
+
+    override fun write(value: ChatV2Capability, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`description`, buf)
+    }
+}
+
+
+
+/**
+ * A classified `blue.catbird.chat.*` endpoint failure.
+ *
+ * The three policy answers are carried as precomputed fields rather than left
+ * to the platform to derive from `class`. Deriving them per platform is how
+ * five clients end up with five retry policies.
+ */
+data class ChatV2EndpointError (
+    /**
+     * The NSID of the endpoint that failed.
+     */
+    var `endpoint`: kotlin.String, 
+    /**
+     * The exact wire error code, preserved even when unrecognized.
+     */
+    var `code`: kotlin.String, 
+    /**
+     * Whether this build recognizes the code.
+     */
+    var `isKnownCode`: kotlin.Boolean, 
+    /**
+     * The server's human-readable detail, if any. Never a policy input.
+     *
+     * Named `detail` rather than `message` on purpose: the Android build
+     * post-processes generated Kotlin to rename error `message` members that
+     * collide with `Throwable.message`, against a hardcoded type list.
+     */
+    var `detail`: kotlin.String?, 
+    /**
+     * The policy classification.
+     */
+    var `class`: ChatV2ErrorClass, 
+    /**
+     * Whether the same request may be retried after a backoff delay.
+     */
+    var `isRetryableAfterBackoff`: kotlin.Boolean, 
+    /**
+     * Whether local state must be refetched and the request rebuilt.
+     */
+    var `requiresStateResync`: kotlin.Boolean, 
+    /**
+     * Whether the PDS account session requires login.
+     */
+    var `requiresReauthentication`: kotlin.Boolean, 
+    /**
+     * Whether automatic MLS device enrollment or binding repair is required.
+     */
+    var `requiresDeviceRecovery`: kotlin.Boolean, 
+    /**
+     * Whether no automatic action can advance this attempt.
+     */
+    var `isTerminalForRequest`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2EndpointError: FfiConverterRustBuffer<ChatV2EndpointError> {
+    override fun read(buf: ByteBuffer): ChatV2EndpointError {
+        return ChatV2EndpointError(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeChatV2ErrorClass.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatV2EndpointError) = (
+            FfiConverterString.allocationSize(value.`endpoint`) +
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterBoolean.allocationSize(value.`isKnownCode`) +
+            FfiConverterOptionalString.allocationSize(value.`detail`) +
+            FfiConverterTypeChatV2ErrorClass.allocationSize(value.`class`) +
+            FfiConverterBoolean.allocationSize(value.`isRetryableAfterBackoff`) +
+            FfiConverterBoolean.allocationSize(value.`requiresStateResync`) +
+            FfiConverterBoolean.allocationSize(value.`requiresReauthentication`) +
+            FfiConverterBoolean.allocationSize(value.`requiresDeviceRecovery`) +
+            FfiConverterBoolean.allocationSize(value.`isTerminalForRequest`)
+    )
+
+    override fun write(value: ChatV2EndpointError, buf: ByteBuffer) {
+            FfiConverterString.write(value.`endpoint`, buf)
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterBoolean.write(value.`isKnownCode`, buf)
+            FfiConverterOptionalString.write(value.`detail`, buf)
+            FfiConverterTypeChatV2ErrorClass.write(value.`class`, buf)
+            FfiConverterBoolean.write(value.`isRetryableAfterBackoff`, buf)
+            FfiConverterBoolean.write(value.`requiresStateResync`, buf)
+            FfiConverterBoolean.write(value.`requiresReauthentication`, buf)
+            FfiConverterBoolean.write(value.`requiresDeviceRecovery`, buf)
+            FfiConverterBoolean.write(value.`isTerminalForRequest`, buf)
+    }
+}
+
+
+
+/**
+ * The single recovery projection every platform consumes.
+ *
+ * There are deliberately no platform-specific variants. A per-platform
+ * projection is how two clients come to disagree about whether a device may
+ * escalate, and the ladder's bound only means something if every client reads
+ * the same answer.
+ *
+ * Every policy field is **precomputed here**. A platform must never derive
+ * `may_escalate` from `is_exhausted`, or decide for itself what "exhausted"
+ * implies — that is five clients with five policies again.
+ */
+data class ChatV2RecoveryProjection (
+    /**
+     * The highest rung already attempted in this episode, if any.
+     */
+    var `reachedRung`: ChatV2RecoveryRung?, 
+    /**
+     * The rung this device must attempt next, if any.
+     *
+     * `None` means exhausted. It never means "choose one".
+     */
+    var `nextRung`: ChatV2RecoveryRung?, 
+    /**
+     * Precomputed: whether any rung remains.
+     */
+    var `mayEscalate`: kotlin.Boolean, 
+    /**
+     * Precomputed: whether every rung has been tried.
+     *
+     * Exhaustion is **not** a licence to act outside the ladder. There is no
+     * step above a reset request, and a platform reaching this state escalates
+     * to a human, never to an external commit or a local reset.
+     */
+    var `isExhausted`: kotlin.Boolean, 
+    /**
+     * Precomputed: whether the next step mutates conversation state.
+     *
+     * False for catch-up **and when the ladder is exhausted**, since there is
+     * no next step at all to mutate anything. The second case is easy to read
+     * past: `false` here does not mean "safe to retry", it means "nothing this
+     * field describes". A platform must consult `next_rung` — `None` is
+     * exhaustion, and the answer there is escalation to a human, never a
+     * retry.
+     *
+     * A platform may retry a non-mutating *step* freely and must not retry a
+     * mutating one without going through Rust.
+     */
+    var `nextStepMutates`: kotlin.Boolean, 
+    /**
+     * A display label for the next step. **Never a policy input.**
+     */
+    var `nextStepLabel`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2RecoveryProjection: FfiConverterRustBuffer<ChatV2RecoveryProjection> {
+    override fun read(buf: ByteBuffer): ChatV2RecoveryProjection {
+        return ChatV2RecoveryProjection(
+            FfiConverterOptionalTypeChatV2RecoveryRung.read(buf),
+            FfiConverterOptionalTypeChatV2RecoveryRung.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatV2RecoveryProjection) = (
+            FfiConverterOptionalTypeChatV2RecoveryRung.allocationSize(value.`reachedRung`) +
+            FfiConverterOptionalTypeChatV2RecoveryRung.allocationSize(value.`nextRung`) +
+            FfiConverterBoolean.allocationSize(value.`mayEscalate`) +
+            FfiConverterBoolean.allocationSize(value.`isExhausted`) +
+            FfiConverterBoolean.allocationSize(value.`nextStepMutates`) +
+            FfiConverterOptionalString.allocationSize(value.`nextStepLabel`)
+    )
+
+    override fun write(value: ChatV2RecoveryProjection, buf: ByteBuffer) {
+            FfiConverterOptionalTypeChatV2RecoveryRung.write(value.`reachedRung`, buf)
+            FfiConverterOptionalTypeChatV2RecoveryRung.write(value.`nextRung`, buf)
+            FfiConverterBoolean.write(value.`mayEscalate`, buf)
+            FfiConverterBoolean.write(value.`isExhausted`, buf)
+            FfiConverterBoolean.write(value.`nextStepMutates`, buf)
+            FfiConverterOptionalString.write(value.`nextStepLabel`, buf)
+    }
+}
+
+
+
+/**
+ * Readiness of the clean chat protocol implementation in this build.
+ */
+data class ChatV2Status (
+    /**
+     * The protocol version this build implements.
+     */
+    var `protocolVersion`: kotlin.String, 
+    /**
+     * Whether the protocol can actually be used end to end.
+     *
+     * The types are bindable well before the protocol is usable, and
+     * conflating the two is how a half-built protocol reaches a release. This
+     * claims **protocol completeness**, not the completeness of whichever lane
+     * happens to be working — see [`chat_v2_status`].
+     */
+    var `isOperational`: kotlin.Boolean, 
+    /**
+     * Capabilities this build implements, for lane coordination.
+     */
+    var `implementedCapabilities`: List<ChatV2Capability>, 
+    /**
+     * Capabilities still outstanding before `is_operational` can be true.
+     */
+    var `outstandingCapabilities`: List<ChatV2Capability>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2Status: FfiConverterRustBuffer<ChatV2Status> {
+    override fun read(buf: ByteBuffer): ChatV2Status {
+        return ChatV2Status(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeChatV2Capability.read(buf),
+            FfiConverterSequenceTypeChatV2Capability.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatV2Status) = (
+            FfiConverterString.allocationSize(value.`protocolVersion`) +
+            FfiConverterBoolean.allocationSize(value.`isOperational`) +
+            FfiConverterSequenceTypeChatV2Capability.allocationSize(value.`implementedCapabilities`) +
+            FfiConverterSequenceTypeChatV2Capability.allocationSize(value.`outstandingCapabilities`)
+    )
+
+    override fun write(value: ChatV2Status, buf: ByteBuffer) {
+            FfiConverterString.write(value.`protocolVersion`, buf)
+            FfiConverterBoolean.write(value.`isOperational`, buf)
+            FfiConverterSequenceTypeChatV2Capability.write(value.`implementedCapabilities`, buf)
+            FfiConverterSequenceTypeChatV2Capability.write(value.`outstandingCapabilities`, buf)
+    }
+}
+
+
+
+/**
+ * UniFFI-safe device context. The platform gateway retains the opaque Nest
+ * session and attaches account authentication only while submitting.
  */
 data class CleanChatAuthContextFfi (
-    var `authorization`: kotlin.String, 
-    var `dpopProof`: kotlin.String, 
-    var `dpopJkt`: kotlin.String, 
     var `deviceId`: kotlin.String, 
     var `authGeneration`: kotlin.Long?
 ) {
@@ -9450,25 +9964,16 @@ public object FfiConverterTypeCleanChatAuthContextFfi: FfiConverterRustBuffer<Cl
     override fun read(buf: ByteBuffer): CleanChatAuthContextFfi {
         return CleanChatAuthContextFfi(
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
             FfiConverterOptionalLong.read(buf),
         )
     }
 
     override fun allocationSize(value: CleanChatAuthContextFfi) = (
-            FfiConverterString.allocationSize(value.`authorization`) +
-            FfiConverterString.allocationSize(value.`dpopProof`) +
-            FfiConverterString.allocationSize(value.`dpopJkt`) +
             FfiConverterString.allocationSize(value.`deviceId`) +
             FfiConverterOptionalLong.allocationSize(value.`authGeneration`)
     )
 
     override fun write(value: CleanChatAuthContextFfi, buf: ByteBuffer) {
-            FfiConverterString.write(value.`authorization`, buf)
-            FfiConverterString.write(value.`dpopProof`, buf)
-            FfiConverterString.write(value.`dpopJkt`, buf)
             FfiConverterString.write(value.`deviceId`, buf)
             FfiConverterOptionalLong.write(value.`authGeneration`, buf)
     }
@@ -9478,17 +9983,13 @@ public object FfiConverterTypeCleanChatAuthContextFfi: FfiConverterRustBuffer<Cl
 
 /**
  * UniFFI-safe prepared request. The request body is the generated DTO's JSON
- * bytes; platform clients own the actual HTTP execution. Unsigned requests
- * carry their already-authenticated transport headers as `Some`; signed
- * requests deliberately return `None` so the selected direct-DS or Nest
- * adapter can attach its own transport credentials.
+ * bytes; platform clients own authenticated HTTP execution through the
+ * gateway. Prepared requests never contain access tokens or DPoP material.
  */
 data class CleanChatPreparedRequestFfi (
     var `operation`: CleanChatOperationFfi, 
     var `method`: kotlin.String, 
     var `path`: kotlin.String, 
-    var `authorization`: kotlin.String?, 
-    var `dpop`: kotlin.String?, 
     var `body`: kotlin.ByteArray?
 ) {
     
@@ -9504,8 +10005,6 @@ public object FfiConverterTypeCleanChatPreparedRequestFfi: FfiConverterRustBuffe
             FfiConverterTypeCleanChatOperationFfi.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
             FfiConverterOptionalByteArray.read(buf),
         )
     }
@@ -9514,8 +10013,6 @@ public object FfiConverterTypeCleanChatPreparedRequestFfi: FfiConverterRustBuffe
             FfiConverterTypeCleanChatOperationFfi.allocationSize(value.`operation`) +
             FfiConverterString.allocationSize(value.`method`) +
             FfiConverterString.allocationSize(value.`path`) +
-            FfiConverterOptionalString.allocationSize(value.`authorization`) +
-            FfiConverterOptionalString.allocationSize(value.`dpop`) +
             FfiConverterOptionalByteArray.allocationSize(value.`body`)
     )
 
@@ -9523,8 +10020,6 @@ public object FfiConverterTypeCleanChatPreparedRequestFfi: FfiConverterRustBuffe
             FfiConverterTypeCleanChatOperationFfi.write(value.`operation`, buf)
             FfiConverterString.write(value.`method`, buf)
             FfiConverterString.write(value.`path`, buf)
-            FfiConverterOptionalString.write(value.`authorization`, buf)
-            FfiConverterOptionalString.write(value.`dpop`, buf)
             FfiConverterOptionalByteArray.write(value.`body`, buf)
     }
 }
@@ -9538,7 +10033,6 @@ data class CleanChatSigningAuthorityFfi (
     var `publicKey`: kotlin.ByteArray, 
     var `signature`: kotlin.ByteArray, 
     var `deviceId`: kotlin.String, 
-    var `dpopJkt`: kotlin.String, 
     var `authGeneration`: kotlin.Long?
 ) {
     
@@ -9554,7 +10048,6 @@ public object FfiConverterTypeCleanChatSigningAuthorityFfi: FfiConverterRustBuff
             FfiConverterByteArray.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
             FfiConverterOptionalLong.read(buf),
         )
     }
@@ -9563,7 +10056,6 @@ public object FfiConverterTypeCleanChatSigningAuthorityFfi: FfiConverterRustBuff
             FfiConverterByteArray.allocationSize(value.`publicKey`) +
             FfiConverterByteArray.allocationSize(value.`signature`) +
             FfiConverterString.allocationSize(value.`deviceId`) +
-            FfiConverterString.allocationSize(value.`dpopJkt`) +
             FfiConverterOptionalLong.allocationSize(value.`authGeneration`)
     )
 
@@ -9571,7 +10063,6 @@ public object FfiConverterTypeCleanChatSigningAuthorityFfi: FfiConverterRustBuff
             FfiConverterByteArray.write(value.`publicKey`, buf)
             FfiConverterByteArray.write(value.`signature`, buf)
             FfiConverterString.write(value.`deviceId`, buf)
-            FfiConverterString.write(value.`dpopJkt`, buf)
             FfiConverterOptionalLong.write(value.`authGeneration`, buf)
     }
 }
@@ -9581,7 +10072,6 @@ public object FfiConverterTypeCleanChatSigningAuthorityFfi: FfiConverterRustBuff
 data class CleanChatSigningContextFfi (
     var `actorDid`: kotlin.String, 
     var `deviceId`: kotlin.String, 
-    var `dpopJkt`: kotlin.String, 
     var `authGeneration`: kotlin.Long?
 ) {
     
@@ -9596,7 +10086,6 @@ public object FfiConverterTypeCleanChatSigningContextFfi: FfiConverterRustBuffer
         return CleanChatSigningContextFfi(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
             FfiConverterOptionalLong.read(buf),
         )
     }
@@ -9604,14 +10093,12 @@ public object FfiConverterTypeCleanChatSigningContextFfi: FfiConverterRustBuffer
     override fun allocationSize(value: CleanChatSigningContextFfi) = (
             FfiConverterString.allocationSize(value.`actorDid`) +
             FfiConverterString.allocationSize(value.`deviceId`) +
-            FfiConverterString.allocationSize(value.`dpopJkt`) +
             FfiConverterOptionalLong.allocationSize(value.`authGeneration`)
     )
 
     override fun write(value: CleanChatSigningContextFfi, buf: ByteBuffer) {
             FfiConverterString.write(value.`actorDid`, buf)
             FfiConverterString.write(value.`deviceId`, buf)
-            FfiConverterString.write(value.`dpopJkt`, buf)
             FfiConverterOptionalLong.write(value.`authGeneration`, buf)
     }
 }
@@ -9840,7 +10327,19 @@ data class DecryptResult (
     var `plaintext`: kotlin.ByteArray, 
     var `epoch`: kotlin.ULong, 
     var `sequenceNumber`: kotlin.ULong, 
-    var `senderCredential`: CredentialData
+    var `senderCredential`: CredentialData, 
+    /**
+     * Authenticated MLS content class. Plaintext length is not a safe
+     * discriminator: valid application messages may be empty, while Proposal
+     * and Commit frames both carry no application plaintext.
+     */
+    var `contentType`: DecryptContentType, 
+    /**
+     * Exact TLS-serialized OpenMLS ProposalRef for a staged standalone
+     * proposal. The orchestrator accepts or discards this handle only after
+     * envelope-to-credential authorization succeeds.
+     */
+    var `proposalRef`: kotlin.ByteArray?
 ) {
     
     companion object
@@ -9856,6 +10355,8 @@ public object FfiConverterTypeDecryptResult: FfiConverterRustBuffer<DecryptResul
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterTypeCredentialData.read(buf),
+            FfiConverterTypeDecryptContentType.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
         )
     }
 
@@ -9863,7 +10364,9 @@ public object FfiConverterTypeDecryptResult: FfiConverterRustBuffer<DecryptResul
             FfiConverterByteArray.allocationSize(value.`plaintext`) +
             FfiConverterULong.allocationSize(value.`epoch`) +
             FfiConverterULong.allocationSize(value.`sequenceNumber`) +
-            FfiConverterTypeCredentialData.allocationSize(value.`senderCredential`)
+            FfiConverterTypeCredentialData.allocationSize(value.`senderCredential`) +
+            FfiConverterTypeDecryptContentType.allocationSize(value.`contentType`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`proposalRef`)
     )
 
     override fun write(value: DecryptResult, buf: ByteBuffer) {
@@ -9871,6 +10374,8 @@ public object FfiConverterTypeDecryptResult: FfiConverterRustBuffer<DecryptResul
             FfiConverterULong.write(value.`epoch`, buf)
             FfiConverterULong.write(value.`sequenceNumber`, buf)
             FfiConverterTypeCredentialData.write(value.`senderCredential`, buf)
+            FfiConverterTypeDecryptContentType.write(value.`contentType`, buf)
+            FfiConverterOptionalByteArray.write(value.`proposalRef`, buf)
     }
 }
 
@@ -10397,11 +10902,49 @@ public object FfiConverterTypeFFIDeferredRecoveryReport: FfiConverterRustBuffer<
 
 
 
+data class FfiDeliveryStatusPair (
+    var `messageId`: kotlin.String, 
+    var `status`: FfiDeliveryStatus
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFFIDeliveryStatusPair: FfiConverterRustBuffer<FfiDeliveryStatusPair> {
+    override fun read(buf: ByteBuffer): FfiDeliveryStatusPair {
+        return FfiDeliveryStatusPair(
+            FfiConverterString.read(buf),
+            FfiConverterTypeFFIDeliveryStatus.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiDeliveryStatusPair) = (
+            FfiConverterString.allocationSize(value.`messageId`) +
+            FfiConverterTypeFFIDeliveryStatus.allocationSize(value.`status`)
+    )
+
+    override fun write(value: FfiDeliveryStatusPair, buf: ByteBuffer) {
+            FfiConverterString.write(value.`messageId`, buf)
+            FfiConverterTypeFFIDeliveryStatus.write(value.`status`, buf)
+    }
+}
+
+
+
 data class FfiDeviceInfo (
     var `deviceId`: kotlin.String, 
     var `mlsDid`: kotlin.String, 
     var `deviceUuid`: kotlin.String, 
-    var `createdAt`: kotlin.String?
+    var `createdAt`: kotlin.String?, 
+    var `keyId`: kotlin.String?, 
+    var `signaturePublicKey`: kotlin.ByteArray?, 
+    var `authGeneration`: kotlin.Long?, 
+    var `status`: kotlin.String?, 
+    var `availablePackageCount`: kotlin.UInt?, 
+    var `reservedPackageCount`: kotlin.UInt?
 ) {
     
     companion object
@@ -10417,6 +10960,12 @@ public object FfiConverterTypeFFIDeviceInfo: FfiConverterRustBuffer<FfiDeviceInf
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
         )
     }
 
@@ -10424,7 +10973,13 @@ public object FfiConverterTypeFFIDeviceInfo: FfiConverterRustBuffer<FfiDeviceInf
             FfiConverterString.allocationSize(value.`deviceId`) +
             FfiConverterString.allocationSize(value.`mlsDid`) +
             FfiConverterString.allocationSize(value.`deviceUuid`) +
-            FfiConverterOptionalString.allocationSize(value.`createdAt`)
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`keyId`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`signaturePublicKey`) +
+            FfiConverterOptionalLong.allocationSize(value.`authGeneration`) +
+            FfiConverterOptionalString.allocationSize(value.`status`) +
+            FfiConverterOptionalUInt.allocationSize(value.`availablePackageCount`) +
+            FfiConverterOptionalUInt.allocationSize(value.`reservedPackageCount`)
     )
 
     override fun write(value: FfiDeviceInfo, buf: ByteBuffer) {
@@ -10432,6 +10987,12 @@ public object FfiConverterTypeFFIDeviceInfo: FfiConverterRustBuffer<FfiDeviceInf
             FfiConverterString.write(value.`mlsDid`, buf)
             FfiConverterString.write(value.`deviceUuid`, buf)
             FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`keyId`, buf)
+            FfiConverterOptionalByteArray.write(value.`signaturePublicKey`, buf)
+            FfiConverterOptionalLong.write(value.`authGeneration`, buf)
+            FfiConverterOptionalString.write(value.`status`, buf)
+            FfiConverterOptionalUInt.write(value.`availablePackageCount`, buf)
+            FfiConverterOptionalUInt.write(value.`reservedPackageCount`, buf)
     }
 }
 
@@ -10504,6 +11065,42 @@ public object FfiConverterTypeFFIFetchMessagesResult: FfiConverterRustBuffer<Ffi
     override fun write(value: FfiFetchMessagesResult, buf: ByteBuffer) {
             FfiConverterSequenceTypeFFIMessage.write(value.`messages`, buf)
             FfiConverterOptionalString.write(value.`cursor`, buf)
+    }
+}
+
+
+
+data class FfiGatewayResponse (
+    var `status`: kotlin.UShort, 
+    var `contentType`: kotlin.String?, 
+    var `body`: kotlin.ByteArray
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFFIGatewayResponse: FfiConverterRustBuffer<FfiGatewayResponse> {
+    override fun read(buf: ByteBuffer): FfiGatewayResponse {
+        return FfiGatewayResponse(
+            FfiConverterUShort.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiGatewayResponse) = (
+            FfiConverterUShort.allocationSize(value.`status`) +
+            FfiConverterOptionalString.allocationSize(value.`contentType`) +
+            FfiConverterByteArray.allocationSize(value.`body`)
+    )
+
+    override fun write(value: FfiGatewayResponse, buf: ByteBuffer) {
+            FfiConverterUShort.write(value.`status`, buf)
+            FfiConverterOptionalString.write(value.`contentType`, buf)
+            FfiConverterByteArray.write(value.`body`, buf)
     }
 }
 
@@ -11285,6 +11882,7 @@ public object FfiConverterTypeFFISendResult: FfiConverterRustBuffer<FfiSendResul
 data class FfiSequencerReceipt (
     var `convoId`: kotlin.String, 
     var `epoch`: kotlin.Int, 
+    var `sequencerTerm`: kotlin.ULong, 
     var `commitHash`: kotlin.ByteArray, 
     var `sequencerDid`: kotlin.String, 
     var `issuedAt`: kotlin.Long, 
@@ -11302,6 +11900,7 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
         return FfiSequencerReceipt(
             FfiConverterString.read(buf),
             FfiConverterInt.read(buf),
+            FfiConverterULong.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterString.read(buf),
             FfiConverterLong.read(buf),
@@ -11312,6 +11911,7 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
     override fun allocationSize(value: FfiSequencerReceipt) = (
             FfiConverterString.allocationSize(value.`convoId`) +
             FfiConverterInt.allocationSize(value.`epoch`) +
+            FfiConverterULong.allocationSize(value.`sequencerTerm`) +
             FfiConverterByteArray.allocationSize(value.`commitHash`) +
             FfiConverterString.allocationSize(value.`sequencerDid`) +
             FfiConverterLong.allocationSize(value.`issuedAt`) +
@@ -11321,6 +11921,7 @@ public object FfiConverterTypeFFISequencerReceipt: FfiConverterRustBuffer<FfiSeq
     override fun write(value: FfiSequencerReceipt, buf: ByteBuffer) {
             FfiConverterString.write(value.`convoId`, buf)
             FfiConverterInt.write(value.`epoch`, buf)
+            FfiConverterULong.write(value.`sequencerTerm`, buf)
             FfiConverterByteArray.write(value.`commitHash`, buf)
             FfiConverterString.write(value.`sequencerDid`, buf)
             FfiConverterLong.write(value.`issuedAt`, buf)
@@ -12194,6 +12795,42 @@ public object FfiConverterTypeProposeResult: FfiConverterRustBuffer<ProposeResul
 
 
 
+data class RemoveMembersResult (
+    var `commitData`: kotlin.ByteArray, 
+    var `nextConfirmationTag`: kotlin.ByteArray?, 
+    var `nextGroupContextHash`: kotlin.ByteArray?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRemoveMembersResult: FfiConverterRustBuffer<RemoveMembersResult> {
+    override fun read(buf: ByteBuffer): RemoveMembersResult {
+        return RemoveMembersResult(
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RemoveMembersResult) = (
+            FfiConverterByteArray.allocationSize(value.`commitData`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`nextConfirmationTag`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`nextGroupContextHash`)
+    )
+
+    override fun write(value: RemoveMembersResult, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`commitData`, buf)
+            FfiConverterOptionalByteArray.write(value.`nextConfirmationTag`, buf)
+            FfiConverterOptionalByteArray.write(value.`nextGroupContextHash`, buf)
+    }
+}
+
+
+
 data class RemoveProposalInfo (
     var `removedIndex`: kotlin.UInt
 ) {
@@ -12478,7 +13115,9 @@ data class UpdateGroupMetadataResultFfi (
     /**
      * UUIDv4 locator the caller uses with `putGroupMetadataBlob`.
      */
-    var `metadataBlobLocator`: kotlin.String
+    var `metadataBlobLocator`: kotlin.String, 
+    var `nextConfirmationTag`: kotlin.ByteArray?, 
+    var `nextGroupContextHash`: kotlin.ByteArray?
 ) {
     
     companion object
@@ -12495,6 +13134,8 @@ public object FfiConverterTypeUpdateGroupMetadataResultFfi: FfiConverterRustBuff
             FfiConverterByteArray.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
         )
     }
 
@@ -12503,7 +13144,9 @@ public object FfiConverterTypeUpdateGroupMetadataResultFfi: FfiConverterRustBuff
             FfiConverterByteArray.allocationSize(value.`metadataBlobCiphertext`) +
             FfiConverterByteArray.allocationSize(value.`metadataReferenceJson`) +
             FfiConverterULong.allocationSize(value.`metadataVersion`) +
-            FfiConverterString.allocationSize(value.`metadataBlobLocator`)
+            FfiConverterString.allocationSize(value.`metadataBlobLocator`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`nextConfirmationTag`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`nextGroupContextHash`)
     )
 
     override fun write(value: UpdateGroupMetadataResultFfi, buf: ByteBuffer) {
@@ -12512,6 +13155,8 @@ public object FfiConverterTypeUpdateGroupMetadataResultFfi: FfiConverterRustBuff
             FfiConverterByteArray.write(value.`metadataReferenceJson`, buf)
             FfiConverterULong.write(value.`metadataVersion`, buf)
             FfiConverterString.write(value.`metadataBlobLocator`, buf)
+            FfiConverterOptionalByteArray.write(value.`nextConfirmationTag`, buf)
+            FfiConverterOptionalByteArray.write(value.`nextGroupContextHash`, buf)
     }
 }
 
@@ -12620,6 +13265,290 @@ public object FfiConverterTypeWelcomeResult: FfiConverterRustBuffer<WelcomeResul
 
 
 
+/**
+ * What a chat error means for synchronization and recovery policy.
+ *
+ * Mirrors [`ChatErrorClass`] across the FFI boundary.
+ */
+
+enum class ChatV2ErrorClass {
+    
+    /**
+     * The PDS account session expired and login is required.
+     */
+    ACCOUNT_SESSION,
+    /**
+     * The MLS device requires enrollment or binding recovery.
+     */
+    DEVICE_LIFECYCLE,
+    /**
+     * Authenticated but not permitted in this state.
+     */
+    AUTHORIZATION,
+    /**
+     * A relationship or declaration policy denied the operation.
+     */
+    RELATIONSHIP_POLICY,
+    /**
+     * A peer is not yet in a state where the operation can succeed.
+     */
+    READINESS,
+    /**
+     * The request was built against a coordinate the server has moved past.
+     */
+    STALE_COORDINATE,
+    /**
+     * Another writer won, or this operation identity carries different bytes.
+     */
+    CONFLICT,
+    /**
+     * The named resource does not exist.
+     */
+    NOT_FOUND,
+    /**
+     * A time-bounded resource lapsed.
+     */
+    EXPIRED,
+    /**
+     * A protocol quota or cap was reached.
+     */
+    LIMIT_REACHED,
+    /**
+     * The request was structurally or cryptographically invalid.
+     */
+    MALFORMED_REQUEST,
+    /**
+     * A checked increment would pass the safe-integer ceiling.
+     */
+    OVERFLOW,
+    /**
+     * A temporary server-side condition.
+     */
+    TRANSIENT,
+    /**
+     * The client is speaking the superseded protocol and must be upgraded.
+     */
+    CUTOVER_REQUIRED,
+    /**
+     * A code this build does not recognize.
+     */
+    UNKNOWN;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2ErrorClass: FfiConverterRustBuffer<ChatV2ErrorClass> {
+    override fun read(buf: ByteBuffer) = try {
+        ChatV2ErrorClass.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ChatV2ErrorClass) = 4UL
+
+    override fun write(value: ChatV2ErrorClass, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Which frozen grammar a value should be checked against.
+ */
+
+enum class ChatV2IdentifierKind {
+    
+    /**
+     * Canonical lowercase hyphenated RFC 4122 variant UUIDv4.
+     */
+    CONVERSATION_ID,
+    /**
+     * Append-row replay identity. Never substitutes for a transition ID.
+     */
+    ENTRY_ID,
+    /**
+     * Signed control transition identity.
+     */
+    TRANSITION_ID,
+    /**
+     * Send idempotency identity.
+     */
+    MESSAGE_ID,
+    /**
+     * Registered device identity.
+     */
+    DEVICE_ID,
+    /**
+     * Production canonical bare ATProto DID, 12-261 ASCII bytes.
+     */
+    BARE_DID,
+    /**
+     * 43-character base64url SHA-256 thumbprint of a raw Ed25519 key.
+     */
+    KEY_ID,
+    /**
+     * Exactly `YYYY-MM-DDTHH:MM:SS.sssZ`.
+     */
+    TIMESTAMP;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2IdentifierKind: FfiConverterRustBuffer<ChatV2IdentifierKind> {
+    override fun read(buf: ByteBuffer) = try {
+        ChatV2IdentifierKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ChatV2IdentifierKind) = 4UL
+
+    override fun write(value: ChatV2IdentifierKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * One rung of the bounded recovery ladder, across the FFI boundary.
+ *
+ * Mirrors [`RecoveryRung`]. Exactly four, in one order, and no variant for
+ * anything above a reset request — the ladder's bound is part of the exported
+ * type, not a rule the platform is asked to honour.
+ */
+
+enum class ChatV2RecoveryRung {
+    
+    /**
+     * Fetch and apply already-entitled entries. Non-mutating.
+     */
+    CATCH_UP,
+    /**
+     * Process a Welcome already waiting for this device.
+     */
+    PENDING_WELCOME,
+    /**
+     * Sign `requestLeafRecovery` and wait for a healthy different-DID leaf.
+     */
+    TARGET_DEVICE_RECOVERY_REQUEST,
+    /**
+     * Sign a durable reset intent. Activation is a separate authorized act.
+     */
+    RESET_REQUEST;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2RecoveryRung: FfiConverterRustBuffer<ChatV2RecoveryRung> {
+    override fun read(buf: ByteBuffer) = try {
+        ChatV2RecoveryRung.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ChatV2RecoveryRung) = 4UL
+
+    override fun write(value: ChatV2RecoveryRung, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+
+/**
+ * A value failed a frozen protocol grammar.
+ */
+sealed class ChatV2ValidationException: kotlin.Exception() {
+    
+    /**
+     * The value did not satisfy its grammar. `reason` names the exact
+     * predicate that rejected it.
+     */
+    class Invalid(
+        
+        /**
+         * The grammar that was applied.
+         */
+        val `kind`: kotlin.String, 
+        
+        /**
+         * The exact predicate that rejected the value.
+         */
+        val `reason`: kotlin.String
+        ) : ChatV2ValidationException() {
+        override val message
+            get() = "kind=${ `kind` }, reason=${ `reason` }"
+    }
+    
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<ChatV2ValidationException> {
+        override fun lift(error_buf: RustBuffer.ByValue): ChatV2ValidationException = FfiConverterTypeChatV2ValidationError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatV2ValidationError : FfiConverterRustBuffer<ChatV2ValidationException> {
+    override fun read(buf: ByteBuffer): ChatV2ValidationException {
+        
+
+        return when(buf.getInt()) {
+            1 -> ChatV2ValidationException.Invalid(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ChatV2ValidationException): ULong {
+        return when(value) {
+            is ChatV2ValidationException.Invalid -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`kind`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: ChatV2ValidationException, buf: ByteBuffer) {
+        when(value) {
+            is ChatV2ValidationException.Invalid -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`kind`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
 
 enum class CleanChatOperationFfi {
     
@@ -12644,7 +13573,6 @@ enum class CleanChatOperationFfi {
     GET_SUBSCRIPTION_TICKET,
     PREPARE_BLOB_UPLOAD,
     PUBLISH_TYPING,
-    REBIND_DEVICE_AUTHENTICATION,
     REJECT_WELCOME,
     REPLENISH_KEY_PACKAGES,
     REQUEST_LEAF_RECOVERY,
@@ -12736,6 +13664,38 @@ public object FfiConverterTypeCleanChatTransportFfiError : FfiConverterRustBuffe
     }
 
 }
+
+
+
+
+enum class DecryptContentType {
+    
+    APPLICATION,
+    PROPOSAL,
+    EXTERNAL_JOIN_PROPOSAL,
+    COMMIT;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecryptContentType: FfiConverterRustBuffer<DecryptContentType> {
+    override fun read(buf: ByteBuffer) = try {
+        DecryptContentType.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: DecryptContentType) = 4UL
+
+    override fun write(value: DecryptContentType, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -14982,161 +15942,27 @@ public interface OrchestratorApiCallback {
     
     fun `currentDid`(): kotlin.String?
     
+    fun `submitPreparedRequest`(`method`: kotlin.String, `nsid`: kotlin.String, `body`: kotlin.ByteArray?, `query`: kotlin.ByteArray?): FfiGatewayResponse
+    
     fun `getConversations`(`limit`: kotlin.UInt, `cursor`: kotlin.String?): FfiConversationListPage
     
-    fun `createConversation`(`groupId`: kotlin.String, `initialMembers`: List<kotlin.String>?, `metadataName`: kotlin.String?, `metadataDescription`: kotlin.String?, `commitData`: kotlin.ByteArray?, `welcomeData`: kotlin.ByteArray?): FfiCreateConversationResult
-    
-    fun `leaveConversation`(`convoId`: kotlin.String)
-    
-    fun `addMembers`(`convoId`: kotlin.String, `memberDids`: List<kotlin.String>, `commitData`: kotlin.ByteArray, `welcomeData`: kotlin.ByteArray?): FfiAddMembersResult
-    
-    /**
-     * Add members carrying an idempotency key. The delivery service uses the
-     * key to mark a pending Welcome-reissue request answered. Platform
-     * implementations forward `idempotency_key` into the XRPC body.
-     */
-    fun `addMembersWithIdempotency`(`convoId`: kotlin.String, `memberDids`: List<kotlin.String>, `commitData`: kotlin.ByteArray, `welcomeData`: kotlin.ByteArray?, `idempotencyKey`: kotlin.String): FfiAddMembersResult
-    
-    fun `removeMembers`(`convoId`: kotlin.String, `memberDids`: List<kotlin.String>, `commitData`: kotlin.ByteArray)
-    
-    /**
-     * Send an encrypted message. `msg_id` is the orchestrator-generated
-     * message ID — platform implementations MUST forward it to the server
-     * (so local storage and server agree on the ID) and MUST return the
-     * server's `{messageId, seq, epoch}` acknowledgment. Dropping the
-     * response (or substituting a different msg_id) leaves locally-stored
-     * own messages with `sequenceNumber = 0`, which breaks display ordering.
-     */
-    fun `sendMessage`(`convoId`: kotlin.String, `ciphertext`: kotlin.ByteArray, `epoch`: kotlin.ULong, `msgId`: kotlin.String): FfiSendMessageResponse
-    
-    /**
-     * Fetch encrypted envelopes for a conversation.
-     *
-     * `message_type` / `from_epoch` / `to_epoch` mirror the
-     * `blue.catbird.mlsChat.getMessages` lexicon params. Pass-through to the
-     * server URL — platform implementations should forward them untouched.
-     * `from_epoch` and `to_epoch` are inclusive epoch bounds; supplying them
-     * (especially with `message_type = Some("commit")`) keeps epoch catch-up
-     * from being stranded on groups with more than 50 lifetime commits.
-     */
     fun `getMessages`(`convoId`: kotlin.String, `cursor`: kotlin.String?, `limit`: kotlin.UInt, `messageType`: kotlin.String?, `fromEpoch`: kotlin.UInt?, `toEpoch`: kotlin.UInt?): FfiMessagesPage
     
-    fun `publishKeyPackage`(`keyPackage`: kotlin.ByteArray, `cipherSuite`: kotlin.String, `expiresAt`: kotlin.String, `deviceId`: kotlin.String?)
-    
-    /**
-     * Publish multiple key packages in ONE request. The platform impl POSTs
-     * the whole array to `blue.catbird.mlsChat.publishKeyPackages` (server cap
-     * 100), collapsing a full replenishment refill into a single round-trip.
-     */
-    fun `publishKeyPackages`(`keyPackages`: List<kotlin.ByteArray>, `cipherSuite`: kotlin.String, `expiresAt`: kotlin.String, `deviceId`: kotlin.String?)
-    
-    fun `getKeyPackages`(`dids`: List<kotlin.String>): List<FfiKeyPackageRef>
+    fun `getKeyPackages`(`actorDeviceId`: kotlin.String, `dids`: List<kotlin.String>): List<FfiKeyPackageRef>
     
     fun `getKeyPackageStats`(): FfiKeyPackageStats
     
     fun `syncKeyPackages`(`localHashes`: List<kotlin.String>, `deviceId`: kotlin.String): FfiKeyPackageSyncResult
     
-    fun `registerDevice`(`deviceUuid`: kotlin.String, `deviceName`: kotlin.String, `mlsDid`: kotlin.String, `signatureKey`: kotlin.ByteArray, `keyPackages`: List<kotlin.ByteArray>): FfiDeviceInfo
-    
-    fun `listDevices`(): List<FfiDeviceInfo>
-    
-    fun `removeDevice`(`deviceId`: kotlin.String)
-    
-    fun `publishGroupInfo`(`convoId`: kotlin.String, `groupInfo`: kotlin.ByteArray)
+    fun `listDevices`(`actorDeviceId`: kotlin.String): List<FfiDeviceInfo>
     
     fun `getGroupInfo`(`convoId`: kotlin.String): kotlin.ByteArray
     
-    /**
-     * Fetch a pending Welcome message for a conversation.
-     *
-     * Platform impls should call the `blue.catbird.mlsChat.getGroupState`
-     * lexicon with `include: "welcome"` and return the raw Welcome bytes.
-     *
-     * If no Welcome is available for this device (consumed, expired, or
-     * never issued), return `OrchestratorBridgeError::ServerError` with
-     * status 404 (or 410 for an explicitly expired Welcome). The
-     * orchestrator uses the status code to distinguish "Welcome gone,
-     * fall back to External Commit" from "transport error".
-     */
     fun `getWelcome`(`convoId`: kotlin.String): kotlin.ByteArray
     
-    /**
-     * Submit an External Commit to join/rejoin a conversation.
-     *
-     * Platform impls should POST to `blue.catbird.mlsChat.commitGroupChange`
-     * with `action = "externalCommit"`, the commit bytes, optional
-     * post-commit GroupInfo, and the base64-encoded MLS confirmation tag
-     * from the new local group state. Return the server's new epoch and
-     * `rejoinedAt` timestamp.
-     *
-     * On 409 (epoch race), return `ServerError { status: 409 }` — the
-     * orchestrator treats this as a retryable failure without burning a
-     * recovery attempt slot. On 429, return `ServerError { status: 429 }`
-     * so the orchestrator can treat it as rate-limited (not a real failure).
-     */
-    fun `processExternalCommit`(`convoId`: kotlin.String, `commitData`: kotlin.ByteArray, `groupInfo`: kotlin.ByteArray?, `confirmationTag`: kotlin.String?): FfiProcessExternalCommitResult
+    fun `getDeliveryStatus`(`convoId`: kotlin.String, `messageIds`: List<kotlin.String>): List<FfiDeliveryStatusPair>
     
-    /**
-     * Report that recovery has been exhausted for a conversation.
-     *
-     * Called by the orchestrator's `RecoveryTracker` when a conversation has
-     * hit `MAX_REJOIN_ATTEMPTS` external-commit failures (S1.1 of the §8
-     * recovery pyramid). The platform impl should POST to
-     * `blue.catbird.mlsChat.reportRecoveryFailure` so the server can
-     * accumulate quorum reports and trigger an automatic group reset (S2)
-     * per ADR-002 §6.
-     *
-     * `failure_type` is one of `"external_commit_exhausted"`,
-     * `"remote_data_error"`, or future variants.
-     *
-     * `epoch_authenticator` is the hex-encoded local epoch authenticator
-     * (RFC 9420 §8.7) when present — binds the report to a specific epoch
-     * so stale clients can't forge quorum votes. `None` is accepted by
-     * pre-A7 servers; once A7 ships, servers MAY require it.
-     *
-     * `failure_mode` (ADR-008 D1, spec §8.6.1): one of `"local_state_loss"`
-     * or `"group_state_unrecoverable"`. Mode A reports SHOULD NOT count
-     * toward server-side quorum auto-reset (clients should self-heal
-     * instead); Mode B reports indicate the group itself is unrecoverable
-     * and SHOULD count. Optional during interim deployment.
-     *
-     * Errors should be returned (not swallowed); the orchestrator logs but
-     * does not retry, since the local state is already terminal.
-     */
-    fun `reportRecoveryFailure`(`convoId`: kotlin.String, `failureType`: kotlin.String, `epochAuthenticator`: kotlin.String?, `failureMode`: kotlin.String?)
-    
-    /**
-     * Upload an encrypted group metadata blob via
-     * `blue.catbird.mlsChat.putGroupMetadataBlob`. `kind` is `"metadata"` or
-     * `"avatar"`; `metadata_version` is the monotonic counter from the
-     * corresponding `MetadataReference`. Platform impls forward the args
-     * untouched into the XRPC body.
-     */
-    fun `putGroupMetadataBlob`(`convoId`: kotlin.String, `groupIdHex`: kotlin.String, `blobLocator`: kotlin.String, `ciphertext`: kotlin.ByteArray, `kind`: kotlin.String, `metadataVersion`: kotlin.ULong, `resetGeneration`: kotlin.Int?)
-    
-    /**
-     * Download an encrypted group metadata blob via
-     * `blue.catbird.mlsChat.getGroupMetadataBlob`. Returns the raw ciphertext
-     * (`nonce || ciphertext || tag`) for `blob_locator`. On `BlobNotFound`
-     * (GC'd / never uploaded) return `ServerError { status: 404 }` so the
-     * orchestrator can skip metadata hydration without treating it as fatal.
-     */
     fun `getGroupMetadataBlob`(`convoId`: kotlin.String, `groupIdHex`: kotlin.String, `blobLocator`: kotlin.String): kotlin.ByteArray
-    
-    /**
-     * Submit a non-membership commit (e.g. a metadata update) via
-     * `blue.catbird.mlsChat.commitGroupChange`. Platform impls POST
-     * `{ convoId, action, commit }`; on success the server CAS-advances the
-     * authoritative `current_epoch`. `action` is e.g. `"updateMetadata"`.
-     * `confirmation_tag` is the optional base64 MLS confirmation tag.
-     *
-     * This MUST reach the server before the orchestrator merges the commit
-     * locally: a local merge without server acceptance advances the client
-     * epoch past the server and isolates the sender (every `sendMessage`
-     * 409s). On 409 (stale/raced epoch) return `ServerError { status: 409 }`
-     * so the orchestrator discards the pending commit instead of merging.
-     */
-    fun `commitGroupChange`(`convoId`: kotlin.String, `commitData`: kotlin.ByteArray, `action`: kotlin.String, `confirmationTag`: kotlin.String?)
     
     companion object
 }
@@ -15168,7 +15994,27 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `getConversations`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod2 {
+    internal object `submitPreparedRequest`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod2 {
+        override fun callback(`uniffiHandle`: Long,`method`: RustBuffer.ByValue,`nsid`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`submitPreparedRequest`(
+                    FfiConverterString.lift(`method`),
+                    FfiConverterString.lift(`nsid`),
+                    FfiConverterOptionalByteArray.lift(`body`),
+                    FfiConverterOptionalByteArray.lift(`query`),
+                )
+            }
+            val writeReturn = { value: FfiGatewayResponse -> uniffiOutReturn.setValue(FfiConverterTypeFFIGatewayResponse.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
+            )
+        }
+    }
+    internal object `getConversations`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod3 {
         override fun callback(`uniffiHandle`: Long,`limit`: Int,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -15186,126 +16032,7 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `createConversation`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod3 {
-        override fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`initialMembers`: RustBuffer.ByValue,`metadataName`: RustBuffer.ByValue,`metadataDescription`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`welcomeData`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`createConversation`(
-                    FfiConverterString.lift(`groupId`),
-                    FfiConverterOptionalSequenceString.lift(`initialMembers`),
-                    FfiConverterOptionalString.lift(`metadataName`),
-                    FfiConverterOptionalString.lift(`metadataDescription`),
-                    FfiConverterOptionalByteArray.lift(`commitData`),
-                    FfiConverterOptionalByteArray.lift(`welcomeData`),
-                )
-            }
-            val writeReturn = { value: FfiCreateConversationResult -> uniffiOutReturn.setValue(FfiConverterTypeFFICreateConversationResult.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `leaveConversation`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod4 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`leaveConversation`(
-                    FfiConverterString.lift(`convoId`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `addMembers`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod5 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`welcomeData`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`addMembers`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterSequenceString.lift(`memberDids`),
-                    FfiConverterByteArray.lift(`commitData`),
-                    FfiConverterOptionalByteArray.lift(`welcomeData`),
-                )
-            }
-            val writeReturn = { value: FfiAddMembersResult -> uniffiOutReturn.setValue(FfiConverterTypeFFIAddMembersResult.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `addMembersWithIdempotency`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod6 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`welcomeData`: RustBuffer.ByValue,`idempotencyKey`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`addMembersWithIdempotency`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterSequenceString.lift(`memberDids`),
-                    FfiConverterByteArray.lift(`commitData`),
-                    FfiConverterOptionalByteArray.lift(`welcomeData`),
-                    FfiConverterString.lift(`idempotencyKey`),
-                )
-            }
-            val writeReturn = { value: FfiAddMembersResult -> uniffiOutReturn.setValue(FfiConverterTypeFFIAddMembersResult.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `removeMembers`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod7 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`removeMembers`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterSequenceString.lift(`memberDids`),
-                    FfiConverterByteArray.lift(`commitData`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `sendMessage`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod8 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,`epoch`: Long,`msgId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`sendMessage`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterByteArray.lift(`ciphertext`),
-                    FfiConverterULong.lift(`epoch`),
-                    FfiConverterString.lift(`msgId`),
-                )
-            }
-            val writeReturn = { value: FfiSendMessageResponse -> uniffiOutReturn.setValue(FfiConverterTypeFFISendMessageResponse.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `getMessages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod9 {
+    internal object `getMessages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod4 {
         override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`limit`: Int,`messageType`: RustBuffer.ByValue,`fromEpoch`: RustBuffer.ByValue,`toEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -15327,51 +16054,12 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `publishKeyPackage`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod10 {
-        override fun callback(`uniffiHandle`: Long,`keyPackage`: RustBuffer.ByValue,`cipherSuite`: RustBuffer.ByValue,`expiresAt`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`publishKeyPackage`(
-                    FfiConverterByteArray.lift(`keyPackage`),
-                    FfiConverterString.lift(`cipherSuite`),
-                    FfiConverterString.lift(`expiresAt`),
-                    FfiConverterOptionalString.lift(`deviceId`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `publishKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod11 {
-        override fun callback(`uniffiHandle`: Long,`keyPackages`: RustBuffer.ByValue,`cipherSuite`: RustBuffer.ByValue,`expiresAt`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`publishKeyPackages`(
-                    FfiConverterSequenceByteArray.lift(`keyPackages`),
-                    FfiConverterString.lift(`cipherSuite`),
-                    FfiConverterString.lift(`expiresAt`),
-                    FfiConverterOptionalString.lift(`deviceId`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `getKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod12 {
-        override fun callback(`uniffiHandle`: Long,`dids`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+    internal object `getKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod5 {
+        override fun callback(`uniffiHandle`: Long,`actorDeviceId`: RustBuffer.ByValue,`dids`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`getKeyPackages`(
+                    FfiConverterString.lift(`actorDeviceId`),
                     FfiConverterSequenceString.lift(`dids`),
                 )
             }
@@ -15384,7 +16072,7 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `getKeyPackageStats`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod13 {
+    internal object `getKeyPackageStats`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod6 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -15400,7 +16088,7 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `syncKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod14 {
+    internal object `syncKeyPackages`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod7 {
         override fun callback(`uniffiHandle`: Long,`localHashes`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -15418,32 +16106,12 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `registerDevice`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod15 {
-        override fun callback(`uniffiHandle`: Long,`deviceUuid`: RustBuffer.ByValue,`deviceName`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`signatureKey`: RustBuffer.ByValue,`keyPackages`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`registerDevice`(
-                    FfiConverterString.lift(`deviceUuid`),
-                    FfiConverterString.lift(`deviceName`),
-                    FfiConverterString.lift(`mlsDid`),
-                    FfiConverterByteArray.lift(`signatureKey`),
-                    FfiConverterSequenceByteArray.lift(`keyPackages`),
-                )
-            }
-            val writeReturn = { value: FfiDeviceInfo -> uniffiOutReturn.setValue(FfiConverterTypeFFIDeviceInfo.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `listDevices`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod16 {
-        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+    internal object `listDevices`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod8 {
+        override fun callback(`uniffiHandle`: Long,`actorDeviceId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`listDevices`(
+                    FfiConverterString.lift(`actorDeviceId`),
                 )
             }
             val writeReturn = { value: List<FfiDeviceInfo> -> uniffiOutReturn.setValue(FfiConverterSequenceTypeFFIDeviceInfo.lower(value)) }
@@ -15455,42 +16123,7 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `removeDevice`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod17 {
-        override fun callback(`uniffiHandle`: Long,`deviceId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`removeDevice`(
-                    FfiConverterString.lift(`deviceId`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `publishGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod18 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupInfo`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`publishGroupInfo`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterByteArray.lift(`groupInfo`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `getGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod19 {
+    internal object `getGroupInfo`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod9 {
         override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -15507,7 +16140,7 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `getWelcome`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod20 {
+    internal object `getWelcome`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod10 {
         override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -15524,18 +16157,16 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `processExternalCommit`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod21 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`groupInfo`: RustBuffer.ByValue,`confirmationTag`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+    internal object `getDeliveryStatus`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod11 {
+        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`messageIds`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
-                uniffiObj.`processExternalCommit`(
+                uniffiObj.`getDeliveryStatus`(
                     FfiConverterString.lift(`convoId`),
-                    FfiConverterByteArray.lift(`commitData`),
-                    FfiConverterOptionalByteArray.lift(`groupInfo`),
-                    FfiConverterOptionalString.lift(`confirmationTag`),
+                    FfiConverterSequenceString.lift(`messageIds`),
                 )
             }
-            val writeReturn = { value: FfiProcessExternalCommitResult -> uniffiOutReturn.setValue(FfiConverterTypeFFIProcessExternalCommitResult.lower(value)) }
+            val writeReturn = { value: List<FfiDeliveryStatusPair> -> uniffiOutReturn.setValue(FfiConverterSequenceTypeFFIDeliveryStatusPair.lower(value)) }
             uniffiTraitInterfaceCallWithError(
                 uniffiCallStatus,
                 makeCall,
@@ -15544,50 +16175,7 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `reportRecoveryFailure`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod22 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`failureType`: RustBuffer.ByValue,`epochAuthenticator`: RustBuffer.ByValue,`failureMode`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`reportRecoveryFailure`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterString.lift(`failureType`),
-                    FfiConverterOptionalString.lift(`epochAuthenticator`),
-                    FfiConverterOptionalString.lift(`failureMode`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `putGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod23 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`blobLocator`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`metadataVersion`: Long,`resetGeneration`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`putGroupMetadataBlob`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterString.lift(`groupIdHex`),
-                    FfiConverterString.lift(`blobLocator`),
-                    FfiConverterByteArray.lift(`ciphertext`),
-                    FfiConverterString.lift(`kind`),
-                    FfiConverterULong.lift(`metadataVersion`),
-                    FfiConverterOptionalInt.lift(`resetGeneration`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
-    internal object `getGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod24 {
+    internal object `getGroupMetadataBlob`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod12 {
         override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`blobLocator`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -15606,26 +16194,6 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
             )
         }
     }
-    internal object `commitGroupChange`: UniffiCallbackInterfaceOrchestratorApiCallbackMethod25 {
-        override fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`commitData`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,`confirmationTag`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeOrchestratorAPICallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`commitGroupChange`(
-                    FfiConverterString.lift(`convoId`),
-                    FfiConverterByteArray.lift(`commitData`),
-                    FfiConverterString.lift(`action`),
-                    FfiConverterOptionalString.lift(`confirmationTag`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
-            )
-        }
-    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -15636,30 +16204,17 @@ internal object uniffiCallbackInterfaceOrchestratorAPICallback {
     internal var vtable = UniffiVTableCallbackInterfaceOrchestratorApiCallback.UniffiByValue(
         `isAuthenticatedAs`,
         `currentDid`,
+        `submitPreparedRequest`,
         `getConversations`,
-        `createConversation`,
-        `leaveConversation`,
-        `addMembers`,
-        `addMembersWithIdempotency`,
-        `removeMembers`,
-        `sendMessage`,
         `getMessages`,
-        `publishKeyPackage`,
-        `publishKeyPackages`,
         `getKeyPackages`,
         `getKeyPackageStats`,
         `syncKeyPackages`,
-        `registerDevice`,
         `listDevices`,
-        `removeDevice`,
-        `publishGroupInfo`,
         `getGroupInfo`,
         `getWelcome`,
-        `processExternalCommit`,
-        `reportRecoveryFailure`,
-        `putGroupMetadataBlob`,
+        `getDeliveryStatus`,
         `getGroupMetadataBlob`,
-        `commitGroupChange`,
         uniffiFree,
     )
 
@@ -16142,17 +16697,40 @@ public interface OrchestratorStorageCallback {
      * - `reset_generation`: monotonic reset counter from the DS.
      * - `notified_at_ms`: Unix millis when the notification was observed.
      *
-     * The Rust trait (`MLSStorageBackend::mark_reset_pending`) provides a
-     * no-op default; platforms that haven't adopted the payload may keep the
-     * generated callback stub empty and the behavior is unchanged.
+     * This callback is mandatory. It is the sole authority-publication commit
+     * point and must atomically persist the state tag, complete tuple, and
+     * `needs_rejoin = true`, rejecting stale generations while preserving the
+     * old durable group mapping for restart-safe predecessor cleanup. Missing
+     * support fails closed.
+     *
+     * That same commit must also clear any persisted quarantine for the
+     * conversation: a server reset is a documented quarantine exit (ruling 2a,
+     * 2026-08-15), so tag, payload, rejoin route, and quarantine clear land
+     * together. Deferring the clear to the separate `clear_quarantine`
+     * callback leaves a window in which the platform can persist a row that
+     * is both reset-pending and quarantined, which rehydrates quarantined
+     * forever because the replayed reset dedupes before reaching the clear.
      */
     fun `markResetPending`(`conversationId`: kotlin.String, `newGroupIdHex`: kotlin.String, `resetGeneration`: kotlin.Int, `notifiedAtMs`: kotlin.Long)
     
     /**
-     * Clear any persisted `RESET_PENDING` payload after the conversation has
-     * successfully adopted the new group.
+     * Atomically adopt the server-verified winner of a reset race while
+     * preserving the exact committed ResetPending generation and payload.
      */
-    fun `clearResetPending`(`conversationId`: kotlin.String)
+    fun `adoptResetPendingTarget`(`conversationId`: kotlin.String, `expectedGeneration`: kotlin.Int, `expectedOldTarget`: kotlin.String, `authoritativeNewTarget`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Atomically complete an exact reset generation and target: project the
+     * durable group mapping to that target, clear its payload, project durable
+     * Active, and clear the durable rejoin flag.
+     */
+    fun `completeResetPending`(`conversationId`: kotlin.String, `expectedGeneration`: kotlin.Int, `expectedNewGroupIdHex`: kotlin.String, `landedEpoch`: kotlin.ULong): kotlin.Boolean
+    
+    /**
+     * Clear an exact reset generation for local deletion without projecting
+     * Active.
+     */
+    fun `clearResetPendingForDelete`(`conversationId`: kotlin.String, `expectedGeneration`: kotlin.Int): kotlin.Boolean
     
     fun `markQuarantined`(`conversationId`: kotlin.String, `reasonTag`: kotlin.String, `sinceMs`: kotlin.Long)
     
@@ -16386,15 +16964,18 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8 {
-        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+    internal object `adoptResetPendingTarget`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod8 {
+        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedOldTarget`: RustBuffer.ByValue,`authoritativeNewTarget`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
-                uniffiObj.`clearResetPending`(
+                uniffiObj.`adoptResetPendingTarget`(
                     FfiConverterString.lift(`conversationId`),
+                    FfiConverterInt.lift(`expectedGeneration`),
+                    FfiConverterString.lift(`expectedOldTarget`),
+                    FfiConverterString.lift(`authoritativeNewTarget`),
                 )
             }
-            val writeReturn = { _: Unit -> Unit }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
             uniffiTraitInterfaceCallWithError(
                 uniffiCallStatus,
                 makeCall,
@@ -16403,7 +16984,45 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 {
+    internal object `completeResetPending`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod9 {
+        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`expectedNewGroupIdHex`: RustBuffer.ByValue,`landedEpoch`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`completeResetPending`(
+                    FfiConverterString.lift(`conversationId`),
+                    FfiConverterInt.lift(`expectedGeneration`),
+                    FfiConverterString.lift(`expectedNewGroupIdHex`),
+                    FfiConverterULong.lift(`landedEpoch`),
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
+            )
+        }
+    }
+    internal object `clearResetPendingForDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10 {
+        override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`expectedGeneration`: Int,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`clearResetPendingForDelete`(
+                    FfiConverterString.lift(`conversationId`),
+                    FfiConverterInt.lift(`expectedGeneration`),
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
+            )
+        }
+    }
+    internal object `markQuarantined`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`reasonTag`: RustBuffer.ByValue,`sinceMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16422,7 +17041,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod10 {
+    internal object `clearQuarantine`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16439,7 +17058,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod11 {
+    internal object `markNeedsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16456,7 +17075,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod12 {
+    internal object `needsRejoin`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16473,7 +17092,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod13 {
+    internal object `clearRejoinFlag`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16490,7 +17109,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod14 {
+    internal object `storeMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16 {
         override fun callback(`uniffiHandle`: Long,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16507,7 +17126,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod15 {
+    internal object `getMessages`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`limit`: Int,`beforeSequence`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16526,7 +17145,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod16 {
+    internal object `messageExists`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18 {
         override fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16543,7 +17162,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod17 {
+    internal object `storePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16561,7 +17180,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod18 {
+    internal object `removePendingMessage`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20 {
         override fun callback(`uniffiHandle`: Long,`messageId`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16578,7 +17197,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod19 {
+    internal object `storeSequencerReceipt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21 {
         override fun callback(`uniffiHandle`: Long,`receipt`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16595,7 +17214,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod20 {
+    internal object `getSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`sinceEpoch`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16613,7 +17232,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod21 {
+    internal object `clearSequencerReceipts`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16630,7 +17249,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod22 {
+    internal object `getSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16647,7 +17266,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod23 {
+    internal object `setSyncCursor`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16665,7 +17284,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod24 {
+    internal object `setGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26 {
         override fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16682,7 +17301,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod25 {
+    internal object `getGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27 {
         override fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16699,7 +17318,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod26 {
+    internal object `deleteGroupState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28 {
         override fun callback(`uniffiHandle`: Long,`groupId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16716,7 +17335,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod27 {
+    internal object `getRecoveryState`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16732,7 +17351,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod28 {
+    internal object `setRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30 {
         override fun callback(`uniffiHandle`: Long,`entry`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16749,7 +17368,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod29 {
+    internal object `clearRecoveryBackoff`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16766,7 +17385,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod30 {
+    internal object `setLastGlobalRejoinAttemptAt`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 {
         override fun callback(`uniffiHandle`: Long,`atMs`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16783,7 +17402,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod31 {
+    internal object `markPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16801,7 +17420,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod32 {
+    internal object `clearPendingLocalDelete`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod34 {
         override fun callback(`uniffiHandle`: Long,`conversationId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16818,7 +17437,7 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
             )
         }
     }
-    internal object `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod33 {
+    internal object `listPendingLocalDeletes`: UniffiCallbackInterfaceOrchestratorStorageCallbackMethod35 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorStorageCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16850,7 +17469,9 @@ internal object uniffiCallbackInterfaceOrchestratorStorageCallback {
         `setConversationState`,
         `getConversationState`,
         `markResetPending`,
-        `clearResetPending`,
+        `adoptResetPendingTarget`,
+        `completeResetPending`,
+        `clearResetPendingForDelete`,
         `markQuarantined`,
         `clearQuarantine`,
         `markNeedsRejoin`,
@@ -17475,6 +18096,38 @@ public object FfiConverterOptionalTypeGroupConfig: FfiConverterRustBuffer<GroupC
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeChatV2RecoveryRung: FfiConverterRustBuffer<ChatV2RecoveryRung?> {
+    override fun read(buf: ByteBuffer): ChatV2RecoveryRung? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeChatV2RecoveryRung.read(buf)
+    }
+
+    override fun allocationSize(value: ChatV2RecoveryRung?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeChatV2RecoveryRung.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ChatV2RecoveryRung?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeChatV2RecoveryRung.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFFIConversationRecoveryState: FfiConverterRustBuffer<FfiConversationRecoveryState?> {
     override fun read(buf: ByteBuffer): FfiConversationRecoveryState? {
         if (buf.get().toInt() == 0) {
@@ -17775,6 +18428,34 @@ public object FfiConverterSequenceTypeChatMessage: FfiConverterRustBuffer<List<C
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeChatV2Capability: FfiConverterRustBuffer<List<ChatV2Capability>> {
+    override fun read(buf: ByteBuffer): List<ChatV2Capability> {
+        val len = buf.getInt()
+        return List<ChatV2Capability>(len) {
+            FfiConverterTypeChatV2Capability.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChatV2Capability>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChatV2Capability.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChatV2Capability>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChatV2Capability.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeConversation: FfiConverterRustBuffer<List<Conversation>> {
     override fun read(buf: ByteBuffer): List<Conversation> {
         val len = buf.getInt()
@@ -17821,6 +18502,34 @@ public object FfiConverterSequenceTypeFFIConversationView: FfiConverterRustBuffe
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFFIConversationView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFFIDeliveryStatusPair: FfiConverterRustBuffer<List<FfiDeliveryStatusPair>> {
+    override fun read(buf: ByteBuffer): List<FfiDeliveryStatusPair> {
+        val len = buf.getInt()
+        return List<FfiDeliveryStatusPair>(len) {
+            FfiConverterTypeFFIDeliveryStatusPair.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiDeliveryStatusPair>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFFIDeliveryStatusPair.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiDeliveryStatusPair>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFFIDeliveryStatusPair.write(it, buf)
         }
     }
 }
@@ -18336,6 +19045,100 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
 
 
 
+        /**
+         * Builds the exact MLS BasicCredential identity for a DID and device.
+         *
+         * Exposed so no platform hand-concatenates it. The identity is compared
+         * byte-for-byte against the authenticated MLS sender leaf before attribution,
+         * so a platform that assembled it slightly differently would fail
+         * attribution in a way that looks like a crypto bug.
+         */
+    @Throws(ChatV2ValidationException::class) fun `chatV2BasicCredential`(`actorDid`: kotlin.String, `deviceId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(ChatV2ValidationException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_chat_v2_basic_credential(
+        FfiConverterString.lower(`actorDid`),FfiConverterString.lower(`deviceId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Classifies a `blue.catbird.chat.*` error code received off the wire.
+         *
+         * Unknown codes are preserved verbatim and classified conservatively: not
+         * retryable, not resync, terminal.
+         */ fun `chatV2ClassifyEndpointError`(`endpoint`: kotlin.String, `code`: kotlin.String, `detail`: kotlin.String?): ChatV2EndpointError {
+            return FfiConverterTypeChatV2EndpointError.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_chat_v2_classify_endpoint_error(
+        FfiConverterString.lower(`endpoint`),FfiConverterString.lower(`code`),FfiConverterOptionalString.lower(`detail`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Projects a recovery episode for platform consumption.
+         *
+         * Takes the rung already reached, mirroring how a platform stores it, and
+         * returns every answer precomputed.
+         */ fun `chatV2RecoveryProjection`(`reachedRung`: ChatV2RecoveryRung?): ChatV2RecoveryProjection {
+            return FfiConverterTypeChatV2RecoveryProjection.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_chat_v2_recovery_projection(
+        FfiConverterOptionalTypeChatV2RecoveryRung.lower(`reachedRung`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Reports what this build of the clean chat protocol can do.
+         *
+         * # The outstanding list tracks the protocol, not a lane
+         *
+         * It previously read `["storage"]`, which was the work one lane had left
+         * rather than the work the protocol had left. Storage landing therefore
+         * appeared to empty the list — and because `is_operational` is pinned to
+         * `outstanding.is_empty()`, that would have flipped this build to advertising a
+         * usable protocol.
+         *
+         * It would not have been usable. Two seams do not exist in this tree at all,
+         * and both are named below. Their absence was established with needles that
+         * *fire* on the v1 tree before their silence on `chat_v2` was trusted:
+         * `reqwest`/`xrpc`/`HttpClient` hit `src/orchestrator/api_client.rs`, and
+         * `openmls`/`MlsGroup` hit `src/mls_context.rs`, while neither matches anything
+         * under `src/chat_v2`.
+         *
+         * So the list is corrected to describe protocol completeness, which is what
+         * `is_operational` actually claims. Entries beyond the current lane's scope
+         * belong here for exactly that reason.
+         */ fun `chatV2Status`(): ChatV2Status {
+            return FfiConverterTypeChatV2Status.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_chat_v2_status(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Validates a value against one of the protocol's frozen grammars.
+         *
+         * Values are rejected, never normalized: a near-miss spelling is an error, not
+         * something to repair.
+         */
+    @Throws(ChatV2ValidationException::class) fun `chatV2ValidateIdentifier`(`kind`: ChatV2IdentifierKind, `value`: kotlin.String)
+        = 
+    uniffiRustCallWithError(ChatV2ValidationException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_chat_v2_validate_identifier(
+        FfiConverterTypeChatV2IdentifierKind.lower(`kind`),FfiConverterString.lower(`value`),_status)
+}
+    
+    
+
     @Throws(CleanChatTransportFfiException::class) fun `decodeCleanChatBlob`(`responseBytes`: kotlin.ByteArray): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
     uniffiRustCallWithError(CleanChatTransportFfiException) { _status ->
@@ -18661,6 +19464,32 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
     uniffiRustCallWithError(CleanChatTransportFfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_prepare_clean_chat_request(
         FfiConverterTypeCleanChatAuthContextFfi.lower(`auth`),FfiConverterTypeCleanChatOperationFfi.lower(`operation`),FfiConverterByteArray.lower(`requestJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The `SecurityStorageCapabilities.version` this build's bridge constructor
+         * requires, exposed so platform test suites can pin their hand-declared value
+         * against the library they actually ship.
+         *
+         * TEST-TIME USE ONLY. Production platform code MUST keep declaring a literal
+         * version: the declaration is an attestation of which contract the platform
+         * has actually implemented, so echoing this value back into
+         * `SecurityStorageCapabilities` would make the check compare the library to
+         * itself and defeat the gate entirely. The whole point of
+         * `validate_security_capabilities` is to refuse a platform whose
+         * implementation predates the contract it is being handed.
+         *
+         * Without this, the constant is `pub(crate)` and absent from the UniFFI
+         * surface, so a stale platform literal compiles and unit-tests clean and only
+         * fails when the real library rejects bridge construction at app runtime.
+         */ fun `securityStorageCapabilitiesVersion`(): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_security_storage_capabilities_version(
+        _status)
 }
     )
     }

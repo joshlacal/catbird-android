@@ -28,7 +28,6 @@ class CleanChatSignerTest {
         assertEquals(publicKey.toList(), authority.publicKey.toList())
         assertEquals(ByteArray(64) { 7 }.toList(), authority.signature.toList())
         assertEquals(DEVICE_ID, authority.deviceId)
-        assertEquals(JKT, authority.dpopJkt)
         assertEquals(9L, authority.authGeneration)
     }
 
@@ -53,7 +52,7 @@ class CleanChatSignerTest {
                 userDid = DID,
                 transcript = TRANSCRIPT,
                 keyId = "unused",
-                binding = DeviceAuthBindingStatus(DEVICE_ID, 1, BOUND_AT, null),
+                binding = null,
                 authGeneration = 9L,
                 publicKey = ByteArray(32),
                 sign = { _, _ -> ByteArray(64) },
