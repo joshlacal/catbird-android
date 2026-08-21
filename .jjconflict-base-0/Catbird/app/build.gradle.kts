@@ -40,7 +40,7 @@ fun localBuildSetting(
 android {
     namespace = "blue.catbird"
     compileSdk = libs.versions.compileSdk.get().toInt()
-
+    ndkVersion = libs.versions.ndk.get()
     defaultConfig {
         applicationId = "blue.catbird"
         minSdk = libs.versions.minSdk.get().toInt()
@@ -183,6 +183,13 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/LICENSE*"
             excludes += "/META-INF/NOTICE*"
+        }
+        jniLibs {
+            excludes += listOf(
+                "lib/armeabi/*",
+                "lib/mips/*",
+                "lib/mips64/*"
+            )
         }
     }
 

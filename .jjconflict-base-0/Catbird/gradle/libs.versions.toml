@@ -73,6 +73,8 @@ compileSdk = "36"
 minSdk = "26"
 # @keep
 targetSdk = "35"
+# @keep
+ndk = "27.2.12479018"
 
 [libraries]
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
