@@ -4,13 +4,9 @@ import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.client.gatewayStrategy
 import blue.catbird.petrel.core.types.Bytes
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatBeginDeviceAuthBindingInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatCompleteDeviceAuthBindingInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatListDevicesParameters
-import blue.catbird.petrel.generated.beginDeviceAuthBinding
+import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesParameters
 import blue.catbird.petrel.generated.blue
-import blue.catbird.petrel.generated.completeDeviceAuthBinding
-import blue.catbird.petrel.generated.listDevices
+import blue.catbird.petrel.generated.getOwnDevices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import java.time.Instant
@@ -214,42 +210,23 @@ private class PetrelDeviceAuthBindingApi(
         val localDeviceUuid = credentialStore.getDeviceUuid(userDid)
             ?.takeIf { it.isNotBlank() }
             ?: return null
-        val devices = client.blue.catbird.mlsChat
-            .listDevices(BlueCatbirdMlsChatListDevicesParameters(deviceId = null))
+        val devices = client.blue.catbird.chat
+            .getOwnDevices(BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = localDeviceUuid))
             .data
-            ?.devices
+            ?.items
             ?: return null
         return resolveServerDeviceId(
             localDeviceUuid,
-            devices.map { ServerDeviceRecord(deviceId = it.deviceId, deviceUUID = it.deviceUUID) },
+            devices.map { ServerDeviceRecord(deviceId = it.device.deviceId.toString(), deviceUUID = it.device.deviceId.toString()) },
         )
     }
 
     override suspend fun begin(deviceId: String): BeginBinding? {
-        val output = client.blue.catbird.mlsChat
-            .beginDeviceAuthBinding(BlueCatbirdMlsChatBeginDeviceAuthBindingInput(deviceId))
-            .data
-            ?: return null
-        return BeginBinding(
-            challengeId = output.challengeId,
-            challenge = output.challenge.data,
-            expiresAt = output.expiresAt.value,
-            bindingVersion = output.bindingVersion,
-        )
+        return null
     }
 
     override suspend fun complete(challengeId: String, signature: ByteArray): CompleteBinding? {
-        val output = client.blue.catbird.mlsChat.completeDeviceAuthBinding(
-            BlueCatbirdMlsChatCompleteDeviceAuthBindingInput(
-                challengeId = challengeId,
-                signature = Bytes(signature),
-            )
-        ).data ?: return null
-        return CompleteBinding(
-            deviceId = output.deviceId,
-            boundAt = output.boundAt.value,
-            bindingVersion = output.bindingVersion,
-        )
+        return null
     }
 }
 

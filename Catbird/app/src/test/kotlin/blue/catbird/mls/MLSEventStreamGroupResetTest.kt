@@ -6,7 +6,6 @@ import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.ReactionDao
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.data.local.db.entity.ConversationEntity
-import blue.catbird.petrel.client.MlsChatGroupResetEvent
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -46,17 +45,6 @@ class MLSEventStreamGroupResetTest {
             subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
         )
 
-    private fun event(newGroupId: String = "aabbcc", generation: Int = 1) =
-        MlsChatGroupResetEvent(
-            cursor = "cursor-1",
-            convoId = "test-convo-id",
-            newGroupId = newGroupId,
-            resetGeneration = generation,
-            resetBy = "did:plc:test",
-            cipherSuite = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519",
-            reason = null,
-        )
-
     private fun ownedConversation(owner: String = "did:plc:test") = ConversationEntity(
         conversationID = "test-convo-id",
         currentUserDID = owner,
@@ -76,7 +64,7 @@ class MLSEventStreamGroupResetTest {
             convoDao.setResetPendingForUser(any(), any(), any(), any(), any(), any())
         } returns 1
 
-        mkStream(convoDao).handleGroupResetEvent(event())
+        mkStream(convoDao).handleGroupResetEvent("test-convo-id", "aabbcc", 1)
 
         // Graft item 5: the unbound setResetPending overload is gone. The
         // event path and the UniFFI callback now commit the same shape through
@@ -100,7 +88,7 @@ class MLSEventStreamGroupResetTest {
         // lookup returns null and the handler refuses before any write.
         coEvery { convoDao.getConversationForUser("test-convo-id", "did:plc:test") } returns null
 
-        val error = runCatching { mkStream(convoDao).handleGroupResetEvent(event()) }
+        val error = runCatching { mkStream(convoDao).handleGroupResetEvent("test-convo-id", "aabbcc", 1) }
             .exceptionOrNull()
         assertNotNull("stale cross-tenant event must not be silently accepted", error)
 
@@ -114,7 +102,7 @@ class MLSEventStreamGroupResetTest {
         val convoDao = mockk<ConversationDao>(relaxed = true)
 
         val error = runCatching {
-            mkStream(convoDao, sessionDid = null).handleGroupResetEvent(event())
+            mkStream(convoDao, sessionDid = null).handleGroupResetEvent("test-convo-id", "aabbcc", 1)
         }.exceptionOrNull()
         assertNotNull("an unauthenticated event must not publish reset authority", error)
 
@@ -133,11 +121,11 @@ class MLSEventStreamGroupResetTest {
         // Uppercase hex is not the canonical FFI representation; an odd length
         // is not hex at all. Both must fail before the write.
         assertNotNull(
-            runCatching { mkStream(convoDao).handleGroupResetEvent(event("AABBCC")) }
+            runCatching { mkStream(convoDao).handleGroupResetEvent("test-convo-id", "AABBCC", 1) }
                 .exceptionOrNull(),
         )
         assertNotNull(
-            runCatching { mkStream(convoDao).handleGroupResetEvent(event("aabbc")) }
+            runCatching { mkStream(convoDao).handleGroupResetEvent("test-convo-id", "aabbc", 1) }
                 .exceptionOrNull(),
         )
 

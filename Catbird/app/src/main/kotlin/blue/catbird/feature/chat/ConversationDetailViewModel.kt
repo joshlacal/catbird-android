@@ -471,7 +471,7 @@ class ConversationDetailViewModel @Inject constructor(
     /**
      * Map orchestrator/server errors to user-facing copy. Covers the three
      * Layer 1 typed errors that the mls-ds robustness work added to
-     * `BlueCatbirdMlsChatCommitGroupChange.Error`:
+     * `BlueCatbirdChatSubmitTransitionError`:
      *   * `NoKeyPackagesPublished` (HTTP 412)
      *   * `GroupFrozen` (HTTP 423)
      *   * `RateLimited` (HTTP 429) — both `convo` (30s) and `device-convo` (60s) scopes
