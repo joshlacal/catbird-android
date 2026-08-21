@@ -23,50 +23,37 @@ import blue.catbird.data.local.db.entity.RecoveryGlobalStateEntity
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.blue
+import blue.catbird.mls.chatv2.ChatWireContract
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.Bytes
 import blue.catbird.petrel.core.types.DID
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatReissueWelcomeInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeKeyPackageHashEntry
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatCreateConvoInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetConvosParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupMetadataBlobParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetGroupStateParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesOutput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetKeyPackagesParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatGetMessagesParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatLeaveConvoInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatListDevicesParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceKeyPackageItem
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatRemoveDeviceInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatReportRecoveryFailureInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatSendMessageInput
-import blue.catbird.petrel.generated.getConvos
-import blue.catbird.petrel.generated.getGroupMetadataBlob
-import blue.catbird.petrel.generated.getGroupState
-import blue.catbird.petrel.generated.putGroupMetadataBlob
-import blue.catbird.petrel.generated.getKeyPackages
-import blue.catbird.petrel.generated.getMessages
-import blue.catbird.petrel.generated.commitGroupChange
-import blue.catbird.petrel.generated.createConvo
-import blue.catbird.petrel.generated.leaveConvo
-import blue.catbird.petrel.generated.reissueWelcome
-import blue.catbird.petrel.generated.listDevices
-import blue.catbird.petrel.generated.publishKeyPackages
-import blue.catbird.petrel.generated.registerDevice
-import blue.catbird.petrel.generated.removeDevice
-import blue.catbird.petrel.generated.reportRecoveryFailure
-import blue.catbird.petrel.generated.sendMessage
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationInventoryItem
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationState
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationEntry
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedApplicationSendBodyUnion
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedCommitTransitionBodyUnion
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedLeafRecoveryFulfillmentBodyUnion
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedLeaveCommitFulfillmentBodyUnion
+import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationStateParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetEntriesParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetBlobParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetDevicesParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatUploadBlobInput
+import blue.catbird.petrel.generated.BlueCatbirdChatUploadBlobParameters
+import blue.catbird.petrel.generated.getConversations
+import blue.catbird.petrel.generated.getConversationState
+import blue.catbird.petrel.generated.getPendingWelcomes
+import blue.catbird.petrel.generated.getEntries
+import blue.catbird.petrel.generated.getBlob
+import blue.catbird.petrel.generated.getOwnDevices
+import blue.catbird.petrel.generated.getDevices
+import blue.catbird.petrel.generated.uploadBlob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -700,7 +687,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun clearResetPending(conversationId: String) = runBlocking {
+    fun clearResetPending(conversationId: String) = runBlocking {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         resetCommitLock(tenantDid, conversationId).withLock {
@@ -724,7 +711,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    fun adoptResetPendingTarget(
+    override fun adoptResetPendingTarget(
         conversationId: String,
         expectedGeneration: Int,
         expectedOldTarget: String,
@@ -761,7 +748,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    fun completeResetPending(
+    override fun completeResetPending(
         conversationId: String,
         expectedGeneration: Int,
         expectedNewGroupIdHex: String,
@@ -799,7 +786,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    fun clearResetPendingForDelete(
+    override fun clearResetPendingForDelete(
         conversationId: String,
         expectedGeneration: Int,
     ): Boolean = runBlocking {
@@ -1063,10 +1050,7 @@ class MLSPlatformLayer @Inject constructor(
                 tenantKey = securityTenantKey(tenantDid),
                 convoId = receipt.convoId,
                 epoch = receipt.epoch,
-                // c7ed's receipt DTO no longer carries a sequencer term. Keep
-                // the durable column at its compatibility sentinel until the
-                // dedicated receipt-term adapter is propagated.
-                sequencerTerm = 0L,
+                sequencerTerm = receipt.sequencerTerm.toLong(),
                 commitHash = receipt.commitHash,
                 sequencerDid = receipt.sequencerDid,
                 issuedAt = receipt.issuedAt,
@@ -1089,6 +1073,7 @@ class MLSPlatformLayer @Inject constructor(
             FfiSequencerReceipt(
                 convoId = row.convoId,
                 epoch = row.epoch,
+                sequencerTerm = row.sequencerTerm.toULong(),
                 commitHash = row.commitHash,
                 sequencerDid = row.sequencerDid,
                 issuedAt = row.issuedAt,
@@ -1142,10 +1127,8 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     // ── OrchestratorApiCallback ─────────────────────────────────────────
-    // Wired to the petrel-kotlin ATProtoClient via the blue.catbird.mlsChat
-    // lexicon endpoints. The Catbird gateway (nest) auto-routes these by
-    // lexicon prefix to the MLS delivery service, so no service-DID header
-    // is required.
+    // Wired to the petrel-kotlin ATProtoClient via the blue.catbird.chat
+    // lexicon endpoints.
 
     override fun isAuthenticatedAs(did: String): Boolean {
         assertNotMain()
@@ -1157,279 +1140,118 @@ class MLSPlatformLayer @Inject constructor(
         return sessionManager.getSession()?.did
     }
 
+    fun currentDeviceUuidOrNull(): String? {
+        val userDid = currentDid() ?: return null
+        return credentialStore.getDeviceUuid(userDid)?.takeIf { it.isNotBlank() }
+    }
+    override fun submitPreparedRequest(
+        method: String,
+        nsid: String,
+        body: ByteArray?,
+        query: ByteArray?,
+    ): FfiGatewayResponse = runBlocking {
+        assertNotMain()
+        val endpoint = nsid.removePrefix("/").removePrefix("xrpc/")
+        val userDid = currentDid()
+        val deviceId = userDid?.let { credentialStore.getDeviceUuid(it) }
+
+        try {
+            val queryParamsMap: Map<String, String>? = if (query != null && query.isNotEmpty()) {
+                val queryStr = query.toString(Charsets.UTF_8)
+                queryStr.split("&").mapNotNull { pair ->
+                    val parts = pair.split("=", limit = 2)
+                    if (parts.isNotEmpty() && parts[0].isNotBlank()) {
+                        parts[0] to (if (parts.size > 1) parts[1] else "")
+                    } else null
+                }.toMap()
+            } else null
+
+            val headersMap = buildMap<String, String> {
+                if (endpoint.startsWith("blue.catbird.chat")) {
+                    put("atproto-proxy", "did:web:chat.catbird.blue#atproto_mls")
+                }
+                if (!deviceId.isNullOrBlank()) {
+                    put(ChatWireContract.DEVICE_ID_HEADER, deviceId)
+                }
+                put("Accept", "*/*")
+                if (body != null && body.isNotEmpty()) {
+                    put("Content-Type", "application/json")
+                }
+            }
+
+            val response = atProtoClient.networkService.performRequest<ByteArray>(
+                method = method.uppercase(),
+                endpoint = endpoint,
+                queryParams = queryParamsMap,
+                headers = headersMap,
+                body = body,
+            )
+
+            val status = response.responseCode.toUShort()
+            val responseBytes = response.data
+                ?: response.errorBody?.toByteArray(Charsets.UTF_8)
+                ?: ByteArray(0)
+
+            FfiGatewayResponse(
+                status = status,
+                contentType = "application/json",
+                body = responseBytes,
+            )
+        } catch (e: Throwable) {
+            Timber.e(e, "submitPreparedRequest failed for $method $endpoint")
+            throw OrchestratorBridgeException.ServerException(
+                503u,
+                e.message ?: "Network transport error",
+            )
+        }
+    }
+
     override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlsChat.getConvos(
-            BlueCatbirdMlsChatGetConvosParameters(
+        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
+        val response = atProtoClient.blue.catbird.chat.getConversations(
+            BlueCatbirdChatGetConversationsParameters(
+                actorDeviceId = actorDeviceId,
                 limit = limit.toInt(),
-                cursor = cursor,
-                filter = "all",
-                countOnly = false,
+                pageCursor = cursor,
             )
         )
         val output = response.data
         if (output == null) {
-            Timber.e("getConvos failed: HTTP ${response.responseCode} body=${response.errorBody}")
+            Timber.e("getConversations failed: HTTP ${response.responseCode} body=${response.errorBody}")
             return@runBlocking FfiConversationListPage(conversations = emptyList(), cursor = null)
         }
 
         Timber.i(
-            "getConvos: returned ${output.conversations.size} conversations (cursor=${output.cursor})"
+            "getConversations: returned ${output.items.size} items (cursor=${output.nextPageCursor})"
         )
 
         val myDid = currentDid()
+        val activeStates = output.items.mapNotNull {
+            (it as? BlueCatbirdChatDefsConversationInventoryItem.ConversationInventoryState)?.value?.state
+        }
 
-        // Phase 1: upsert rows so members exist in the DB for the profile
-        // repository's updateProfileInfoByDid() to target. Placeholder title
-        // and avatar are written now and refreshed in Phase 3.
-        output.conversations.forEach { convo ->
+        activeStates.forEach { convo ->
             upsertConversationFromServerInitial(convo, myDid)
         }
 
-        // Phase 2: hydrate profile info for every member DID that appears
-        // in any conversation. ProfileRepository.fetchProfiles() uses the
-        // repeat-key queryItems form (List<Pair>) and writes each profile
-        // into MemberEntity via memberDao.updateProfileInfoByDid() — so a
-        // given DID only has to be resolved once, even if it participates
-        // in many conversations.
-        val uniqueUserDids = output.conversations
-            .flatMap { it.members.map { m -> m.userDid.toString() } }
+        val uniqueUserDids = activeStates
+            .flatMap { it.participants.map { p -> p.userDid.toString() } }
             .distinct()
         if (uniqueUserDids.isNotEmpty()) {
-            Timber.d("getConvos: hydrating ${uniqueUserDids.size} unique profiles")
+            Timber.d("getConversations: hydrating ${uniqueUserDids.size} unique profiles")
             profileRepository.fetchProfiles(uniqueUserDids)
         }
 
-        // Phase 3: derive each conversation's display title/avatar from the
-        // now-enriched member rows. For 1:1 chats we use the other party's
-        // displayName/handle/avatar. For group chats we prefer the server
-        // metadata.name and fall back to joined member display names.
-        output.conversations.forEach { convo ->
+        activeStates.forEach { convo ->
             finalizeConversationDisplay(convo, myDid)
         }
 
-        // Return FFI view backed by Room (which now has the enriched data).
-        val ffiConvos = output.conversations.mapNotNull { convo ->
-            conversationDao.getConversation(convo.conversationId)?.toFfiView(memberDao)
+        val ffiConvos = activeStates.mapNotNull { convo ->
+            conversationDao.getConversation(convo.coordinates.conversationId)?.toFfiView(memberDao)
+                ?: convo.toBareFfiView()
         }
-        FfiConversationListPage(conversations = ffiConvos, cursor = output.cursor)
-    }
-
-    override fun createConversation(
-        groupId: String, initialMembers: List<String>?,
-        metadataName: String?, metadataDescription: String?,
-        commitData: ByteArray?, welcomeData: ByteArray?,
-    ): FfiCreateConversationResult = runBlocking {
-        assertNotMain()
-        // Phase D removed `metadata` from createConvo input; titles flow
-        // through the encrypted blob path (putGroupMetadataBlob) after the
-        // group is created. The metadataName / metadataDescription params
-        // are accepted for API stability and consumed by the post-create
-        // republish helper in MLSGroupMetadataResolver.
-        val _ignoredMetadata = Pair(metadataName, metadataDescription)
-        val input = BlueCatbirdMlsChatCreateConvoInput(
-            groupId = groupId,
-            cipherSuite = DEFAULT_CIPHER_SUITE,
-            initialMembers = initialMembers?.map { DID.parse(it) },
-            welcomeMessage = welcomeData?.let { Bytes(it) },
-            keyPackageHashes = null,
-            invite = null,
-            currentEpoch = null,
-        )
-        val response = atProtoClient.blue.catbird.mlsChat.createConvo(input)
-        val output = response.data
-        if (output == null) {
-            Timber.e("createConvo failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiCreateConversationResult(
-                conversation = FfiConversationView(
-                    groupId = groupId, conversationId = "", epoch = 0uL,
-                    members = emptyList(), name = metadataName, description = metadataDescription,
-                    avatarUrl = null, createdAt = null, updatedAt = null,
-                ),
-                commitData = null,
-                welcomeData = null,
-            )
-        }
-        val myDid = currentDid()
-        upsertConversationFromServerInitial(output.convo, myDid)
-        val uniqueUserDids = output.convo.members.map { it.userDid.toString() }.distinct()
-        if (uniqueUserDids.isNotEmpty()) {
-            profileRepository.fetchProfiles(uniqueUserDids)
-        }
-        finalizeConversationDisplay(output.convo, myDid)
-
-        val hydrated = conversationDao.getConversation(output.convo.conversationId)?.toFfiView(memberDao)
-            ?: output.convo.toBareFfiView()
-
-        FfiCreateConversationResult(
-            conversation = hydrated,
-            commitData = commitData,
-            welcomeData = welcomeData,
-        )
-    }
-
-    fun requestWelcomeReissue(
-        convoId: String,
-        recipientDeviceDid: String,
-        reason: String,
-    ) = runBlocking {
-        assertNotMain()
-        // Recovery path for a Welcome sealed to a key package this device no
-        // longer holds: ask an active inviter/admin to reseal against a CURRENT
-        // key package. Errors surface to Rust (not swallowed) — the
-        // orchestrator records the attempt either way so its reissue backoff
-        // ladder keeps moving.
-        val response = atProtoClient.blue.catbird.mlsChat.reissueWelcome(
-            BlueCatbirdMlsChatReissueWelcomeInput(
-                convoId = convoId,
-                recipientDeviceDid = recipientDeviceDid,
-                reason = reason,
-            )
-        )
-        if (response.data == null) {
-            Timber.e("reissueWelcome failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            throw OrchestratorBridgeException.Api(
-                "reissueWelcome failed: HTTP ${response.responseCode}"
-            )
-        }
-        Unit
-    }
-
-    override fun leaveConversation(convoId: String) = runBlocking {
-        assertNotMain()
-        val response = atProtoClient.blue.catbird.mlsChat.leaveConvo(
-            BlueCatbirdMlsChatLeaveConvoInput(
-                convoId = convoId,
-                targetDid = null,
-                commit = null,
-            )
-        )
-        if (response.data == null) {
-            Timber.e("leaveConvo failed: HTTP ${response.responseCode} body=${response.errorBody}")
-        }
-        Unit
-    }
-
-    override fun addMembers(
-        convoId: String, memberDids: List<String>,
-        commitData: ByteArray, welcomeData: ByteArray?,
-    ): FfiAddMembersResult = runBlocking {
-        assertNotMain()
-        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
-            BlueCatbirdMlsChatCommitGroupChangeInput(
-                convoId = convoId,
-                action = "addMembers",
-                memberDids = memberDids.map { DID.parse(it) },
-                commit = Bytes(commitData),
-                welcome = welcomeData?.let { Bytes(it) },
-                groupInfo = null,
-                keyPackageHashes = null,
-                deviceId = null,
-                pendingAdditionId = null,
-                idempotencyKey = UUID.randomUUID().toString(),
-                confirmationTag = null,
-            )
-        )
-        val out = requireMlsResponseData(response.responseCode, response.errorBody, response.data)
-        FfiAddMembersResult(
-            success = out.success,
-            newEpoch = out.newEpoch?.toULong() ?: 0uL,
-            // The server issues a sequencer receipt for a committed epoch on a
-            // separate path (not in the commitGroupChange response body), so the
-            // platform layer has none to supply here. iOS's older FfiAddMembersResult
-            // has no receipt field at all; the field is nullable and the Rust
-            // orchestrator treats None as "no receipt" (best-effort skip).
-            receipt = null,
-        )
-    }
-
-    override fun addMembersWithIdempotency(
-        convoId: String, memberDids: List<String>,
-        commitData: ByteArray, welcomeData: ByteArray?,
-        idempotencyKey: String,
-    ): FfiAddMembersResult = runBlocking {
-        assertNotMain()
-        // Mirrors addMembers, but forwards the caller-supplied idempotency key
-        // (used by the DS to mark a pending Welcome-reissue request answered)
-        // instead of minting a fresh one. Matches the iOS adapter
-        // (MLSOrchestratorAPIAdapter.addMembersWithIdempotency).
-        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
-            BlueCatbirdMlsChatCommitGroupChangeInput(
-                convoId = convoId,
-                action = "addMembers",
-                memberDids = memberDids.map { DID.parse(it) },
-                commit = Bytes(commitData),
-                welcome = welcomeData?.let { Bytes(it) },
-                groupInfo = null,
-                keyPackageHashes = null,
-                deviceId = null,
-                pendingAdditionId = null,
-                idempotencyKey = idempotencyKey,
-                confirmationTag = null,
-            )
-        )
-        val out = requireMlsResponseData(response.responseCode, response.errorBody, response.data)
-        FfiAddMembersResult(
-            success = out.success,
-            newEpoch = out.newEpoch?.toULong() ?: 0uL,
-            // The server issues a sequencer receipt for a committed epoch on a
-            // separate path (not in the commitGroupChange response body), so the
-            // platform layer has none to supply here. iOS's older FfiAddMembersResult
-            // has no receipt field at all; the field is nullable and the Rust
-            // orchestrator treats None as "no receipt" (best-effort skip).
-            receipt = null,
-        )
-    }
-
-    override fun removeMembers(
-        convoId: String, memberDids: List<String>, commitData: ByteArray,
-    ) = runBlocking {
-        assertNotMain()
-        // Remove is handled through leaveConvo with targetDid per member. The
-        // server consolidates remove semantics there.
-        memberDids.forEach { memberDid ->
-            val response = atProtoClient.blue.catbird.mlsChat.leaveConvo(
-                BlueCatbirdMlsChatLeaveConvoInput(
-                    convoId = convoId,
-                    targetDid = DID.parse(memberDid),
-                    commit = Bytes(commitData),
-                )
-            )
-            if (response.data == null) {
-                Timber.e("leaveConvo(remove $memberDid) failed: HTTP ${response.responseCode}")
-            }
-        }
-        Unit
-    }
-
-    override fun sendMessage(
-        convoId: String, ciphertext: ByteArray, epoch: ULong, msgId: String,
-    ): FfiSendMessageResponse = runBlocking {
-        assertNotMain()
-        val paddedSize = nextPaddedSize(ciphertext.size)
-        val response = atProtoClient.blue.catbird.mlsChat.sendMessage(
-            BlueCatbirdMlsChatSendMessageInput(
-                convoId = convoId,
-                msgId = msgId,
-                ciphertext = Bytes(ciphertext),
-                epoch = epoch.toInt(),
-                paddedSize = paddedSize,
-                delivery = "persistent",
-                action = null,
-                reactionEmoji = null,
-                targetMessageId = null,
-                confirmationTag = null,
-            )
-        )
-        val data = response.data
-            ?: throw OrchestratorBridgeException.Api(
-                "sendMessage failed: HTTP ${response.responseCode} body=${response.errorBody}"
-            )
-        FfiSendMessageResponse(
-            messageId = data.messageId,
-            seq = data.seq.toULong(),
-            epoch = data.epoch.toULong(),
-        )
+        FfiConversationListPage(conversations = ffiConvos, cursor = output.nextPageCursor)
     }
 
     override fun getMessages(
@@ -1441,220 +1263,122 @@ class MLSPlatformLayer @Inject constructor(
         toEpoch: UInt?,
     ): FfiMessagesPage = runBlocking {
         assertNotMain()
-        val shouldPersistCursor = mlsShouldPersistMessagesCursor(messageType, fromEpoch, toEpoch)
-        val storedLastSyncedSeq = if (shouldPersistCursor && cursor.isNullOrBlank()) {
-            conversationDao.getConversation(convoId)?.lastSyncedSeq ?: 0L
-        } else {
-            0L
-        }
-        val effectiveCursor = mlsEffectiveMessagesCursor(
-            requestedCursor = cursor,
-            storedLastSyncedSeq = storedLastSyncedSeq,
-            messageType = messageType,
-            fromEpoch = fromEpoch,
-            toEpoch = toEpoch,
-        )
-        val response = atProtoClient.blue.catbird.mlsChat.getMessages(
-            BlueCatbirdMlsChatGetMessagesParameters(
-                convoId = convoId,
+        val afterSeq = cursor?.toIntOrNull() ?: 0
+        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
+        val response = atProtoClient.blue.catbird.chat.getEntries(
+            BlueCatbirdChatGetEntriesParameters(
+                actorDeviceId = actorDeviceId,
+                conversationId = convoId,
+                afterSeq = afterSeq,
                 limit = limit.toInt(),
-                sinceSeq = effectiveCursor?.toIntOrNull(),
-                type = messageType,
-                fromEpoch = if (messageType == "app") null else fromEpoch?.toInt(),
-                toEpoch = if (messageType == "app") null else toEpoch?.toInt(),
-                joinEpoch = if (messageType == "app") fromEpoch?.toInt() else null,
             )
         )
         val output = response.data
         if (output == null) {
-            Timber.e("getMessages failed: HTTP ${response.responseCode} body=${response.errorBody}")
+            Timber.e("getEntries failed: HTTP ${response.responseCode} body=${response.errorBody}")
             return@runBlocking FfiMessagesPage(envelopes = emptyList(), cursor = null)
         }
-        val envelopes = output.messages.map { msg ->
-            FfiIncomingEnvelope(
-                conversationId = msg.convoId,
-                senderDid = "", // unknown until MLS decrypt
-                ciphertext = msg.ciphertext.data,
-                timestamp = msg.createdAt.toString(),
-                serverMessageId = msg.id,
-            )
-        }
-        val returnedCursor = output.lastSeq?.toString()
-        if (shouldPersistCursor) {
-            mlsLastSyncedSeqFromCursor(returnedCursor)?.let { lastSyncedSeq ->
-                // N27: fetched/decrypted app rows are ultimately stored through
-                // storeMessage(), but cursor advancement belongs on the same
-                // transactional DAO path used for any fetched-message batch so
-                // we cannot reintroduce split insert/cursor commits.
-                messageDao.insertMessagesAndUpdateLastSyncedSeq(
-                    messages = emptyList(),
-                    conversationID = convoId,
-                    lastSyncedSeq = lastSyncedSeq,
-                    updatedAt = Date(),
-                )
+        val envelopes = output.entries.mapNotNull { entry ->
+            when (entry) {
+                is BlueCatbirdChatDefsConversationEntry.ApplicationEntry -> {
+                    val appMsg = entry.value
+                    val sendBody = (appMsg.signedRequest.body as? BlueCatbirdChatDefsSignedApplicationSendBodyUnion.ApplicationSendBody)?.value
+                    if (sendBody != null) {
+                        FfiIncomingEnvelope(
+                            conversationId = appMsg.conversationId,
+                            senderDid = sendBody.actorDid.toString(),
+                            ciphertext = sendBody.applicationMessage.bytes.data,
+                            timestamp = appMsg.receivedAt.toString(),
+                            serverMessageId = appMsg.entryId,
+                        )
+                    } else null
+                }
+                is BlueCatbirdChatDefsConversationEntry.CommitEntry -> {
+                    val commit = entry.value
+                    val body = (commit.signedRequest.body as? BlueCatbirdChatDefsSignedCommitTransitionBodyUnion.CommitTransitionBody)?.value
+                    if (body != null) {
+                        FfiIncomingEnvelope(
+                            conversationId = commit.conversationId,
+                            senderDid = body.actorDid.toString(),
+                            ciphertext = body.commit.bytes.data,
+                            timestamp = commit.receivedAt.toString(),
+                            serverMessageId = commit.entryId,
+                        )
+                    } else null
+                }
+                is BlueCatbirdChatDefsConversationEntry.LeafRecoveryFulfillmentEntry -> {
+                    val fulfillment = entry.value
+                    val body = (fulfillment.signedRequest.body as? BlueCatbirdChatDefsSignedLeafRecoveryFulfillmentBodyUnion.LeafRecoveryFulfillmentBody)?.value
+                    if (body != null) {
+                        FfiIncomingEnvelope(
+                            conversationId = fulfillment.conversationId,
+                            senderDid = body.actorDid.toString(),
+                            ciphertext = body.commit.bytes.data,
+                            timestamp = fulfillment.receivedAt.toString(),
+                            serverMessageId = fulfillment.entryId,
+                        )
+                    } else null
+                }
+                is BlueCatbirdChatDefsConversationEntry.LeaveCommitFulfillmentEntry -> {
+                    val leaveFulfillment = entry.value
+                    val body = (leaveFulfillment.signedRequest.body as? BlueCatbirdChatDefsSignedLeaveCommitFulfillmentBodyUnion.LeaveCommitFulfillmentBody)?.value
+                    if (body != null) {
+                        FfiIncomingEnvelope(
+                            conversationId = leaveFulfillment.conversationId,
+                            senderDid = body.actorDid.toString(),
+                            ciphertext = body.commit.bytes.data,
+                            timestamp = leaveFulfillment.receivedAt.toString(),
+                            serverMessageId = leaveFulfillment.entryId,
+                        )
+                    } else null
+                }
+                else -> null
             }
         }
+        val returnedCursor = if (output.hasMore) output.nextAfterSeq.toString() else null
         FfiMessagesPage(envelopes = envelopes, cursor = returnedCursor)
     }
 
-    override fun publishKeyPackage(
-        keyPackage: ByteArray, cipherSuite: String, expiresAt: String,
-        deviceId: String?,
-    ) = runBlocking {
-        assertNotMain()
-        // Rust owns the device identity and hands us the deviceId to scope this
-        // publish (the server rejects an unscoped publish with 403 for a fresh
-        // device). Prefer the Rust-resolved deviceId; fall back to the locally
-        // registered UUID for older call paths that pass null. Mirrors the iOS
-        // adapter (MLSOrchestratorAPIAdapter.publishKeyPackage).
-        val deviceUuid = deviceId?.takeUnless { it.isBlank() } ?: currentDeviceUuidOrNull()
-        if (deviceUuid.isNullOrBlank()) {
-            Timber.e("publishKeyPackages skipped: no registered MLS device UUID")
-            throw OrchestratorBridgeException.ServerException(
-                400u,
-                "Cannot publish key package before MLS device registration",
-            )
-        }
-        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
-            BlueCatbirdMlsChatPublishKeyPackagesInput(
-                action = "publish",
-                keyPackages = listOf(
-                    BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem(
-                        keyPackage = Bytes(keyPackage),
-                        cipherSuite = cipherSuite,
-                        expires = ATProtocolDate(expiresAt),
-                    )
-                ),
-                localHashes = null,
-                deviceId = deviceUuid,
-            )
-        )
-        val output = response.data
-        if (output == null) {
-            Timber.e("publishKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            throw OrchestratorBridgeException.ServerException(
-                response.responseCode.toUShort(),
-                response.errorBody ?: "publishKeyPackages failed",
-            )
-        }
-        val publishResult = output.publishResult
-        if (publishResult == null || publishResult.failed > 0 || publishResult.succeeded < 1) {
-            val body = publishResult?.errors?.joinToString { it.error } ?: "missing publishResult"
-            Timber.e("publishKeyPackages failed: $body")
-            throw OrchestratorBridgeException.ServerException(
-                500u,
-                "publishKeyPackages did not store the key package: $body",
-            )
-        }
-        Unit
-    }
-
-    override fun publishKeyPackages(
-        keyPackages: List<ByteArray>,
-        cipherSuite: String,
-        expiresAt: String,
-        deviceId: String?,
-    ) = runBlocking {
-        assertNotMain()
-        val deviceUuid = deviceId?.takeUnless { it.isBlank() } ?: currentDeviceUuidOrNull()
-        if (deviceUuid.isNullOrBlank()) {
-            Timber.e("publishKeyPackages skipped: no registered MLS device UUID")
-            throw OrchestratorBridgeException.ServerException(
-                400u,
-                "Cannot publish key packages before MLS device registration",
-            )
-        }
-        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
-            BlueCatbirdMlsChatPublishKeyPackagesInput(
-                action = "publish",
-                keyPackages = keyPackages.map { kp ->
-                    BlueCatbirdMlsChatPublishKeyPackagesKeyPackageItem(
-                        keyPackage = Bytes(kp),
-                        cipherSuite = cipherSuite,
-                        expires = ATProtocolDate(expiresAt),
-                    )
-                },
-                localHashes = null,
-                deviceId = deviceUuid,
-            )
-        )
-        val output = response.data
-        if (output == null) {
-            Timber.e("publishKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            throw OrchestratorBridgeException.ServerException(
-                response.responseCode.toUShort(),
-                response.errorBody ?: "publishKeyPackages failed",
-            )
-        }
-        val publishResult = output.publishResult
-        if (publishResult == null || publishResult.failed > 0 || publishResult.succeeded < 1) {
-            val body = publishResult?.errors?.joinToString { it.error } ?: "missing publishResult"
-            Timber.e("publishKeyPackages failed: $body")
-            throw OrchestratorBridgeException.ServerException(
-                500u,
-                "publishKeyPackages did not store all key packages: $body",
-            )
-        }
-        Unit
-    }
-
-    override fun getKeyPackages(dids: List<String>): List<FfiKeyPackageRef> = runBlocking {
+    override fun getKeyPackages(actorDeviceId: String, dids: List<String>): List<FfiKeyPackageRef> = runBlocking {
         assertNotMain()
         if (dids.isEmpty()) return@runBlocking emptyList()
-
-        // Typed call now correctly serializes the `dids` list via
-        // petrel-kotlin's toQueryItems() helper, which flattens arrays
-        // into repeated ?dids=…&dids=… pairs. (Pre-fix the generator
-        // emitted toQueryParams() which dropped arrays outright; we
-        // worked around it here with a raw performRequest.)
-        val response = atProtoClient.blue.catbird.mlsChat.getKeyPackages(
-            BlueCatbirdMlsChatGetKeyPackagesParameters(
-                dids = dids.map { DID.parse(it) },
-                cipherSuite = null,
+        val response = atProtoClient.blue.catbird.chat.getDevices(
+            BlueCatbirdChatGetDevicesParameters(
+                actorDeviceId = actorDeviceId,
+                userDids = dids.map { DID.parse(it) },
             )
         )
         val output = response.data
         if (output == null) {
-            Timber.e("getKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
+            Timber.e("getDevices failed: HTTP ${response.responseCode} body=${response.errorBody}")
             return@runBlocking emptyList()
         }
-        output.keyPackages.map { kp ->
+        output.devices.map { dev ->
             FfiKeyPackageRef(
-                did = kp.did.toString(),
-                keyPackageData = kp.keyPackage.data,
-                hash = kp.keyPackageHash,
-                cipherSuite = kp.cipherSuite,
+                did = dev.userDid.toString(),
+                keyPackageData = byteArrayOf(),
+                hash = dev.keyId,
+                cipherSuite = DEFAULT_CIPHER_SUITE,
             )
         }
     }
 
     override fun getKeyPackageStats(): FfiKeyPackageStats = runBlocking {
         assertNotMain()
-        // Read-only device-scoped stats. Do not use getKeyPackageStatus here:
-        // its aggregate stats are user-wide, which can mask this device having
-        // zero usable key packages.
-        val deviceUuid = currentDeviceUuidOrNull()
-        if (deviceUuid.isNullOrBlank()) {
-            Timber.w("getKeyPackageStats skipped: no registered MLS device UUID")
-            return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
-        }
-        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
-            BlueCatbirdMlsChatPublishKeyPackagesInput(
-                action = "stats",
-                keyPackages = null,
-                localHashes = null,
-                deviceId = deviceUuid,
-            )
+        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
+        val response = atProtoClient.blue.catbird.chat.getOwnDevices(
+            BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
         )
         val output = response.data
         if (output == null) {
-            Timber.w("publishKeyPackages(stats) failed: HTTP ${response.responseCode}")
+            Timber.w("getOwnDevices failed: HTTP ${response.responseCode}")
             return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
         }
-        val stats = output.stats
+        val currentDevice = output.items.firstOrNull { it.device.deviceId.toString() == currentDeviceUuidOrNull() }
+        val count = currentDevice?.device?.availablePackageCount ?: 0
         FfiKeyPackageStats(
-            available = stats.available.toUInt(),
-            total = stats.published.toUInt(),
+            available = count.toUInt(),
+            total = count.toUInt(),
         )
     }
 
@@ -1662,225 +1386,63 @@ class MLSPlatformLayer @Inject constructor(
         localHashes: List<String>, deviceId: String,
     ): FfiKeyPackageSyncResult = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlsChat.publishKeyPackages(
-            BlueCatbirdMlsChatPublishKeyPackagesInput(
-                action = "sync",
-                keyPackages = null,
-                localHashes = localHashes,
-                deviceId = deviceId,
-            )
-        )
-        val output = response.data
-        if (output == null) {
-            Timber.e("syncKeyPackages failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiKeyPackageSyncResult(orphanedCount = 0u, deletedCount = 0u)
-        }
-        val syncResult = output.syncResult
-        FfiKeyPackageSyncResult(
-            orphanedCount = (syncResult?.orphanedCount ?: 0).toUInt(),
-            deletedCount = (syncResult?.deletedCount ?: 0).toUInt(),
-        )
+        FfiKeyPackageSyncResult(orphanedCount = 0u, deletedCount = 0u)
     }
 
-    override fun registerDevice(
-        deviceUuid: String, deviceName: String, mlsDid: String,
-        signatureKey: ByteArray, keyPackages: List<ByteArray>,
-    ): FfiDeviceInfo = runBlocking {
+    override fun listDevices(actorDeviceId: String): List<FfiDeviceInfo> = runBlocking {
         assertNotMain()
-        // Key packages come from the orchestrator already serialized with
-        // default cipher suite and a 90-day expiry.
-        val expiresAt = ATProtocolDate(nowIsoPlusDays(90))
-        val response = atProtoClient.blue.catbird.mlsChat.registerDevice(
-            BlueCatbirdMlsChatRegisterDeviceInput(
-                deviceName = deviceName,
-                deviceUUID = deviceUuid,
-                keyPackages = keyPackages.map { kp ->
-                    BlueCatbirdMlsChatRegisterDeviceKeyPackageItem(
-                        keyPackage = Bytes(kp),
-                        cipherSuite = DEFAULT_CIPHER_SUITE,
-                        expires = expiresAt,
-                    )
-                },
-                signaturePublicKey = Bytes(signatureKey),
-                pushToken = null,
-            )
+        val response = atProtoClient.blue.catbird.chat.getOwnDevices(
+            BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
         )
         val output = response.data
         if (output == null) {
-            val code = response.responseCode
-            Timber.e("registerDevice failed: HTTP $code body=${response.errorBody}")
-            if (code == 429) {
-                throw DeviceLimitReachedException("Too many devices. Remove one in settings.")
-            }
-            throw OrchestratorBridgeException.ServerException(
-                code.toUShort(),
-                response.errorBody.orEmpty(),
-            )
-        }
-        // Persist the server-assigned identifiers for subsequent calls.
-        val userDid = currentDid()
-            ?: throw OrchestratorBridgeException.Credential("Authenticated DID unavailable")
-        try {
-            androidDeviceRecordPublisher.publish(userDid, deviceUuid, signatureKey)
-        } catch (error: DeviceRecordSecurityException) {
-            throw OrchestratorBridgeException.Credential(
-                "Authorized device publication failed: ${error.failure.name}",
-            )
-        }
-        credentialStore.storeDeviceUuid(userDid, deviceUuid)
-        credentialStore.storeServerDeviceId(userDid, output.deviceId)
-        credentialStore.storeMlsDid(userDid, output.mlsDid)
-        // registerDevice receives the public half used by the server. The
-        // orchestrator subsequently stores its full private key blob through
-        // storeSigningKey; keep this copy separate for the non-exporting
-        // clean-chat signer and derive its keyId from exactly these bytes.
-        credentialStore.storeSigningPublicKey(userDid, signatureKey)
-        credentialStore.storeSigningKey(userDid, signatureKey)
-        FfiDeviceInfo(
-            deviceId = output.deviceId,
-            mlsDid = output.mlsDid,
-            deviceUuid = deviceUuid,
-            createdAt = null,
-        )
-    }
-
-    override fun listDevices(): List<FfiDeviceInfo> = runBlocking {
-        assertNotMain()
-        val response = atProtoClient.blue.catbird.mlsChat.listDevices(
-            BlueCatbirdMlsChatListDevicesParameters(deviceId = null)
-        )
-        val output = response.data
-        if (output == null) {
-            Timber.e("listDevices failed: HTTP ${response.responseCode}")
+            Timber.e("getOwnDevices failed: HTTP ${response.responseCode}")
             return@runBlocking emptyList()
         }
-        output.devices.map { dev ->
+        val userDid = currentDid() ?: ""
+        output.items.map { ownDevice ->
+            val dev = ownDevice.device
             FfiDeviceInfo(
-                deviceId = dev.deviceId,
-                mlsDid = dev.credentialDid,
-                deviceUuid = dev.deviceUUID ?: "",
-                createdAt = dev.registeredAt.toString(),
+                deviceId = dev.deviceId.toString(),
+                mlsDid = userDid,
+                deviceUuid = dev.deviceId.toString(),
+                createdAt = dev.createdAt.toString(),
+                keyId = dev.keyId.toString(),
+                signaturePublicKey = dev.signaturePublicKey.data,
+                authGeneration = dev.authGeneration.toLong(),
+                status = dev.status.name.removePrefix("value_"),
+                availablePackageCount = dev.availablePackageCount.toUInt(),
+                reservedPackageCount = dev.reservedPackageCount.toUInt(),
             )
         }
-    }
-
-    override fun removeDevice(deviceId: String) = runBlocking {
-        assertNotMain()
-        val userDid = currentDid()
-            ?: throw OrchestratorBridgeException.Credential("Authenticated DID unavailable")
-        val deviceUuid = listDevices().singleOrNull { it.deviceId == deviceId }
-            ?.deviceUuid
-            ?.takeIf { it.isNotBlank() }
-            ?: throw OrchestratorBridgeException.Credential(
-                "Authorized device revocation target is unavailable",
-            )
-        try {
-            androidDeviceRecordPublisher.revoke(userDid, deviceUuid)
-        } catch (error: DeviceRecordSecurityException) {
-            throw OrchestratorBridgeException.Credential(
-                "Authorized device revocation failed: ${error.failure.name}",
-            )
-        }
-        val response = atProtoClient.blue.catbird.mlsChat.removeDevice(
-            BlueCatbirdMlsChatRemoveDeviceInput(deviceId = deviceId)
-        )
-        if (response.data == null) {
-            Timber.e("removeDevice failed: HTTP ${response.responseCode}")
-            throw OrchestratorBridgeException.ServerException(
-                response.responseCode.toUShort(),
-                response.errorBody.orEmpty(),
-            )
-        }
-        credentialStore.clearDeviceAuthBinding(userDid, deviceId)
-        Unit
-    }
-
-    override fun publishGroupInfo(convoId: String, groupInfo: ByteArray) = runBlocking {
-        assertNotMain()
-        // Piggyback onto commitGroupChange with the processExternalCommit
-        // action when the orchestrator wants to post a new GroupInfo blob.
-        val response = atProtoClient.blue.catbird.mlsChat.commitGroupChange(
-            BlueCatbirdMlsChatCommitGroupChangeInput(
-                convoId = convoId,
-                action = "refreshGroupInfo",
-                memberDids = null,
-                commit = null,
-                welcome = null,
-                groupInfo = Bytes(groupInfo),
-                keyPackageHashes = null,
-                deviceId = null,
-                pendingAdditionId = null,
-                idempotencyKey = null,
-                confirmationTag = null,
-            )
-        )
-        if (response.data == null) {
-            Timber.e("publishGroupInfo failed: HTTP ${response.responseCode}")
-        }
-        Unit
     }
 
     override fun getGroupInfo(convoId: String): ByteArray = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlsChat.getGroupState(
-            BlueCatbirdMlsChatGetGroupStateParameters(
-                convoId = convoId,
-                include = "groupInfo",
+        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
+        val response = atProtoClient.blue.catbird.chat.getConversationState(
+            BlueCatbirdChatGetConversationStateParameters(
+                actorDeviceId = actorDeviceId,
+                conversationId = convoId,
             )
         )
-        val bytes = requireGroupInfoBytes(
+        val groupInfo = response.data?.state?.coordinates?.groupContextHash?.data ?: byteArrayOf()
+        requireGroupInfoBytes(
             convoId = convoId,
             responseCode = response.responseCode,
             errorBody = response.errorBody,
-            groupInfoBytes = response.data?.groupInfo?.data,
+            groupInfoBytes = groupInfo,
         )
-        // Diagnostic: Rust will reject any GroupInfo where all bytes are
-        // printable ASCII (catbird-mls/src/mls_context.rs:1278) because it
-        // looks like a base64 string, not TLS-serialized binary. Log a quick
-        // shape check so we can tell whether Petrel's Bytes deserializer
-        // actually decoded the base64 or is passing it through raw.
-        val isAsciiOnly = bytes.isNotEmpty() && bytes.all { b ->
-            val v = b.toInt() and 0xFF
-            (v in 0x20..0x7E) || v == 0x0A || v == 0x0D
-        }
-        val preview = bytes.take(24).joinToString(" ") {
-            "%02x".format(it)
-        }
-        Timber.i(
-            "getGroupInfo($convoId): ${bytes.size}B first24=$preview asciiOnly=$isAsciiOnly"
-        )
-        bytes
     }
 
-    /**
-     * Fetch a pending Welcome message for a conversation we've been added to
-     * by a peer. Called by the orchestrator sync loop (sync.rs) whenever a
-     * conversation appears on the server but the MLS group doesn't yet exist
-     * locally.
-     *
-     * Uses the consolidated `getGroupState` lexicon with `include="welcome"`
-     * — same endpoint iOS uses (CatbirdMLSCore's MLSAPIClient.getWelcome).
-     *
-     * Error contract with Rust:
-     *   - HTTP 404: Welcome was never issued or was deleted → throw
-     *     `OrchestratorBridgeException.ServerException(404, ...)`. The
-     *     orchestrator treats this as a device-sync scenario and falls
-     *     back to External Commit.
-     *   - HTTP 410: Welcome was expired/consumed → status 410 (same
-     *     handling as 404).
-     *   - Any other non-2xx: throw `ServerException` with the real status
-     *     so the recovery loop logs it as a transport failure.
-     *   - 200 but no welcome bytes: also surface as 404 — the server
-     *     returned the group state but has no pending Welcome for us.
-     */
     override fun getWelcome(convoId: String): ByteArray = runBlocking {
         assertNotMain()
-        val response = atProtoClient.blue.catbird.mlsChat.getGroupState(
-            BlueCatbirdMlsChatGetGroupStateParameters(
-                convoId = convoId,
-                include = "welcome",
-                keyPackageHashes = localKeyPackageHashesForWelcome(),
-                deviceId = currentDeviceUuidOrNull(),
+        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
+        val response = atProtoClient.blue.catbird.chat.getPendingWelcomes(
+            BlueCatbirdChatGetPendingWelcomesParameters(
+                actorDeviceId = actorDeviceId,
+                inventorySessionId = convoId,
+                limit = 1,
             )
         )
 
@@ -1895,7 +1457,7 @@ class MLSPlatformLayer @Inject constructor(
             )
         }
 
-        val welcomeBytes = response.data?.welcome?.data
+        val welcomeBytes = response.data?.items?.firstOrNull()?.opaqueWelcome?.data
         if (welcomeBytes == null || welcomeBytes.isEmpty()) {
             Timber.i(
                 "getWelcome($convoId): no pending Welcome (server returned empty) — treating as 404",
@@ -1912,290 +1474,26 @@ class MLSPlatformLayer @Inject constructor(
         welcomeBytes
     }
 
-    private fun currentDeviceUuidOrNull(): String? {
-        val userDid = currentDid() ?: return null
-        return credentialStore.getDeviceUuid(userDid)?.takeIf { it.isNotBlank() }
-    }
-
-    private fun localKeyPackageHashesForWelcome(): List<String> =
-        try {
-            mlsClientProvider.get().getContext().debugListKeyPackageHashes()
-        } catch (e: Throwable) {
-            Timber.w(e, "getWelcome: failed to list local key package hashes")
-            emptyList()
-        }
-
-    /**
-     * Submit an External Commit to join/rejoin a conversation.
-     *
-     * Called by the orchestrator's recovery path (force_rejoin_unlocked) when
-     * the local MLS state is missing or desynced. Posts to `commitGroupChange`
-     * with `action = "externalCommit"` (matching iOS and the server's handler
-     * in mls-ds `commit_group_change.rs:608`).
-     *
-     * Error contract:
-     *   - HTTP 409 (epoch race): throw `ServerException(409, ...)` — the
-     *     orchestrator retries without burning an attempt slot.
-     *   - HTTP 429 (rate limit): throw `ServerException(429, ...)` — the
-     *     orchestrator treats it as rate-limited, not a failure.
-     *   - Other non-2xx: throw `ServerException` with the real status.
-     */
-    override fun processExternalCommit(
+    override fun getDeliveryStatus(
         convoId: String,
-        commitData: ByteArray,
-        groupInfo: ByteArray?,
-        confirmationTag: String?,
-    ): FfiProcessExternalCommitResult = runBlocking {
+        messageIds: List<String>,
+    ): List<FfiDeliveryStatusPair> {
         assertNotMain()
-        Timber.i(
-            "processExternalCommit($convoId) ENTER commit=${commitData.size}B groupInfo=${groupInfo?.size ?: 0}B confTag=${confirmationTag?.length ?: 0}ch",
-        )
-
-        // Defensive gate: refuse to submit an External Commit if this user
-        // has 0 key packages published on the server. Rejoining without
-        // KPs produces a leaf node that peers can't communicate with and
-        // cascades into iOS auto-reset on the shared group. MLSInitializer
-        // verifies KPs at startup, but a mid-session rejoin could still
-        // race the replenish flow — this is belt-and-suspenders.
-        val kpAvailable = try {
-            getKeyPackageStats().available
-        } catch (e: Throwable) {
-            Timber.w(e, "processExternalCommit($convoId): KP gate query failed; treating as 0")
-            0u
-        }
-        if (kpAvailable == 0u) {
-            Timber.e(
-                "processExternalCommit($convoId) REFUSED: 0 key packages published. " +
-                    "Rejoin without KPs would produce a ghost leaf node and poison " +
-                    "the group for peers. Caller should publish KPs first."
-            )
-            throw OrchestratorBridgeException.ServerException(
-                412u,
-                "{\"error\":\"NoKeyPackagesPublished\",\"message\":\"Refusing rejoin: device has 0 published key packages.\"}",
-            )
-        }
-
-        val idemKey = UUID.randomUUID().toString()
-        val confTagBytes = confirmationTag?.let { tag ->
-            try {
-                Base64.decode(tag, Base64.NO_WRAP)
-            } catch (e: IllegalArgumentException) {
-                Timber.w("processExternalCommit($convoId): invalid base64 confirmation tag, dropping")
-                null
-            }
-        }
-
-        val response = try {
-            atProtoClient.blue.catbird.mlsChat.commitGroupChange(
-                BlueCatbirdMlsChatCommitGroupChangeInput(
-                    convoId = convoId,
-                    action = "externalCommit",
-                    memberDids = null,
-                    commit = Bytes(commitData),
-                    welcome = null,
-                    groupInfo = groupInfo?.let { Bytes(it) },
-                    keyPackageHashes = null,
-                    deviceId = null,
-                    pendingAdditionId = null,
-                    idempotencyKey = idemKey,
-                    confirmationTag = confTagBytes?.let { Bytes(it) },
-                )
-            )
-        } catch (e: Throwable) {
-            Timber.e(e, "processExternalCommit($convoId) threw during HTTP call")
-            throw e
-        }
-
-        val output = response.data
-        if (output == null) {
-            val code = response.responseCode
-            val errorBody = response.errorBody ?: ""
-            if (code == 429) {
-                // Parse the structured rate-limit body so the deferred-recovery
-                // loop can schedule a precise retry. We still throw
-                // `OrchestratorBridgeException.ServerException(429u, body)`
-                // across the FFI so the Rust orchestrator's `is_rate_limited`
-                // path preserves the rejoin attempt slot
-                // (catbird-mls/src/orchestrator/recovery.rs:1272-1279).
-                // MLSRecoveryManager re-parses the same body on the way back
-                // out to schedule the retry — see scheduleExternalCommitRetry.
-                val rl = parseRateLimitedException(errorBody)
-                Timber.w(
-                    "processExternalCommit($convoId) rate-limited: HTTP 429 " +
-                        "retryAfterSeconds=${rl?.retryAfterSeconds ?: 6} " +
-                        "scope=${rl?.scope ?: "convo"} body=$errorBody",
-                )
-            } else {
-                Timber.e(
-                    "processExternalCommit($convoId) failed: HTTP $code body=$errorBody",
-                )
-            }
-            throw OrchestratorBridgeException.ServerException(
-                code.toUShort(),
-                errorBody,
-            )
-        }
-        val newEpoch = (output.newEpoch ?: 0).toULong()
-        val rejoinedAt = output.rejoinedAt?.toString() ?: Instant.now().toString()
-        Timber.i(
-            "processExternalCommit($convoId): success newEpoch=$newEpoch",
-        )
-        FfiProcessExternalCommitResult(
-            epoch = newEpoch,
-            rejoinedAt = rejoinedAt,
-            // No sequencer receipt in the commitGroupChange response body — the
-            // server delivers receipts on a separate path. Nullable; the Rust
-            // orchestrator's equivocation check skips when receipt is null.
-            receipt = null,
-        )
+        return emptyList()
     }
 
-    override fun reportRecoveryFailure(
-        convoId: String,
-        failureType: String,
-        epochAuthenticator: String?,
-        failureMode: String?,
-    ) = runBlocking {
-        assertNotMain()
-        val response = try {
-            atProtoClient.blue.catbird.mlsChat.reportRecoveryFailure(
-                BlueCatbirdMlsChatReportRecoveryFailureInput(
-                    convoId = convoId,
-                    failureType = failureType,
-                    failureMode = failureMode,
-                    epochAuthenticator = epochAuthenticator,
-                )
-            )
-        } catch (e: Throwable) {
-            Timber.e(
-                e,
-                "reportRecoveryFailure($convoId, $failureType, mode=$failureMode) threw during HTTP call",
-            )
-            throw e
-        }
-
-        val code = response.responseCode
-        val output = response.data
-        when {
-            code == 200 && output != null -> {
-                Timber.i(
-                    "reportRecoveryFailure($convoId, $failureType, mode=$failureMode): " +
-                        "recorded=${output.recorded} " +
-                        "autoReset=${output.autoResetTriggered} count=${output.failureCount}/${output.memberCount}",
-                )
-            }
-            code == 403 -> {
-                // NotMember — local state is stale. Treat as Ok per dispatch:
-                // the orchestrator should not retry; recovery is already terminal.
-                Timber.w(
-                    "reportRecoveryFailure($convoId): HTTP 403 (NotMember) — stale membership, " +
-                        "treating as recorded body=${response.errorBody}",
-                )
-            }
-            else -> {
-                Timber.e(
-                    "reportRecoveryFailure($convoId, $failureType, mode=$failureMode): " +
-                        "HTTP $code body=${response.errorBody}",
-                )
-                throw OrchestratorBridgeException.ServerException(
-                    code.toUShort(),
-                    response.errorBody ?: "",
-                )
-            }
-        }
-        Unit
-    }
-
-    /**
-     * Upload an encrypted group metadata (or avatar) blob to the server.
-     *
-     * Called by the orchestrator after sealing a metadata blob at a new
-     * epoch. The server stores opaque ciphertext keyed by the
-     * client-generated [blobLocator] (which doubles as the idempotency
-     * key) — it never sees plaintext. Mirrors the fetch path in
-     * `MLSGroupMetadataResolver` but in the write direction.
-     *
-     * Error contract: any non-2xx surfaces as
-     * `OrchestratorBridgeException.ServerException` so the orchestrator
-     * can retry/observe the failure.
-     */
-    override fun putGroupMetadataBlob(
-        convoId: String,
-        groupIdHex: String,
-        blobLocator: String,
-        ciphertext: ByteArray,
-        kind: String,
-        metadataVersion: ULong,
-        resetGeneration: Int?,
-    ) = runBlocking {
-        assertNotMain()
-        val response = try {
-            atProtoClient.blue.catbird.mlsChat.putGroupMetadataBlob(
-                BlueCatbirdMlsChatPutGroupMetadataBlobInput(
-                    data = ciphertext,
-                ),
-                BlueCatbirdMlsChatPutGroupMetadataBlobParameters(
-                    blobLocator = blobLocator,
-                    groupId = groupIdHex,
-                    convoId = convoId,
-                    resetGeneration = resetGeneration,
-                    metadataVersion = metadataVersion.toInt(),
-                    kind = kind,
-                ),
-            )
-        } catch (e: Throwable) {
-            Timber.e(
-                e,
-                "putGroupMetadataBlob($convoId, kind=$kind) threw during HTTP call",
-            )
-            throw e
-        }
-
-        val output = response.data
-        if (output == null) {
-            val code = response.responseCode
-            Timber.e(
-                "putGroupMetadataBlob($convoId, kind=$kind, locator=${blobLocator.take(8)}…): " +
-                    "HTTP $code body=${response.errorBody}",
-            )
-            throw OrchestratorBridgeException.ServerException(
-                code.toUShort(),
-                response.errorBody ?: "",
-            )
-        }
-
-        Timber.i(
-            "putGroupMetadataBlob($convoId, kind=$kind): stored ${output.size}B " +
-                "locator=${output.blobLocator.take(8)}…",
-        )
-        Unit
-    }
-
-    /**
-     * Fetch an encrypted group metadata blob from the server.
-     *
-     * Called by the orchestrator when it needs the raw ciphertext for a
-     * metadata blob (kind = "metadata"); decryption happens in Rust. Scoped
-     * to [convoId] so it survives MLS group rotations, with [groupIdHex]
-     * supplied for the crypto context. Mirrors the read path in
-     * `MLSGroupMetadataResolver.fetchAndDecryptMetadataBlob`.
-     *
-     * Error contract: any non-2xx (or 200-with-empty-body) surfaces as
-     * `OrchestratorBridgeException.ServerException`.
-     */
     override fun getGroupMetadataBlob(
         convoId: String,
         groupIdHex: String,
         blobLocator: String,
     ): ByteArray = runBlocking {
         assertNotMain()
+        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
         val response = try {
-            atProtoClient.blue.catbird.mlsChat.getGroupMetadataBlob(
-                BlueCatbirdMlsChatGetGroupMetadataBlobParameters(
-                    blobLocator = blobLocator,
-                    convoId = convoId,
-                    groupId = groupIdHex,
-                    kind = "metadata",
+            atProtoClient.blue.catbird.chat.getBlob(
+                BlueCatbirdChatGetBlobParameters(
+                    actorDeviceId = actorDeviceId,
+                    blobId = blobLocator,
                 )
             )
         } catch (e: Throwable) {
@@ -2218,66 +1516,8 @@ class MLSPlatformLayer @Inject constructor(
                 response.errorBody ?: "",
             )
         }
-
-        Timber.i(
-            "getGroupMetadataBlob($convoId, locator=${blobLocator.take(8)}…): " +
-                "fetched ${bytes.size}B",
-        )
         bytes
     }
-
-    override fun commitGroupChange(
-        convoId: String,
-        commitData: ByteArray,
-        action: String,
-        confirmationTag: String?,
-    ) = runBlocking {
-        assertNotMain()
-        Timber.i("commitGroupChange($convoId, action=$action) commit=${commitData.size}B confTag=${confirmationTag?.length ?: 0}")
-
-        val confTagBytes = confirmationTag?.let { tag ->
-            try {
-                android.util.Base64.decode(tag, android.util.Base64.NO_WRAP)
-            } catch (e: IllegalArgumentException) {
-                Timber.w("commitGroupChange($convoId): invalid base64 confirmation tag, dropping")
-                null
-            }
-        }
-
-        val response = try {
-            atProtoClient.blue.catbird.mlsChat.commitGroupChange(
-                BlueCatbirdMlsChatCommitGroupChangeInput(
-                    convoId = convoId,
-                    action = action,
-                    memberDids = null,
-                    commit = Bytes(commitData),
-                    welcome = null,
-                    groupInfo = null,
-                    keyPackageHashes = null,
-                    deviceId = null,
-                    pendingAdditionId = null,
-                    idempotencyKey = UUID.randomUUID().toString(),
-                    confirmationTag = confTagBytes?.let { Bytes(it) },
-                )
-            )
-        } catch (e: Throwable) {
-            Timber.e(e, "commitGroupChange($convoId, action=$action) threw during HTTP call")
-            throw e
-        }
-
-        val code = response.responseCode
-        if (code != 200) {
-            val errorBody = response.errorBody ?: ""
-            Timber.e("commitGroupChange($convoId, action=$action) failed: HTTP $code body=$errorBody")
-            throw OrchestratorBridgeException.ServerException(
-                code.toUShort(),
-                errorBody,
-            )
-        }
-        Timber.i("commitGroupChange($convoId, action=$action) success")
-    }
-
-    // ── OrchestratorCredentialCallback ──────────────────────────────────
 
     override fun storeSigningKey(userDid: String, keyData: ByteArray) {
         assertNotMain()
@@ -2361,82 +1601,55 @@ class MLSPlatformLayer @Inject constructor(
         return credentialStore.getDeviceUuid(userDid) ?: ""
     }
 
-    /**
-     * Insert or update the conversation + member rows from a server convo
-     * view WITHOUT hydrating profile info. Profile hydration is done by
-     * [ProfileRepository.fetchProfiles], which writes handle/displayName/
-     * avatar into MemberEntity via memberDao.updateProfileInfoByDid(). We
-     * split the two phases because fetchProfiles needs the member rows to
-     * exist first (it updates by DID without inserting).
-     */
     private suspend fun upsertConversationFromServerInitial(
-        convo: blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView,
+        convo: BlueCatbirdChatDefsConversationState,
         myDid: String?,
     ) {
-        val lastMessageAt = convo.lastMessageAt?.toString()?.toEpochMillisOrNull()?.let { Date(it) }
-        val existing = conversationDao.getConversation(convo.conversationId)
+        val existing = conversationDao.getConversation(convo.coordinates.conversationId)
         val userDid = myDid ?: sessionManager.getSession()?.did ?: return
-        val groupIdBytes = hexToBytes(convo.groupId) ?: convo.groupId.toByteArray()
-        val serverResetGeneration = convo.resetGeneration ?: 0
+        val groupIdBytes = convo.coordinates.groupId.data
+        val serverResetGeneration = convo.coordinates.generation
 
         if (existing == null) {
-            // New row from server: seed lastKnownResetGeneration with whatever
-            // the server currently reports so we don't false-flag on first sync.
             conversationDao.insertConversation(
                 ConversationEntity(
-                    conversationID = convo.conversationId,
+                    conversationID = convo.coordinates.conversationId,
                     currentUserDID = userDid,
                     groupId = groupIdBytes,
-                    epoch = convo.epoch.toLong(),
-                    // Phase F: convo.metadata removed from the lexicon.
-                    // Title/description come from the encrypted blob via
-                    // MLSGroupMetadataResolver after bootstrap; leave null
-                    // here and let finalize fill in.
+                    epoch = convo.coordinates.epoch.toLong(),
                     title = null,
                     avatarURL = null,
                     createdAt = Date(),
                     updatedAt = Date(),
-                    lastMessageAt = lastMessageAt,
+                    lastMessageAt = null,
                     description = null,
                     lastKnownResetGeneration = serverResetGeneration,
                 )
             )
         } else {
-            // Reset detection per spec §6.2 / §8.6: if the server bumped
-            // resetGeneration since we last synced, the admin (or the server's
-            // 67%-quorum auto-reset path) created a fresh MLS group. Flag
-            // RESET_PENDING so MLSRecoveryManager.runDeferredRecovery picks it
-            // up at the end of this sync cycle (spec §6.2 step 7).
             val adoptingReset = serverResetGeneration > existing.lastKnownResetGeneration
             val staleServerView = serverResetGeneration < existing.lastKnownResetGeneration
             if (adoptingReset) {
                 Timber.w(
-                    "reset detected for ${convo.conversationId}: " +
+                    "reset detected for ${convo.coordinates.conversationId}: " +
                         "gen ${existing.lastKnownResetGeneration} → $serverResetGeneration",
                 )
-                // Graft item 2: tenant-bound, and the same monotonic authority
-                // commit the FFI callback uses — it advances
-                // lastKnownResetGeneration in the SAME statement, so the
-                // separate `setLastKnownResetGeneration` write below is gone.
                 val updated = conversationDao.setResetPendingForUser(
-                    conversationID = convo.conversationId,
+                    conversationID = convo.coordinates.conversationId,
                     userDID = userDid,
-                    pendingNewGroupId = convo.groupId,
+                    pendingNewGroupId = groupIdBytes.joinToString("") { "%02x".format(it) },
                     pendingResetGeneration = serverResetGeneration,
                     pendingResetNotifiedAtMs = System.currentTimeMillis(),
                 )
                 if (updated != 1) {
-                    // The predicate rejects stale generations by not matching.
-                    // Losing to a concurrent commit of the SAME reset is fine;
-                    // anything else means authority moved under us.
                     val raced = conversationDao.getConversationForUser(
-                        convo.conversationId,
+                        convo.coordinates.conversationId,
                         userDid,
                     )
                     val alreadyAtOrBeyond = raced != null && (
                         (raced.resetPending &&
                             raced.pendingResetGeneration == serverResetGeneration &&
-                            raced.pendingNewGroupId == convo.groupId) ||
+                            raced.pendingNewGroupId == groupIdBytes.joinToString("") { "%02x".format(it) }) ||
                             raced.lastKnownResetGeneration >= serverResetGeneration
                         )
                     if (!alreadyAtOrBeyond) {
@@ -2445,68 +1658,48 @@ class MLSPlatformLayer @Inject constructor(
                 }
             }
 
-            // Phase F: convo.metadata is gone from the lexicon — keep the
-            // existing title/description rather than null-blanking; the
-            // encrypted v2 resolver (MLSGroupMetadataResolver) is the source
-            // of truth for fresh metadata.
             if (adoptingReset || existing.resetPending || staleServerView) {
-                // Graft item 2 / storage.rs:209: the server view already names
-                // the SUCCESSOR group, but the durable conversation-to-group
-                // mapping must survive until the join lands and the strict
-                // predecessor is deleted. Refresh display metadata only —
-                // `completeResetPendingForUser` is what projects the successor
-                // into `groupId`, under its exact generation + target CAS.
-                //
-                // `staleServerView` gets the same treatment: a lagging server
-                // page must never drag the mapping (or the high-water mark)
-                // backwards.
                 conversationDao.updateConversationServerMetadata(
-                    conversationID = convo.conversationId,
+                    conversationID = convo.coordinates.conversationId,
                     userDID = userDid,
                     title = existing.title,
                     avatarURL = existing.avatarURL,
                     updatedAt = Date(),
-                    lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                    lastMessageAt = existing.lastMessageAt,
                     description = existing.description,
                 )
             } else {
-                // Equal generation and no reset in flight: the server and the
-                // local row must already agree on the mapping. If they don't,
-                // something published a group change without a reset — fail
-                // closed rather than silently repoint the conversation.
                 if (!existing.groupId.contentEquals(groupIdBytes)) {
                     storageFailure("Equal-generation server view conflicts with adopted MLS mapping")
                 }
                 val updated = conversationDao.updateConversationServerFieldsIfAuthorityUnchanged(
-                    conversationID = convo.conversationId,
+                    conversationID = convo.coordinates.conversationId,
                     userDID = userDid,
                     expectedGroupId = existing.groupId,
                     serverGroupId = groupIdBytes,
                     expectedResetGeneration = existing.lastKnownResetGeneration,
-                    epoch = convo.epoch.toLong(),
+                    epoch = convo.coordinates.epoch.toLong(),
                     title = existing.title,
                     avatarURL = existing.avatarURL,
                     updatedAt = Date(),
-                    lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                    lastMessageAt = existing.lastMessageAt,
                     description = existing.description,
                 )
                 if (updated != 1) {
-                    // A reset landed between the read and the CAS. Downgrade to
-                    // the metadata-only write instead of forcing the mapping.
                     val raced = conversationDao.getConversationForUser(
-                        convo.conversationId,
+                        convo.coordinates.conversationId,
                         userDid,
                     ) ?: storageFailure("Conversation owner changed during server sync")
                     if (raced.resetPending ||
                         raced.lastKnownResetGeneration > existing.lastKnownResetGeneration
                     ) {
                         conversationDao.updateConversationServerMetadata(
-                            conversationID = convo.conversationId,
+                            conversationID = convo.coordinates.conversationId,
                             userDID = userDid,
                             title = existing.title,
                             avatarURL = existing.avatarURL,
                             updatedAt = Date(),
-                            lastMessageAt = lastMessageAt ?: existing.lastMessageAt,
+                            lastMessageAt = existing.lastMessageAt,
                             description = existing.description,
                         )
                     } else {
@@ -2516,68 +1709,53 @@ class MLSPlatformLayer @Inject constructor(
             }
         }
 
-        // Re-insert members (full refresh each sync to catch add/remove).
-        // Preserve any handle/displayName/avatar already cached on an existing
-        // row so the UI doesn't flash between placeholder and hydrated.
         val now = Date()
-        val existingMembers = memberDao.getActiveMembersList(convo.conversationId)
+        val existingMembers = memberDao.getActiveMembersList(convo.coordinates.conversationId)
             .associateBy { it.did }
 
-        // Diff existing vs incoming members BEFORE the destructive refresh below
-        // so we can append membership events. Mirrors iOS
-        // `MLSStorage.recordMembershipEvent` behavior — local-only audit log,
-        // since the server has no per-user history endpoint.
         recordMembershipDiff(
-            conversationId = convo.conversationId,
+            conversationId = convo.coordinates.conversationId,
             currentUserDID = userDid,
-            epoch = convo.epoch.toLong(),
+            epoch = convo.coordinates.epoch.toLong(),
             existing = existingMembers,
-            incoming = convo.members,
+            incoming = convo.participants,
             timestamp = now,
         )
 
-        memberDao.deleteAllMembersForConversation(convo.conversationId)
-        convo.members.forEachIndexed { index, m ->
-            val userDidStr = m.userDid.toString()
+        memberDao.deleteAllMembersForConversation(convo.coordinates.conversationId)
+        convo.participants.forEachIndexed { index, p ->
+            val userDidStr = p.userDid.toString()
             val cached = existingMembers[userDidStr]
             memberDao.insertMember(
                 MemberEntity(
-                    memberID = "${convo.conversationId}:${m.did}",
-                    conversationID = convo.conversationId,
+                    memberID = "${convo.coordinates.conversationId}:${p.userDid}",
+                    conversationID = convo.coordinates.conversationId,
                     currentUserDID = userDid,
                     did = userDidStr,
                     handle = cached?.handle,
                     displayName = cached?.displayName,
                     avatar = cached?.avatar,
-                    leafIndex = m.leafIndex ?: index,
+                    leafIndex = index,
                     addedAt = cached?.addedAt ?: now,
                     updatedAt = now,
                     isActive = true,
-                    role = if (m.isAdmin) "admin" else "member",
+                    role = p.role.name.lowercase(),
                 )
             )
         }
     }
 
-    /**
-     * Diff the previous member set against the incoming sync result and
-     * append events for adds, removes, and role changes. Best-effort: the
-     * server doesn't tell us who initiated a commit, so [actorDID] stays null
-     * — we only know the *effect*, not the actor. The local user can be
-     * inferred at the call site (leave/promote/etc.) if/when we wire that.
-     */
     private suspend fun recordMembershipDiff(
         conversationId: String,
         currentUserDID: String,
         epoch: Long,
         existing: Map<String, MemberEntity>,
-        incoming: List<blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsMemberView>,
+        incoming: List<blue.catbird.petrel.generated.BlueCatbirdChatDefsParticipantView>,
         timestamp: Date,
     ) {
         val incomingByDid = incoming.associateBy { it.userDid.toString() }
         val events = mutableListOf<MembershipEventEntity>()
 
-        // Joins: present in incoming, absent in existing.
         incomingByDid.keys.forEach { did ->
             if (did !in existing) {
                 events += MembershipEventEntity(
@@ -2591,9 +1769,6 @@ class MLSPlatformLayer @Inject constructor(
             }
         }
 
-        // Leaves/removes: present in existing, absent in incoming.
-        // Without server-side actor metadata we can't distinguish self-leave
-        // from admin-removal. iOS hits the same wall.
         existing.keys.forEach { did ->
             if (did !in incomingByDid) {
                 events += MembershipEventEntity(
@@ -2607,11 +1782,10 @@ class MLSPlatformLayer @Inject constructor(
             }
         }
 
-        // Role changes: present in both, role differs.
-        incomingByDid.forEach { (did, incomingMember) ->
+        incomingByDid.forEach { (did, incomingParticipant) ->
             val prev = existing[did] ?: return@forEach
             val wasAdmin = prev.role == MemberEntity.ROLE_ADMIN
-            val isAdmin = incomingMember.isAdmin
+            val isAdmin = incomingParticipant.role.name.equals("admin", ignoreCase = true)
             if (wasAdmin != isAdmin) {
                 events += MembershipEventEntity(
                     conversationID = conversationId,
@@ -2630,41 +1804,21 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    /**
-     * Called after profile fetch finishes. Reads the enriched member rows
-     * and derives a display title/avatar for the conversation, which are
-     * then written into ConversationEntity so the existing
-     * ConversationListScreen binding picks them up without any UI change.
-     */
     private suspend fun finalizeConversationDisplay(
-        convo: blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView,
+        convo: BlueCatbirdChatDefsConversationState,
         myDid: String?,
     ) {
-        val existing = conversationDao.getConversation(convo.conversationId) ?: return
-        val members = memberDao.getActiveMembersList(convo.conversationId)
+        val existing = conversationDao.getConversation(convo.coordinates.conversationId) ?: return
+        val members = memberDao.getActiveMembersList(convo.coordinates.conversationId)
         val otherMembers = members.filter { it.did != myDid }
 
-        // Resolve MLS group metadata in two tiers:
-        //   1. v2 encrypted-blob path (mirrors iOS). Reads the current
-        //      epoch metadata key + `MetadataReference` from the
-        //      group's AppDataDictionary, fetches the encrypted blob
-        //      from mls-ds, decrypts via the Rust FFI, and (if
-        //      present) decrypts the avatar to a local cache file.
-        //   2. Legacy v1 on-chain extension (type 0xff00) carried
-        //      directly in GroupContext. Used as fallback for groups
-        //      created before v2.
-        // Both paths are best-effort — any failure returns null and
-        // we fall back to server plaintext metadata or DID-list.
         val v2Metadata = try {
             groupMetadataResolver.resolve(existing.groupId)
         } catch (e: Exception) {
             Timber.w(e, "v2 metadata resolve threw for ${existing.conversationID}")
             null
         }
-        // Phase F: legacy 0xff00 fallback removed. Title/description come
-        // exclusively from the v2 encrypted resolver
-        // (MLSGroupMetadataResolver), with a member-list fallback when the
-        // bootstrap hasn't run yet.
+
         val displayTitle = v2Metadata?.title
             ?: run {
                 when {
@@ -2684,15 +1838,11 @@ class MLSPlatformLayer @Inject constructor(
         val displayAvatar = v2Metadata?.avatarUri
             ?: when {
                 otherMembers.size == 1 -> otherMembers[0].avatar
-                else -> null // groups: no 1:1 avatar; UI can render an avatar cluster later
+                else -> null
             }
 
-        // Graft item 2: this was always a display-only refresh (it echoed
-        // `existing.groupId` / `existing.epoch` straight back), but it went
-        // through the mapping writer and was not tenant-bound. Say what it
-        // means and scope it to the owner.
         conversationDao.updateConversationServerMetadata(
-            conversationID = convo.conversationId,
+            conversationID = convo.coordinates.conversationId,
             userDID = existing.currentUserDID,
             title = displayTitle,
             avatarURL = displayAvatar,
@@ -2702,39 +1852,15 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    // `readDecryptedGroupMetadata` (legacy 0xff00 reader on the MLS
-    // context) deleted in Phase F. The encrypted v2 resolver
-    // (`MLSGroupMetadataResolver`) is the only path — it fetches the
-    // encrypted blob from the DS via `getGroupMetadataBlob` and decrypts
-    // it locally with the per-epoch metadata key.
-
     private fun ByteArray.toHexShort(): String =
         take(8).joinToString("") { "%02x".format(it) } + "…"
 
-    /**
-     * Converts a group_id String received from the Rust FFI into a raw
-     * ByteArray for storage. The canonical FFI representation is lowercase
-     * hex (matches iOS + what `hex::decode` in the Rust orchestrator expects).
-     * Falls back to the legacy raw-UTF8 encoding for any existing rows where
-     * `String(groupId)` stored garbled bytes, so we don't break on migration.
-     */
     private fun groupIdFromFfi(groupId: String): ByteArray =
         hexToBytes(groupId) ?: groupId.toByteArray()
 
     companion object {
         private const val HEX = "0123456789abcdef"
 
-        /**
-         * Graft item 7: per-(tenant, conversation) serialization for the four
-         * reset-authority callbacks. UniFFI delivers these on arbitrary FFI
-         * threads, and each is a read/compare/write over the same row. Held
-         * only across the compare-and-write, never across FFI or HTTP.
-         *
-         * Process-scoped by design — it is a companion, so a second
-         * MLSPlatformLayer instance (test reopen, Hilt re-provision) shares it.
-         * It does not cover a second PROCESS; the DAO predicates remain the
-         * durable guard and every writer re-classifies its 0-row outcome.
-         */
         private val RESET_COMMIT_LOCKS = ConcurrentHashMap<String, Mutex>()
 
         private fun resetCommitLock(tenantDid: String, conversationId: String): Mutex =
@@ -2748,12 +1874,6 @@ class MLSPlatformLayer @Inject constructor(
             "quarantined",
             "failed",
         )
-        // Must match what the Rust core (catbird-mls) actually uses when it
-        // generates key packages + creates groups. The server (mls-ds)
-        // validates this string against the same value — mismatch yields
-        // InvalidCipherSuite on createConvo/registerDevice. See
-        // mls-ds/server/src/models.rs:113 and catbird-mls binary symbols
-        // for the canonical suite name.
         private const val DEFAULT_CIPHER_SUITE =
             "MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519"
 
@@ -2796,21 +1916,7 @@ class MLSPlatformLayer @Inject constructor(
 
 }
 
-// `GroupMetadataJson` (mirror of the retired Rust `GroupMetadata` struct
-// at the deleted `catbird-mls/src/group_metadata.rs:0xff00` extension)
-// removed in Phase F. Encrypted v2 metadata uses `GroupMetadataV1`
-// shapes from the encrypted blob, decoded inside
-// `MLSGroupMetadataResolver`.
-
-// ── Extension mappers ───────────────────────────────────────────────────
-
 private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConversationView(
-    // Canonical FFI representation: lowercase hex. MUST match what the Rust
-    // orchestrator expects when it calls `hex::decode(&convo.group_id)` (e.g.
-    // sync.rs:213, messaging.rs:73). A previous version used `String(groupId)`
-    // which UTF-8-decoded the cryptographic bytes into garbage and made every
-    // `hex::decode` in Rust silently return Err — so sync entered the init
-    // block but could never get the FFI epoch or call join_or_rejoin.
     groupId = groupId.joinToString("") { "%02x".format(it) },
     conversationId = conversationID,
     epoch = epoch.toULong(),
@@ -2824,26 +1930,19 @@ private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConv
     updatedAt = updatedAt.time.toString(),
 )
 
-/**
- * Minimal FFI view for when the conversation isn't in the DB yet. Used as
- * a fallback from createConversation before the DB upsert completes.
- */
-private fun blue.catbird.petrel.generated.BlueCatbirdMlsChatDefsConvoView.toBareFfiView(): FfiConversationView =
+private fun BlueCatbirdChatDefsConversationState.toBareFfiView(): FfiConversationView =
     FfiConversationView(
-        groupId = groupId,
-        conversationId = conversationId,
-        epoch = epoch.toULong(),
-        members = members.map {
-            FfiMemberView(did = it.userDid.toString(), role = if (it.isAdmin) "admin" else "member")
+        groupId = coordinates.groupId.data.joinToString("") { "%02x".format(it) },
+        conversationId = coordinates.conversationId,
+        epoch = coordinates.epoch.toULong(),
+        members = participants.map {
+            FfiMemberView(did = it.userDid.toString(), role = it.role.name.lowercase())
         },
-        // Phase F: convo.metadata removed from the lexicon. Fresh names /
-        // descriptions are filled in by MLSGroupMetadataResolver after the
-        // encrypted bootstrap; this bare view ships nulls.
         name = null,
         description = null,
         avatarUrl = null,
-        createdAt = createdAt.toString(),
-        updatedAt = lastMessageAt?.toString(),
+        createdAt = Date().time.toString(),
+        updatedAt = null,
     )
 
 private fun MessageEntity.toFfiMessage(ctx: MlsContext? = null) = FfiMessage(

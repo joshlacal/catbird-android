@@ -6,7 +6,6 @@ import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.ReactionDao
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.data.local.db.entity.ConversationEntity
-import blue.catbird.petrel.client.MlsChatResetRequestedEvent
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -76,18 +75,6 @@ class MLSEventStreamResetRequestedTest {
                 subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
             )
 
-            val event = MlsChatResetRequestedEvent(
-                cursor = "cursor-1",
-                convoId = "test-convo-id",
-                cryptoSessionId = "old-crypto-session-id",
-                generation = 7,
-                trigger = "quorum_vote",
-                requestEventId = "request-event-id-1",
-                expectedNewMlsGroupId = null,
-                reason = null,
-                requestedAt = "2026-04-28T19:55:37Z",
-            )
-
             // Capture the id passed through both call sites so we can assert
             // they're (a) shaped like a 32-lowercase-hex UUIDv4 and (b) equal.
             // mockk's `capture()` requires `T : Any`, which bars nullable
@@ -96,7 +83,14 @@ class MLSEventStreamResetRequestedTest {
             val ffiCaptures = mutableListOf<String?>()
             val daoCaptures = mutableListOf<String>()
 
-            stream.handleResetRequestedEvent(event)
+            stream.handleResetRequestedEvent(
+                convoId = "test-convo-id",
+                cryptoSessionId = "old-crypto-session-id",
+                generation = 7,
+                trigger = "quorum_vote",
+                requestEventId = "request-event-id-1",
+                expectedNewMlsGroupId = null,
+            )
 
             // 1. Rust bridge call goes through with a non-null candidate id.
             verify {
@@ -169,19 +163,14 @@ class MLSEventStreamResetRequestedTest {
                 subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
             )
 
-            val event = MlsChatResetRequestedEvent(
-                cursor = "cursor-2",
+            stream.handleResetRequestedEvent(
                 convoId = "convo-with-server-id",
                 cryptoSessionId = "another-crypto-session",
                 generation = 11,
                 trigger = "system_sweep",
                 requestEventId = "request-event-id-2",
                 expectedNewMlsGroupId = "abcdef0123456789abcdef0123456789",
-                reason = null,
-                requestedAt = null,
             )
-
-            stream.handleResetRequestedEvent(event)
 
             verify {
                 orchestrator.recordResetRequested(
@@ -208,10 +197,6 @@ class MLSEventStreamResetRequestedTest {
 
     @Test
     fun `resetRequestedEvent for another tenant's conversation touches neither store`() = runTest {
-        // Graft item 5: the tenant is resolved and checked BEFORE the Rust
-        // mutation, not just before the Room write. A stale event delivered
-        // across an account switch must not pre-stage ResetPending in the
-        // orchestrator either.
         val convoDao = mockk<ConversationDao>(relaxed = true)
         coEvery { convoDao.getConversationForUser(any(), TENANT) } returns null
         val orchestrator = mockk<OrchestratorBridge>(relaxUnitFun = true)
@@ -230,19 +215,18 @@ class MLSEventStreamResetRequestedTest {
             subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true),
         )
 
-        val event = MlsChatResetRequestedEvent(
-            cursor = "cursor-3",
-            convoId = "not-my-convo",
-            cryptoSessionId = "crypto-session",
-            generation = 3,
-            trigger = "quorum_vote",
-            requestEventId = "request-event-id-3",
-            expectedNewMlsGroupId = "abcdef0123456789abcdef0123456789",
-            reason = null,
-            requestedAt = null,
+        assertNotNull(
+            runCatching {
+                stream.handleResetRequestedEvent(
+                    convoId = "not-my-convo",
+                    cryptoSessionId = "crypto-session",
+                    generation = 3,
+                    trigger = "quorum_vote",
+                    requestEventId = "request-event-id-3",
+                    expectedNewMlsGroupId = "abcdef0123456789abcdef0123456789",
+                )
+            }.exceptionOrNull()
         )
-
-        assertNotNull(runCatching { stream.handleResetRequestedEvent(event) }.exceptionOrNull())
 
         verify(exactly = 0) {
             orchestrator.recordResetRequested(any(), any(), any(), any(), any(), any())

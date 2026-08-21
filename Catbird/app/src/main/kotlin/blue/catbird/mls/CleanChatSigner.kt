@@ -22,7 +22,7 @@ internal fun buildCleanChatSigningAuthority(
 ): blue.catbird.mls.CleanChatSigningAuthorityFfi? {
     if (authenticatedDid != userDid) return null
     val authorityBinding = binding ?: return null
-    val jkt = authorityBinding.dpopJkt?.takeIf { it.isNotBlank() } ?: return null
+
     val generation = authGeneration?.takeIf { it > 0L } ?: return null
     val public = publicKey ?: return null
     if (public.size != 32 || deriveCleanChatKeyId(public) != keyId) return null
@@ -32,7 +32,6 @@ internal fun buildCleanChatSigningAuthority(
         publicKey = public,
         signature = signature,
         deviceId = authorityBinding.deviceId,
-        dpopJkt = jkt,
         authGeneration = generation,
     )
 }

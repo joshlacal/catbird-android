@@ -55,7 +55,7 @@ class ChatWireContractTest {
     fun `getSubscriptionTicket is a DPoP-carrying POST, unlike the socket it authorizes`() {
         val ticket = ChatWireContract.endpoint("blue.catbird.chat.getSubscriptionTicket")
         assertEquals("POST", ticket?.method)
-        assertEquals(ChatWireContract.AuthClass.ORDINARY, ticket?.authClass)
+        assertEquals(ChatWireContract.AuthClass.SUBSCRIPTION_TICKET, ticket?.authClass)
     }
 
     @Test

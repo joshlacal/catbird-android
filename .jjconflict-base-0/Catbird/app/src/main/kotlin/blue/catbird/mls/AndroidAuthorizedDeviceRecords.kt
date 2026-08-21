@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-internal const val DEVICE_RECORD_COLLECTION = "blue.catbird.mlsChat.device"
+internal const val DEVICE_RECORD_COLLECTION = "blue.catbird.chat.device"
 private val PLC_DEVICE_RECORD_DID = Regex("^did:plc:[a-z2-7]{24}${'$'}")
 private val WEB_DEVICE_RECORD_PATH = Regex("^[A-Za-z0-9._~-]+${'$'}")
 

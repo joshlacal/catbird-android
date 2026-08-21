@@ -97,14 +97,11 @@ class ChatDeviceSession(
     internal fun signingContext(did: String): CleanChatSigningContextFfi {
         val evidence = serverEnrollmentEvidence(did)
             ?: throw CanonicalChatBindingUnavailableException("deviceBinding")
-        val jkt = observedJktFor(did)?.takeIf { it.isNotBlank() }
-            ?: throw CanonicalChatBindingUnavailableException("dpopJkt")
         val generation = authGenerationFor(did)?.takeIf { it > 0L }
             ?: throw CanonicalChatBindingUnavailableException("authGeneration")
         return CleanChatSigningContextFfi(
             actorDid = did,
             deviceId = evidence.deviceId,
-            dpopJkt = jkt,
             authGeneration = generation,
         )
     }

@@ -57,7 +57,7 @@ class AndroidAuthorizedDeviceRecordsTest {
     @Test
     fun `resolver rejects a record URI from another collection`() = runTest {
         val record = deviceRecord(did, "forged", "ed25519", ByteArray(32))
-            .replace(DEVICE_RECORD_COLLECTION, "blue.catbird.mlsChat.other", ignoreCase = false)
+            .replace(DEVICE_RECORD_COLLECTION, "blue.catbird.chat.other", ignoreCase = false)
         val error = failureFrom(standardTransport(listRecords(listOf(record))))
         assertEquals(DeviceRecordFailure.RECORD_BINDING, error.failure)
     }

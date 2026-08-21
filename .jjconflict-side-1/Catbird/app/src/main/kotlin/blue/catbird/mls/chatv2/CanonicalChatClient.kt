@@ -33,6 +33,8 @@ class CanonicalChatClient(
     private val session: ChatDeviceSession,
     private val signedRequestPreparer: CanonicalSignedRequestPreparer? = null,
 ) {
+    fun actorDeviceId(did: String): String = session.deviceId(did)
+
 
     /**
      * Prepare and send one supported mutation through the generated Rust FFI.
@@ -65,8 +67,7 @@ class CanonicalChatClient(
             ?: throw CanonicalChatBindingUnavailableException("signedFfi")
         val prepared = preparer.prepare(session.signingContext(did), operation, bodyJson)
         if (prepared.operation != operation || prepared.method != "POST" ||
-            prepared.path != "/xrpc/$nsid" || prepared.authorization != null ||
-            prepared.dpop != null || prepared.body == null
+            prepared.path != "/xrpc/$nsid" || prepared.body == null
         ) {
             throw CanonicalChatRequestException("signed FFI returned an invalid $nsid request")
         }
@@ -101,7 +102,7 @@ class CanonicalChatClient(
         "blue.catbird.chat.sendMessage" -> CleanChatOperationFfi.SEND_MESSAGE
         "blue.catbird.chat.prepareBlobUpload" -> CleanChatOperationFfi.PREPARE_BLOB_UPLOAD
         "blue.catbird.chat.publishTyping" -> CleanChatOperationFfi.PUBLISH_TYPING
-        "blue.catbird.chat.rebindDeviceAuthentication" -> CleanChatOperationFfi.REBIND_DEVICE_AUTHENTICATION
+
         "blue.catbird.chat.rejectWelcome" -> CleanChatOperationFfi.REJECT_WELCOME
         "blue.catbird.chat.replenishKeyPackages" -> CleanChatOperationFfi.REPLENISH_KEY_PACKAGES
         "blue.catbird.chat.requestLeafRecovery" -> CleanChatOperationFfi.REQUEST_LEAF_RECOVERY
