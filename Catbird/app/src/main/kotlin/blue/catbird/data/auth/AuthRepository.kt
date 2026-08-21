@@ -44,6 +44,7 @@ class AuthRepository(
         private const val GATEWAY_LOOKUP_TIMEOUT_MS = 5_000L
         private const val BSKY_APPVIEW_DID = "did:web:api.bsky.app#bsky_appview"
         private const val BSKY_CHAT_DID = "did:web:api.bsky.chat#bsky_chat"
+        private const val MLS_CHAT_DID = "did:web:chat.catbird.blue#atproto_mls"
     }
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
@@ -71,8 +72,8 @@ class AuthRepository(
     private fun configureDefaultServiceDIDs() {
         atProtoClient.setServiceDID(BSKY_APPVIEW_DID, "app.bsky")
         atProtoClient.setServiceDID(BSKY_CHAT_DID, "chat.bsky")
+        atProtoClient.setServiceDID(MLS_CHAT_DID, "blue.catbird.chat")
     }
-
     private suspend fun initializeMLSCore(userDid: String) {
         val ready = mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)
         check(ready) { "MLS initialization did not publish key packages for $userDid" }

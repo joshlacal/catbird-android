@@ -14,7 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Mirror of catbird-mls `SECURITY_STORAGE_CAPABILITIES_VERSION` (= 1, see
+ * Mirror of catbird-mls `SECURITY_STORAGE_CAPABILITIES_VERSION` (= 3, see
  * catbird-mls `src/bridge_mappers.rs`). Kept as a file-level `val` because
  * `UShort` has no compile-time literal usable in a `const val`.
  *
@@ -26,7 +26,7 @@ import javax.inject.Singleton
  * `MLSClientCapabilitiesTest` are the only guards; update both whenever the
  * Rust constant moves.
  */
-private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 1u.toUShort()
+private val SECURITY_STORAGE_CAPABILITIES_CONTRACT_VERSION: UShort = 3u.toUShort()
 
 /**
  * Declares which security-relevant storage callbacks this platform layer

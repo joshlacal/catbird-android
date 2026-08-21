@@ -62,7 +62,10 @@ class PetrelCanonicalBlobReader @Inject constructor(
         val response = client.networkService.performRequest<ByteArray>(
             method = "GET",
             endpoint = endpoint,
-            queryParams = mapOf("blobId" to blobId),
+            queryParams = mapOf(
+                "actorDeviceId" to deviceId,
+                "blobId" to blobId,
+            ),
             headers = mapOf(
                 "Accept" to "application/octet-stream",
                 ChatWireContract.DEVICE_ID_HEADER to deviceId,

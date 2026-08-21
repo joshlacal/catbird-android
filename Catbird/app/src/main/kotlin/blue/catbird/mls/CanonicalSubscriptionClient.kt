@@ -123,6 +123,7 @@ class CanonicalSubscriptionClient(
     // ------------------------------------------------------------------
 
     private suspend fun acquireInventorySession(did: String): InventorySession {
+        val actorDeviceId = canonicalClient.actorDeviceId(did)
         // 1. getConversations — first call creates the retained session.
         var pageCursor: String? = null
         var conversations: BlueCatbirdChatGetConversationsOutput? = null
@@ -132,6 +133,7 @@ class CanonicalSubscriptionClient(
                 nsid = "blue.catbird.chat.getConversations",
                 method = "GET",
                 queryItems = buildList {
+                    add("actorDeviceId" to actorDeviceId)
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
                 },
@@ -153,6 +155,7 @@ class CanonicalSubscriptionClient(
                 nsid = "blue.catbird.chat.getPendingWelcomes",
                 method = "GET",
                 queryItems = buildList {
+                    add("actorDeviceId" to actorDeviceId)
                     add("inventorySessionId" to sessionId)
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
@@ -170,6 +173,7 @@ class CanonicalSubscriptionClient(
                 nsid = "blue.catbird.chat.getLeafRecoveryInbox",
                 method = "GET",
                 queryItems = buildList {
+                    add("actorDeviceId" to actorDeviceId)
                     add("inventorySessionId" to sessionId)
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
@@ -183,9 +187,11 @@ class CanonicalSubscriptionClient(
     }
 
     private suspend fun mintTicket(did: String, session: InventorySession): BlueCatbirdChatGetSubscriptionTicketOutput {
+        val actorDeviceId = canonicalClient.actorDeviceId(did)
         val body = json.encodeToString(
             BlueCatbirdChatGetSubscriptionTicketInput.serializer(),
             BlueCatbirdChatGetSubscriptionTicketInput(
+                actorDeviceId = actorDeviceId,
                 inventorySessionId = session.inventorySessionId,
                 eventCursor = session.snapshotEventCursor,
             ),

@@ -126,7 +126,7 @@ cat > "$OUT_FILE" <<KOTLIN
 // Emitted by mlsffi/emit-contract-version.sh from catbird-mls
 // src/bridge_mappers.rs (SECURITY_STORAGE_CAPABILITIES_VERSION).
 //
-// Source: $SOURCE_DIR @ $SOURCE_REV
+// Source: catbird-mls @ $SOURCE_REV
 //
 // Exists so :app unit tests can pin MLSClient's hand-declared capabilities
 // version against the library this module actually ships, without loading the

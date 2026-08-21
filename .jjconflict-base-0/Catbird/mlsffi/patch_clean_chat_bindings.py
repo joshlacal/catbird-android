@@ -9,7 +9,7 @@ import tempfile
 CLASS_HEAD = "sealed class CleanChatTransportFfiException: kotlin.Exception() {"
 CLASS_TAIL = "\n\n    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CleanChatTransportFfiException> {"
 CONVERTER_HEAD = "public object FfiConverterTypeCleanChatTransportFfiError"
-CONVERTER_TAIL = "\n\n\n\n/**\n * The kind of commit to stage."
+CONVERTER_TAIL = "\n\n\n\n\nenum class DecryptContentType {"
 
 
 def _class_template(field: str) -> str:

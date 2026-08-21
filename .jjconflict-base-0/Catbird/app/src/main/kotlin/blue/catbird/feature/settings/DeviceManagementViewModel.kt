@@ -39,13 +39,15 @@ interface DeviceManagementGateway {
 @Singleton
 class MlsDeviceManagementGateway @Inject constructor(
     private val mlsPlatformLayer: MLSPlatformLayer,
+    private val mlsClient: blue.catbird.mls.MLSClient,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : DeviceManagementGateway {
 
     override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
         withContext(ioDispatcher) {
             runCatching {
-                mlsPlatformLayer.listDevices().map { it.toDeviceManagementDevice() }
+                val actorDeviceId = mlsPlatformLayer.currentDeviceUuidOrNull() ?: ""
+                mlsPlatformLayer.listDevices(actorDeviceId).map { it.toDeviceManagementDevice() }
             }.onFailure {
                 Timber.e(it, "DeviceManagement: listDevices failed")
             }
@@ -54,7 +56,7 @@ class MlsDeviceManagementGateway @Inject constructor(
     override suspend fun removeDevice(deviceId: String): Result<Unit> =
         withContext(ioDispatcher) {
             runCatching {
-                mlsPlatformLayer.removeDevice(deviceId)
+                mlsClient.getOrchestrator().removeDevice(deviceId)
             }.onFailure {
                 Timber.e(it, "DeviceManagement: removeDevice failed")
             }

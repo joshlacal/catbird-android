@@ -44,8 +44,6 @@ class CanonicalChatClientTest {
                 operation = operation,
                 method = "POST",
                 path = "/xrpc/blue.catbird.chat.sendMessage",
-                authorization = null,
-                dpop = null,
                 body = "{\"signedRequest\":{}}".encodeToByteArray(),
             )
         }
@@ -167,7 +165,6 @@ class CanonicalChatClientTest {
         )
 
         assertEquals(serverDeviceId, preparer.bindings.single().deviceId)
-        assertEquals("thumb-abc", preparer.bindings.single().dpopJkt)
         assertEquals(7L, preparer.bindings.single().authGeneration)
         assertEquals(
             "{\"signedRequest\":{}}",

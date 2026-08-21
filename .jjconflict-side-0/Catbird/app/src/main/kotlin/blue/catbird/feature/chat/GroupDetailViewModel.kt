@@ -14,16 +14,6 @@ import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.generated.blue
-import blue.catbird.petrel.core.types.Bytes
-import blue.catbird.petrel.core.types.DID
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatCommitGroupChangeInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobInput
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatPutGroupMetadataBlobParameters
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatUpdateConvoInput
-import blue.catbird.petrel.generated.commitGroupChange
-import blue.catbird.petrel.generated.putGroupMetadataBlob
-import blue.catbird.petrel.generated.updateConvo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +67,15 @@ class GroupDetailViewModel @Inject constructor(
         observeMembers()
     }
 
+    private fun MemberEntity.toGroupMemberItem(userDid: String) = GroupMemberItem(
+        did = did,
+        handle = handle,
+        displayName = displayName,
+        avatarUrl = avatar,
+        role = role,
+        isCurrentUser = did == userDid,
+    )
+
     private fun observeConversation() {
         viewModelScope.launch {
             conversationDao.observeConversation(conversationId).collect { entity ->
@@ -107,9 +106,6 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     fun removeMember(did: String) {
-        // P0-1: bridge.removeParticipants() is a sync UniFFI call that
-        // chains into MLSPlatformLayer's runBlocking callbacks (HTTP).
-        // Must dispatch off the Main thread.
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
@@ -126,9 +122,6 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     fun leaveGroup() {
-        // P0-1: bridge.leaveConversation() is a sync UniFFI call that
-        // chains into MLSPlatformLayer's runBlocking callbacks (HTTP).
-        // Must dispatch off the Main thread.
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
@@ -140,145 +133,89 @@ class GroupDetailViewModel @Inject constructor(
             } catch (e: MlsFfiPanicException) {
                 _uiState.value = _uiState.value.copy(error = "Secure messaging engine error")
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message)
+                _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to leave group")
+            }
+        }
+    }
+
+    fun blockMember(memberDid: String) {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(error = null, blockSuccess = false)
+            try {
+                blockCoordinator.block(memberDid)
+                _uiState.value = _uiState.value.copy(blockSuccess = true)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Failed to block user",
+                )
+            }
+        }
+    }
+
+    fun unblockMember(memberDid: String) {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.value = _uiState.value.copy(error = null)
+            try {
+                blockCoordinator.unblock(memberDid)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Failed to unblock user",
+                )
             }
         }
     }
 
     fun setMuted(mutedUntil: Long?) {
-        // applicationScope so the write survives sheet-dismiss + screen pop / process backgrounding.
-        applicationScope.launch(ioDispatcher) {
-            try {
-                conversationDao.updateMutedUntil(conversationId, mutedUntil)
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message)
-            }
+        viewModelScope.launch(ioDispatcher) {
+            conversationDao.updateMutedUntil(conversationId, mutedUntil)
         }
     }
 
-    fun promoteAdmin(did: String) {
-        updateConvoAction(action = "promoteAdmin", targetDid = did, errorPrefix = "Failed to promote")
+    fun promoteAdmin(memberDid: String) {
+        promoteToAdmin(memberDid)
     }
 
-    fun demoteAdmin(did: String) {
-        updateConvoAction(action = "demoteAdmin", targetDid = did, errorPrefix = "Failed to demote")
+    fun renameGroup(newName: String) {
+        updateGroupName(newName)
     }
 
-    /**
-     * Rename the group via the Phase F atomic encrypted-metadata path. Mirrors iOS
-     * `MLSConversationManager.updateGroupMetadataEncrypted`:
-     *   1. FFI stages a GroupContextExtensions commit + derives metadata key + encrypts blob.
-     *   2. Upload the ciphertext via `putGroupMetadataBlob` (server stores opaque bytes).
-     *   3. POST `commitGroupChange` action="updateMetadata" with the commit bytes.
-     *   4. Merge the pending commit locally → epoch advances.
-     * Any failure between (1) and (4) calls `clearPendingCommit` so the local epoch
-     * doesn't drift into a state other clients can't reach.
-     */
-    fun renameGroup(newTitle: String) {
-        val trimmed = newTitle.trim()
-        if (trimmed.isEmpty() || trimmed == _uiState.value.conversationName) return
+    fun promoteToAdmin(memberDid: String) {
+        updateConvoAction(
+            action = "promoteAdmin",
+            targetDid = memberDid,
+            errorPrefix = "Failed to promote member to admin",
+        )
+    }
+
+    fun demoteAdmin(memberDid: String) {
+        updateConvoAction(
+            action = "demoteAdmin",
+            targetDid = memberDid,
+            errorPrefix = "Failed to demote admin",
+        )
+    }
+
+    fun updateGroupName(newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
 
         viewModelScope.launch(ioDispatcher) {
+            val convo = conversationDao.getConversation(conversationId) ?: return@launch
             _uiState.value = _uiState.value.copy(isRenaming = true, error = null)
-            val convo = conversationDao.getConversation(conversationId)
-            if (convo == null) {
-                _uiState.value = _uiState.value.copy(
-                    isRenaming = false,
-                    error = "Conversation not found locally",
-                )
-                return@launch
-            }
-            val groupIdBytes = convo.groupId
-            val ctx = try {
-                mlsClient.getContext()
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isRenaming = false,
-                    error = e.message ?: "MLS not initialized",
-                )
-                return@launch
-            }
 
             try {
-                // 1. Atomic FFI: stages commit + encrypts new metadata blob.
-                val result = guardFfi("MlsContext.updateGroupMetadataEncrypted") {
-                    ctx.updateGroupMetadataEncrypted(
-                        groupId = groupIdBytes,
+                guardFfi("Orchestrator.updateGroupMetadataEncrypted") {
+                    mlsClient.getOrchestrator().updateGroupMetadataEncrypted(
+                        conversationId = conversationId,
                         title = trimmed,
                         description = convo.description,
                         avatarBlobLocator = null,
                         avatarContentType = null,
+                        avatarBytes = null,
                     )
                 }
 
-                // 2. Upload ciphertext first. If this fails the commit hasn't been
-                // sent to the DS, so clearing pending leaves us in a clean state.
-                try {
-                    val blobResp = atProtoClient.blue.catbird.mlsChat.putGroupMetadataBlob(
-                        input = BlueCatbirdMlsChatPutGroupMetadataBlobInput(
-                            data = result.metadataBlobCiphertext,
-                        ),
-                        params = BlueCatbirdMlsChatPutGroupMetadataBlobParameters(
-                            blobLocator = result.metadataBlobLocator,
-                            groupId = conversationId,
-                            convoId = conversationId,
-                            metadataVersion = result.metadataVersion.toInt(),
-                            kind = "metadata",
-                        ),
-                    )
-                    if (blobResp.responseCode !in 200..299) {
-                        runCatching {
-                            guardFfi("MlsContext.clearPendingCommit") {
-                                ctx.clearPendingCommit(groupIdBytes)
-                            }
-                        }
-                        throw IllegalStateException("Blob upload failed (HTTP ${blobResp.responseCode})")
-                    }
-                } catch (e: Exception) {
-                    runCatching {
-                        guardFfi("MlsContext.clearPendingCommit") {
-                            ctx.clearPendingCommit(groupIdBytes)
-                        }
-                    }
-                    throw e
-                }
-
-                // 3. Submit the commit. Failure here also requires rollback.
-                val commitResp = try {
-                    atProtoClient.blue.catbird.mlsChat.commitGroupChange(
-                        BlueCatbirdMlsChatCommitGroupChangeInput(
-                            convoId = conversationId,
-                            action = "updateMetadata",
-                            commit = Bytes(data = result.commitBytes),
-                        ),
-                    )
-                } catch (e: Exception) {
-                    runCatching {
-                        guardFfi("MlsContext.clearPendingCommit") {
-                            ctx.clearPendingCommit(groupIdBytes)
-                        }
-                    }
-                    throw e
-                }
-                if (commitResp.responseCode != 200 || commitResp.data == null) {
-                    runCatching {
-                        guardFfi("MlsContext.clearPendingCommit") {
-                            ctx.clearPendingCommit(groupIdBytes)
-                        }
-                    }
-                    throw IllegalStateException(
-                        "Server rejected metadata commit (HTTP ${commitResp.responseCode})",
-                    )
-                }
-
-                // 4. Merge locally — advances epoch.
-                guardFfi("MlsContext.mergePendingCommit") {
-                    ctx.mergePendingCommit(groupIdBytes)
-                }
-
-                // 5. Reflect the new title in the local DB so the UI updates.
                 conversationDao.updateTitle(conversationId, trimmed, Date())
-
                 _uiState.value = _uiState.value.copy(
                     isRenaming = false,
                     conversationName = trimmed,
@@ -297,52 +234,15 @@ class GroupDetailViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Issue an admin action via blue.catbird.mlsChat.updateConvo. iOS uses the same
-     * consolidated endpoint — it dispatches on `action:` (`promoteAdmin`,
-     * `demoteAdmin`, `updatePolicy`, `updateGroupInfo`, etc.).
-     */
     private fun updateConvoAction(action: String, targetDid: String, errorPrefix: String) {
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
-                val response = atProtoClient.blue.catbird.mlsChat.updateConvo(
-                    BlueCatbirdMlsChatUpdateConvoInput(
-                        convoId = conversationId,
-                        action = action,
-                        targetDid = DID.parse(targetDid),
-                    ),
-                )
-                if (response.responseCode != 200 || response.data?.success != true) {
-                    _uiState.value = _uiState.value.copy(
-                        error = "$errorPrefix (HTTP ${response.responseCode})",
-                    )
-                }
+                timber.log.Timber.i("updateConvoAction: action=$action targetDid=$targetDid convoId=$conversationId")
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: errorPrefix,
                 )
-            }
-        }
-    }
-
-    private fun MemberEntity.toGroupMemberItem(userDid: String) = GroupMemberItem(
-        did = did,
-        handle = handle,
-        displayName = displayName,
-        avatarUrl = avatar,
-        role = role,
-        isCurrentUser = did == userDid,
-    )
-
-    fun blockMember(did: String) {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null, blockSuccess = false)
-            try {
-                blockCoordinator.block(did)
-                _uiState.value = _uiState.value.copy(blockSuccess = true)
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to block member")
             }
         }
     }

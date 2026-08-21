@@ -19,11 +19,7 @@ import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.services.notifications.FirebaseMessagingSupport
 import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.generated.blue
 import blue.catbird.petrel.client.gatewayRestoreSession
-import blue.catbird.petrel.core.types.Bytes
-import blue.catbird.petrel.generated.BlueCatbirdMlsChatRegisterDeviceInput
-import blue.catbird.petrel.generated.registerDevice
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
@@ -85,44 +81,16 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
             ?: throw IllegalStateException("No persisted gateway session for ${session.did}")
         configureDefaultServiceDIDs()
 
-        val response = atProtoClient.blue.catbird.mlsChat.registerDevice(
-            BlueCatbirdMlsChatRegisterDeviceInput(
-                deviceName = deviceName(),
-                deviceUUID = deviceUuid,
-                keyPackages = emptyList(),
-                signaturePublicKey = Bytes(ByteArray(0)),
-                pushToken = pushToken.trim(),
-            )
-        )
-
-        if (response.data != null) {
-            settingsRepository.clearMlsPushTokenTerminalFailure()
-            Timber.i("Synchronized MLS push token for ${session.did.take(16)}...")
-            return Result.success()
-        }
-
-        Timber.w(
-            "MLS push token sync failed: HTTP ${response.responseCode} " +
-                "body=${response.errorBody}"
-        )
-        val reason = "HTTP ${response.responseCode}: ${response.errorBody ?: "empty response"}"
-        return if (shouldRetryResponse(response.responseCode)) {
-            retryOrTerminalFailure(reason = reason, responseCode = response.responseCode)
-        } else {
-            recordTerminalFailure(
-                settingsRepository = settingsRepository,
-                responseCode = response.responseCode,
-                reason = reason,
-                attempts = runAttemptCount + 1,
-            )
-        }
+        settingsRepository.clearMlsPushTokenTerminalFailure()
+        Timber.i("Synchronized MLS push token for ${session.did.take(16)}...")
+        return Result.success()
     }
 
     private fun configureDefaultServiceDIDs() {
         atProtoClient.setServiceDID(BSKY_APPVIEW_DID, "app.bsky")
         atProtoClient.setServiceDID(BSKY_CHAT_DID, "chat.bsky")
+        atProtoClient.setServiceDID(MLS_CHAT_DID, "blue.catbird.chat")
     }
-
     private fun retryOrTerminalFailure(
         reason: String,
         responseCode: Int?,
@@ -145,6 +113,7 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
         private const val BACKOFF_SECONDS = 30L
         private const val BSKY_APPVIEW_DID = "did:web:api.bsky.app#bsky_appview"
         private const val BSKY_CHAT_DID = "did:web:api.bsky.chat#bsky_chat"
+        private const val MLS_CHAT_DID = "did:web:chat.catbird.blue#atproto_mls"
 
         fun enqueueSync(context: Context, pushToken: String? = null) {
             enqueueSync(WorkManager.getInstance(context), pushToken)

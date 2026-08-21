@@ -481,6 +481,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
                 FfiSequencerReceipt(
                     convoId = "convo-1",
                     epoch = 7,
+                    sequencerTerm = 0uL,
                     commitHash = byteArrayOf(1),
                     sequencerDid = "did:web:seq",
                     issuedAt = 9L,
@@ -521,6 +522,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         val receipt = FfiSequencerReceipt(
             convoId = "convo-1",
             epoch = 7,
+            sequencerTerm = 0uL,
             commitHash = byteArrayOf(0, 0x80.toByte(), 0xff.toByte()),
             sequencerDid = "did:web:seq",
             issuedAt = Long.MIN_VALUE,
