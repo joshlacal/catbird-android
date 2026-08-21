@@ -8,6 +8,7 @@ private val mlsAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 android {
     namespace = "blue.catbird.mls"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
