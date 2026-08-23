@@ -335,7 +335,7 @@ fun FeedScreen(
                         }
 
                         if (uiState.isLoadingMore) {
-                            item {
+                            item(key = "loading_more", contentType = "loading") {
                                 Box(
                                     Modifier.fillMaxWidth().padding(16.dp),
                                     contentAlignment = Alignment.Center,
