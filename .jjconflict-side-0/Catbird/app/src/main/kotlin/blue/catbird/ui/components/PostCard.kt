@@ -721,6 +721,7 @@ private fun QuoteMediaThumbnails(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(8.dp)
+    val ctx = LocalContext.current
     when (embed) {
         is FeedEmbed.Images -> {
             if (embed.images.isEmpty()) return
@@ -729,8 +730,14 @@ private fun QuoteMediaThumbnails(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 for (img in embed.images.take(4)) {
+                    val request = remember(img.thumb) {
+                        ImageRequest.Builder(ctx)
+                            .data(img.thumb)
+                            .bitmapConfig(Bitmap.Config.RGB_565)
+                            .build()
+                    }
                     AsyncImage(
-                        model = img.thumb,
+                        model = request,
                         contentDescription = img.alt.ifBlank { null },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -749,8 +756,14 @@ private fun QuoteMediaThumbnails(
                 contentAlignment = Alignment.Center,
             ) {
                 if (!embed.thumbnail.isNullOrBlank()) {
+                    val request = remember(embed.thumbnail) {
+                        ImageRequest.Builder(ctx)
+                            .data(embed.thumbnail)
+                            .bitmapConfig(Bitmap.Config.RGB_565)
+                            .build()
+                    }
                     AsyncImage(
-                        model = embed.thumbnail,
+                        model = request,
                         contentDescription = embed.alt?.ifBlank { null },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

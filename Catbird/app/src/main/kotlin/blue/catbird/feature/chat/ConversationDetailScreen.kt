@@ -400,6 +400,8 @@ fun ConversationDetailScreen(
                     }
             }
 
+            val messageMap = remember(messages) { messages.associateBy { it.id } }
+
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
@@ -431,8 +433,11 @@ fun ConversationDetailScreen(
 
                     if (showTimestamp && !message.isSystem) {
                         Spacer(Modifier.height(8.dp))
+                        val formattedTimestamp = remember(message.timestamp) {
+                            formatMessageTimestamp(message.timestamp)
+                        }
                         Text(
-                            text = formatMessageTimestamp(message.timestamp),
+                            text = formattedTimestamp,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier
@@ -450,7 +455,7 @@ fun ConversationDetailScreen(
                         // parent (paged out / deleted) → render "unavailable".
                         val replyParentId = message.replyTo?.messageId
                         val replyParent = replyParentId?.let { pid ->
-                            messages.firstOrNull { it.id == pid }
+                            messageMap[pid]
                         }
                         val replyParentName = replyParent?.let {
                             it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)

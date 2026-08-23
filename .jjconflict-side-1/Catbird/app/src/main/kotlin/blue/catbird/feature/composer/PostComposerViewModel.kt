@@ -14,13 +14,16 @@ import blue.catbird.domain.model.ReplyRef
 import blue.catbird.domain.model.QuoteRef
 import blue.catbird.domain.model.PostImage
 import blue.catbird.services.posting.PostingService
+import blue.catbird.di.IoDispatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -91,6 +94,7 @@ class PostComposerViewModel @Inject constructor(
     private val postingService: PostingService,
     private val searchRepository: SearchRepository,
     @ApplicationContext private val context: Context,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     private val replyToUri: String? = savedStateHandle["replyToUri"]
@@ -383,18 +387,24 @@ class PostComposerViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isPosting = true, error = null) }
             
-            // Map attachments to PostImages using cached files
-            val postImages = state.images.map { composerImage ->
-                val file = File(context.cacheDir, "compressed_image_${composerImage.id}.jpg")
-                try {
-                    file.writeBytes(composerImage.bytes)
-                } catch (e: Exception) {
-                    Timber.e(e, "Failed to write compressed image bytes to cache file")
+            // Map attachments to PostImages using cached files (offloaded to ioDispatcher)
+            val postImages = if (state.images.isEmpty()) {
+                emptyList()
+            } else {
+                withContext(ioDispatcher) {
+                    state.images.map { composerImage ->
+                        val file = File(context.cacheDir, "compressed_image_${composerImage.id}.jpg")
+                        try {
+                            file.writeBytes(composerImage.bytes)
+                        } catch (e: Exception) {
+                            Timber.e(e, "Failed to write compressed image bytes to cache file")
+                        }
+                        PostImage(
+                            uri = Uri.fromFile(file),
+                            altText = composerImage.altText
+                        )
+                    }
                 }
-                PostImage(
-                    uri = Uri.fromFile(file),
-                    altText = composerImage.altText
-                )
             }
 
             val draft = DraftPost(

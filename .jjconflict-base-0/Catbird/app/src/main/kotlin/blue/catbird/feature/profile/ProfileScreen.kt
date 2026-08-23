@@ -381,6 +381,10 @@ fun ProfileScreen(
             }
             val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
             val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
+            val handleLikeClick = remember(post.uri) { { viewModel.toggleLike(post.uri) } }
+            val handleRepostClick = remember(post.uri) { { viewModel.toggleRepost(post.uri) } }
+            val handleReplyClick = remember(post.uri) { { onReplyToPost(post.uri) } }
+            val handleQuoteClick = remember(post.uri) { { onQuotePost(post.uri) } }
             // ThreadSliceCard (not bare PostCard) so reposts get their
             // "Reposted by …" header and replies keep their thread context —
             // same rendering path as the home feed.
@@ -389,10 +393,10 @@ fun ProfileScreen(
                 cardData = cardData,
                 onPostClick = handlePostClick,
                 onAuthorClick = handleAuthorClick,
-                onLikeClick = { viewModel.toggleLike(post.uri) },
-                onRepostClick = { viewModel.toggleRepost(post.uri) },
-                onReplyClick = { onReplyToPost(post.uri) },
-                onQuoteClick = { onQuotePost(post.uri) },
+                onLikeClick = handleLikeClick,
+                onRepostClick = handleRepostClick,
+                onReplyClick = handleReplyClick,
+                onQuoteClick = handleQuoteClick,
                 onContextPostClick = onPostClick,
                 onViewFullThread = onPostClick,
                 onQuotePostClick = onPostClick,
@@ -401,7 +405,7 @@ fun ProfileScreen(
 
         // Empty state for any selected tab
         if (uiState.currentPosts.isEmpty() && !uiState.isLoadingMore) {
-            item {
+            item(key = "empty_state", contentType = "empty") {
                 Box(
                     Modifier.fillMaxWidth().padding(32.dp),
                     contentAlignment = Alignment.Center,
@@ -417,7 +421,7 @@ fun ProfileScreen(
 
         // Loading more indicator
         if (uiState.isLoadingMore) {
-            item {
+            item(key = "loading_more", contentType = "loading") {
                 Box(
                     Modifier.fillMaxWidth().padding(16.dp),
                     contentAlignment = Alignment.Center,
