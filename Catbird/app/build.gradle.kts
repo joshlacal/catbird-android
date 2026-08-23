@@ -175,6 +175,9 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all {
+                it.jvmArgs("-Xmx3072m", "-XX:+UseG1GC")
+            }
         }
     }
 

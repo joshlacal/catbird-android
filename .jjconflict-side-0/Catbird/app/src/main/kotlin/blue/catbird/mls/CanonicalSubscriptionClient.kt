@@ -49,8 +49,12 @@ import java.net.URLEncoder
 class CanonicalSubscriptionClient(
     private val canonicalClient: CanonicalChatClient,
     private val didProvider: () -> String?,
+    private val deviceIdProvider: ((String) -> String?)? = null,
     private val socketFactory: SubscriptionSocketFactory = DefaultSubscriptionSocketFactory(),
 ) {
+
+    private fun resolveDeviceId(did: String): String =
+        deviceIdProvider?.invoke(did) ?: canonicalClient.actorDeviceId(did)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -123,7 +127,7 @@ class CanonicalSubscriptionClient(
     // ------------------------------------------------------------------
 
     private suspend fun acquireInventorySession(did: String): InventorySession {
-        val actorDeviceId = canonicalClient.actorDeviceId(did)
+        val actorDeviceId = resolveDeviceId(did)
         // 1. getConversations — first call creates the retained session.
         var pageCursor: String? = null
         var conversations: BlueCatbirdChatGetConversationsOutput? = null
@@ -187,7 +191,7 @@ class CanonicalSubscriptionClient(
     }
 
     private suspend fun mintTicket(did: String, session: InventorySession): BlueCatbirdChatGetSubscriptionTicketOutput {
-        val actorDeviceId = canonicalClient.actorDeviceId(did)
+        val actorDeviceId = resolveDeviceId(did)
         val body = json.encodeToString(
             BlueCatbirdChatGetSubscriptionTicketInput.serializer(),
             BlueCatbirdChatGetSubscriptionTicketInput(

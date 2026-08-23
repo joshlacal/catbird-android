@@ -1,11 +1,6 @@
 package blue.catbird.mls
 
 import blue.catbird.data.auth.SessionManager
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.ReactionDao
-import blue.catbird.data.local.db.entity.ReactionEntity
-import java.util.Date
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsResetRequestedEvent
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsProtocolEventPayload
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessage
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessageError
@@ -13,13 +8,11 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessageUnexp
 import blue.catbird.petrel.generated.BlueCatbirdChatSubscribeEventsMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -59,12 +52,10 @@ import kotlin.random.Random
  */
 @Singleton
 class MLSEventStream @Inject constructor(
-    private val conversationDao: ConversationDao,
-    private val reactionDao: ReactionDao,
     private val syncEngine: MLSSyncEngine,
-    private val mlsClient: MLSClient,
     private val sessionManager: SessionManager,
     private val subscriptionClient: CanonicalSubscriptionClient,
+    private val credentialStore: MLSCredentialStore,
 ) {
     companion object {
         /** Starting reconnect delay after a stream failure. */
@@ -79,10 +70,8 @@ class MLSEventStream @Inject constructor(
     /**
      * In-memory resume cursor. Updated on every received envelope; the ticket
      * mint binds the inventory session's snapshot cursor, and the first
-     * durable envelope's `previousCursor` equals that cursor. Not persisted
-     * across process death in Phase 1 — the polling loop provides fallback
-     * backfill, so a missed cursor just means the next `getConvos` tick does
-     * the work.
+     * durable envelope's `previousCursor` equals that cursor. Persisted to
+     * [MLSCredentialStore] keyed by active user DID.
      */
     @Volatile
     private var cursor: String? = null
@@ -96,11 +85,17 @@ class MLSEventStream @Inject constructor(
      */
     fun start(scope: CoroutineScope) {
         streamJob?.cancel()
+        val userDid = sessionManager.getSession()?.did
+        cursor = userDid?.let { credentialStore.getEventStreamCursor(it) }
         streamJob = scope.launch {
             var backoff = INITIAL_BACKOFF_MS
             while (isActive) {
                 var receivedAny = false
                 try {
+                    val currentDid = sessionManager.getSession()?.did
+                    if (currentDid != null && cursor == null) {
+                        cursor = credentialStore.getEventStreamCursor(currentDid)
+                    }
                     Timber.i("MLSEventStream: minting ticket (cursor=${cursor?.take(16) ?: "null"}…)")
                     val ticket = subscriptionClient.fetchTicket(cursor)
                     Timber.i("MLSEventStream: connecting to ${ticket.endpoint}")
@@ -122,6 +117,10 @@ class MLSEventStream @Inject constructor(
                 } catch (e: Exception) {
                     if (subscriptionClient.isStaleTicketError(e)) {
                         subscriptionClient.invalidateInventorySession()
+                        sessionManager.getSession()?.did?.let { did ->
+                            credentialStore.clearEventStreamCursor(did)
+                        }
+                        cursor = null
                         Timber.i("MLSEventStream: stale subscription ticket; inventory session invalidated")
                     }
                     val sleep = jitter(backoff)
@@ -144,150 +143,19 @@ class MLSEventStream @Inject constructor(
         streamJob = null
     }
 
-    internal suspend fun handleGroupResetEvent(
-        convoId: String,
-        newGroupId: String,
-        resetGeneration: Int,
-    ) {
-        Timber.w(
-            "MLSEventStream: groupResetEvent convo=$convoId " +
-                "newGroupId=${newGroupId.take(16)}… " +
-                "gen=$resetGeneration — flagging reset_pending",
-        )
-        val tenantDid = requireEventTenant(convoId)
-        persistResetAuthority(
-            tenantDid = tenantDid,
-            conversationId = convoId,
-            newGroupIdHex = newGroupId,
-            generation = resetGeneration,
-        )
-    }
-
-    internal suspend fun handleResetRequestedEvent(
-        convoId: String,
-        cryptoSessionId: String,
-        generation: Int,
-        trigger: String,
-        requestEventId: String,
-        expectedNewMlsGroupId: String?,
-    ) {
-        val tenantDid = requireEventTenant(convoId)
-        val candidateGroupIdHex = expectedNewMlsGroupId
-            ?.takeIf { it.isNotEmpty() }
-            ?: mintCandidateGroupIdHex()
-
-        Timber.w(
-            "MLSEventStream: resetRequestedEvent convo=$convoId " +
-                "cryptoSession=${cryptoSessionId.take(16)}… " +
-                "gen=$generation trigger=$trigger " +
-                "eventId=${requestEventId.take(16)}… " +
-                "expectedNewGroupId=${candidateGroupIdHex.take(16)}… " +
-                "(serverSupplied=${expectedNewMlsGroupId != null}) " +
-                "— flagging reset_pending",
-        )
-
-        try {
-            withContext(Dispatchers.IO) {
-                guardFfi("Orchestrator.recordResetRequested") {
-                    mlsClient.getOrchestrator().recordResetRequested(
-                        convoId = convoId,
-                        cryptoSessionId = cryptoSessionId,
-                        resetGeneration = generation,
-                        trigger = trigger,
-                        requestEventId = requestEventId,
-                        expectedNewMlsGroupIdHex = candidateGroupIdHex,
-                    )
-                }
+    internal fun handleSocketError(code: Int?, reason: String?) {
+        val isStale = code == 4401 || code == 401 || code == 403 ||
+            reason?.contains("expired", ignoreCase = true) == true ||
+            reason?.contains("invalid", ignoreCase = true) == true
+        if (isStale) {
+            subscriptionClient.invalidateInventorySession()
+            sessionManager.getSession()?.did?.let { did ->
+                credentialStore.clearEventStreamCursor(did)
             }
-        } catch (e: Exception) {
-            Timber.w(
-                e,
-                "MLSEventStream: recordResetRequested FFI failed for " +
-                    "convo=$convoId gen=$generation — " +
-                    "continuing with DAO write so deferred recovery still picks it up",
-            )
+            cursor = null
+            Timber.i("MLSEventStream: socket error code=$code reason=$reason; invalidated inventory session and cleared cursor")
         }
-
-        persistResetAuthority(
-            tenantDid = tenantDid,
-            conversationId = convoId,
-            newGroupIdHex = candidateGroupIdHex,
-            generation = generation,
-        )
     }
-
-    internal suspend fun handleResetRequestedEvent(payload: BlueCatbirdChatDefsResetRequestedEvent) {
-        handleResetRequestedEvent(
-            convoId = payload.conversationId.toString(),
-            cryptoSessionId = payload.resetRequestId.toString(),
-            generation = 1,
-            trigger = "reset_requested",
-            requestEventId = payload.resetRequestId.toString(),
-            expectedNewMlsGroupId = null,
-        )
-    }
-
-    private suspend fun requireEventTenant(conversationId: String): String {
-        val tenantDid = sessionManager.getSession()?.did
-            ?: error("reset event has no authenticated tenant")
-        check(conversationDao.getConversationForUser(conversationId, tenantDid) != null) {
-            "reset conversation is not available for the authenticated tenant"
-        }
-        return tenantDid
-    }
-
-    private suspend fun persistResetAuthority(
-        tenantDid: String,
-        conversationId: String,
-        newGroupIdHex: String,
-        generation: Int,
-    ) {
-        require(generation >= 0) { "reset generation cannot be negative" }
-        require(
-            newGroupIdHex.isNotEmpty() &&
-                newGroupIdHex.length % 2 == 0 &&
-                newGroupIdHex.all { it in '0'..'9' || it in 'a'..'f' },
-        ) { "reset group id must be canonical lowercase hex" }
-
-        val notifiedAtMs = System.currentTimeMillis()
-        val updated = conversationDao.setResetPendingForUser(
-            conversationID = conversationId,
-            userDID = tenantDid,
-            resetPendingTargetGroupId = newGroupIdHex,
-            resetPendingGeneration = generation,
-            pendingResetNotifiedAtMs = notifiedAtMs,
-        )
-        if (updated == 1) return
-
-        val current = conversationDao.getConversationForUser(conversationId, tenantDid)
-        if (current != null && current.resetPending && current.resetPendingGeneration == generation &&
-            current.resetPendingTargetGroupId != newGroupIdHex
-        ) {
-            error("Conflicting reset payload for committed generation")
-        }
-        val targetBytes = newGroupIdHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        if (current != null && !current.resetPending && current.resetGeneration == generation &&
-            !current.groupId.contentEquals(targetBytes)
-        ) {
-            error("Conflicting reset target for completed generation")
-        }
-        val settled = current != null && (
-            (current.resetPending &&
-                current.resetPendingGeneration != null &&
-                current.resetPendingGeneration >= generation) ||
-                current.resetGeneration >= generation
-            )
-        if (!settled) {
-            error("reset authority changed during event persistence")
-        }
-        Timber.d(
-            "MLSEventStream: reset for $conversationId at gen $generation was " +
-                "stale or already committed — no-op",
-        )
-    }
-
-    private fun mintCandidateGroupIdHex(): String =
-        java.util.UUID.randomUUID().toString().replace("-", "").lowercase()
 
     /**
      * Route a canonical subscription message. Durable envelopes update the
@@ -299,6 +167,9 @@ class MLSEventStream @Inject constructor(
             is BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope -> {
                 val envelope = message.value
                 cursor = envelope.cursor
+                sessionManager.getSession()?.did?.let { userDid ->
+                    credentialStore.saveEventStreamCursor(userDid, envelope.cursor)
+                }
                 dispatchPayload(envelope.payload, scope)
             }
             is BlueCatbirdChatDefsSubscriptionMessage.TypingEvent -> {
