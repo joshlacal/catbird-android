@@ -75,6 +75,16 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE groupId = :groupId LIMIT 1")
     suspend fun getConversationByGroupId(groupId: ByteArray): ConversationEntity?
 
+    @Query(
+        "SELECT * FROM conversations " +
+            "WHERE currentUserDID = :userDID AND groupId = :groupId " +
+            "ORDER BY conversationID",
+    )
+    suspend fun getConversationsByGroupIdForUser(
+        userDID: String,
+        groupId: ByteArray,
+    ): List<ConversationEntity>
+
     /**
      * Get conversation by ID as Flow
      */
@@ -84,13 +94,17 @@ interface ConversationDao {
     /**
      * Insert a new conversation
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertConversation(conversation: ConversationEntity)
+
+    /** Identity-bearing inserts must never cascade through REPLACE. */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertConversationAbort(conversation: ConversationEntity)
 
     /**
      * Insert multiple conversations
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertConversations(conversations: List<ConversationEntity>)
 
     /**
@@ -98,6 +112,9 @@ interface ConversationDao {
      */
     @Update
     suspend fun updateConversation(conversation: ConversationEntity)
+
+    @Update
+    suspend fun updateConversationExact(conversation: ConversationEntity): Int
 
     /**
      * Update only server-managed fields for an existing conversation.
@@ -186,7 +203,7 @@ interface ConversationDao {
         WHERE conversationID = :conversationID
           AND currentUserDID = :userDID
           AND resetPending = 0
-          AND lastKnownResetGeneration = :expectedResetGeneration
+          AND resetGeneration = :expectedResetGeneration
           AND groupId = :expectedGroupId
           AND groupId = :serverGroupId
         """
@@ -217,6 +234,46 @@ interface ConversationDao {
     @Query("DELETE FROM conversations WHERE conversationID = :conversationID")
     suspend fun deleteConversationById(conversationID: String)
 
+    @Query(
+        "DELETE FROM conversations " +
+            "WHERE conversationID = :conversationID AND currentUserDID = :userDID",
+    )
+    suspend fun deleteConversationForUser(conversationID: String, userDID: String): Int
+
+    @Query(
+        """
+        DELETE FROM conversations
+        WHERE conversationID = :conversationID
+          AND currentUserDID = :userDID
+          AND groupId = :expectedStoredGroupId
+          AND epoch = :expectedEpoch
+          AND resetGeneration = :expectedResetGeneration
+        """,
+    )
+    suspend fun deleteProjectionIfFenceMatches(
+        conversationID: String,
+        userDID: String,
+        expectedStoredGroupId: ByteArray,
+        expectedEpoch: Long,
+        expectedResetGeneration: Int,
+    ): Int
+
+    @Query(
+        """
+        UPDATE conversations SET groupId = :newGroupId, updatedAt = :updatedAt
+        WHERE conversationID = :conversationID
+          AND currentUserDID = :userDID
+          AND groupId = :expectedGroupId
+        """,
+    )
+    suspend fun updateGroupIdIfExact(
+        conversationID: String,
+        userDID: String,
+        expectedGroupId: ByteArray,
+        newGroupId: ByteArray,
+        updatedAt: java.util.Date,
+    ): Int
+
     /**
      * Update conversation epoch
      */
@@ -235,6 +292,39 @@ interface ConversationDao {
 
     @Query("UPDATE conversations SET epoch = :epoch, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun updateEpoch(conversationID: String, epoch: Long, updatedAt: java.util.Date)
+
+    @Query(
+        "UPDATE conversations SET epoch = :epoch, updatedAt = :updatedAt " +
+            "WHERE conversationID = :conversationID AND currentUserDID = :userDID",
+    )
+    suspend fun updateEpochForUser(
+        conversationID: String,
+        userDID: String,
+        epoch: Long,
+        updatedAt: java.util.Date,
+    ): Int
+
+    @Query(
+        "UPDATE conversations SET joinEpoch = :joinEpoch, updatedAt = :updatedAt " +
+            "WHERE conversationID = :conversationID AND currentUserDID = :userDID",
+    )
+    suspend fun updateJoinEpochForUser(
+        conversationID: String,
+        userDID: String,
+        joinEpoch: Long,
+        updatedAt: java.util.Date,
+    ): Int
+
+    @Query(
+        "UPDATE conversations SET lastMessageAt = :timestamp, updatedAt = :updatedAt " +
+            "WHERE conversationID = :conversationID AND currentUserDID = :userDID",
+    )
+    suspend fun updateLastMessageAtForUser(
+        conversationID: String,
+        userDID: String,
+        timestamp: java.util.Date,
+        updatedAt: java.util.Date,
+    ): Int
 
     @Query("UPDATE conversations SET lastSyncedSeq = :lastSyncedSeq, updatedAt = :updatedAt WHERE conversationID = :conversationID")
     suspend fun updateLastSyncedSeq(
@@ -371,7 +461,7 @@ interface ConversationDao {
     @Query(
         """
         UPDATE conversations
-        SET pendingNewGroupId = :authoritativeNewTarget,
+        SET resetPendingTargetGroupId = :authoritativeNewTarget,
             isQuarantined = 0,
             quarantineReasonTag = NULL,
             quarantineSinceMs = NULL,
@@ -379,8 +469,8 @@ interface ConversationDao {
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
           AND resetPending = 1
-          AND pendingResetGeneration = :expectedGeneration
-          AND pendingNewGroupId = :expectedOldTarget
+          AND resetPendingGeneration = :expectedGeneration
+          AND resetPendingTargetGroupId = :expectedOldTarget
         """
     )
     suspend fun adoptResetPendingTargetForUser(
@@ -413,8 +503,8 @@ interface ConversationDao {
             epoch = :landedEpoch,
             joinEpoch = :landedEpoch,
             resetPending = 0,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
+            resetPendingTargetGroupId = NULL,
+            resetPendingGeneration = NULL,
             pendingResetNotifiedAtMs = NULL,
             orchestratorState = 'active',
             needsRejoin = 0,
@@ -428,8 +518,8 @@ interface ConversationDao {
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
           AND resetPending = 1
-          AND pendingResetGeneration = :expectedGeneration
-          AND pendingNewGroupId = :expectedNewGroupIdHex
+          AND resetPendingGeneration = :expectedGeneration
+          AND resetPendingTargetGroupId = :expectedNewGroupIdHex
         """
     )
     suspend fun completeResetPendingForUser(
@@ -459,50 +549,16 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET resetPending = 0,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
+            resetPendingTargetGroupId = NULL,
+            resetPendingGeneration = NULL,
             pendingResetNotifiedAtMs = NULL,
             updatedAt = :updatedAt
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
           AND resetPending = 1
-          AND pendingResetGeneration = :expectedGeneration
+          AND resetPendingGeneration = :expectedGeneration
         """
     )
     suspend fun clearResetPendingForDeleteForUser(
-        conversationID: String,
-        userDID: String,
-        expectedGeneration: Int,
-        updatedAt: java.util.Date = java.util.Date(),
-    ): Int
-
-    /**
-     * CAS used by the payload-free Rust clear callback. Retire exactly the
-     * generation currently persisted and project a restart-valid Active row;
-     * a stale callback must update nothing.
-     */
-    @Query(
-        """
-        UPDATE conversations
-        SET resetPending = 0,
-            pendingNewGroupId = NULL,
-            pendingResetGeneration = NULL,
-            pendingResetNotifiedAtMs = NULL,
-            orchestratorState = 'active',
-            needsRejoin = 0,
-            rejoinRequestedAt = NULL,
-            rejoinAttempts = 0,
-            unrecoverableLocal = 0,
-            isQuarantined = 0,
-            quarantineReasonTag = NULL,
-            quarantineSinceMs = NULL,
-            quarantineSuspectedDids = NULL,
-            updatedAt = :updatedAt
-        WHERE conversationID = :conversationID AND currentUserDID = :userDID
-          AND resetPending = 1
-          AND pendingResetGeneration = :expectedGeneration
-        """
-    )
-    suspend fun clearResetPendingForCallbackForUser(
         conversationID: String,
         userDID: String,
         expectedGeneration: Int,
@@ -611,7 +667,7 @@ interface ConversationDao {
      *  - a three-shape monotonic WHERE (`storage.rs:206`, "while rejecting
      *    stale generations"). Main had NO generation predicate at all, so a
      *    late-delivered older generation overwrote a newer committed reset AND
-     *    lowered `lastKnownResetGeneration`, re-arming the reconciler.
+     *    lowered `resetGeneration`, re-arming the reconciler.
      *
      * The three legal shapes, and nothing else:
      *  1. a clean row (no reset committed, no residue) whose durable
@@ -632,10 +688,10 @@ interface ConversationDao {
         UPDATE conversations
         SET resetPending = 1,
             orchestratorState = 'reset_pending',
-            pendingNewGroupId = :pendingNewGroupId,
-            pendingResetGeneration = :pendingResetGeneration,
+            resetPendingTargetGroupId = :resetPendingTargetGroupId,
+            resetPendingGeneration = :resetPendingGeneration,
             pendingResetNotifiedAtMs = :pendingResetNotifiedAtMs,
-            lastKnownResetGeneration = :pendingResetGeneration,
+            resetGeneration = :resetPendingGeneration,
             needsRejoin = 1,
             unrecoverableLocal = 0,
             isQuarantined = 0,
@@ -648,22 +704,22 @@ interface ConversationDao {
           AND (
               (
                   resetPending = 0
-                  AND pendingNewGroupId IS NULL
-                  AND pendingResetGeneration IS NULL
+                  AND resetPendingTargetGroupId IS NULL
+                  AND resetPendingGeneration IS NULL
                   AND pendingResetNotifiedAtMs IS NULL
-                  AND COALESCE(lastKnownResetGeneration, -1) < :pendingResetGeneration
+                  AND COALESCE(resetGeneration, -1) < :resetPendingGeneration
               )
               OR (
                   resetPending = 1
-                  AND pendingNewGroupId IS NOT NULL
-                  AND pendingResetGeneration IS NOT NULL
+                  AND resetPendingTargetGroupId IS NOT NULL
+                  AND resetPendingGeneration IS NOT NULL
                   AND pendingResetNotifiedAtMs IS NOT NULL
-                  AND pendingResetGeneration < :pendingResetGeneration
+                  AND resetPendingGeneration < :resetPendingGeneration
               )
               OR (
                   resetPending = 1
-                  AND pendingNewGroupId = :pendingNewGroupId
-                  AND pendingResetGeneration = :pendingResetGeneration
+                  AND resetPendingTargetGroupId = :resetPendingTargetGroupId
+                  AND resetPendingGeneration = :resetPendingGeneration
                   AND pendingResetNotifiedAtMs = :pendingResetNotifiedAtMs
               )
           )
@@ -672,8 +728,8 @@ interface ConversationDao {
     suspend fun setResetPendingForUser(
         conversationID: String,
         userDID: String,
-        pendingNewGroupId: String,
-        pendingResetGeneration: Int,
+        resetPendingTargetGroupId: String,
+        resetPendingGeneration: Int,
         pendingResetNotifiedAtMs: Long,
         updatedAt: java.util.Date = java.util.Date(),
     ): Int

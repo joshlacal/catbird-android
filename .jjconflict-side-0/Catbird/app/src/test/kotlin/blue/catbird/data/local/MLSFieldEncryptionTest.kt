@@ -108,17 +108,17 @@ class MLSFieldEncryptionTest {
         val dao = db.messageDao()
 
         // Healthy chain: last HMAC is the tail.
-        assertArrayEquals(bytes(0xCC.toByte()), dao.findLastHmac("c1"))
+        assertArrayEquals(bytes(0xCC.toByte()), dao.findLastHmac(USER_DID, "c1"))
 
         // Tombstoning the tail must NOT change findLastHmac — the chain is
         // contiguous and the encrypt path for the next message has to chain
         // off the actual last entry, not the last non-deleted one.
         dao.deleteMessage("m3")
-        assertArrayEquals(bytes(0xCC.toByte()), dao.findLastHmac("c1"))
+        assertArrayEquals(bytes(0xCC.toByte()), dao.findLastHmac(USER_DID, "c1"))
 
         // Empty conversation returns null.
         insertConversation("empty")
-        assertNull(dao.findLastHmac("empty"))
+        assertNull(dao.findLastHmac(USER_DID, "empty"))
     }
 
     @Test
@@ -202,4 +202,8 @@ class MLSFieldEncryptionTest {
     }
 
     private fun bytes(vararg values: Byte): ByteArray = values
+
+    private companion object {
+        const val USER_DID = "did:plc:alice"
+    }
 }

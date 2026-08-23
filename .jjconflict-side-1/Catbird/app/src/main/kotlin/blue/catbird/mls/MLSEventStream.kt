@@ -253,18 +253,29 @@ class MLSEventStream @Inject constructor(
         val updated = conversationDao.setResetPendingForUser(
             conversationID = conversationId,
             userDID = tenantDid,
-            pendingNewGroupId = newGroupIdHex,
-            pendingResetGeneration = generation,
+            resetPendingTargetGroupId = newGroupIdHex,
+            resetPendingGeneration = generation,
             pendingResetNotifiedAtMs = notifiedAtMs,
         )
         if (updated == 1) return
 
         val current = conversationDao.getConversationForUser(conversationId, tenantDid)
+        if (current != null && current.resetPending && current.resetPendingGeneration == generation &&
+            current.resetPendingTargetGroupId != newGroupIdHex
+        ) {
+            error("Conflicting reset payload for committed generation")
+        }
+        val targetBytes = newGroupIdHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        if (current != null && !current.resetPending && current.resetGeneration == generation &&
+            !current.groupId.contentEquals(targetBytes)
+        ) {
+            error("Conflicting reset target for completed generation")
+        }
         val settled = current != null && (
             (current.resetPending &&
-                current.pendingResetGeneration != null &&
-                current.pendingResetGeneration >= generation) ||
-                current.lastKnownResetGeneration >= generation
+                current.resetPendingGeneration != null &&
+                current.resetPendingGeneration >= generation) ||
+                current.resetGeneration >= generation
             )
         if (!settled) {
             error("reset authority changed during event persistence")

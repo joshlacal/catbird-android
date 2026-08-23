@@ -22,6 +22,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Test
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -101,8 +102,8 @@ class MLSPlatformLayerResetPersistenceTest {
             conversationDao.setResetPendingForUser(
                 conversationID = "convo-1",
                 userDID = "did:plc:test",
-                pendingNewGroupId = newGroupIdHex,
-                pendingResetGeneration = 14,
+                resetPendingTargetGroupId = newGroupIdHex,
+                resetPendingGeneration = 14,
                 pendingResetNotifiedAtMs = 1234L,
                 updatedAt = any<Date>(),
             )
@@ -110,7 +111,7 @@ class MLSPlatformLayerResetPersistenceTest {
     }
 
     @Test
-    fun `clearResetPending callback durably retires tuple for restart`() = runTest {
+    fun `payload-free clearResetPending callback refuses to retire reset authority`() = runTest {
         val conversationDao = mockk<ConversationDao>(relaxUnitFun = true)
         val pending = ConversationEntity(
             conversationID = "convo-1",
@@ -120,27 +121,21 @@ class MLSPlatformLayerResetPersistenceTest {
             createdAt = Date(100L),
             updatedAt = Date(100L),
             resetPending = true,
-            pendingNewGroupId = "cafebabe".repeat(8),
-            pendingResetGeneration = 14,
+            resetPendingTargetGroupId = "cafebabe".repeat(8),
+            resetPendingGeneration = 14,
             pendingResetNotifiedAtMs = 1234L,
         )
         coEvery { conversationDao.getConversationForUser("convo-1", "did:plc:test") } returns pending
-        coEvery {
-            conversationDao.clearResetPendingForCallbackForUser(any(), any(), any(), any())
-        } returns 1
         val layer = mkLayer(conversationDao)
 
-        withContext(Dispatchers.Default) {
-            layer.clearResetPending("convo-1")
-        }
-
-        coVerify {
-            conversationDao.clearResetPendingForCallbackForUser(
-                conversationID = "convo-1",
-                userDID = "did:plc:test",
-                expectedGeneration = 14,
-                updatedAt = any<Date>(),
-            )
+        val failure = runCatching {
+            withContext(Dispatchers.Default) {
+                layer.clearResetPending("convo-1")
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is OrchestratorBridgeException.Storage)
+        coVerify(exactly = 0) {
+            conversationDao.completeResetPendingForUser(any(), any(), any(), any(), any(), any(), any())
         }
     }
 }

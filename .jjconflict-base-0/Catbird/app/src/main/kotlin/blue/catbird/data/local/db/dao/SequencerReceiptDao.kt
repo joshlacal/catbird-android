@@ -19,14 +19,31 @@ import blue.catbird.data.local.db.entity.SequencerReceiptEntity
 interface SequencerReceiptDao {
 
     /**
-     * Upsert a receipt. Conflict on the composite PK
-     * `(tenantKey, convoId, epoch, sequencerTerm, commitHash)` REPLACEs, so re-storing an identical
-     * receipt is idempotent while a different commit hash at the same
-     * `(convoId, epoch)` is retained as a distinct row (the equivocation
-     * signal).
+     * Authenticated receipt rows are immutable. Callers must treat `-1` as a
+     * possible idempotent replay, load the exact composite key, and verify the
+     * signed content byte-for-byte before accepting it.
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(receipt: SequencerReceiptEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(receipt: SequencerReceiptEntity): Long
+
+    @Query(
+        """
+        SELECT * FROM sequencer_receipts
+        WHERE tenantKey = :tenantKey
+          AND convoId = :convoId
+          AND epoch = :epoch
+          AND sequencerTerm = :sequencerTerm
+          AND commitHash = :commitHash
+        LIMIT 1
+        """,
+    )
+    suspend fun getExact(
+        tenantKey: String,
+        convoId: String,
+        epoch: Int,
+        sequencerTerm: Long,
+        commitHash: ByteArray,
+    ): SequencerReceiptEntity?
 
     /**
      * All receipts for a conversation, optionally filtered to `epoch >=

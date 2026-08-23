@@ -19,6 +19,9 @@ interface EpochKeyDao {
     @Query("SELECT * FROM epoch_keys WHERE conversationID = :conversationID ORDER BY epoch DESC")
     fun getEpochKeys(conversationID: String): Flow<List<EpochKeyEntity>>
 
+    @Query("SELECT * FROM epoch_keys WHERE conversationID = :conversationID ORDER BY epoch DESC")
+    suspend fun getEpochKeysList(conversationID: String): List<EpochKeyEntity>
+
     /**
      * Get all active epoch keys for a conversation
      */
@@ -78,6 +81,22 @@ interface EpochKeyDao {
      */
     @Query("DELETE FROM epoch_keys WHERE epochKeyID = :epochKeyID")
     suspend fun deleteEpochKeyById(epochKeyID: String)
+
+    @Query(
+        """
+        UPDATE epoch_keys
+        SET conversationID = :canonicalConversationID
+        WHERE epochKeyID = :epochKeyID
+          AND conversationID = :expectedConversationID
+          AND currentUserDID = :ownerUserDID
+        """,
+    )
+    suspend fun moveEpochKeyToCanonical(
+        epochKeyID: String,
+        expectedConversationID: String,
+        ownerUserDID: String,
+        canonicalConversationID: String,
+    ): Int
 
     /**
      * Mark epoch key as inactive

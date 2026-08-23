@@ -55,6 +55,7 @@ class MLSMessageCursorTransactionTest {
         try {
             db.messageDao().insertMessagesAndUpdateLastSyncedSeq(
                 messages = listOf(message()),
+                ownerUserDID = conversation.currentUserDID,
                 conversationID = conversation.conversationID,
                 lastSyncedSeq = 42L,
                 updatedAt = Date(1_000L),

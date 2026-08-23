@@ -47,8 +47,8 @@ class MLSRecoveryStatePersistenceTest {
         db.conversationDao().setResetPendingForUser(
             conversationID = "convo-1",
             userDID = "did:plc:test",
-            pendingNewGroupId = "deadbeef".repeat(8),
-            pendingResetGeneration = 7,
+            resetPendingTargetGroupId = "deadbeef".repeat(8),
+            resetPendingGeneration = 7,
             pendingResetNotifiedAtMs = 300L,
             updatedAt = Date(300L),
         )
@@ -61,10 +61,10 @@ class MLSRecoveryStatePersistenceTest {
         assertTrue(restored.needsRejoin)
         assertFalse(restored.unrecoverableLocal)
         assertTrue(restored.resetPending)
-        assertEquals("deadbeef".repeat(8), restored.pendingNewGroupId)
-        assertEquals(7, restored.pendingResetGeneration)
+        assertEquals("deadbeef".repeat(8), restored.resetPendingTargetGroupId)
+        assertEquals(7, restored.resetPendingGeneration)
         assertEquals(300L, restored.pendingResetNotifiedAtMs)
-        assertEquals(7, restored.lastKnownResetGeneration)
+        assertEquals(7, restored.resetGeneration)
     }
 
     @Test
@@ -79,8 +79,8 @@ class MLSRecoveryStatePersistenceTest {
                 resetPending = true,
                 unrecoverableLocal = true,
                 rejoinAttempts = 3,
-                pendingNewGroupId = "cafebabe".repeat(8),
-                pendingResetGeneration = 4,
+                resetPendingTargetGroupId = "cafebabe".repeat(8),
+                resetPendingGeneration = 4,
             ),
         )
 
@@ -99,8 +99,8 @@ class MLSRecoveryStatePersistenceTest {
         assertFalse(restored.needsRejoin)
         assertFalse(restored.unrecoverableLocal)
         assertFalse(restored.resetPending)
-        assertEquals(null, restored.pendingNewGroupId)
-        assertEquals(null, restored.pendingResetGeneration)
+        assertEquals(null, restored.resetPendingTargetGroupId)
+        assertEquals(null, restored.resetPendingGeneration)
         assertEquals(0, restored.rejoinAttempts)
         assertEquals(21L, restored.epoch)
     }
@@ -111,8 +111,8 @@ class MLSRecoveryStatePersistenceTest {
             conversation(
                 needsRejoin = true,
                 resetPending = true,
-                pendingNewGroupId = "cafebabe".repeat(8),
-                pendingResetGeneration = 4,
+                resetPendingTargetGroupId = "cafebabe".repeat(8),
+                resetPendingGeneration = 4,
             ),
         )
         val dao = db.conversationDao()
@@ -146,7 +146,7 @@ class MLSRecoveryStatePersistenceTest {
 
         val row = dao.getConversation("convo-1")!!
         assertTrue(row.resetPending)
-        assertEquals("cafebabe".repeat(8), row.pendingNewGroupId)
+        assertEquals("cafebabe".repeat(8), row.resetPendingTargetGroupId)
     }
 
     // ── Graft item 2: the sync writer must not project the successor group ──
@@ -166,8 +166,8 @@ class MLSRecoveryStatePersistenceTest {
             dao.setResetPendingForUser(
                 conversationID = "convo-1",
                 userDID = "did:plc:test",
-                pendingNewGroupId = "09".repeat(32),
-                pendingResetGeneration = 4,
+                resetPendingTargetGroupId = "09".repeat(32),
+                resetPendingGeneration = 4,
                 pendingResetNotifiedAtMs = 999L,
                 updatedAt = Date(100L),
             ),
@@ -264,8 +264,8 @@ class MLSRecoveryStatePersistenceTest {
         dao.setResetPendingForUser(
             conversationID = "convo-1",
             userDID = "did:plc:test",
-            pendingNewGroupId = "09".repeat(32),
-            pendingResetGeneration = 7,
+            resetPendingTargetGroupId = "09".repeat(32),
+            resetPendingGeneration = 7,
             pendingResetNotifiedAtMs = 111L,
             updatedAt = Date(200L),
         )
@@ -370,8 +370,8 @@ class MLSRecoveryStatePersistenceTest {
             conversation(
                 needsRejoin = true,
                 resetPending = true,
-                pendingNewGroupId = "cafebabe".repeat(8),
-                pendingResetGeneration = 4,
+                resetPendingTargetGroupId = "cafebabe".repeat(8),
+                resetPendingGeneration = 4,
             ),
         )
         assertEquals("base-schema default", 0L, dao.getConversation("convo-1")!!.joinEpoch)
@@ -425,8 +425,8 @@ class MLSRecoveryStatePersistenceTest {
         resetPending: Boolean = false,
         unrecoverableLocal: Boolean = false,
         rejoinAttempts: Int = 0,
-        pendingNewGroupId: String? = null,
-        pendingResetGeneration: Int? = null,
+        resetPendingTargetGroupId: String? = null,
+        resetPendingGeneration: Int? = null,
     ): ConversationEntity =
         ConversationEntity(
             conversationID = "convo-1",
@@ -439,7 +439,7 @@ class MLSRecoveryStatePersistenceTest {
             resetPending = resetPending,
             unrecoverableLocal = unrecoverableLocal,
             rejoinAttempts = rejoinAttempts,
-            pendingNewGroupId = pendingNewGroupId,
-            pendingResetGeneration = pendingResetGeneration,
+            resetPendingTargetGroupId = resetPendingTargetGroupId,
+            resetPendingGeneration = resetPendingGeneration,
         )
 }
