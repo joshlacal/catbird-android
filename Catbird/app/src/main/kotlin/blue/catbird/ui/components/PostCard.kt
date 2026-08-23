@@ -949,47 +949,19 @@ private fun ExternalEmbed(
 }
 
 /**
- * Video embed: thumbnail with a centered play badge. Playback is not wired yet
- * (Media3 integration is a follow-up — QA-2 note); the badge is presentational
- * and navigates nowhere.
+ * Video embed: Media3 ExoPlayer player with playback controls and thumbnail preview.
  */
 @Composable
 private fun VideoEmbed(
     video: FeedEmbed.Video,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(shape)
-            .background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!video.thumbnail.isNullOrBlank()) {
-            AsyncImage(
-                model = video.thumbnail,
-                contentDescription = video.alt?.ifBlank { null },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Color.Black.copy(alpha = 0.55f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.PlayArrow,
-                contentDescription = "Play video",
-                tint = Color.White,
-                modifier = Modifier.size(32.dp),
-            )
-        }
-    }
+    CatbirdVideoPlayer(
+        mediaUri = video.playlist,
+        thumbnailUrl = video.thumbnail,
+        contentDescription = video.alt,
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 /** Extracts a display domain (host without leading www.) from a URL. */

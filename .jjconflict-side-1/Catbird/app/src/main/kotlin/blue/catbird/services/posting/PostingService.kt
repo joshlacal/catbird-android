@@ -6,6 +6,7 @@ import android.net.Uri
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.FacetFeature
+import blue.catbird.domain.model.PostVideo
 import blue.catbird.domain.model.PostImage
 import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.petrel.client.ATProtoClient
@@ -18,6 +19,7 @@ import blue.catbird.petrel.core.types.NSID
 import blue.catbird.petrel.generated.*
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -54,11 +56,13 @@ class PostingService @Inject constructor(
   suspend fun createPost(
     draft: DraftPost,
     facets: List<RichTextFacet> = emptyList(),
-  ): Result<String> = createPostInternal(draft, facets).map { it.uri.toString() }
+    onProgress: ((Float) -> Unit)? = null,
+  ): Result<String> = createPostInternal(draft, facets, onProgress).map { it.uri.toString() }
 
   internal suspend fun createPostInternal(
     draft: DraftPost,
     facets: List<RichTextFacet> = emptyList(),
+    onProgress: ((Float) -> Unit)? = null,
   ): Result<ComAtprotoRepoCreateRecordOutput> = runCatching {
     val session = sessionManager.getSession()
       ?: throw IllegalStateException("Not authenticated")
@@ -69,13 +73,16 @@ class PostingService @Inject constructor(
       facetDetector.detectFacets(draft.text)
     }
 
-    // Upload images and get blob refs
-    val imageBlobs = draft.images.map { image ->
-      uploadImage(image)
+    // Upload video if present, otherwise images
+    val videoBlob = draft.video?.let { uploadVideo(it, onProgress) }
+    val imageBlobs = if (draft.video == null) {
+      draft.images.map { image -> uploadImage(image) }
+    } else {
+      emptyList()
     }
 
     // Build the post record
-    val post = buildPostRecord(draft, resolvedFacets, imageBlobs)
+    val post = buildPostRecord(draft, resolvedFacets, imageBlobs, videoBlob)
 
     // Serialize to JsonElement with $type field
     val recordJson = json.encodeToJsonElement(post)
@@ -197,6 +204,7 @@ class PostingService @Inject constructor(
     draft: DraftPost,
     facets: List<RichTextFacet>,
     imageBlobs: List<Blob>,
+    videoBlob: Blob? = null,
   ): AppBskyFeedPost {
     // Build reply ref
     val replyRef = draft.replyTo?.let { reply ->
@@ -212,8 +220,8 @@ class PostingService @Inject constructor(
       )
     }
 
-    // Build embed (images or quote or both)
-    val embed = buildEmbed(draft, imageBlobs)
+    // Build embed (images, video, quote, or record with media)
+    val embed = buildEmbed(draft, imageBlobs, videoBlob)
 
     // Build facets for the AT Protocol format
     val atFacets = facets.map { facet ->
@@ -267,13 +275,36 @@ class PostingService @Inject constructor(
   private fun buildEmbed(
     draft: DraftPost,
     imageBlobs: List<Blob>,
+    videoBlob: Blob? = null,
   ): AppBskyFeedPostEmbedUnion? {
     val hasImages = imageBlobs.isNotEmpty()
+    val hasVideo = videoBlob != null && draft.video != null
     val hasQuote = draft.quoteTo != null
 
     return when {
+      hasVideo && hasQuote -> {
+        // Record with video embed
+        AppBskyFeedPostEmbedUnion.RecordWithMedia(
+          AppBskyEmbedRecordWithMedia(
+            record = AppBskyEmbedRecord(
+              record = ComAtprotoRepoStrongRef(
+                uri = blue.catbird.petrel.core.types.ATProtocolURI(draft.quoteTo!!.uri),
+                cid = CID(draft.quoteTo!!.cid),
+              )
+            ),
+            media = AppBskyEmbedRecordWithMediaMediaUnion.Video(
+              buildVideoEmbed(draft.video!!, videoBlob)
+            ),
+          )
+        )
+      }
+      hasVideo -> {
+        AppBskyFeedPostEmbedUnion.Video(
+          buildVideoEmbed(draft.video!!, videoBlob)
+        )
+      }
       hasImages && hasQuote -> {
-        // Record with media embed
+        // Record with image embed
         AppBskyFeedPostEmbedUnion.RecordWithMedia(
           AppBskyEmbedRecordWithMedia(
             record = AppBskyEmbedRecord(
@@ -307,6 +338,22 @@ class PostingService @Inject constructor(
     }
   }
 
+  private fun buildVideoEmbed(
+    video: PostVideo,
+    blob: Blob,
+  ): AppBskyEmbedVideo {
+    val aspectRatio = if (video.width > 0 && video.height > 0) {
+      AppBskyEmbedDefsAspectRatio(width = video.width, height = video.height)
+    } else {
+      null
+    }
+    return AppBskyEmbedVideo(
+      video = blob,
+      alt = video.altText.ifBlank { null },
+      aspectRatio = aspectRatio,
+    )
+  }
+
   private fun buildImageEmbed(
     draft: DraftPost,
     imageBlobs: List<Blob>,
@@ -321,6 +368,85 @@ class PostingService @Inject constructor(
       )
     }
     return AppBskyEmbedImages(images = images)
+  }
+
+  /**
+   * Upload a video and poll its processing job until completion, returning the resulting Blob reference.
+   */
+  suspend fun uploadVideo(
+    video: PostVideo,
+    onProgress: ((Float) -> Unit)? = null,
+  ): Blob = withContext(Dispatchers.IO) {
+    // 1. Query upload limits
+    val limitsResponse = atProtoClient.app.bsky.video.getUploadLimits()
+    val limits = limitsResponse.data
+    if (limits != null && !limits.canUpload) {
+      throw Exception("Video upload not allowed: ${limits.message ?: limits.error ?: "Upload limit reached"}")
+    }
+
+    // 2. Read video bytes from URI
+    val videoBytes = readVideoBytes(video.uri)
+      ?: throw Exception("Failed to read video: ${video.uri}")
+
+    if (videoBytes.size > DraftPost.MAX_VIDEO_SIZE_BYTES) {
+      throw Exception("Video size exceeds 100MB limit (${videoBytes.size} bytes)")
+    }
+
+    onProgress?.invoke(0.1f)
+
+    // 3. Upload video
+    val uploadResponse = atProtoClient.app.bsky.video.uploadVideo(
+      AppBskyVideoUploadVideoInput(data = videoBytes)
+    )
+
+    val uploadOutput = uploadResponse.data
+      ?: throw Exception("Failed to upload video: HTTP ${uploadResponse.responseCode} ${uploadResponse.errorBody ?: ""}")
+
+    var jobStatus = uploadOutput.jobStatus
+    val jobId = jobStatus.jobId
+
+    onProgress?.invoke(0.3f)
+
+    // 4. Poll getJobStatus until completed or failed
+    var attempts = 0
+    val maxAttempts = 60
+    while (jobStatus.state != "completed" && jobStatus.state != "failed" && attempts < maxAttempts) {
+      delay(1000)
+      attempts++
+
+      val statusResponse = atProtoClient.app.bsky.video.getJobStatus(
+        AppBskyVideoGetJobStatusParameters(jobId = jobId)
+      )
+
+      val statusOutput = statusResponse.data
+        ?: throw Exception("Failed to check video job status: HTTP ${statusResponse.responseCode}")
+
+      jobStatus = statusOutput.jobStatus
+      val jobProgress = jobStatus.progress ?: ((attempts.toFloat() / maxAttempts) * 100).toInt()
+      val calculatedProgress = 0.3f + 0.7f * (jobProgress.toFloat() / 100f).coerceIn(0f, 1f)
+      onProgress?.invoke(calculatedProgress)
+    }
+
+    if (jobStatus.state == "failed") {
+      throw Exception("Video processing failed: ${jobStatus.error ?: jobStatus.message ?: "Unknown processing error"}")
+    }
+
+    if (jobStatus.state != "completed") {
+      throw Exception("Video processing timed out for job $jobId")
+    }
+
+    onProgress?.invoke(1.0f)
+
+    jobStatus.blob ?: throw Exception("Video processing completed but no blob returned")
+  }
+
+  private suspend fun readVideoBytes(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+    try {
+      context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    } catch (e: Exception) {
+      Timber.e(e, "Failed to read video bytes from $uri")
+      null
+    }
   }
 
   /**

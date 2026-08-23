@@ -9,6 +9,7 @@ import android.net.Uri
 data class DraftPost(
   val text: String = "",
   val images: List<PostImage> = emptyList(),
+  val video: PostVideo? = null,
   val replyTo: ReplyRef? = null,
   val quoteTo: QuoteRef? = null,
   val languages: List<String> = emptyList(),
@@ -16,18 +17,41 @@ data class DraftPost(
   val threadgate: List<String>? = null,
 ) {
   val isEmpty: Boolean
-    get() = text.isBlank() && images.isEmpty()
+    get() = text.isBlank() && images.isEmpty() && video == null
 
   val hasImages: Boolean
     get() = images.isNotEmpty()
 
+  val hasVideo: Boolean
+    get() = video != null
+
   val canAddImage: Boolean
-    get() = images.size < MAX_IMAGES
+    get() = images.size < MAX_IMAGES && video == null
+
+  val canAddVideo: Boolean
+    get() = images.isEmpty() && video == null
 
   companion object {
     const val MAX_IMAGES = 4
     const val MAX_TEXT_GRAPHEMES = 300
+    const val MAX_VIDEO_DURATION_MS = 60_000L
+    const val MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024L
   }
+}
+
+/**
+ * Video picked from gallery, pending upload.
+ */
+data class PostVideo(
+  val uri: Uri,
+  val durationMs: Long,
+  val width: Int,
+  val height: Int,
+  val altText: String = "",
+  val thumbnailUri: Uri? = null,
+  val sizeBytes: Long = 0L,
+) {
+  val hasAltText: Boolean get() = altText.isNotBlank()
 }
 
 /**
