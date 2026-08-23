@@ -196,7 +196,7 @@ fun NotificationsScreen(
                     }
 
                     if (uiState.isLoadingMore) {
-                        item {
+                        item(key = "loading_more", contentType = "loading") {
                             Box(
                                 Modifier
                                     .fillMaxWidth()
@@ -255,12 +255,14 @@ private fun NotificationRow(
             Spacer(Modifier.height(6.dp))
 
             // "Alice liked your post" or "Alice, Bob, and 3 others liked your post"
-            val actionText = buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                    append(buildAuthorText(group))
+            val actionText = remember(group) {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                        append(buildAuthorText(group))
+                    }
+                    append(" ")
+                    append(reasonText(group.reason))
                 }
-                append(" ")
-                append(reasonText(group.reason))
             }
             Text(
                 actionText,
@@ -270,8 +272,11 @@ private fun NotificationRow(
             )
 
             // Relative timestamp
+            val relativeTime = remember(group.indexedAt) {
+                formatRelativeTime(group.indexedAt)
+            }
             Text(
-                formatRelativeTime(group.indexedAt),
+                relativeTime,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),

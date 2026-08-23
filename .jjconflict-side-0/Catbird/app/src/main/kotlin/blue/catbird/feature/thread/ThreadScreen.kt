@@ -177,20 +177,30 @@ fun ThreadScreen(
                         val showLineAbove = index > 0
 
                         if (item.post != null) {
+                            val handlePostClick = remember(item.uri) { { onPostClick(item.uri) } }
+                            val handleAuthorClick = remember(item.post.author.did) { { onAuthorClick(item.post.author.did.toString()) } }
+                            val handleReplyClick = remember(item.uri) { { onReplyToPost(item.uri) } }
+                            val handleLikeClick = remember(item.post.uri) { { viewModel.toggleLike(item.post) } }
+                            val handleRepostClick = remember(item.post.uri) { { viewModel.toggleRepost(item.post) } }
+                            val handleQuoteClick = remember(item.uri) { { onQuotePost(item.uri) } }
+                            val handleBookmarkClick = remember(item.post.uri) { { viewModel.toggleBookmark(item.post) } }
+                            val handleReportClick = remember(item.post.uri, item.post.cid) { { reportingPost = item.post.uri.value to item.post.cid.value } }
+                            val handleMuteAuthorClick = remember(item.post.author.did) { { viewModel.muteAuthor(item.post.author.did.toString()) } }
+                            val handleBlockAuthorClick = remember(item.post.author.did) { { viewModel.blockAuthor(item.post.author.did.toString()) } }
                             ParentPostItem(
                                 post = item.post,
                                 showLineAbove = showLineAbove,
                                 showLineBelow = showLineBelow,
-                                onPostClick = { onPostClick(item.uri) },
-                                onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
-                                onReplyClick = { onReplyToPost(item.uri) },
-                                onLikeClick = { viewModel.toggleLike(item.post) },
-                                onRepostClick = { viewModel.toggleRepost(item.post) },
-                                onQuoteClick = { onQuotePost(item.uri) },
-                                onBookmarkClick = { viewModel.toggleBookmark(item.post) },
-                                onReportClick = { reportingPost = item.post.uri.value to item.post.cid.value },
-                                onMuteAuthorClick = { viewModel.muteAuthor(item.post.author.did.toString()) },
-                                onBlockAuthorClick = { viewModel.blockAuthor(item.post.author.did.toString()) },
+                                onPostClick = handlePostClick,
+                                onAuthorClick = handleAuthorClick,
+                                onReplyClick = handleReplyClick,
+                                onLikeClick = handleLikeClick,
+                                onRepostClick = handleRepostClick,
+                                onQuoteClick = handleQuoteClick,
+                                onBookmarkClick = handleBookmarkClick,
+                                onReportClick = handleReportClick,
+                                onMuteAuthorClick = handleMuteAuthorClick,
+                                onBlockAuthorClick = handleBlockAuthorClick,
                             )
                         } else {
                             UnavailablePostItem(item)
@@ -199,21 +209,30 @@ fun ThreadScreen(
 
                     // === Root post ===
                     uiState.root?.let { root ->
-                        item(key = root.uri) {
+                        item(key = root.uri, contentType = "root") {
                             val hasParents = parents.isNotEmpty()
                             if (root.post != null) {
+                                val handleAuthorClick = remember(root.post.author.did) { { onAuthorClick(root.post.author.did.toString()) } }
+                                val handleReplyClick = remember(root.uri) { { onReplyToPost(root.uri) } }
+                                val handleLikeClick = remember(root.post.uri) { { viewModel.toggleLike(root.post) } }
+                                val handleRepostClick = remember(root.post.uri) { { viewModel.toggleRepost(root.post) } }
+                                val handleQuoteClick = remember(root.uri) { { onQuotePost(root.uri) } }
+                                val handleBookmarkClick = remember(root.post.uri) { { viewModel.toggleBookmark(root.post) } }
+                                val handleReportClick = remember(root.post.uri, root.post.cid) { { reportingPost = root.post.uri.value to root.post.cid.value } }
+                                val handleMuteAuthorClick = remember(root.post.author.did) { { viewModel.muteAuthor(root.post.author.did.toString()) } }
+                                val handleBlockAuthorClick = remember(root.post.author.did) { { viewModel.blockAuthor(root.post.author.did.toString()) } }
                                 RootPostItem(
                                     post = root.post,
                                     showLineAbove = hasParents,
-                                    onAuthorClick = { onAuthorClick(root.post.author.did.toString()) },
-                                    onReplyClick = { onReplyToPost(root.uri) },
-                                    onLikeClick = { viewModel.toggleLike(root.post) },
-                                    onRepostClick = { viewModel.toggleRepost(root.post) },
-                                    onQuoteClick = { onQuotePost(root.uri) },
-                                    onBookmarkClick = { viewModel.toggleBookmark(root.post) },
-                                    onReportClick = { reportingPost = root.post.uri.value to root.post.cid.value },
-                                    onMuteAuthorClick = { viewModel.muteAuthor(root.post.author.did.toString()) },
-                                    onBlockAuthorClick = { viewModel.blockAuthor(root.post.author.did.toString()) },
+                                    onAuthorClick = handleAuthorClick,
+                                    onReplyClick = handleReplyClick,
+                                    onLikeClick = handleLikeClick,
+                                    onRepostClick = handleRepostClick,
+                                    onQuoteClick = handleQuoteClick,
+                                    onBookmarkClick = handleBookmarkClick,
+                                    onReportClick = handleReportClick,
+                                    onMuteAuthorClick = handleMuteAuthorClick,
+                                    onBlockAuthorClick = handleBlockAuthorClick,
                                 )
                             } else {
                                 UnavailablePostItem(root)
@@ -230,25 +249,31 @@ fun ThreadScreen(
                         contentType = { "reply" },
                     ) { sliceIndex ->
                         val slice = slices[sliceIndex]
+                        val handleLikeClick = remember { { post: AppBskyFeedDefsPostView -> viewModel.toggleLike(post) } }
+                        val handleRepostClick = remember { { post: AppBskyFeedDefsPostView -> viewModel.toggleRepost(post) } }
+                        val handleBookmarkClick = remember { { post: AppBskyFeedDefsPostView -> viewModel.toggleBookmark(post) } }
+                        val handleReportClick = remember { { post: AppBskyFeedDefsPostView -> reportingPost = post.uri.value to post.cid.value } }
+                        val handleMuteAuthorClick = remember { { did: String -> viewModel.muteAuthor(did) } }
+                        val handleBlockAuthorClick = remember { { did: String -> viewModel.blockAuthor(did) } }
                         ReplySliceItem(
                             slice = slice,
                             onPostClick = onPostClick,
                             onAuthorClick = onAuthorClick,
                             onReplyClick = onReplyToPost,
-                            onLikeClick = { viewModel.toggleLike(it) },
-                            onRepostClick = { viewModel.toggleRepost(it) },
+                            onLikeClick = handleLikeClick,
+                            onRepostClick = handleRepostClick,
                             onQuoteClick = onQuotePost,
-                            onBookmarkClick = { viewModel.toggleBookmark(it) },
-                            onReportClick = { reportingPost = it.uri.value to it.cid.value },
-                            onMuteAuthorClick = { viewModel.muteAuthor(it) },
-                            onBlockAuthorClick = { viewModel.blockAuthor(it) },
+                            onBookmarkClick = handleBookmarkClick,
+                            onReportClick = handleReportClick,
+                            onMuteAuthorClick = handleMuteAuthorClick,
+                            onBlockAuthorClick = handleBlockAuthorClick,
                         )
                         HorizontalDivider()
                     }
 
                     // "Show more replies" button
                     if (uiState.hasOtherReplies) {
-                        item {
+                        item(key = "show_more_replies", contentType = "action") {
                             TextButton(
                                 onClick = viewModel::loadOtherReplies,
                                 modifier = Modifier
@@ -486,7 +511,7 @@ private fun RootPostItem(
             )
 
             // Full timestamp
-            val timestamp = formatRootTimestamp(post)
+            val timestamp = remember(post.record) { formatRootTimestamp(post) }
             if (timestamp != null) {
                 Text(
                     text = timestamp,

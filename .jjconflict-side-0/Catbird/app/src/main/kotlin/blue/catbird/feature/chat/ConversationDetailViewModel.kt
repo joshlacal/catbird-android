@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -424,10 +425,10 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
-    suspend fun loadImageBytes(embed: MLSImageEmbedData): ByteArray {
+    suspend fun loadImageBytes(embed: MLSImageEmbedData): ByteArray = withContext(ioDispatcher) {
         val keyBytes = MLSBlobCrypto.base64Decode(embed.key)
         val ivBytes = MLSBlobCrypto.base64Decode(embed.iv)
-        return mlsImageCache.getImageBytes(embed.blobId, keyBytes, ivBytes, embed.sha256)
+        mlsImageCache.getImageBytes(embed.blobId, keyBytes, ivBytes, embed.sha256)
     }
 
     /**
