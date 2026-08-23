@@ -48,6 +48,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.profile.AccountSheet
 import blue.catbird.feature.profile.AccountSheetRow
 import blue.catbird.navigation.Routes
@@ -84,6 +86,7 @@ fun FeedScreen(
     val scope = rememberCoroutineScope()
     var showAccountSheet by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
+    var reportingPost by remember { mutableStateOf<Pair<String, String>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val isComposeFabExpanded by remember {
         derivedStateOf {
@@ -276,6 +279,7 @@ fun FeedScreen(
                                 post.cid,
                                 post.likeUri,
                                 post.repostUri,
+                                post.isBookmarked,
                             ) {
                                 PostCardData(
                                     authorName = post.author.displayName ?: post.author.handle,
@@ -292,6 +296,7 @@ fun FeedScreen(
                                     cid = post.cid,
                                     likeUri = post.likeUri,
                                     repostUri = post.repostUri,
+                                    isBookmarked = post.isBookmarked,
                                 )
                             }
                             // Stable lambdas — keyed by the identifiers the lambda closes over,
@@ -305,6 +310,10 @@ fun FeedScreen(
                             val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post.uri) } }
                             val handleReply = remember(post.uri) { { onReplyToPost(post.uri) } }
                             val handleQuote = remember(post.uri) { { onQuotePost(post.uri) } }
+                            val handleBookmark = remember(post.uri) { { viewModel.toggleBookmark(post.uri) } }
+                            val handleReport = remember(post.uri, post.cid) { { reportingPost = post.uri to post.cid } }
+                            val handleMute = remember(post.author.did) { { viewModel.muteAuthor(post.author.did) } }
+                            val handleBlock = remember(post.author.did) { { viewModel.blockAuthor(post.author.did) } }
                             ThreadSliceCard(
                                 post = post,
                                 cardData = cardData,
@@ -314,6 +323,11 @@ fun FeedScreen(
                                 onRepostClick = handleRepost,
                                 onReplyClick = handleReply,
                                 onQuoteClick = handleQuote,
+                                onBookmarkClick = handleBookmark,
+                                onReportClick = handleReport,
+                                onMuteAuthorClick = handleMute,
+                                onBlockAuthorClick = handleBlock,
+                                isBookmarked = post.isBookmarked,
                                 onContextPostClick = onPostClick,
                                 onViewFullThread = onPostClick,
                                 onQuotePostClick = onPostClick,
@@ -366,6 +380,13 @@ fun FeedScreen(
                     AccountSheetRow.Bookmarks -> onNavigateToRoute(Routes.BOOKMARKS)
                 }
             },
+        )
+    }
+
+    reportingPost?.let { (uri, cid) ->
+        ReportSheet(
+            subject = ReportSubject.Post(uri, cid),
+            onDismiss = { reportingPost = null }
         )
     }
 }
