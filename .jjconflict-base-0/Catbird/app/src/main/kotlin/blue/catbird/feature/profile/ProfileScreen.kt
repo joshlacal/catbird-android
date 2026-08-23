@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.components.ThreadSliceCard
@@ -81,6 +83,7 @@ fun ProfileScreen(
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showReportSheet by remember { mutableStateOf(false) }
 
     if (uiState.isLoading && uiState.profile == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -274,6 +277,7 @@ fun ProfileScreen(
                                 isBlocked = profile.isBlocked,
                                 onMuteClick = viewModel::toggleMute,
                                 onBlockClick = viewModel::toggleBlock,
+                                onReportClick = { showReportSheet = true },
                             )
                         }
                     }
@@ -423,6 +427,13 @@ fun ProfileScreen(
             }
         }
     }
+
+    if (showReportSheet) {
+        ReportSheet(
+            subject = ReportSubject.Account(profile.did),
+            onDismiss = { showReportSheet = false }
+        )
+    }
 }
 }
 
@@ -432,6 +443,7 @@ private fun OverflowMenu(
     isBlocked: Boolean,
     onMuteClick: () -> Unit,
     onBlockClick: () -> Unit,
+    onReportClick: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -463,7 +475,10 @@ private fun OverflowMenu(
             )
             DropdownMenuItem(
                 text = { Text("Report") },
-                onClick = { expanded = false },
+                onClick = {
+                    expanded = false
+                    onReportClick()
+                },
             )
         }
     }

@@ -1,5 +1,6 @@
 package blue.catbird.feature.home
 
+import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
@@ -71,8 +72,9 @@ class FeedFilterTest {
       every { observeFeedHideReposts() } returns flowOf(hideReposts)
       every { observeFeedHideQuotePosts() } returns flowOf(hideQuotePosts)
     }
+    val bookmarkRepository: BookmarkRepository = mockk(relaxed = true)
     return FeedViewModel(
-      fakeRepository, profileRepository, atProtoClient, postInteractionService, settings,
+      fakeRepository, profileRepository, atProtoClient, postInteractionService, settings, bookmarkRepository,
     )
   }
 
