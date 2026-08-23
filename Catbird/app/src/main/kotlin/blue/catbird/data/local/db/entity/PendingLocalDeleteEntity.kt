@@ -1,7 +1,6 @@
 package blue.catbird.data.local.db.entity
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 
 /**
  * Persisted intent row for an in-progress `force_delete_local`
@@ -13,9 +12,14 @@ import androidx.room.PrimaryKey
  *
  * Mirrors the Rust `PendingLocalDelete` / FFI `FfiPendingLocalDelete` shape.
  */
-@Entity(tableName = "pending_local_deletes")
+@Entity(
+    tableName = "pending_local_deletes",
+    primaryKeys = ["ownerUserDID", "conversationId"],
+)
 data class PendingLocalDeleteEntity(
-    @PrimaryKey val conversationId: String,
+    /** Authenticated account that owns this delete intent. */
+    val ownerUserDID: String,
+    val conversationId: String,
     /** Hex group id bound to the conversation when the delete started. */
     val groupIdHex: String? = null,
     /** When the delete intent was recorded (epoch ms); diagnostics only. */
