@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.DropdownMenu
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import blue.catbird.ui.icons.CatbirdIcons
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -75,6 +78,7 @@ data class PostCardData(
     val cid: String = "",
     val likeUri: String? = null,
     val repostUri: String? = null,
+    val isBookmarked: Boolean = false,
 )
 
 @Composable
@@ -86,6 +90,11 @@ fun PostCard(
     onRepostClick: () -> Unit = {},
     onQuoteClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
+    onBookmarkClick: (() -> Unit)? = null,
+    onReportClick: (() -> Unit)? = null,
+    onMuteAuthorClick: (() -> Unit)? = null,
+    onBlockAuthorClick: (() -> Unit)? = null,
+    isBookmarked: Boolean = post.isBookmarked,
     // Navigate to a quoted post's thread when its embedded quote card is tapped.
     onQuotePostClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -228,11 +237,62 @@ fun PostCard(
                         tint = likeColor,
                         onClick = onLikeClick,
                     )
+                    val bookmarkIcon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
+                    val bookmarkColor = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     ActionButton(
-                        icon = Icons.Outlined.BookmarkBorder,
+                        icon = bookmarkIcon,
                         count = 0,
-                        contentDescription = "Bookmark",
+                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                        tint = bookmarkColor,
+                        onClick = { onBookmarkClick?.invoke() },
                     )
+                    var showOverflowMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "More options",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onBookmarkClick?.invoke()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Report post") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onReportClick?.invoke()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mute author") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onMuteAuthorClick?.invoke()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Block author") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onBlockAuthorClick?.invoke()
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -265,6 +325,11 @@ fun ThreadSliceCard(
     onRepostClick: () -> Unit = {},
     onQuoteClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
+    onBookmarkClick: (() -> Unit)? = null,
+    onReportClick: (() -> Unit)? = null,
+    onMuteAuthorClick: (() -> Unit)? = null,
+    onBlockAuthorClick: (() -> Unit)? = null,
+    isBookmarked: Boolean = post.isBookmarked,
     onContextPostClick: (String) -> Unit = {},
     onViewFullThread: (String) -> Unit = {},
     onQuotePostClick: (String) -> Unit = {},
@@ -340,6 +405,11 @@ fun ThreadSliceCard(
             onRepostClick = onRepostClick,
             onQuoteClick = onQuoteClick,
             onLikeClick = onLikeClick,
+            onBookmarkClick = onBookmarkClick,
+            onReportClick = onReportClick,
+            onMuteAuthorClick = onMuteAuthorClick,
+            onBlockAuthorClick = onBlockAuthorClick,
+            isBookmarked = isBookmarked,
             onQuotePostClick = onQuotePostClick,
             threadConnectorAbove = post.sliceKind != ThreadSliceKind.SINGLE,
         )
