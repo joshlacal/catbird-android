@@ -32,6 +32,8 @@ import blue.catbird.petrel.core.types.Bytes
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationInventoryItem
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationState
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsParticipantView
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsMemberRole
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationEntry
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedApplicationSendBodyUnion
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedCommitTransitionBodyUnion
@@ -268,6 +270,17 @@ class MLSPlatformLayer @Inject constructor(
         return tenantDid to conversation
     }
 
+    private suspend fun validateTenantConversationAccess(conversationId: String): String {
+        val tenantDid = securityTenantDid()
+        val existing = conversationDao.getConversation(conversationId) ?: return tenantDid
+        if (existing.currentUserDID != tenantDid) {
+            throw OrchestratorBridgeException.Storage(
+                "Conversation is unavailable for the authenticated MLS tenant",
+            )
+        }
+        return tenantDid
+    }
+
     private fun pendingRecordId(tenantDid: String, messageId: String): String =
         "__mls_security_pending__:${securityTenantKey(tenantDid)}:$messageId"
 
@@ -345,8 +358,8 @@ class MLSPlatformLayer @Inject constructor(
     private fun validateStoredResetTuple(
         conversation: ConversationEntity,
     ): Triple<String, Int, Long>? {
-        val hasResetMetadata = conversation.pendingNewGroupId != null ||
-            conversation.pendingResetGeneration != null ||
+        val hasResetMetadata = conversation.resetPendingTargetGroupId != null ||
+            conversation.resetPendingGeneration != null ||
             conversation.pendingResetNotifiedAtMs != null
         if (!conversation.resetPending) {
             if (hasResetMetadata) {
@@ -358,9 +371,9 @@ class MLSPlatformLayer @Inject constructor(
             return null
         }
 
-        val newGroupId = conversation.pendingNewGroupId
+        val newGroupId = conversation.resetPendingTargetGroupId
             ?: storageFailure("reset_pending is missing mandatory persisted metadata")
-        val generation = conversation.pendingResetGeneration
+        val generation = conversation.resetPendingGeneration
             ?: storageFailure("reset_pending is missing mandatory persisted metadata")
         val notifiedAt = conversation.pendingResetNotifiedAtMs
             ?: storageFailure("reset_pending is missing mandatory persisted metadata")
@@ -384,11 +397,11 @@ class MLSPlatformLayer @Inject constructor(
                     "gen=$generation has no durable rejoin route (legacy row)",
             )
         }
-        if (conversation.lastKnownResetGeneration != generation) {
+        if (conversation.resetGeneration != generation) {
             Timber.w(
                 "validateStoredResetTuple(${conversation.conversationID}): committed reset " +
                     "gen=$generation disagrees with high-water " +
-                    "${conversation.lastKnownResetGeneration} (legacy row)",
+                    "${conversation.resetGeneration} (legacy row)",
             )
         }
         return Triple(newGroupId, generation, notifiedAt)
@@ -540,16 +553,16 @@ class MLSPlatformLayer @Inject constructor(
         when {
             convo.resetPending -> FfiConversationState(
                 state = "reset_pending",
-                newGroupId = convo.pendingNewGroupId,
-                resetGeneration = convo.pendingResetGeneration,
+                newGroupId = convo.resetPendingTargetGroupId,
+                resetGeneration = convo.resetPendingGeneration,
                 notifiedAtMs = convo.pendingResetNotifiedAtMs,
                 quarantineReason = null,
                 quarantinedSinceMs = null,
             )
             convo.isQuarantined -> FfiConversationState(
                 state = "quarantined",
-                newGroupId = convo.pendingNewGroupId,
-                resetGeneration = convo.pendingResetGeneration,
+                newGroupId = convo.resetPendingTargetGroupId,
+                resetGeneration = convo.resetPendingGeneration,
                 notifiedAtMs = convo.pendingResetNotifiedAtMs,
                 quarantineReason = convo.quarantineReasonTag,
                 quarantinedSinceMs = convo.quarantineSinceMs,
@@ -639,11 +652,11 @@ class MLSPlatformLayer @Inject constructor(
                 )
                 return@withLock
             }
-            if (committed == null && current.lastKnownResetGeneration >= resetGeneration) {
+            if (committed == null && current.resetGeneration >= resetGeneration) {
                 Timber.d(
                     "markResetPending($conversationId): ignoring already-adopted reset at " +
                         "generation $resetGeneration " +
-                        "(high-water ${current.lastKnownResetGeneration})",
+                        "(high-water ${current.resetGeneration})",
                 )
                 return@withLock
             }
@@ -660,8 +673,8 @@ class MLSPlatformLayer @Inject constructor(
             val updated = conversationDao.setResetPendingForUser(
                 conversationID = conversationId,
                 userDID = tenantDid,
-                pendingNewGroupId = newGroupIdHex,
-                pendingResetGeneration = resetGeneration,
+                resetPendingTargetGroupId = newGroupIdHex,
+                resetPendingGeneration = resetGeneration,
                 pendingResetNotifiedAtMs = notifiedAtMs,
             )
             if (updated != 1) {
@@ -680,35 +693,16 @@ class MLSPlatformLayer @Inject constructor(
                     racedTuple != null && racedTuple.second == resetGeneration ->
                         storageFailure("Conflicting reset payload for committed generation")
                     racedTuple == null &&
-                        raced.lastKnownResetGeneration >= resetGeneration -> Unit
+                        raced.resetGeneration >= resetGeneration -> Unit
                     else -> storageFailure("Reset authority changed during persistence")
                 }
             }
         }
     }
 
-    fun clearResetPending(conversationId: String) = runBlocking {
+    fun clearResetPending(conversationId: String): Unit = runBlocking {
         assertNotMain()
-        val tenantDid = requireTenantConversation(conversationId).first
-        resetCommitLock(tenantDid, conversationId).withLock {
-            val current = requireTenantConversation(conversationId).second
-            val tuple = validateStoredResetTuple(current) ?: return@withLock
-            // c7ed's callback carries no tuple fields. Read the exact durable
-            // generation first, then use the tenant-scoped CAS delete query;
-            // this clears resetPending and every payload column atomically so
-            // restart cannot rehydrate a retired ResetPending authority.
-            val updated = conversationDao.clearResetPendingForCallbackForUser(
-                conversationID = conversationId,
-                userDID = tenantDid,
-                expectedGeneration = tuple.second,
-            )
-            if (updated != 1) {
-                val reread = requireTenantConversation(conversationId).second
-                if (validateStoredResetTuple(reread) != null) {
-                    storageFailure("Reset authority changed during callback clear")
-                }
-            }
-        }
+        storageFailure("Payload-free clearResetPending callback is not permitted to retire reset authority")
     }
 
     override fun adoptResetPendingTarget(
@@ -854,7 +848,8 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getRecoveryState(): FfiPersistedRecoveryState = runBlocking {
         assertNotMain()
-        val entries = recoveryStateDao.getAllBackoffs().map { row ->
+        val owner = securityTenantDid()
+        val entries = recoveryStateDao.getAllBackoffs(owner).map { row ->
             FfiPersistedRecoveryBackoff(
                 conversationId = row.conversationId,
                 failedRejoinCount = row.failedRejoinCount.toUInt(),
@@ -864,14 +859,16 @@ class MLSPlatformLayer @Inject constructor(
         }
         FfiPersistedRecoveryState(
             entries = entries,
-            lastGlobalRejoinAttemptAtMs = recoveryStateDao.getLastGlobalRejoinAttemptAtMs(),
+            lastGlobalRejoinAttemptAtMs = recoveryStateDao.getLastGlobalRejoinAttemptAtMs(owner),
         )
     }
 
     override fun setRecoveryBackoff(entry: FfiPersistedRecoveryBackoff) = runBlocking {
         assertNotMain()
+        val owner = validateTenantConversationAccess(entry.conversationId)
         recoveryStateDao.upsertBackoff(
             RecoveryBackoffEntity(
+                ownerUserDID = owner,
                 conversationId = entry.conversationId,
                 failedRejoinCount = entry.failedRejoinCount.toInt(),
                 lastAttemptAtMs = entry.lastAttemptAtMs,
@@ -882,13 +879,19 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearRecoveryBackoff(conversationId: String) = runBlocking {
         assertNotMain()
-        recoveryStateDao.clearBackoff(conversationId)
+        val owner = validateTenantConversationAccess(conversationId)
+        recoveryStateDao.clearBackoff(owner, conversationId)
+        Unit
     }
 
     override fun setLastGlobalRejoinAttemptAt(atMs: Long) = runBlocking {
         assertNotMain()
+        val owner = securityTenantDid()
         recoveryStateDao.upsertGlobalState(
-            RecoveryGlobalStateEntity(lastGlobalRejoinAttemptAtMs = atMs)
+            RecoveryGlobalStateEntity(
+                ownerUserDID = owner,
+                lastGlobalRejoinAttemptAtMs = atMs,
+            )
         )
     }
 
@@ -899,8 +902,10 @@ class MLSPlatformLayer @Inject constructor(
         groupIdHex: String?,
     ) = runBlocking {
         assertNotMain()
+        val owner = validateTenantConversationAccess(conversationId)
         recoveryStateDao.upsertPendingLocalDelete(
             PendingLocalDeleteEntity(
+                ownerUserDID = owner,
                 conversationId = conversationId,
                 groupIdHex = groupIdHex,
             )
@@ -909,12 +914,15 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearPendingLocalDelete(conversationId: String) = runBlocking {
         assertNotMain()
-        recoveryStateDao.clearPendingLocalDelete(conversationId)
+        val owner = validateTenantConversationAccess(conversationId)
+        recoveryStateDao.clearPendingLocalDelete(owner, conversationId)
+        Unit
     }
 
     override fun listPendingLocalDeletes(): List<FfiPendingLocalDelete> = runBlocking {
         assertNotMain()
-        recoveryStateDao.listPendingLocalDeletes().map { row ->
+        val owner = securityTenantDid()
+        recoveryStateDao.listPendingLocalDeletes(owner).map { row ->
             FfiPendingLocalDelete(
                 conversationId = row.conversationId,
                 groupIdHex = row.groupIdHex,
@@ -945,7 +953,10 @@ class MLSPlatformLayer @Inject constructor(
         } else if (ctx != null && plaintextBytes.isNotEmpty()) {
             try {
                 encryptedWire = ctx.encryptMessagePayload(message.conversationId, plaintextBytes)
-                val prevHmac = messageDao.findLastHmac(message.conversationId)
+                val prevHmac = messageDao.findLastHmac(
+                    ownerUserDID = securityTenantDid(),
+                    cryptoBindingConversationID = message.conversationId,
+                )
                 entryHmac = ctx.computeMessageHmac(
                     conversationId = message.conversationId,
                     prevHmac = prevHmac,
@@ -1045,18 +1056,32 @@ class MLSPlatformLayer @Inject constructor(
     override fun storeSequencerReceipt(receipt: FfiSequencerReceipt) = runBlocking {
         assertNotMain()
         val tenantDid = requireTenantConversation(receipt.convoId).first
-        sequencerReceiptDao.insert(
-            SequencerReceiptEntity(
-                tenantKey = securityTenantKey(tenantDid),
-                convoId = receipt.convoId,
-                epoch = receipt.epoch,
-                sequencerTerm = receipt.sequencerTerm.toLong(),
-                commitHash = receipt.commitHash,
-                sequencerDid = receipt.sequencerDid,
-                issuedAt = receipt.issuedAt,
-                signature = receipt.signature,
-            )
+        val durableReceipt = SequencerReceiptEntity(
+            tenantKey = securityTenantKey(tenantDid),
+            convoId = receipt.convoId,
+            epoch = receipt.epoch,
+            sequencerTerm = receipt.sequencerTerm.toLong(),
+            commitHash = receipt.commitHash,
+            sequencerDid = receipt.sequencerDid,
+            issuedAt = receipt.issuedAt,
+            signature = receipt.signature,
         )
+        val inserted = sequencerReceiptDao.insertIgnore(durableReceipt)
+        if (inserted != -1L) return@runBlocking
+
+        val existing = sequencerReceiptDao.getExact(
+            tenantKey = durableReceipt.tenantKey,
+            convoId = durableReceipt.convoId,
+            epoch = durableReceipt.epoch,
+            sequencerTerm = durableReceipt.sequencerTerm,
+            commitHash = durableReceipt.commitHash,
+        ) ?: storageFailure("Sequencer receipt conflict disappeared during persistence")
+        if (existing.sequencerDid != durableReceipt.sequencerDid ||
+            existing.issuedAt != durableReceipt.issuedAt ||
+            !existing.signature.contentEquals(durableReceipt.signature)
+        ) {
+            storageFailure("Sequencer receipt replay conflicts with authenticated signed content")
+        }
     }
 
     override fun getSequencerReceipts(
@@ -1623,22 +1648,22 @@ class MLSPlatformLayer @Inject constructor(
                     updatedAt = Date(),
                     lastMessageAt = null,
                     description = null,
-                    lastKnownResetGeneration = serverResetGeneration,
+                    resetGeneration = serverResetGeneration,
                 )
             )
         } else {
-            val adoptingReset = serverResetGeneration > existing.lastKnownResetGeneration
-            val staleServerView = serverResetGeneration < existing.lastKnownResetGeneration
+            val adoptingReset = serverResetGeneration > existing.resetGeneration
+            val staleServerView = serverResetGeneration < existing.resetGeneration
             if (adoptingReset) {
                 Timber.w(
                     "reset detected for ${convo.coordinates.conversationId}: " +
-                        "gen ${existing.lastKnownResetGeneration} → $serverResetGeneration",
+                        "gen ${existing.resetGeneration} → $serverResetGeneration",
                 )
                 val updated = conversationDao.setResetPendingForUser(
                     conversationID = convo.coordinates.conversationId,
                     userDID = userDid,
-                    pendingNewGroupId = groupIdBytes.joinToString("") { "%02x".format(it) },
-                    pendingResetGeneration = serverResetGeneration,
+                    resetPendingTargetGroupId = groupIdBytes.joinToString("") { "%02x".format(it) },
+                    resetPendingGeneration = serverResetGeneration,
                     pendingResetNotifiedAtMs = System.currentTimeMillis(),
                 )
                 if (updated != 1) {
@@ -1648,9 +1673,9 @@ class MLSPlatformLayer @Inject constructor(
                     )
                     val alreadyAtOrBeyond = raced != null && (
                         (raced.resetPending &&
-                            raced.pendingResetGeneration == serverResetGeneration &&
-                            raced.pendingNewGroupId == groupIdBytes.joinToString("") { "%02x".format(it) }) ||
-                            raced.lastKnownResetGeneration >= serverResetGeneration
+                            raced.resetPendingGeneration == serverResetGeneration &&
+                            raced.resetPendingTargetGroupId == groupIdBytes.joinToString("") { "%02x".format(it) }) ||
+                            raced.resetGeneration >= serverResetGeneration
                         )
                     if (!alreadyAtOrBeyond) {
                         storageFailure("Server reset authority changed during persistence")
@@ -1677,7 +1702,7 @@ class MLSPlatformLayer @Inject constructor(
                     userDID = userDid,
                     expectedGroupId = existing.groupId,
                     serverGroupId = groupIdBytes,
-                    expectedResetGeneration = existing.lastKnownResetGeneration,
+                    expectedResetGeneration = existing.resetGeneration,
                     epoch = convo.coordinates.epoch.toLong(),
                     title = existing.title,
                     avatarURL = existing.avatarURL,
@@ -1691,7 +1716,7 @@ class MLSPlatformLayer @Inject constructor(
                         userDid,
                     ) ?: storageFailure("Conversation owner changed during server sync")
                     if (raced.resetPending ||
-                        raced.lastKnownResetGeneration > existing.lastKnownResetGeneration
+                        raced.resetGeneration > existing.resetGeneration
                     ) {
                         conversationDao.updateConversationServerMetadata(
                             conversationID = convo.coordinates.conversationId,
@@ -1726,6 +1751,7 @@ class MLSPlatformLayer @Inject constructor(
         convo.participants.forEachIndexed { index, p ->
             val userDidStr = p.userDid.toString()
             val cached = existingMembers[userDidStr]
+            val isAdmin = p.role == BlueCatbirdChatDefsDefsMemberRole.value_admin
             memberDao.insertMember(
                 MemberEntity(
                     memberID = "${convo.coordinates.conversationId}:${p.userDid}",
@@ -1739,7 +1765,7 @@ class MLSPlatformLayer @Inject constructor(
                     addedAt = cached?.addedAt ?: now,
                     updatedAt = now,
                     isActive = true,
-                    role = p.role.name.lowercase(),
+                    role = if (isAdmin) MemberEntity.ROLE_ADMIN else MemberEntity.ROLE_MEMBER,
                 )
             )
         }
@@ -1750,7 +1776,7 @@ class MLSPlatformLayer @Inject constructor(
         currentUserDID: String,
         epoch: Long,
         existing: Map<String, MemberEntity>,
-        incoming: List<blue.catbird.petrel.generated.BlueCatbirdChatDefsParticipantView>,
+        incoming: List<BlueCatbirdChatDefsParticipantView>,
         timestamp: Date,
     ) {
         val incomingByDid = incoming.associateBy { it.userDid.toString() }
@@ -1785,7 +1811,7 @@ class MLSPlatformLayer @Inject constructor(
         incomingByDid.forEach { (did, incomingParticipant) ->
             val prev = existing[did] ?: return@forEach
             val wasAdmin = prev.role == MemberEntity.ROLE_ADMIN
-            val isAdmin = incomingParticipant.role.name.equals("admin", ignoreCase = true)
+            val isAdmin = incomingParticipant.role == BlueCatbirdChatDefsDefsMemberRole.value_admin
             if (wasAdmin != isAdmin) {
                 events += MembershipEventEntity(
                     conversationID = conversationId,
