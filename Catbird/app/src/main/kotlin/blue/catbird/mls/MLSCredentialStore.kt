@@ -34,6 +34,7 @@ class MLSCredentialStore internal constructor(
         private const val KEY_DEVICE_AUTH_BOUND_AT = "device_auth_bound_at"
         private const val KEY_DEVICE_AUTH_GENERATION = "device_auth_generation"
         private const val KEY_DEVICE_AUTH_JKT = "device_auth_jkt"
+        private const val KEY_EVENT_STREAM_CURSOR = "event_stream_cursor"
 
         private fun encryptedPreferences(appContext: Application): SharedPreferences {
             val masterKey = MasterKey.Builder(appContext)
@@ -185,6 +186,17 @@ class MLSCredentialStore internal constructor(
         invalidateDeviceAuthBinding(userDid)
     }
 
+    fun getEventStreamCursor(userDid: String): String? =
+        prefs.getString(userKey(userDid, KEY_EVENT_STREAM_CURSOR), null)
+
+    fun saveEventStreamCursor(userDid: String, cursor: String) {
+        prefs.edit().putString(userKey(userDid, KEY_EVENT_STREAM_CURSOR), cursor).apply()
+    }
+
+    fun clearEventStreamCursor(userDid: String) {
+        prefs.edit().remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR)).apply()
+    }
+
     @Synchronized
     fun clearAll(userDid: String) {
         val generation = nextDeviceAuthGeneration(userDid)
@@ -198,6 +210,7 @@ class MLSCredentialStore internal constructor(
             .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
+            .remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR))
             .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
             .apply()
         Timber.i("Cleared all MLS credentials for ${userDid.take(16)}...")

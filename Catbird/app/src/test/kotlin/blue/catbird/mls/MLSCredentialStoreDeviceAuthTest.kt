@@ -46,6 +46,24 @@ class MLSCredentialStoreDeviceAuthTest {
     }
 
     @Test
+    fun `event stream cursor persists and is cleared on clearEventStreamCursor and clearAll`() {
+        val store = testStore()
+        assertNull(store.getEventStreamCursor(USER_DID))
+
+        store.saveEventStreamCursor(USER_DID, "cursor-12345")
+        assertEquals("cursor-12345", store.getEventStreamCursor(USER_DID))
+
+        store.clearEventStreamCursor(USER_DID)
+        assertNull(store.getEventStreamCursor(USER_DID))
+
+        store.saveEventStreamCursor(USER_DID, "cursor-67890")
+        assertEquals("cursor-67890", store.getEventStreamCursor(USER_DID))
+
+        store.clearAll(USER_DID)
+        assertNull(store.getEventStreamCursor(USER_DID))
+    }
+
+    @Test
     fun `server device and public signer remain separate from local and durable key blobs`() {
         val store = testStore()
         val publicKey = ByteArray(32) { it.toByte() }
