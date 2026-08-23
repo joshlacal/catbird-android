@@ -1,7 +1,12 @@
 package blue.catbird.mls
 
-import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.mls.chatv2.CanonicalChatClient
 import blue.catbird.mls.chatv2.ChatWireContract
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.BlueCatbirdChatPrepareBlobUploadOutput
+import kotlinx.serialization.json.Json
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +49,71 @@ class CanonicalChatBindingUnavailableException(
 class UnavailableCanonicalBlobUploader @Inject constructor() : CanonicalBlobUploader {
     override suspend fun upload(request: CanonicalBlobUploadRequest): String {
         throw CanonicalChatBindingUnavailableException("blobUpload")
+    }
+}
+
+@Singleton
+class PetrelCanonicalBlobUploader @Inject constructor(
+    private val canonicalClient: CanonicalChatClient,
+    private val sessionManager: SessionManager,
+    private val credentialStore: MLSCredentialStore,
+) : CanonicalBlobUploader {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    override suspend fun upload(request: CanonicalBlobUploadRequest): String {
+        val did = sessionManager.getSession()?.did
+            ?: throw IllegalStateException("Not authenticated")
+        val deviceId = credentialStore.getServerDeviceId(did)
+            ?: credentialStore.getDeviceUuid(did)
+            ?: throw IllegalStateException("Device ID not registered")
+
+        val blobId = UUID.randomUUID().toString().lowercase()
+
+        // 1. Prepare signed upload request
+        val prepBody = buildString {
+            append("{\"blobId\":\"")
+            append(blobId)
+            append("\",\"conversationId\":\"")
+            append(request.conversationId)
+            append("\",\"ciphertextSha256\":\"")
+            append(request.ciphertextSha256Hex)
+            append("\",\"ciphertextSize\":")
+            append(request.ciphertextSize)
+            append(",\"purpose\":\"attachment\"}")
+        }.encodeToByteArray()
+
+        val prepResponse = canonicalClient.callSigned(
+            did = did,
+            nsid = "blue.catbird.chat.prepareBlobUpload",
+            operation = CleanChatOperationFfi.PREPARE_BLOB_UPLOAD,
+            bodyJson = prepBody,
+        )
+        if (prepResponse.status !in 200..299 || prepResponse.body.isBlank()) {
+            throw IllegalStateException("prepareBlobUpload failed with HTTP ${prepResponse.status}")
+        }
+        val prepOutput = json.decodeFromString<BlueCatbirdChatPrepareBlobUploadOutput>(prepResponse.body)
+        val uploadTicket = prepOutput.upload.uploadTicket
+
+        // 2. Binary octet-stream POST to blue.catbird.chat.uploadBlob
+        val uploadResponse = canonicalClient.call(
+            did = did,
+            nsid = "blue.catbird.chat.uploadBlob",
+            method = "POST",
+            body = request.ciphertext,
+            queryItems = listOf(
+                "actorDeviceId" to deviceId,
+                "uploadTicket" to uploadTicket,
+            ),
+        )
+        if (uploadResponse.status !in 200..299) {
+            throw IllegalStateException("uploadBlob failed with HTTP ${uploadResponse.status}")
+        }
+
+        return blobId
     }
 }
 
