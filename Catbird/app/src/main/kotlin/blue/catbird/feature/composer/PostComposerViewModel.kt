@@ -12,6 +12,7 @@ import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.ReplyRef
 import blue.catbird.domain.model.QuoteRef
+import blue.catbird.domain.model.PostVideo
 import blue.catbird.domain.model.PostImage
 import blue.catbird.services.posting.PostingService
 import blue.catbird.di.IoDispatcher
@@ -68,6 +69,8 @@ data class ComposerUiState(
     val selectionStart: Int = 0,
     val selectionEnd: Int = 0,
     val images: List<ComposerImage> = emptyList(),
+    val video: PostVideo? = null,
+    val uploadProgress: Float? = null,
     val isPosting: Boolean = false,
     val error: String? = null,
     val postedUri: String? = null,
@@ -84,7 +87,7 @@ data class ComposerUiState(
     val labels: List<String> = emptyList(),
 ) {
     val charCount: Int get() = text.graphemeLength()
-    val canPost: Boolean get() = (text.isNotBlank() || images.isNotEmpty()) && charCount <= 300 && !isPosting && !isLoadingTarget
+    val canPost: Boolean get() = (text.isNotBlank() || images.isNotEmpty() || video != null) && charCount <= 300 && !isPosting && !isLoadingTarget
 }
 
 @HiltViewModel
@@ -95,6 +98,7 @@ class PostComposerViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val videoMetadataExtractor: VideoMetadataExtractor = VideoMetadataExtractor(context, ioDispatcher),
 ) : ViewModel() {
 
     private val replyToUri: String? = savedStateHandle["replyToUri"]
@@ -341,7 +345,7 @@ class PostComposerViewModel @Inject constructor(
                         )
                         _uiState.update { state ->
                             if (state.images.size < 4) {
-                                state.copy(images = state.images + newImage)
+                                state.copy(images = state.images + newImage, video = null)
                             } else {
                                 state
                             }
@@ -368,6 +372,63 @@ class PostComposerViewModel @Inject constructor(
         }
     }
 
+    fun addVideo(uri: Uri, contentResolver: ContentResolver) {
+        viewModelScope.launch {
+            val metadata = videoMetadataExtractor.extract(uri, contentResolver)
+            if (metadata == null) {
+                _uiState.update { it.copy(error = "Failed to process video") }
+                return@launch
+            }
+
+            val mime = metadata.mimeType.lowercase()
+            if (!mime.startsWith("video/")) {
+                _uiState.update { it.copy(error = "Selected file is not a supported video format") }
+                return@launch
+            }
+
+            val maxSizeBytes = DraftPost.MAX_VIDEO_SIZE_BYTES
+            if (metadata.sizeBytes > maxSizeBytes) {
+                _uiState.update { it.copy(error = "Video size exceeds 100MB limit") }
+                return@launch
+            }
+
+            val maxDurationMs = DraftPost.MAX_VIDEO_DURATION_MS
+            if (metadata.durationMs > maxDurationMs) {
+                _uiState.update { it.copy(error = "Video duration exceeds 60 second limit") }
+                return@launch
+            }
+
+            val postVideo = PostVideo(
+                uri = uri,
+                durationMs = metadata.durationMs,
+                width = metadata.width,
+                height = metadata.height,
+                altText = "",
+                thumbnailUri = metadata.thumbnailUri,
+                sizeBytes = metadata.sizeBytes,
+            )
+
+            // Mutual exclusivity: selecting video clears images
+            _uiState.update { state ->
+                state.copy(
+                    video = postVideo,
+                    images = emptyList(),
+                    error = null,
+                )
+            }
+        }
+    }
+
+    fun removeVideo() {
+        _uiState.update { it.copy(video = null) }
+    }
+
+    fun updateVideoAltText(alt: String) {
+        _uiState.update { state ->
+            state.copy(video = state.video?.copy(altText = alt))
+        }
+    }
+
     fun setThreadgate(threadgate: List<String>?) {
         _uiState.update { it.copy(threadgate = threadgate) }
     }
@@ -385,7 +446,7 @@ class PostComposerViewModel @Inject constructor(
         if (!state.canPost) return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isPosting = true, error = null) }
+            _uiState.update { it.copy(isPosting = true, uploadProgress = null, error = null) }
             
             // Map attachments to PostImages using cached files (offloaded to ioDispatcher)
             val postImages = if (state.images.isEmpty()) {
@@ -410,17 +471,26 @@ class PostComposerViewModel @Inject constructor(
             val draft = DraftPost(
                 text = state.text,
                 images = postImages,
+                video = state.video,
                 replyTo = replyRef,
                 quoteTo = quoteRef,
                 languages = state.languages,
                 labels = state.labels,
                 threadgate = state.threadgate
             )
-            postingService.createPost(draft)
+            val result = if (state.video != null) {
+                postingService.createPost(draft, onProgress = { progress ->
+                    _uiState.update { it.copy(uploadProgress = progress) }
+                })
+            } else {
+                postingService.createPost(draft)
+            }
+            result
                 .onSuccess { uri ->
                     _uiState.update {
                         it.copy(
                             isPosting = false,
+                            uploadProgress = null,
                             postedUri = uri,
                         )
                     }
@@ -429,6 +499,7 @@ class PostComposerViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isPosting = false,
+                            uploadProgress = null,
                             error = e.message ?: "Failed to post",
                         )
                     }
