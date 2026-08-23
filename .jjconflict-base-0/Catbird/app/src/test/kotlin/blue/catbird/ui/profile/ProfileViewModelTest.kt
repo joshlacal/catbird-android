@@ -231,6 +231,7 @@ private class FakeProfileRepository : ProfileRepository {
 
   override fun getMember(did: String) = kotlinx.coroutines.flow.flowOf(null)
   override suspend fun fetchProfiles(dids: List<String>) {}
+  override suspend fun fetchProfilesForOwner(ownerUserDID: String, dids: List<String>) {}
   override suspend fun updateMemberProfile(did: String) {}
   override suspend fun searchProfiles(query: String, limit: Int) = emptyList<blue.catbird.data.repository.ActorSearchProfile>()
 

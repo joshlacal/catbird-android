@@ -13,6 +13,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Date
 
@@ -73,8 +74,8 @@ class MLSEventStreamGroupResetTest {
             convoDao.setResetPendingForUser(
                 conversationID = "test-convo-id",
                 userDID = "did:plc:test",
-                pendingNewGroupId = "aabbcc",
-                pendingResetGeneration = 1,
+                resetPendingTargetGroupId = "aabbcc",
+                resetPendingGeneration = 1,
                 pendingResetNotifiedAtMs = any(),
                 updatedAt = any<Date>(),
             )
@@ -132,5 +133,50 @@ class MLSEventStreamGroupResetTest {
         coVerify(exactly = 0) {
             convoDao.setResetPendingForUser(any(), any(), any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `same-generation reset with a different target fails closed`() = runTest {
+        val convoDao = mockk<ConversationDao>(relaxed = true)
+        val conflicting = ownedConversation().copy(
+            resetPending = true,
+            resetGeneration = 4,
+            resetPendingGeneration = 4,
+            resetPendingTargetGroupId = "ddeeff",
+            pendingResetNotifiedAtMs = 1L,
+        )
+        coEvery {
+            convoDao.getConversationForUser("test-convo-id", "did:plc:test")
+        } returns conflicting
+        coEvery {
+            convoDao.setResetPendingForUser(any(), any(), any(), any(), any(), any())
+        } returns 0
+
+        val error = runCatching {
+            mkStream(convoDao).handleGroupResetEvent("test-convo-id", "aabbcc", 4)
+        }.exceptionOrNull()
+
+        assertNotNull("equal high-water cannot mask a conflicting reset target", error)
+    }
+
+    @Test
+    fun `same-generation reset already completed at the exact target is idempotent`() = runTest {
+        val convoDao = mockk<ConversationDao>(relaxed = true)
+        val completed = ownedConversation().copy(
+            groupId = byteArrayOf(0xaa.toByte(), 0xbb.toByte(), 0xcc.toByte()),
+            resetGeneration = 4,
+        )
+        coEvery {
+            convoDao.getConversationForUser("test-convo-id", "did:plc:test")
+        } returns completed
+        coEvery {
+            convoDao.setResetPendingForUser(any(), any(), any(), any(), any(), any())
+        } returns 0
+
+        val error = runCatching {
+            mkStream(convoDao).handleGroupResetEvent("test-convo-id", "aabbcc", 4)
+        }.exceptionOrNull()
+
+        assertNull("an exact completed target is a safe replay", error)
     }
 }

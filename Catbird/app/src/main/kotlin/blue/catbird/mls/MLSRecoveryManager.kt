@@ -100,30 +100,35 @@ class MLSRecoveryManager @Inject constructor(
         // Phase 1: Server-initiated resets (highest priority)
         val resetPending = conversationDao.getResetPendingConversations(userDid)
         for (conversation in resetPending) {
+            val newGroupIdHex = conversation.resetPendingTargetGroupId
+            val resetGeneration = conversation.resetPendingGeneration
+            val targetGroup = newGroupIdHex?.let(ConversationIdentity::decodeCanonicalGroupID)
+            val predecessorGroup = ConversationIdentity.canonicalizeStoredGroupID(
+                conversation.groupId,
+            )
+            if (newGroupIdHex == null ||
+                targetGroup == null ||
+                resetGeneration == null ||
+                resetGeneration < 0 ||
+                conversation.resetGeneration != resetGeneration ||
+                predecessorGroup == null ||
+                predecessorGroup.contentEquals(targetGroup)
+            ) {
+                Timber.e(
+                    "Refusing malformed reset authority for ${conversation.conversationID}: " +
+                        "highWater=${conversation.resetGeneration}, " +
+                        "pendingGeneration=$resetGeneration, hasTarget=${newGroupIdHex != null}",
+                )
+                continue
+            }
             if (!canAttemptRejoin()) {
                 Timber.d("Global rejoin cooldown active, deferring reset recovery")
                 break
             }
-            // Phase 3 (auto-reset task #11): adopt the server-announced
-            // newGroupId from the realtime groupResetEvent — written into
-            // pendingNewGroupId by MLSEventStream.handleGroupResetEvent
-            // (Phase 1 task #1). Falling back to conversation.groupId.toHex()
-            // covers two legacy shapes: (a) in-flight resets from the
-            // pre-Phase-1 build still on disk after upgrade, where
-            // pendingNewGroupId is null but the reconciler has already
-            // upserted the new groupId into ConversationEntity.groupId;
-            // (b) any defensive case where the event-stream write was
-            // missed but the reconciler's polling path flipped resetPending.
-            //
-            // Hoisted outside the try/catch so the 429 catch branch can
-            // reuse the resolved values when scheduling a precise retry
-            // via scheduleExternalCommitRetry — without re-resolving them
-            // (and risking a different value if the Room row changes
-            // between the failed attempt and the catch handler).
-            val newGroupIdHex = conversation.pendingNewGroupId
-                ?: conversation.groupId.toHex()
-            val resetGeneration = conversation.pendingResetGeneration
-                ?: conversation.lastKnownResetGeneration
+            // The pending target and generation are the exact server
+            // authority. They are validated before the cooldown so a malformed
+            // row cannot block a later valid reset, and hoisted outside the
+            // try/catch so a 429 retry reuses the same fenced values.
             try {
                 // handleGroupReset is the deprecated FFI alias kept for backward
                 // compat — it composes record_group_reset (which populates
@@ -135,10 +140,9 @@ class MLSRecoveryManager @Inject constructor(
                 // deferred-recovery loop, which is exactly where ECommit is
                 // supposed to happen.
                 Timber.i(
-                    "Processing reset for ${conversation.conversationID} " +
-                        "→ group ${newGroupIdHex.take(16)}… " +
-                        "gen=$resetGeneration " +
-                        "(pendingNewGroupId=${conversation.pendingNewGroupId != null})",
+                        "Processing reset for ${conversation.conversationID} " +
+                            "→ group ${newGroupIdHex.take(16)}… " +
+                            "gen=$resetGeneration",
                 )
                 guardFfi("Orchestrator.handleGroupReset") {
                     orchestrator.handleGroupReset(

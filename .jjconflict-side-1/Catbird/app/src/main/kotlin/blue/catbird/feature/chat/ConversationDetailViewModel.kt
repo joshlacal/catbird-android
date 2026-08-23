@@ -686,7 +686,7 @@ class ConversationDetailViewModel @Inject constructor(
             synchronized(plaintextCache) { plaintextCache[messageID] }?.let { return it }
             try {
                 val decoded = guardFfi("MlsContext.decryptMessagePayload") {
-                    ctx.decryptMessagePayload(conversationID, encrypted)
+                    ctx.decryptMessagePayload(cryptoBindingConversationID ?: conversationID, encrypted)
                 }.toString(Charsets.UTF_8)
                 synchronized(plaintextCache) { plaintextCache[messageID] = decoded }
                 return decoded

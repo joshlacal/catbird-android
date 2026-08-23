@@ -39,6 +39,7 @@ data class SelfProfileRecord(
 interface ProfileRepository {
     fun getMember(did: String): Flow<MemberEntity?>
     suspend fun fetchProfiles(dids: List<String>)
+    suspend fun fetchProfilesForOwner(ownerUserDID: String, dids: List<String>)
     suspend fun updateMemberProfile(did: String)
     suspend fun searchProfiles(query: String, limit: Int = 20): List<ActorSearchProfile>
 
@@ -459,6 +460,21 @@ class ProfileRepositoryImpl @Inject constructor(
     override suspend fun fetchProfiles(dids: List<String>) {
         if (dids.isEmpty()) return
 
+        val ownerUserDID = atProtoClient.networkService.getDid()
+        if (ownerUserDID.isNullOrBlank()) {
+            Timber.e("Cannot hydrate MLS profiles without authenticated owner")
+            return
+        }
+        fetchProfilesForOwner(ownerUserDID, dids)
+    }
+
+    override suspend fun fetchProfilesForOwner(ownerUserDID: String, dids: List<String>) {
+        if (dids.isEmpty()) return
+        val authenticatedOwner = atProtoClient.networkService.getDid()
+        if (ownerUserDID.isBlank() || authenticatedOwner != ownerUserDID) {
+            throw IllegalStateException("MLS profile owner does not match authenticated network tenant")
+        }
+
         try {
             dids.chunked(25).forEach { chunk ->
                 val response = atProtoClient.networkService.performRequest<JsonElement>(
@@ -476,7 +492,8 @@ class ProfileRepositoryImpl @Inject constructor(
 
                 profiles.forEach { element ->
                     val profile = element.jsonObject
-                    memberDao.updateProfileInfoByDid(
+                    memberDao.updateProfileInfoByDidForUser(
+                        ownerUserDID = ownerUserDID,
                         did = profile.stringOrNull("did") ?: return@forEach,
                         handle = profile.stringOrNull("handle"),
                         displayName = profile.stringOrNull("displayName"),

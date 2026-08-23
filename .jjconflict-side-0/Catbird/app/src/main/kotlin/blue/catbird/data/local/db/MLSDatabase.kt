@@ -28,11 +28,12 @@ import java.security.KeyStore
  * - Per-user database isolation
  * - Type converters for Date and ByteArray
  *
- * @version 6
+ * @version 17
  */
 @Database(
     entities = [
         ConversationEntity::class,
+        ConversationAliasEntity::class,
         MessageEntity::class,
         MemberEntity::class,
         EpochKeyEntity::class,
@@ -46,13 +47,14 @@ import java.security.KeyStore
         BlueskyConversationEntity::class,
         SequencerReceiptEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
 abstract class MLSDatabase : RoomDatabase() {
 
     abstract fun conversationDao(): ConversationDao
+    abstract fun conversationAliasDao(): ConversationAliasDao
     abstract fun messageDao(): MessageDao
     abstract fun memberDao(): MemberDao
     abstract fun epochKeyDao(): EpochKeyDao
@@ -68,6 +70,204 @@ abstract class MLSDatabase : RoomDatabase() {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val QUARANTINED_LEGACY_OWNER = "__catbird_unowned_v16__"
+
+        /**
+         * Stable conversation identity projection and message crypto binding.
+         *
+         * The old globally-unique group index made an accidentally shared
+         * anonymous database behave as if every account owned the same MLS
+         * namespace. v17 scopes that uniqueness to the authenticated owner,
+         * adds a durable alias edge for retiring legacy group-keyed rows, and
+         * adds an immutable message binding column used before route rekeys.
+         */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `conversations` RENAME COLUMN " +
+                        "`lastKnownResetGeneration` TO `resetGeneration`",
+                )
+                db.execSQL(
+                    "ALTER TABLE `conversations` RENAME COLUMN " +
+                        "`pendingResetGeneration` TO `resetPendingGeneration`",
+                )
+                db.execSQL(
+                    "ALTER TABLE `conversations` RENAME COLUMN " +
+                        "`pendingNewGroupId` TO `resetPendingTargetGroupId`",
+                )
+                db.execSQL(
+                    "ALTER TABLE `recovery_backoff` RENAME TO `recovery_backoff_v16_legacy`",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recovery_backoff` (
+                        `ownerUserDID` TEXT NOT NULL,
+                        `conversationId` TEXT NOT NULL,
+                        `failedRejoinCount` INTEGER NOT NULL,
+                        `lastAttemptAtMs` INTEGER NOT NULL,
+                        `quarantinedUntilMs` INTEGER,
+                        PRIMARY KEY(`ownerUserDID`, `conversationId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `recovery_backoff` (
+                        `ownerUserDID`, `conversationId`, `failedRejoinCount`,
+                        `lastAttemptAtMs`, `quarantinedUntilMs`
+                    )
+                    SELECT COALESCE(
+                            (
+                                SELECT CASE
+                                    WHEN COUNT(DISTINCT c.`currentUserDID`) = 1
+                                    THEN MIN(c.`currentUserDID`)
+                                    ELSE NULL
+                                END
+                                FROM `conversations` c
+                                WHERE c.`conversationID` = legacy.`conversationId`
+                                  AND TRIM(c.`currentUserDID`) <> ''
+                            ),
+                            '$QUARANTINED_LEGACY_OWNER'
+                        ),
+                        legacy.`conversationId`, legacy.`failedRejoinCount`,
+                        legacy.`lastAttemptAtMs`, legacy.`quarantinedUntilMs`
+                    FROM `recovery_backoff_v16_legacy` legacy
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `recovery_backoff_v16_legacy`")
+
+                db.execSQL(
+                    "ALTER TABLE `recovery_global_state` RENAME TO `recovery_global_state_v16_legacy`",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recovery_global_state` (
+                        `ownerUserDID` TEXT NOT NULL,
+                        `id` INTEGER NOT NULL,
+                        `lastGlobalRejoinAttemptAtMs` INTEGER,
+                        PRIMARY KEY(`ownerUserDID`, `id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `recovery_global_state` (
+                        `ownerUserDID`, `id`, `lastGlobalRejoinAttemptAtMs`
+                    )
+                    SELECT COALESCE(
+                            (
+                                SELECT CASE
+                                    WHEN COUNT(DISTINCT c.`currentUserDID`) = 1
+                                    THEN MIN(c.`currentUserDID`)
+                                    ELSE NULL
+                                END
+                                FROM `conversations` c
+                                WHERE TRIM(c.`currentUserDID`) <> ''
+                            ),
+                            '$QUARANTINED_LEGACY_OWNER'
+                        ),
+                        legacy.`id`, legacy.`lastGlobalRejoinAttemptAtMs`
+                    FROM `recovery_global_state_v16_legacy` legacy
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `recovery_global_state_v16_legacy`")
+
+                db.execSQL(
+                    "ALTER TABLE `pending_local_deletes` RENAME TO `pending_local_deletes_v16_legacy`",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_local_deletes` (
+                        `ownerUserDID` TEXT NOT NULL,
+                        `conversationId` TEXT NOT NULL,
+                        `groupIdHex` TEXT,
+                        `markedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`ownerUserDID`, `conversationId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `pending_local_deletes` (
+                        `ownerUserDID`, `conversationId`, `groupIdHex`, `markedAtMs`
+                    )
+                    SELECT COALESCE(
+                            (
+                                SELECT CASE
+                                    WHEN COUNT(DISTINCT c.`currentUserDID`) = 1
+                                    THEN MIN(c.`currentUserDID`)
+                                    ELSE NULL
+                                END
+                                FROM `conversations` c
+                                WHERE c.`conversationID` = legacy.`conversationId`
+                                  AND TRIM(c.`currentUserDID`) <> ''
+                            ),
+                            '$QUARANTINED_LEGACY_OWNER'
+                        ),
+                        legacy.`conversationId`, legacy.`groupIdHex`, legacy.`markedAtMs`
+                    FROM `pending_local_deletes_v16_legacy` legacy
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `pending_local_deletes_v16_legacy`")
+
+                db.execSQL("DROP INDEX IF EXISTS `index_conversations_groupId`")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_conversations_currentUserDID_groupId` " +
+                        "ON `conversations` (`currentUserDID`, `groupId`)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_conversations_conversationID_currentUserDID` " +
+                        "ON `conversations` (`conversationID`, `currentUserDID`)",
+                )
+                db.execSQL(
+                    "ALTER TABLE `messages` ADD COLUMN " +
+                        "`cryptoBindingConversationID` TEXT",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_messages_cryptoBindingConversationID` " +
+                        "ON `messages` (`cryptoBindingConversationID`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `conversation_aliases` (
+                        `ownerUserDID` TEXT NOT NULL,
+                        `aliasKind` TEXT NOT NULL,
+                        `aliasID` TEXT NOT NULL,
+                        `canonicalConversationID` TEXT NOT NULL,
+                        `groupId` BLOB NOT NULL,
+                        `incarnationEpoch` INTEGER NOT NULL,
+                        `resetGeneration` INTEGER NOT NULL,
+                        `retiredAt` INTEGER,
+                        PRIMARY KEY(`ownerUserDID`, `aliasKind`, `aliasID`),
+                        FOREIGN KEY(`canonicalConversationID`, `ownerUserDID`)
+                            REFERENCES `conversations`(`conversationID`, `currentUserDID`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_conversation_aliases_canonicalConversationID` " +
+                        "ON `conversation_aliases` (`canonicalConversationID`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_conversation_aliases_canonicalConversationID_ownerUserDID` " +
+                        "ON `conversation_aliases` (`canonicalConversationID`, `ownerUserDID`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_conversation_aliases_ownerUserDID_canonicalConversationID` " +
+                        "ON `conversation_aliases` (`ownerUserDID`, `canonicalConversationID`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_conversation_aliases_ownerUserDID_groupId` " +
+                        "ON `conversation_aliases` (`ownerUserDID`, `groupId`)",
+                )
+            }
+        }
 
         /**
          * WS-5 recovery persistence (invariant E7) + crash-safe local-delete
@@ -396,6 +596,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_13_14,
                     MIGRATION_14_15,
                     MIGRATION_15_16,
+                    MIGRATION_16_17,
                 )
                 .build()
         }

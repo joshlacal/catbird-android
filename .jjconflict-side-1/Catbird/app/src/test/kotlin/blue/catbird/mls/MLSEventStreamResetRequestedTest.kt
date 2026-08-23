@@ -110,8 +110,8 @@ class MLSEventStreamResetRequestedTest {
                 convoDao.setResetPendingForUser(
                     conversationID = "test-convo-id",
                     userDID = TENANT,
-                    pendingNewGroupId = capture(daoCaptures),
-                    pendingResetGeneration = 7,
+                    resetPendingTargetGroupId = capture(daoCaptures),
+                    resetPendingGeneration = 7,
                     pendingResetNotifiedAtMs = any(),
                     updatedAt = any<Date>(),
                 )
@@ -120,7 +120,7 @@ class MLSEventStreamResetRequestedTest {
             val ffiId = ffiCaptures.lastOrNull()
                 ?: error("recordResetRequested expected non-null candidate id")
             val daoId = daoCaptures.lastOrNull()
-                ?: error("setResetPendingForUser expected a captured pendingNewGroupId")
+                ?: error("setResetPendingForUser expected a captured resetPendingTargetGroupId")
             assertTrue(
                 "FFI candidate \"$ffiId\" must be UUIDv4-style 32 lowercase hex",
                 candidateRegex.matches(ffiId),
@@ -131,7 +131,7 @@ class MLSEventStreamResetRequestedTest {
             )
             assertEquals(
                 "FFI and DAO candidates must agree so Rust ResetPending and " +
-                    "Kotlin pendingNewGroupId converge on the same bootstrap target",
+                    "Kotlin resetPendingTargetGroupId converge on the same bootstrap target",
                 ffiId,
                 daoId,
             )
@@ -187,8 +187,8 @@ class MLSEventStreamResetRequestedTest {
                 convoDao.setResetPendingForUser(
                     conversationID = "convo-with-server-id",
                     userDID = TENANT,
-                    pendingNewGroupId = "abcdef0123456789abcdef0123456789",
-                    pendingResetGeneration = 11,
+                    resetPendingTargetGroupId = "abcdef0123456789abcdef0123456789",
+                    resetPendingGeneration = 11,
                     pendingResetNotifiedAtMs = any(),
                     updatedAt = any<Date>(),
                 )
