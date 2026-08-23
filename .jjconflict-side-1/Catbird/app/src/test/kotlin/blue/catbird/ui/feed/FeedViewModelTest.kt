@@ -1,5 +1,6 @@
 package blue.catbird.ui.feed
 
+import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
@@ -47,6 +48,7 @@ class FeedViewModelTest {
   private lateinit var atProtoClient: ATProtoClient
   private lateinit var postInteractionService: PostInteractionService
   private lateinit var settingsRepository: SettingsRepository
+  private lateinit var bookmarkRepository: BookmarkRepository
   private lateinit var viewModel: FeedViewModel
 
   @Before
@@ -58,6 +60,7 @@ class FeedViewModelTest {
     // profile repository is never touched in these tests.
     atProtoClient = mockk { every { getDid() } returns null }
     postInteractionService = mockk(relaxed = true)
+    bookmarkRepository = mockk(relaxed = true)
     // Filter toggles all off — no post-fetch filtering in these tests.
     settingsRepository = mockk(relaxed = true) {
       every { observeFeedHideReplies() } returns flowOf(false)
@@ -73,7 +76,7 @@ class FeedViewModelTest {
 
   private fun createViewModel(): FeedViewModel {
     return FeedViewModel(
-      fakeRepository, profileRepository, atProtoClient, postInteractionService, settingsRepository,
+      fakeRepository, profileRepository, atProtoClient, postInteractionService, settingsRepository, bookmarkRepository,
     ).also { viewModel = it }
   }
 

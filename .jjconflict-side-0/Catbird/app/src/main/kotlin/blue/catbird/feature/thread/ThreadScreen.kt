@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,7 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.data.repository.toDomainModel
+import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.ThreadItemV2
+import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostEmbed
 import blue.catbird.theme.accentTextColor
@@ -93,6 +97,7 @@ fun ThreadScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var reportingPost by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     // Surface action failures (like/repost) as a transient snackbar once the
     // thread is loaded, so an interaction error doesn't replace the whole thread.
@@ -182,6 +187,10 @@ fun ThreadScreen(
                                 onLikeClick = { viewModel.toggleLike(item.post) },
                                 onRepostClick = { viewModel.toggleRepost(item.post) },
                                 onQuoteClick = { onQuotePost(item.uri) },
+                                onBookmarkClick = { viewModel.toggleBookmark(item.post) },
+                                onReportClick = { reportingPost = item.post.uri.value to item.post.cid.value },
+                                onMuteAuthorClick = { viewModel.muteAuthor(item.post.author.did.toString()) },
+                                onBlockAuthorClick = { viewModel.blockAuthor(item.post.author.did.toString()) },
                             )
                         } else {
                             UnavailablePostItem(item)
@@ -201,6 +210,10 @@ fun ThreadScreen(
                                     onLikeClick = { viewModel.toggleLike(root.post) },
                                     onRepostClick = { viewModel.toggleRepost(root.post) },
                                     onQuoteClick = { onQuotePost(root.uri) },
+                                    onBookmarkClick = { viewModel.toggleBookmark(root.post) },
+                                    onReportClick = { reportingPost = root.post.uri.value to root.post.cid.value },
+                                    onMuteAuthorClick = { viewModel.muteAuthor(root.post.author.did.toString()) },
+                                    onBlockAuthorClick = { viewModel.blockAuthor(root.post.author.did.toString()) },
                                 )
                             } else {
                                 UnavailablePostItem(root)
@@ -225,6 +238,10 @@ fun ThreadScreen(
                             onLikeClick = { viewModel.toggleLike(it) },
                             onRepostClick = { viewModel.toggleRepost(it) },
                             onQuoteClick = onQuotePost,
+                            onBookmarkClick = { viewModel.toggleBookmark(it) },
+                            onReportClick = { reportingPost = it.uri.value to it.cid.value },
+                            onMuteAuthorClick = { viewModel.muteAuthor(it) },
+                            onBlockAuthorClick = { viewModel.blockAuthor(it) },
                         )
                         HorizontalDivider()
                     }
@@ -246,6 +263,13 @@ fun ThreadScreen(
             }
         }
     }
+
+    reportingPost?.let { (uri, cid) ->
+        ReportSheet(
+            subject = ReportSubject.Post(uri, cid),
+            onDismiss = { reportingPost = null }
+        )
+    }
 }
 
 // =============================================================================
@@ -263,6 +287,10 @@ private fun ParentPostItem(
     onLikeClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
     onQuoteClick: () -> Unit = {},
+    onBookmarkClick: (() -> Unit)? = null,
+    onReportClick: (() -> Unit)? = null,
+    onMuteAuthorClick: (() -> Unit)? = null,
+    onBlockAuthorClick: (() -> Unit)? = null,
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -347,10 +375,15 @@ private fun ParentPostItem(
                 likeCount = post.likeCount ?: 0,
                 isLiked = post.viewer?.like != null,
                 isReposted = post.viewer?.repost != null,
+                isBookmarked = post.viewer?.bookmarked == true,
                 onReplyClick = onReplyClick,
                 onLikeClick = onLikeClick,
                 onRepostClick = onRepostClick,
                 onQuoteClick = onQuoteClick,
+                onBookmarkClick = onBookmarkClick,
+                onReportClick = onReportClick,
+                onMuteAuthorClick = onMuteAuthorClick,
+                onBlockAuthorClick = onBlockAuthorClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -372,6 +405,10 @@ private fun RootPostItem(
     onLikeClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
     onQuoteClick: () -> Unit = {},
+    onBookmarkClick: (() -> Unit)? = null,
+    onReportClick: (() -> Unit)? = null,
+    onMuteAuthorClick: (() -> Unit)? = null,
+    onBlockAuthorClick: (() -> Unit)? = null,
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -486,10 +523,15 @@ private fun RootPostItem(
                 likeCount = post.likeCount ?: 0,
                 isLiked = post.viewer?.like != null,
                 isReposted = post.viewer?.repost != null,
+                isBookmarked = post.viewer?.bookmarked == true,
                 onReplyClick = onReplyClick,
                 onLikeClick = onLikeClick,
                 onRepostClick = onRepostClick,
                 onQuoteClick = onQuoteClick,
+                onBookmarkClick = onBookmarkClick,
+                onReportClick = onReportClick,
+                onMuteAuthorClick = onMuteAuthorClick,
+                onBlockAuthorClick = onBlockAuthorClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
@@ -527,6 +569,10 @@ private fun ReplySliceItem(
     onLikeClick: (AppBskyFeedDefsPostView) -> Unit = {},
     onRepostClick: (AppBskyFeedDefsPostView) -> Unit = {},
     onQuoteClick: (String) -> Unit = {},
+    onBookmarkClick: (AppBskyFeedDefsPostView) -> Unit = {},
+    onReportClick: (AppBskyFeedDefsPostView) -> Unit = {},
+    onMuteAuthorClick: (String) -> Unit = {},
+    onBlockAuthorClick: (String) -> Unit = {},
 ) {
     Column {
         slice.replies.forEachIndexed { index, item ->
@@ -544,6 +590,10 @@ private fun ReplySliceItem(
                     onLikeClick = { onLikeClick(item.post) },
                     onRepostClick = { onRepostClick(item.post) },
                     onQuoteClick = { onQuoteClick(item.uri) },
+                    onBookmarkClick = { onBookmarkClick(item.post) },
+                    onReportClick = { onReportClick(item.post) },
+                    onMuteAuthorClick = { onMuteAuthorClick(item.post.author.did.toString()) },
+                    onBlockAuthorClick = { onBlockAuthorClick(item.post.author.did.toString()) },
                 )
             } else {
                 UnavailablePostItem(item)
@@ -578,6 +628,10 @@ private fun ReplyPostItem(
     onLikeClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
     onQuoteClick: () -> Unit = {},
+    onBookmarkClick: (() -> Unit)? = null,
+    onReportClick: (() -> Unit)? = null,
+    onMuteAuthorClick: (() -> Unit)? = null,
+    onBlockAuthorClick: (() -> Unit)? = null,
 ) {
     val text = extractText(post)
     val authorName = post.author.displayName ?: post.author.handle.value
@@ -661,10 +715,15 @@ private fun ReplyPostItem(
                 likeCount = post.likeCount ?: 0,
                 isLiked = post.viewer?.like != null,
                 isReposted = post.viewer?.repost != null,
+                isBookmarked = post.viewer?.bookmarked == true,
                 onReplyClick = onReplyClick,
                 onLikeClick = onLikeClick,
                 onRepostClick = onRepostClick,
                 onQuoteClick = onQuoteClick,
+                onBookmarkClick = onBookmarkClick,
+                onReportClick = onReportClick,
+                onMuteAuthorClick = onMuteAuthorClick,
+                onBlockAuthorClick = onBlockAuthorClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -693,15 +752,21 @@ private fun ThreadActionRow(
     likeCount: Int,
     isLiked: Boolean,
     isReposted: Boolean,
+    isBookmarked: Boolean = false,
     onReplyClick: () -> Unit = {},
     onRepostClick: () -> Unit = {},
     onQuoteClick: () -> Unit = {},
     onLikeClick: () -> Unit = {},
+    onBookmarkClick: (() -> Unit)? = null,
+    onReportClick: (() -> Unit)? = null,
+    onMuteAuthorClick: (() -> Unit)? = null,
+    onBlockAuthorClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         ThreadActionButton(
             icon = CatbirdIcons.messageSquare,
@@ -751,11 +816,62 @@ private fun ThreadActionRow(
             tint = likeColor,
             onClick = onLikeClick,
         )
+        val bookmarkIcon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
+        val bookmarkColor = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         ThreadActionButton(
-            icon = Icons.Outlined.BookmarkBorder,
+            icon = bookmarkIcon,
             count = 0,
-            contentDescription = "Bookmark",
+            contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+            tint = bookmarkColor,
+            onClick = { onBookmarkClick?.invoke() },
         )
+        var showOverflowMenu by remember { mutableStateOf(false) }
+        Box {
+            IconButton(
+                onClick = { showOverflowMenu = true },
+                modifier = Modifier.size(28.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = "More options",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(
+                expanded = showOverflowMenu,
+                onDismissRequest = { showOverflowMenu = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
+                    onClick = {
+                        showOverflowMenu = false
+                        onBookmarkClick?.invoke()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Report post") },
+                    onClick = {
+                        showOverflowMenu = false
+                        onReportClick?.invoke()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Mute author") },
+                    onClick = {
+                        showOverflowMenu = false
+                        onMuteAuthorClick?.invoke()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Block author") },
+                    onClick = {
+                        showOverflowMenu = false
+                        onBlockAuthorClick?.invoke()
+                    }
+                )
+            }
+        }
     }
 }
 

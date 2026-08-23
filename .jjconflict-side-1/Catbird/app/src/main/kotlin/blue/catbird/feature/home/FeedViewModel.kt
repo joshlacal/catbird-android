@@ -2,6 +2,7 @@ package blue.catbird.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.dedupeThreadSlices
@@ -48,6 +49,7 @@ class FeedViewModel @Inject constructor(
     private val atProtoClient: ATProtoClient,
     private val postInteractionService: PostInteractionService,
     private val settingsRepository: SettingsRepository,
+    private val bookmarkRepository: BookmarkRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedUiState())
@@ -287,6 +289,42 @@ class FeedViewModel @Inject constructor(
                     error = error.message ?: "Failed to update repost status"
                 )
                 republishPosts()
+            }
+        }
+    }
+
+    /** Toggles local bookmark state for [postUri]. */
+    fun toggleBookmark(postUri: String) {
+        val post = rawPosts.firstOrNull { it.uri == postUri } ?: return
+        val wasBookmarked = post.isBookmarked
+        if (wasBookmarked) {
+            bookmarkRepository.remove(post.uri)
+        } else {
+            bookmarkRepository.add(post.uri, post.cid)
+        }
+        val updatedPost = post.copy(isBookmarked = !wasBookmarked)
+        rawPosts = rawPosts.map { if (it.uri == post.uri) updatedPost else it }
+        republishPosts()
+    }
+
+    /** Mutes the author identified by [did]. */
+    fun muteAuthor(did: String) {
+        viewModelScope.launch {
+            profileRepository.muteUser(did).onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    error = error.message ?: "Failed to mute author"
+                )
+            }
+        }
+    }
+
+    /** Blocks the author identified by [did]. */
+    fun blockAuthor(did: String) {
+        viewModelScope.launch {
+            profileRepository.blockUser(did).onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    error = error.message ?: "Failed to block author"
+                )
             }
         }
     }

@@ -3,6 +3,8 @@ package blue.catbird.feature.thread
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.repository.BookmarkRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -37,6 +39,8 @@ class ThreadViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val threadRepository: ThreadRepository,
     private val postInteractionService: PostInteractionService,
+    private val bookmarkRepository: BookmarkRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val postUri: String = URLDecoder.decode(
@@ -189,6 +193,42 @@ class ThreadViewModel @Inject constructor(
                 }
                 _uiState.value = _uiState.value.copy(
                     error = error.message ?: "Failed to update repost status"
+                )
+            }
+        }
+    }
+
+    fun toggleBookmark(post: AppBskyFeedDefsPostView) {
+        val postUri = post.uri.value
+        val isBookmarked = post.viewer?.bookmarked == true || bookmarkRepository.getBookmarks().any { it.postUri == postUri }
+        if (isBookmarked) {
+            bookmarkRepository.remove(postUri)
+        } else {
+            bookmarkRepository.add(postUri, post.cid.value)
+        }
+        val updatedViewer = (post.viewer ?: AppBskyFeedDefsViewerState()).copy(
+            bookmarked = !isBookmarked
+        )
+        updatePostInState(postUri) {
+            it.copy(viewer = updatedViewer)
+        }
+    }
+
+    fun muteAuthor(did: String) {
+        viewModelScope.launch {
+            profileRepository.muteUser(did).onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    error = error.message ?: "Failed to mute author"
+                )
+            }
+        }
+    }
+
+    fun blockAuthor(did: String) {
+        viewModelScope.launch {
+            profileRepository.blockUser(did).onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    error = error.message ?: "Failed to block author"
                 )
             }
         }
