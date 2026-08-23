@@ -17,6 +17,8 @@ import blue.catbird.petrel.core.types.Language
 import blue.catbird.petrel.core.types.NSID
 import blue.catbird.petrel.generated.*
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -324,7 +326,7 @@ class PostingService @Inject constructor(
   /**
    * Upload an image and return a Blob reference.
    */
-  private suspend fun uploadImage(image: PostImage): Blob {
+  private suspend fun uploadImage(image: PostImage): Blob = withContext(Dispatchers.IO) {
     val imageBytes = readImageBytes(image.uri)
       ?: throw Exception("Failed to read image: ${image.uri}")
 
@@ -332,12 +334,12 @@ class PostingService @Inject constructor(
       ComAtprotoRepoUploadBlobInput(data = imageBytes)
     )
 
-    return response.data?.blob
+    response.data?.blob
       ?: throw Exception("Failed to upload image: no blob in response")
   }
 
-  private fun readImageBytes(uri: Uri): ByteArray? {
-    return try {
+  private suspend fun readImageBytes(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+    try {
       context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
     } catch (e: Exception) {
       Timber.e(e, "Failed to read image bytes from $uri")
@@ -348,8 +350,8 @@ class PostingService @Inject constructor(
   /**
    * Read image dimensions for aspect ratio.
    */
-  fun getImageAspectRatio(uri: Uri): blue.catbird.domain.model.AspectRatio? {
-    return try {
+  suspend fun getImageAspectRatio(uri: Uri): blue.catbird.domain.model.AspectRatio? = withContext(Dispatchers.IO) {
+    try {
       val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
       context.contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, options)

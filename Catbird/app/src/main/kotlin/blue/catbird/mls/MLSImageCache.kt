@@ -1,6 +1,8 @@
 package blue.catbird.mls
 
 import android.util.LruCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,8 +22,8 @@ class MLSImageCache @Inject constructor(
         key: ByteArray,
         iv: ByteArray,
         sha256Hex: String
-    ): ByteArray {
-        cache.get(blobId)?.let { return it }
+    ): ByteArray = withContext(Dispatchers.IO) {
+        cache.get(blobId)?.let { return@withContext it }
 
         Timber.i("Cache miss for blob=$blobId, downloading from server...")
 
@@ -32,6 +34,6 @@ class MLSImageCache @Inject constructor(
         val plaintext = MLSBlobCrypto.decrypt(ciphertext, key, iv, sha256Hex)
 
         cache.put(blobId, plaintext)
-        return plaintext
+        plaintext
     }
 }
