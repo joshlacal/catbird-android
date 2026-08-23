@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +80,7 @@ fun PostComposerScreen(
 
     var editingImageId by remember { mutableStateOf<String?>(null) }
     var editingAltText by remember { mutableStateOf("") }
+    var editingVideoAlt by rememberSaveable { mutableStateOf(false) }
     var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
     var showSelfLabelSheet by rememberSaveable { mutableStateOf(false) }
     var showThreadgateSheet by rememberSaveable { mutableStateOf(false) }
@@ -106,6 +109,14 @@ fun PostComposerScreen(
     ) { uris ->
         if (uris.isNotEmpty()) {
             viewModel.addImages(uris, context.contentResolver)
+        }
+    }
+
+    val videoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addVideo(uri, context.contentResolver)
         }
     }
 
@@ -286,6 +297,128 @@ fun PostComposerScreen(
                 }
             }
 
+            // Video preview
+            if (uiState.video != null) {
+                val video = uiState.video!!
+                val aspect = if (video.width > 0 && video.height > 0) {
+                    video.width.toFloat() / video.height.toFloat()
+                } else {
+                    16f / 9f
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .aspectRatio(aspect)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black)
+                ) {
+                    blue.catbird.ui.components.CatbirdVideoPlayer(
+                        mediaUri = video.uri.toString(),
+                        thumbnailUrl = video.thumbnailUri?.toString(),
+                        contentDescription = video.altText.ifBlank { null },
+                        aspectRatio = aspect,
+                        modifier = Modifier.fillMaxSize(),
+                        autoPlay = false,
+                    )
+
+                    // Remove button (top-right overlay)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .clickable { viewModel.removeVideo() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Remove video",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    // Duration badge (top-left)
+                    val durationSec = (video.durationMs / 1000).toInt()
+                    val durationText = String.format("%d:%02d", durationSec / 60, durationSec % 60)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = durationText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // ALT badge (bottom-left)
+                    val badgeBgColor = if (video.altText.isNotEmpty()) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.Black.copy(alpha = 0.65f)
+                    }
+                    val badgeTextColor = if (video.altText.isNotEmpty()) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        Color.White
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(badgeBgColor)
+                            .clickable { editingVideoAlt = true }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "ALT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = badgeTextColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Upload progress overlay
+                    if (uiState.uploadProgress != null || uiState.isPosting) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.6f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(16.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    progress = { uiState.uploadProgress ?: 0f },
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                val percent = ((uiState.uploadProgress ?: 0f) * 100).toInt()
+                                Text(
+                                    text = if (percent > 0) "Uploading video... $percent%" else "Processing video...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // LazyRow of 80.dp thumbnails
             if (uiState.images.isNotEmpty()) {
                 LazyRow(
@@ -364,7 +497,7 @@ fun PostComposerScreen(
                 }
             }
 
-            // Bottom bar with image-picker, options, and char count
+            // Bottom bar with image-picker, video-picker, options, and char count
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -385,11 +518,28 @@ fun PostComposerScreen(
                                 )
                             )
                         },
-                        enabled = uiState.images.size < 4
+                        enabled = uiState.images.size < 4 && uiState.video == null
                     ) {
                         Icon(
                             imageVector = Icons.Default.Image,
                             contentDescription = "Add image"
+                        )
+                    }
+
+                    // Video picker button
+                    IconButton(
+                        onClick = {
+                            videoLauncher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.VideoOnly
+                                )
+                            )
+                        },
+                        enabled = uiState.video == null && uiState.images.isEmpty()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Videocam,
+                            contentDescription = "Add video"
                         )
                     }
 
@@ -481,6 +631,19 @@ fun PostComposerScreen(
             },
             onDismissRequest = {
                 editingImageId = null
+            }
+        )
+    }
+
+    if (editingVideoAlt) {
+        AltTextDialog(
+            initialText = uiState.video?.altText.orEmpty(),
+            onSave = { text ->
+                viewModel.updateVideoAltText(text)
+                editingVideoAlt = false
+            },
+            onDismissRequest = {
+                editingVideoAlt = false
             }
         )
     }
