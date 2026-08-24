@@ -1,5 +1,9 @@
 package blue.catbird.data.repository
 
+import blue.catbird.data.local.dao.CachedPostDao
+import blue.catbird.data.local.dao.FeedCursorDao
+import blue.catbird.data.local.entities.FeedCursorEntity
+import blue.catbird.data.local.entities.toEntity
 import blue.catbird.domain.model.*
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.*
@@ -48,6 +52,8 @@ interface FeedRepository {
 @Singleton
 class FeedRepositoryImpl @Inject constructor(
   private val atProtoClient: ATProtoClient,
+  private val cachedPostDao: CachedPostDao,
+  private val feedCursorDao: FeedCursorDao,
 ) : FeedRepository {
 
   companion object {
@@ -57,33 +63,156 @@ class FeedRepositoryImpl @Inject constructor(
   // ── Timeline ──────────────────────────────────────────────────────────
 
   override fun getTimeline(cursor: String?, limit: Int): Flow<FeedState> = flow {
-    emit(FeedState.Loading)
+    val ownerDid = currentUserDidOrNull() ?: "anonymous"
+    val feedKey = "timeline"
+    val isInitialLoad = cursor == null
+    var cachedEmitted = false
+
+    if (isInitialLoad) {
+      // 1. Emit cached posts immediately (<50ms cold-start)
+      val cachedEntities = try {
+        cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
+      } catch (e: Exception) {
+        Timber.w(e, "Failed to read cached posts for $feedKey")
+        emptyList()
+      }
+
+      if (cachedEntities.isNotEmpty()) {
+        val domainPosts = cachedEntities.map { it.toDomainModel() }
+        val savedCursor = try {
+          feedCursorDao.getCursor(feedKey, ownerDid)
+        } catch (e: Exception) {
+          null
+        }
+        emit(
+          FeedState.Success(
+            posts = domainPosts,
+            cursor = savedCursor?.cursor,
+            hasMore = savedCursor?.hasMore ?: true,
+          )
+        )
+        cachedEmitted = true
+      } else {
+        emit(FeedState.Loading)
+      }
+    }
+
+    // 2. Network revalidation
     try {
       val response = atProtoClient.app.bsky.feed.getTimeline(
         AppBskyFeedGetTimelineParameters(limit = limit, cursor = cursor)
       )
       val data = response.data
       if (data == null) {
-        emit(FeedState.Error("Failed to load timeline (code ${response.responseCode})"))
+        if (!cachedEmitted) {
+          emit(FeedState.Error("Failed to load timeline (code ${response.responseCode})"))
+        }
         return@flow
       }
+
+      val domainPosts = mapFeedPage(data.feed)
+
+      // 3. Atomically update Room cache
+      try {
+        if (isInitialLoad) {
+          val entities = domainPosts.mapIndexed { index, post ->
+            post.toEntity(feedKey, ownerDid, index)
+          }
+          cachedPostDao.replaceFeed(feedKey, ownerDid, entities)
+          feedCursorDao.setCursor(
+            FeedCursorEntity(
+              feedKey = feedKey,
+              ownerDid = ownerDid,
+              cursor = data.cursor,
+              hasMore = data.cursor != null,
+            )
+          )
+        } else {
+          val currentCount = cachedPostDao.getPostCount(feedKey, ownerDid)
+          val entities = domainPosts.mapIndexed { index, post ->
+            post.toEntity(feedKey, ownerDid, currentCount + index)
+          }
+          cachedPostDao.insertPosts(entities)
+          feedCursorDao.setCursor(
+            FeedCursorEntity(
+              feedKey = feedKey,
+              ownerDid = ownerDid,
+              cursor = data.cursor,
+              hasMore = data.cursor != null,
+            )
+          )
+        }
+      } catch (e: Exception) {
+        Timber.e(e, "Failed to persist timeline posts to cache")
+      }
+
+      // 4. Emit fresh network data
       emit(
         FeedState.Success(
-          posts = mapFeedPage(data.feed),
+          posts = domainPosts,
           cursor = data.cursor,
           hasMore = data.cursor != null,
         )
       )
     } catch (e: Exception) {
       Timber.e(e, "getTimeline failed")
-      emit(FeedState.Error(e.message ?: "Unknown error"))
+      if (!cachedEmitted) {
+        val cached = try {
+          cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
+        } catch (ex: Exception) {
+          emptyList()
+        }
+        if (cached.isNotEmpty()) {
+          emit(
+            FeedState.Success(
+              posts = cached.map { it.toDomainModel() },
+              cursor = null,
+              hasMore = false,
+            )
+          )
+        } else {
+          emit(FeedState.Error(e.message ?: "Unknown error"))
+        }
+      }
     }
   }
 
   // ── Custom feed ───────────────────────────────────────────────────────
 
   override fun getCustomFeed(feedUri: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
-    emit(FeedState.Loading)
+    val ownerDid = currentUserDidOrNull() ?: "anonymous"
+    val feedKey = "custom_$feedUri"
+    val isInitialLoad = cursor == null
+    var cachedEmitted = false
+
+    if (isInitialLoad) {
+      val cachedEntities = try {
+        cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
+      } catch (e: Exception) {
+        Timber.w(e, "Failed to read cached posts for $feedKey")
+        emptyList()
+      }
+
+      if (cachedEntities.isNotEmpty()) {
+        val domainPosts = cachedEntities.map { it.toDomainModel() }
+        val savedCursor = try {
+          feedCursorDao.getCursor(feedKey, ownerDid)
+        } catch (e: Exception) {
+          null
+        }
+        emit(
+          FeedState.Success(
+            posts = domainPosts,
+            cursor = savedCursor?.cursor,
+            hasMore = savedCursor?.hasMore ?: true,
+          )
+        )
+        cachedEmitted = true
+      } else {
+        emit(FeedState.Loading)
+      }
+    }
+
     try {
       // Saved feeds can be feed generators OR moderation/curation lists; lists
       // must go through app.bsky.feed.getListFeed (getFeed 400s on list URIs).
@@ -108,26 +237,113 @@ class FeedRepositoryImpl @Inject constructor(
         Triple(response.data?.feed, response.data?.cursor, response.responseCode)
       }
       if (feed == null) {
-        emit(FeedState.Error("Failed to load feed (code $responseCode)"))
+        if (!cachedEmitted) {
+          emit(FeedState.Error("Failed to load feed (code $responseCode)"))
+        }
         return@flow
       }
+
+      val domainPosts = mapFeedPage(feed)
+
+      try {
+        if (isInitialLoad) {
+          val entities = domainPosts.mapIndexed { index, post ->
+            post.toEntity(feedKey, ownerDid, index)
+          }
+          cachedPostDao.replaceFeed(feedKey, ownerDid, entities)
+          feedCursorDao.setCursor(
+            FeedCursorEntity(
+              feedKey = feedKey,
+              ownerDid = ownerDid,
+              cursor = feedCursor,
+              hasMore = feedCursor != null,
+            )
+          )
+        } else {
+          val currentCount = cachedPostDao.getPostCount(feedKey, ownerDid)
+          val entities = domainPosts.mapIndexed { index, post ->
+            post.toEntity(feedKey, ownerDid, currentCount + index)
+          }
+          cachedPostDao.insertPosts(entities)
+          feedCursorDao.setCursor(
+            FeedCursorEntity(
+              feedKey = feedKey,
+              ownerDid = ownerDid,
+              cursor = feedCursor,
+              hasMore = feedCursor != null,
+            )
+          )
+        }
+      } catch (e: Exception) {
+        Timber.e(e, "Failed to persist custom feed posts to cache")
+      }
+
       emit(
         FeedState.Success(
-          posts = mapFeedPage(feed),
+          posts = domainPosts,
           cursor = feedCursor,
           hasMore = feedCursor != null,
         )
       )
     } catch (e: Exception) {
       Timber.e(e, "getCustomFeed failed")
-      emit(FeedState.Error(e.message ?: "Unknown error"))
+      if (!cachedEmitted) {
+        val cached = try {
+          cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
+        } catch (ex: Exception) {
+          emptyList()
+        }
+        if (cached.isNotEmpty()) {
+          emit(
+            FeedState.Success(
+              posts = cached.map { it.toDomainModel() },
+              cursor = null,
+              hasMore = false,
+            )
+          )
+        } else {
+          emit(FeedState.Error(e.message ?: "Unknown error"))
+        }
+      }
     }
   }
 
   // ── Author feed ───────────────────────────────────────────────────────
 
   override fun getAuthorFeed(actor: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
-    emit(FeedState.Loading)
+    val ownerDid = currentUserDidOrNull() ?: "anonymous"
+    val feedKey = "author_$actor"
+    val isInitialLoad = cursor == null
+    var cachedEmitted = false
+
+    if (isInitialLoad) {
+      val cachedEntities = try {
+        cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
+      } catch (e: Exception) {
+        Timber.w(e, "Failed to read cached posts for $feedKey")
+        emptyList()
+      }
+
+      if (cachedEntities.isNotEmpty()) {
+        val domainPosts = cachedEntities.map { it.toDomainModel() }
+        val savedCursor = try {
+          feedCursorDao.getCursor(feedKey, ownerDid)
+        } catch (e: Exception) {
+          null
+        }
+        emit(
+          FeedState.Success(
+            posts = domainPosts,
+            cursor = savedCursor?.cursor,
+            hasMore = savedCursor?.hasMore ?: true,
+          )
+        )
+        cachedEmitted = true
+      } else {
+        emit(FeedState.Loading)
+      }
+    }
+
     try {
       val response = atProtoClient.app.bsky.feed.getAuthorFeed(
         AppBskyFeedGetAuthorFeedParameters(
@@ -138,19 +354,74 @@ class FeedRepositoryImpl @Inject constructor(
       )
       val data = response.data
       if (data == null) {
-        emit(FeedState.Error("Failed to load author feed (code ${response.responseCode})"))
+        if (!cachedEmitted) {
+          emit(FeedState.Error("Failed to load author feed (code ${response.responseCode})"))
+        }
         return@flow
       }
+
+      val domainPosts = mapFeedPage(data.feed)
+
+      try {
+        if (isInitialLoad) {
+          val entities = domainPosts.mapIndexed { index, post ->
+            post.toEntity(feedKey, ownerDid, index)
+          }
+          cachedPostDao.replaceFeed(feedKey, ownerDid, entities)
+          feedCursorDao.setCursor(
+            FeedCursorEntity(
+              feedKey = feedKey,
+              ownerDid = ownerDid,
+              cursor = data.cursor,
+              hasMore = data.cursor != null,
+            )
+          )
+        } else {
+          val currentCount = cachedPostDao.getPostCount(feedKey, ownerDid)
+          val entities = domainPosts.mapIndexed { index, post ->
+            post.toEntity(feedKey, ownerDid, currentCount + index)
+          }
+          cachedPostDao.insertPosts(entities)
+          feedCursorDao.setCursor(
+            FeedCursorEntity(
+              feedKey = feedKey,
+              ownerDid = ownerDid,
+              cursor = data.cursor,
+              hasMore = data.cursor != null,
+            )
+          )
+        }
+      } catch (e: Exception) {
+        Timber.e(e, "Failed to persist author feed posts to cache")
+      }
+
       emit(
         FeedState.Success(
-          posts = mapFeedPage(data.feed),
+          posts = domainPosts,
           cursor = data.cursor,
           hasMore = data.cursor != null,
         )
       )
     } catch (e: Exception) {
       Timber.e(e, "getAuthorFeed failed")
-      emit(FeedState.Error(e.message ?: "Unknown error"))
+      if (!cachedEmitted) {
+        val cached = try {
+          cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
+        } catch (ex: Exception) {
+          emptyList()
+        }
+        if (cached.isNotEmpty()) {
+          emit(
+            FeedState.Success(
+              posts = cached.map { it.toDomainModel() },
+              cursor = null,
+              hasMore = false,
+            )
+          )
+        } else {
+          emit(FeedState.Error(e.message ?: "Unknown error"))
+        }
+      }
     }
   }
 
@@ -243,7 +514,22 @@ class FeedRepositoryImpl @Inject constructor(
         record = record,
       )
     )
-    response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
+    val likeUri = response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
+    try {
+      val existing = cachedPostDao.getPostByUri(uri, repo)
+      if (existing != null) {
+        cachedPostDao.updateLikeStatus(
+          postUri = uri,
+          ownerDid = repo,
+          isLiked = true,
+          likeCount = existing.likeCount + 1,
+          likeUri = likeUri
+        )
+      }
+    } catch (e: Exception) {
+      Timber.w(e, "Failed to update like status in cache")
+    }
+    likeUri
   }.onFailure { Timber.e(it, "likePost failed") }
 
   override suspend fun unlikePost(likeUri: String): Result<Unit> = runCatching {
@@ -269,7 +555,22 @@ class FeedRepositoryImpl @Inject constructor(
         record = record,
       )
     )
-    response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
+    val repostUri = response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
+    try {
+      val existing = cachedPostDao.getPostByUri(uri, repo)
+      if (existing != null) {
+        cachedPostDao.updateRepostStatus(
+          postUri = uri,
+          ownerDid = repo,
+          isReposted = true,
+          repostCount = existing.repostCount + 1,
+          repostUri = repostUri
+        )
+      }
+    } catch (e: Exception) {
+      Timber.w(e, "Failed to update repost status in cache")
+    }
+    repostUri
   }.onFailure { Timber.e(it, "repost failed") }
 
   override suspend fun deleteRepost(repostUri: String): Result<Unit> = runCatching {
@@ -300,6 +601,14 @@ class FeedRepositoryImpl @Inject constructor(
   private fun currentUserDid(): String {
     return atProtoClient.getDid()
       ?: throw IllegalStateException("Not authenticated – no DID available")
+  }
+
+  private fun currentUserDidOrNull(): String? {
+    return try {
+      atProtoClient.getDid()
+    } catch (e: Exception) {
+      null
+    }
   }
 
   private fun nowIso8601(): String {

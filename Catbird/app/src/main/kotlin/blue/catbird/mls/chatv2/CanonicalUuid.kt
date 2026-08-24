@@ -30,7 +30,7 @@ object CanonicalUuid {
         val bytes = ByteArray(16).also(random::nextBytes)
         bytes[6] = ((bytes[6].toInt() and 0x0f) or 0x40).toByte()
         bytes[8] = ((bytes[8].toInt() and 0x3f) or 0x80).toByte()
-        val hex = bytes.joinToString("") { "%02x".format(it) }
+        val hex = blue.catbird.mls.MLSBlobCrypto.bytesToHex(bytes)
         return buildString {
             append(hex, 0, 8).append('-')
             append(hex, 8, 12).append('-')
