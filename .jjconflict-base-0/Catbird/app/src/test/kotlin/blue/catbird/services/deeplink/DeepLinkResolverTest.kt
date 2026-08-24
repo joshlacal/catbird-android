@@ -346,4 +346,37 @@ class DeepLinkResolverTest {
     val result = resolve("https://bsky.app/hashtag")
     assertEquals(Routes.SEARCH, result.route)
   }
+
+  // -----------------------------------------------------------------------
+  // Intent Extra Notification Routing
+  // -----------------------------------------------------------------------
+
+  @Test
+  fun `intent with MLS conversationId routes to conversation detail`() {
+    val intent = android.content.Intent().apply {
+      putExtra("conversationId", "mls-convo-123")
+      putExtra("is_bsky", false)
+    }
+    val result = DeepLinkHandler.parse(intent)
+    assertEquals(Routes.conversationDetail("mls-convo-123"), result.route)
+  }
+
+  @Test
+  fun `intent with Bluesky conversationId routes to bsky conversation detail`() {
+    val intent = android.content.Intent().apply {
+      putExtra("conversationId", "bsky-convo-456")
+      putExtra("is_bsky", true)
+    }
+    val result = DeepLinkHandler.parse(intent)
+    assertEquals(Routes.bskyConversation("bsky-convo-456"), result.route)
+  }
+
+  @Test
+  fun `intent with convo_id alias routes properly`() {
+    val intent = android.content.Intent().apply {
+      putExtra("convo_id", "mls-alias-789")
+    }
+    val result = DeepLinkHandler.parse(intent)
+    assertEquals(Routes.conversationDetail("mls-alias-789"), result.route)
+  }
 }
