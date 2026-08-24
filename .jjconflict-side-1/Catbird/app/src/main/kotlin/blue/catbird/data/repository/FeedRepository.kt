@@ -605,7 +605,7 @@ class FeedRepositoryImpl @Inject constructor(
 
   private fun currentUserDidOrNull(): String? {
     return try {
-      atProtoClient.getDid()
+      atProtoClient.getDid()?.takeIf { it.isNotBlank() }
     } catch (e: Exception) {
       null
     }

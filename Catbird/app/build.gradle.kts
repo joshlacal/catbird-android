@@ -178,7 +178,8 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
             all {
-                it.jvmArgs("-Xmx3072m", "-XX:+UseG1GC")
+                it.jvmArgs("-Xmx4096m", "-XX:+UseG1GC")
+                it.setForkEvery(25L)
             }
         }
     }
@@ -307,6 +308,10 @@ val postProcessBrandTokens by tasks.registering(Exec::class) {
 }
 
 tasks.named("preBuild") {
+    dependsOn(postProcessBrandTokens)
+}
+
+tasks.matching { it.name.startsWith("ksp") }.configureEach {
     dependsOn(postProcessBrandTokens)
 }
 

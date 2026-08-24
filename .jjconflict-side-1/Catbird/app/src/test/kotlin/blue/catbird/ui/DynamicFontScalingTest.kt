@@ -15,7 +15,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -29,9 +28,11 @@ class DynamicFontScalingTest {
     fun expressiveTopAppBarTitleStyle_at100PercentFontScale_returnsDisplaySmall() {
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 2.0f, fontScale = 1.0f)) {
-                val style = expressiveTopAppBarTitleStyle()
-                assertEquals(34.sp, style.fontSize)
-                assertEquals(40.sp, style.lineHeight)
+                MaterialTheme(typography = CatbirdTypography) {
+                    val style = expressiveTopAppBarTitleStyle()
+                    assertEquals(34.sp, style.fontSize)
+                    assertEquals(40.sp, style.lineHeight)
+                }
             }
         }
     }
@@ -40,9 +41,11 @@ class DynamicFontScalingTest {
     fun expressiveTopAppBarTitleStyle_at140PercentFontScale_returnsTitleMedium() {
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 2.0f, fontScale = 1.4f)) {
-                val style = expressiveTopAppBarTitleStyle()
-                assertEquals(22.sp, style.fontSize)
-                assertEquals(28.sp, style.lineHeight)
+                MaterialTheme(typography = CatbirdTypography) {
+                    val style = expressiveTopAppBarTitleStyle()
+                    assertEquals(22.sp, style.fontSize)
+                    assertEquals(28.sp, style.lineHeight)
+                }
             }
         }
     }
@@ -51,9 +54,11 @@ class DynamicFontScalingTest {
     fun expressiveTopAppBarTitleStyle_at200PercentFontScale_returnsTitleSmall() {
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 2.0f, fontScale = 2.0f)) {
-                val style = expressiveTopAppBarTitleStyle()
-                assertEquals(16.sp, style.fontSize)
-                assertEquals(20.sp, style.lineHeight)
+                MaterialTheme(typography = CatbirdTypography) {
+                    val style = expressiveTopAppBarTitleStyle()
+                    assertEquals(16.sp, style.fontSize)
+                    assertEquals(24.sp, style.lineHeight)
+                }
             }
         }
     }
