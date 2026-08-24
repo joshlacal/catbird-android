@@ -8,7 +8,10 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
+build/
 /build
+app/build/
+baselineprofile/build/
 /captures
 .externalNativeBuild
 .cxx
