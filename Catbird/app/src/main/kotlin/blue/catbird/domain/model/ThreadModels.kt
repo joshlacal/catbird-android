@@ -91,6 +91,9 @@ data class ThreadItemV2(
   val isBlocked: Boolean = false,
   val isNotFound: Boolean = false,
   val isNoUnauthenticated: Boolean = false,
+  val isAnchor: Boolean = false,
+  val mutedByViewer: Boolean = false,
+  val hiddenByThreadgate: Boolean = false,
 )
 
 /**

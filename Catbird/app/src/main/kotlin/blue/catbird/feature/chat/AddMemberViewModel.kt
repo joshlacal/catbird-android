@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.repository.SearchRepository
-import blue.catbird.data.repository.TypeaheadProfile
+import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException

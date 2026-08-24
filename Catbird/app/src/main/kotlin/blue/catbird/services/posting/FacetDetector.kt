@@ -52,6 +52,32 @@ class FacetDetector @Inject constructor(
       val byteEnd = byteStart + segment.toByteArray(Charsets.UTF_8).size
       return byteStart to byteEnd
     }
+
+    fun toShortUrl(url: String): String {
+      val stripped = url.removePrefix("https://").removePrefix("http://")
+      return if (stripped.length > 27) {
+        stripped.take(27) + "…"
+      } else {
+        stripped
+      }
+    }
+
+    fun shortenLinks(text: String): String {
+      return URL_REGEX.replace(text) { matchResult ->
+        toShortUrl(matchResult.value)
+      }
+    }
+
+    fun shortenedGraphemeLength(text: String): Int {
+      val shortened = shortenLinks(text)
+      var count = 0
+      val it = java.text.BreakIterator.getCharacterInstance()
+      it.setText(shortened)
+      while (it.next() != java.text.BreakIterator.DONE) {
+        count++
+      }
+      return count
+    }
   }
 
   /**

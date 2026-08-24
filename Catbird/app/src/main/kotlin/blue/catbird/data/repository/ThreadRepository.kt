@@ -18,7 +18,7 @@ import javax.inject.Singleton
  */
 interface ThreadRepository {
   suspend fun getThread(uri: String, depth: Int = 6, parentHeight: Int = 80): Result<ThreadTree>
-  suspend fun getThreadV2(anchor: String, above: Boolean = true, below: Int = 10, sort: String? = null): Result<ThreadV2>
+  suspend fun getThreadV2(anchor: String, above: Boolean = true, below: Int = 10, branchingFactor: Int? = null, sort: String? = null): Result<ThreadV2>
   suspend fun getThreadOtherV2(anchor: String): Result<List<ThreadItemV2>>
   suspend fun getPostLikes(uri: String, cursor: String? = null, limit: Int = 50): Result<LikesList>
   suspend fun getPostReposts(uri: String, cursor: String? = null, limit: Int = 50): Result<RepostsList>
@@ -59,13 +59,14 @@ class ThreadRepositoryImpl @Inject constructor(
       }
     }.onFailure { Timber.e(it, "Failed to load thread: $uri") }
 
-  override suspend fun getThreadV2(anchor: String, above: Boolean, below: Int, sort: String?): Result<ThreadV2> =
+  override suspend fun getThreadV2(anchor: String, above: Boolean, below: Int, branchingFactor: Int?, sort: String?): Result<ThreadV2> =
     runCatching {
       val response = atProtoClient.app.bsky.unspecced.getPostThreadV2(
         AppBskyUnspeccedGetPostThreadV2Parameters(
           anchor = ATProtocolURI(anchor),
           above = above,
           below = below,
+          branchingFactor = branchingFactor,
           sort = sort,
         )
       )

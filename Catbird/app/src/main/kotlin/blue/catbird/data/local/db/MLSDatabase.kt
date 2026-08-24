@@ -533,31 +533,22 @@ abstract class MLSDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `conversations` ADD COLUMN `description` TEXT DEFAULT NULL")
             }
         }
-
-        @Volatile
-        private var INSTANCE: MLSDatabase? = null
+        private val instances = java.util.concurrent.ConcurrentHashMap<String, MLSDatabase>()
 
         /**
-         * Create or retrieve the singleton MLSDatabase instance
+         * Create or retrieve the per-DID MLSDatabase instance.
          *
-         * Features:
-         * - SQLCipher encryption enabled by default
-         * - Database key stored in Android Keystore
-         * - Automatic key generation on first run
-         * - Thread-safe singleton pattern
-         *
-         * @param context Application context
-         * @param userDID User identifier for per-user database isolation
-         * @return MLSDatabase instance
+         * Keyed by [userDID] in a ConcurrentHashMap so each account gets its
+         * own encrypted database file — closing the previous global-singleton
+         * identity-leak bug where the MLS database ignored userDID after first
+         * init.
          */
         fun create(context: Context, userDID: String): MLSDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: buildDatabase(context, userDID).also { INSTANCE = it }
-            }
+            return instances.computeIfAbsent(userDID) { buildDatabase(context, it) }
         }
 
         /**
-         * Build the database with SQLCipher encryption
+         * Build the database with SQLCipher encryption.
          */
         private fun buildDatabase(context: Context, userDID: String): MLSDatabase {
             // Generate or retrieve encryption key from Android Keystore
@@ -609,20 +600,17 @@ abstract class MLSDatabase : RoomDatabase() {
         }
 
         /**
-         * Clear the database instance (for testing or user logout)
+         * Close and remove the per-DID database instance for [userDID].
          */
-        fun clearInstance() {
-            synchronized(this) {
-                INSTANCE?.close()
-                INSTANCE = null
-            }
+        fun close(userDID: String) {
+            instances.remove(userDID)?.close()
         }
 
         /**
-         * Delete the database file (for user data cleanup)
+         * Delete the database file for [userDID] and drop its cached instance.
          */
         fun deleteDatabase(context: Context, userDID: String) {
-            clearInstance()
+            instances.remove(userDID)?.close()
 
             val userHash = Base64.encodeToString(
                 userDID.toByteArray(),
