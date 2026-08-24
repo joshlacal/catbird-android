@@ -79,9 +79,16 @@ class AuthRepository(
         atProtoClient.setServiceDID(MLS_CHAT_DID, "blue.catbird.chat")
     }
     private suspend fun initializeMLSCore(userDid: String) {
-        val ready = mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)
-        check(ready) { "MLS initialization did not publish key packages for $userDid" }
-        Log.i(TAG, "MLS initialized for $userDid")
+        try {
+            val ready = mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)
+            if (!ready) {
+                Log.w(TAG, "MLS initialization did not publish key packages for $userDid — will retry via background sync")
+            } else {
+                Log.i(TAG, "MLS initialized for $userDid")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "MLS initialization failed for $userDid: ${e.message} — proceeding with Bluesky session")
+        }
     }
 
     private fun scheduleAuthenticatedMLSWork() {

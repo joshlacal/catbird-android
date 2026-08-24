@@ -83,6 +83,10 @@ abstract class MLSDatabase : RoomDatabase() {
          */
         val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                // Ensure joinEpoch exists on conversations
+                try {
+                    db.execSQL("ALTER TABLE `conversations` ADD COLUMN `joinEpoch` INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
                 db.execSQL(
                     "ALTER TABLE `conversations` RENAME COLUMN " +
                         "`lastKnownResetGeneration` TO `resetGeneration`",
@@ -572,6 +576,7 @@ abstract class MLSDatabase : RoomDatabase() {
                 dbName
             )
                 .openHelperFactory(factory)
+                .fallbackToDestructiveMigration()
                 .addMigrations(
                     MIGRATION_2_3,
                     MIGRATION_3_4,
