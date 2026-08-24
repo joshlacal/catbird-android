@@ -34,13 +34,15 @@ class DatabaseScopingTest {
     }
 
     @Test
-    fun `current db throws without active account`() {
+    fun `current db falls back to anonymous without active account`() {
         val accountManager = mockk<AccountManager>(relaxed = true)
         every { accountManager.currentDid } returns MutableStateFlow(null)
 
         val provider = mockk<DatabaseProvider>(relaxed = true)
+        val anonDb = mockk<MLSDatabase>(relaxed = true)
+        every { provider.getDatabase("anonymous") } returns anonDb
 
         val currentDb = CurrentMlsDatabase(provider, accountManager)
-        assertThrows(IllegalStateException::class.java) { currentDb.require() }
+        assertSame(anonDb, currentDb.require())
     }
 }

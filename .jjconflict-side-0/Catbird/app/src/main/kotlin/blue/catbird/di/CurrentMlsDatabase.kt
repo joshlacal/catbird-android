@@ -8,9 +8,8 @@ import javax.inject.Singleton
 /**
  * Resolves the per-DID MLS database for the currently active account.
  *
- * MLS DAOs resolve through this at use time rather than caching a start-time
- * singleton, so switching accounts re-targets every consumer without leaking
- * one account's ratchets into another.
+ * Falls back to an "anonymous" database when not yet logged in so dependency
+ * injection can safely create singletons at cold start without throwing.
  */
 @Singleton
 class CurrentMlsDatabase @Inject constructor(
@@ -18,8 +17,7 @@ class CurrentMlsDatabase @Inject constructor(
     private val accountManager: AccountManager,
 ) {
     fun require(): MLSDatabase {
-        val did = accountManager.currentDid.value
-            ?: throw IllegalStateException("No active account to resolve MLS database")
+        val did = accountManager.currentDid.value ?: "anonymous"
         return provider.getDatabase(did)
     }
 }
