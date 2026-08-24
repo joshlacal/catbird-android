@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import blue.catbird.feature.auth.LoginScreen
 import blue.catbird.feature.chat.AddMemberScreen
+import blue.catbird.feature.chat.ConversationAdaptiveScaffold
 import blue.catbird.feature.chat.ConversationDetailScreen
 import blue.catbird.feature.chat.ConversationListScreen
 import blue.catbird.feature.chat.GroupDetailScreen
@@ -113,7 +114,7 @@ fun CatbirdNavHost(
             )
         }
         composable(Routes.CHATS) {
-            ConversationListScreen(
+            ConversationAdaptiveScaffold(
                 onConversationClick = { id ->
                     navController.navigate(Routes.conversationDetail(id))
                 },
