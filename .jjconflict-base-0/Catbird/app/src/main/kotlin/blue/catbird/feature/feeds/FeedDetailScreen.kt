@@ -1,29 +1,78 @@
 package blue.catbird.feature.feeds
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.home.FeedPageViewModel
+import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.navigation.Routes
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.feed.FeedPageList
+import blue.catbird.ui.feed.LoadLatestPill
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,206 +81,280 @@ fun FeedDetailScreen(
     onBack: () -> Unit,
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onLikedByClick: (String) -> Unit = {},
     onReplyToPost: (String) -> Unit = {},
     onQuotePost: (String) -> Unit = {},
     viewModel: FeedDetailViewModel = hiltViewModel(),
+    pageViewModel: FeedPageViewModel = hiltViewModel(key = feedUri),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val pageState by pageViewModel.state.collectAsStateWithLifecycle()
+    val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    // Infinite scroll pagination
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            lastVisible >= total - 5
-        }.collect { nearEnd ->
-            if (nearEnd) viewModel.loadMore()
+    var showMenu by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
+    var reportingFeed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(feedUri) {
+        pageViewModel.initDescriptor(
+            descriptor = FeedDescriptor.Feedgen(feedUri),
+        )
+        pageViewModel.setPageFocused(true)
+    }
+
+    val showPill by remember {
+        derivedStateOf {
+            hasNew || listState.firstVisibleItemIndex > 6
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(uiState.generator?.displayName ?: "Feed Details") },
+                title = {
+                    Text(
+                        text = uiState.generator?.displayName ?: "Feed",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
-                scrollBehavior = scrollBehavior
-            )
-        },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-    ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            if (uiState.error != null && uiState.posts.isEmpty() && uiState.generator == null) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        Text(
-                            text = uiState.error ?: "Failed to load feed",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { viewModel.refresh() }) {
-                            Text("Retry")
+                actions = {
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More actions")
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Share feed") },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    val shareUrl = viewModel.getShareUrl()
+                                    if (shareUrl.isNotBlank()) {
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareUrl)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share feed"))
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("About this feed") },
+                                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    showInfoDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Report feed") },
+                                onClick = {
+                                    showMenu = false
+                                    reportingFeed = true
+                                },
+                            )
                         }
                     }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    // Header card
-                    uiState.generator?.let { gen ->
-                        item(key = "header_card") {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                )
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Feed Generator Header
+                uiState.generator?.let { gen ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        AvatarImage(
-                                            avatarUrl = gen.avatar?.toString(),
-                                            displayName = gen.displayName,
-                                            size = 64.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(16.dp))
-                                        Column {
-                                            Text(
-                                                text = gen.displayName,
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "by @${gen.creator.handle}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.clickable { onAuthorClick(gen.creator.did.toString()) }
-                                            )
-                                        }
-                                    }
-                                    if (!gen.description.isNullOrBlank()) {
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text(
-                                            text = gen.description ?: "",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                AvatarImage(
+                                    avatarUrl = gen.avatar?.toString(),
+                                    contentDescription = gen.displayName,
+                                    size = 56.dp,
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = gen.displayName,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "by @${gen.creator.handle}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable {
+                                            onAuthorClick(gen.creator.did.toString())
+                                        },
+                                    )
+                                }
+                            }
+
+                            gen.description?.let { desc ->
+                                if (desc.isNotBlank()) {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Text(
+                                        text = desc,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Like & Save & Pin Action Buttons
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { onLikedByClick(feedUri) },
+                                ) {
+                                    IconButton(onClick = { viewModel.toggleLike() }) {
+                                        Icon(
+                                            imageVector = if (uiState.likeUri != null) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            contentDescription = "Like feed",
+                                            tint = if (uiState.likeUri != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = "${uiState.likeCount} likes",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.toggleSaved() },
+                                        enabled = !uiState.isMutationPending,
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Favorite,
-                                            contentDescription = "Likes",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(20.dp)
+                                            imageVector = if (uiState.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "${gen.likeCount ?: 0} likes",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        Text(if (uiState.isSaved) "Saved" else "Save")
+                                    }
+
+                                    Button(
+                                        onClick = { viewModel.togglePinned() },
+                                        enabled = !uiState.isMutationPending,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (uiState.isPinned) "Pinned" else "Pin")
                                     }
                                 }
                             }
                         }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
 
-                    // Posts list
-                    items(
-                        items = uiState.posts,
-                        key = { it.uri },
-                        contentType = { it.embed?.javaClass?.simpleName ?: "text" }
-                    ) { post ->
-                        val cardData = remember(
-                            post.uri,
-                            post.likeCount,
-                            post.repostCount,
-                            post.replyCount,
-                            post.embed,
-                            post.cid,
-                            post.likeUri,
-                            post.repostUri
-                        ) {
-                            PostCardData(
-                                authorName = post.author.displayName ?: post.author.handle,
-                                authorHandle = post.author.handle,
-                                authorAvatarUrl = post.author.avatarUrl,
-                                authorDid = post.author.did,
-                                text = post.text,
-                                likeCount = post.likeCount,
-                                repostCount = post.repostCount,
-                                replyCount = post.replyCount,
-                                timeAgo = post.indexedAt,
-                                postUri = post.uri,
-                                embed = post.embed,
-                                cid = post.cid,
-                                likeUri = post.likeUri,
-                                repostUri = post.repostUri
-                            )
-                        }
+                // Feed Posts List
+                FeedPageList(
+                    state = pageState,
+                    descriptor = FeedDescriptor.Feedgen(feedUri),
+                    listState = listState,
+                    onRefresh = { pageViewModel.refresh() },
+                    onLoadMore = { pageViewModel.loadMore() },
+                    onRetryLoadMore = { pageViewModel.retryLoadMore() },
+                    onPostClick = { onPostClick(it.uri) },
+                    onAuthorClick = onAuthorClick,
+                    onLikeClick = { pageViewModel.toggleLike(it) },
+                    onRepostClick = { pageViewModel.toggleRepost(it) },
+                    onQuoteClick = { onQuotePost(it.uri) },
+                    onReplyClick = { onReplyToPost(it.uri) },
+                    onViewFullThread = { onPostClick(it) },
+                    onShowLess = { pageViewModel.showLess(it) },
+                    onShowMore = { pageViewModel.showMore(it) },
+                    onItemVisible = { pageViewModel.onItemVisible(it) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
-                        val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
-                        val handleAuthor = remember(post.author.did) { { onAuthorClick(post.author.did) } }
-                        // Dispatch by URI so the ViewModel reads live like/repost
-                        // state rather than this memoized lambda's stale snapshot.
-                        val handleLike = remember(post.uri) { { viewModel.toggleLike(post.uri) } }
-                        val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post.uri) } }
-                        val handleReply = remember(post.uri) { { onReplyToPost(post.uri) } }
-                        val handleQuote = remember(post.uri) { { onQuotePost(post.uri) } }
+            LoadLatestPill(
+                visible = showPill,
+                hasNewPosts = hasNew,
+                onClick = {
+                    scope.launch {
+                        listState.animateScrollToItem(0)
+                    }
+                    pageViewModel.onLoadLatest()
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp),
+            )
+        }
+    }
 
-                        PostCard(
-                            post = cardData,
-                            onPostClick = handlePostClick,
-                            onAuthorClick = handleAuthor,
-                            onLikeClick = handleLike,
-                            onRepostClick = handleRepost,
-                            onReplyClick = handleReply,
-                            onQuoteClick = handleQuote
+    if (showInfoDialog) {
+        val gen = uiState.generator
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            title = { Text(gen?.displayName ?: "About Feed") },
+            text = {
+                Column {
+                    Text(
+                        text = gen?.description ?: "No description provided.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (gen?.acceptsInteractions == true) {
+                        Text(
+                            text = "Note: This feed accepts user feedback interactions (seen, like, show more/less) to improve recommendations.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-
-                    // Loading more spinner
-                    if (uiState.isLoadingMore) {
-                        item(key = "loading_more") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    }
                 }
-            }
-        }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfoDialog = false }) {
+                    Text("Close")
+                }
+            },
+        )
+    }
+
+    if (reportingFeed && uiState.generator != null) {
+        val gen = uiState.generator!!
+        ReportSheet(
+            subject = ReportSubject.Record(gen.uri.value, gen.cid.value),
+            onDismiss = { reportingFeed = false },
+        )
     }
 }

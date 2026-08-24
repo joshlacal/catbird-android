@@ -27,16 +27,22 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.model.BlueskyProfile
+import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -44,6 +50,7 @@ import blue.catbird.ui.components.AvatarImage
 fun NewConversationScreen(
     onBack: () -> Unit,
     onConversationCreated: (String) -> Unit,
+    onBlueskyConversationCreated: (String) -> Unit = {},
     viewModel: NewConversationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,6 +58,12 @@ fun NewConversationScreen(
     LaunchedEffect(uiState.createdConversationId) {
         uiState.createdConversationId?.let { id ->
             onConversationCreated(id)
+        }
+    }
+
+    LaunchedEffect(uiState.createdBlueskyConvoId) {
+        uiState.createdBlueskyConvoId?.let { id ->
+            onBlueskyConversationCreated(id)
         }
     }
 
@@ -73,36 +86,21 @@ fun NewConversationScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Selected participants chips
-            if (uiState.selectedParticipants.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+            // Segmented control: Encrypted (MLS) | Bluesky DM
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = uiState.kind == ChatKind.MLS,
+                    onClick = { viewModel.setKind(ChatKind.MLS) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 ) {
-                    uiState.selectedParticipants.forEach { participant ->
-                        InputChip(
-                            selected = true,
-                            onClick = { viewModel.removeParticipant(participant.did) },
-                            label = { Text(participant.displayName ?: "@${participant.handle}") },
-                            avatar = {
-                                AvatarImage(
-                                    avatarUrl = participant.avatarUrl,
-                                    displayName = participant.displayName,
-                                    size = 24.dp,
-                                )
-                            },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Remove",
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            colors = InputChipDefaults.inputChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                        )
-                    }
+                    Text("Encrypted (MLS)")
+                }
+                SegmentedButton(
+                    selected = uiState.kind == ChatKind.BLUESKY,
+                    onClick = { viewModel.setKind(ChatKind.BLUESKY) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                ) {
+                    Text("Bluesky DM")
                 }
             }
 
@@ -116,18 +114,6 @@ fun NewConversationScreen(
                 shape = RoundedCornerShape(16.dp),
             )
 
-            // Group name (show when 2+ participants selected)
-            if (uiState.selectedParticipants.size >= 2) {
-                OutlinedTextField(
-                    value = uiState.groupName,
-                    onValueChange = viewModel::updateGroupName,
-                    label = { Text("Group name (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                )
-            }
-
             // Error
             uiState.error?.let { error ->
                 Text(
@@ -138,46 +124,117 @@ fun NewConversationScreen(
                 )
             }
 
-            // Create button
-            if (uiState.selectedParticipants.isNotEmpty()) {
-                FilledTonalButton(
-                    onClick = viewModel::createConversation,
-                    enabled = !uiState.isCreating,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    if (uiState.isCreating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text(
-                            if (uiState.selectedParticipants.size == 1) "Start Chat"
-                            else "Create Group",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
-
-            // Search results
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (uiState.isSearching) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            if (uiState.kind == ChatKind.MLS) {
+                // Selected participants chips
+                if (uiState.selectedParticipants.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        uiState.selectedParticipants.forEach { participant ->
+                            InputChip(
+                                selected = true,
+                                onClick = { viewModel.removeParticipant(participant.did) },
+                                label = { Text(participant.displayName ?: "@${participant.handle}") },
+                                avatar = {
+                                    AvatarImage(
+                                        avatarUrl = participant.avatarUrl,
+                                        displayName = participant.displayName,
+                                        size = 24.dp,
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                colors = InputChipDefaults.inputChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                ),
+                            )
                         }
                     }
                 }
-                items(uiState.searchResults, key = { it.did }) { profile ->
-                    SearchResultRow(
-                        profile = profile,
-                        onClick = { viewModel.selectParticipant(profile) },
+
+                // Group name (show when 2+ participants selected)
+                if (uiState.selectedParticipants.size >= 2) {
+                    OutlinedTextField(
+                        value = uiState.groupName,
+                        onValueChange = viewModel::updateGroupName,
+                        label = { Text("Group name (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                     )
+                }
+
+                // Create button
+                if (uiState.selectedParticipants.isNotEmpty()) {
+                    FilledTonalButton(
+                        onClick = viewModel::createConversation,
+                        enabled = !uiState.isCreating,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        if (uiState.isCreating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(
+                                if (uiState.selectedParticipants.size == 1) "Start Chat"
+                                else "Create Group",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
+
+                // MLS Search results
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (uiState.isSearching) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
+                    items(uiState.searchResults, key = { it.did }) { profile ->
+                        MlsSearchResultRow(
+                            profile = profile,
+                            onClick = { viewModel.selectParticipant(profile) },
+                        )
+                    }
+                }
+            } else {
+                // Bluesky DM Search results (1:1)
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (uiState.isSearching || uiState.isCreating) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
+                    items(uiState.bskySearchResults, key = { it.did }) { profile ->
+                        BlueskySearchResultRow(
+                            profile = profile,
+                            onClick = {
+                                if (!profile.chatDisabled) {
+                                    viewModel.startBlueskyDm(profile.did)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -185,8 +242,8 @@ fun NewConversationScreen(
 }
 
 @Composable
-private fun SearchResultRow(
-    profile: blue.catbird.data.repository.TypeaheadProfile,
+private fun MlsSearchResultRow(
+    profile: TypeaheadProfile,
     onClick: () -> Unit,
 ) {
     Row(
@@ -208,6 +265,41 @@ private fun SearchResultRow(
             }
             Text(
                 "@${profile.handle}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BlueskySearchResultRow(
+    profile: BlueskyProfile,
+    onClick: () -> Unit,
+) {
+    val alpha = if (profile.chatDisabled) 0.5f else 1f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(alpha)
+            .clickable(enabled = !profile.chatDisabled, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvatarImage(
+            avatarUrl = profile.avatarUrl,
+            displayName = profile.effectiveDisplayName,
+            size = 40.dp,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = profile.effectiveDisplayName,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = if (profile.chatDisabled) "Can't be messaged" else "@${profile.handle}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -17,14 +17,16 @@ import blue.catbird.petrel.generated.AppBskyEmbedExternalView as StandaloneExter
 import blue.catbird.petrel.generated.AppBskyEmbedVideoView as StandaloneVideoView
 import blue.catbird.petrel.generated.AppBskyEmbedRecordView as StandaloneRecordView
 import blue.catbird.petrel.generated.AppBskyEmbedRecordWithMediaView as StandaloneRecordWithMediaView
-import blue.catbird.petrel.generated.AppBskyFeedDefsReasonRepost as StandaloneReasonRepost
+import blue.catbird.domain.model.AuthorModerationState
+import blue.catbird.domain.model.LabelValue
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewRecord as StandaloneRecordViewRecord
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewNotFound as StandaloneRecordViewNotFound
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewBlocked as StandaloneRecordViewBlocked
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewDetached as StandaloneRecordViewDetached
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.*
 import timber.log.Timber
 import javax.inject.Inject
@@ -37,9 +39,13 @@ import javax.inject.Singleton
  * mapped from generated Petrel types to app-level [FeedPost] domain models.
  */
 interface FeedRepository {
+  fun getFeed(descriptor: blue.catbird.domain.feed.FeedDescriptor, cursor: String? = null, limit: Int = 30): Flow<FeedState>
+  suspend fun peekLatest(descriptor: blue.catbird.domain.feed.FeedDescriptor): FeedPost?
   fun getTimeline(cursor: String? = null, limit: Int = 50): Flow<FeedState>
   fun getCustomFeed(feedUri: String, cursor: String? = null, limit: Int = 50): Flow<FeedState>
   fun getAuthorFeed(actor: String, cursor: String? = null, limit: Int = 50): Flow<FeedState>
+  /** Reactive saved-feeds stream (server array order, pinned partition first). */
+  fun observeSavedFeeds(): Flow<List<SavedFeed>>
   suspend fun getSavedFeeds(): Result<List<SavedFeed>>
   suspend fun likePost(uri: String, cid: String): Result<String>
   suspend fun unlikePost(likeUri: String): Result<Unit>
@@ -55,270 +61,37 @@ class FeedRepositoryImpl @Inject constructor(
   private val atProtoClient: ATProtoClient,
   private val cachedPostDao: CachedPostDao,
   private val feedCursorDao: FeedCursorDao,
+  private val moderationEngine: blue.catbird.services.moderation.ModerationEngine,
+  private val preferencesRepository: blue.catbird.data.prefs.PreferencesRepository,
+  private val feedSourceFactory: blue.catbird.data.feed.FeedSourceFactory,
 ) : FeedRepository {
 
   companion object {
     private const val TAG = "FeedRepository"
   }
 
-  // ── Timeline ──────────────────────────────────────────────────────────
+  /**
+   * Reactive saved-feeds stream driven by server-synced preferences.
+   * Pinned entries first (array order), then unpinned; the built-in
+   * "timeline" entry is filtered out (the home bar renders it as "Following").
+   */
+  override fun observeSavedFeeds(): Flow<List<SavedFeed>> =
+    preferencesRepository.preferences.map { prefs ->
+      prefs.savedFeeds
+        .filter { it.type != blue.catbird.data.prefs.model.SavedFeedType.TIMELINE }
+        .sortedWith(compareByDescending<blue.catbird.data.prefs.model.SavedFeed> { it.pinned })
+        .map { SavedFeed(id = it.id, type = it.type.name.lowercase(), value = it.value, pinned = it.pinned) }
+    }
 
-  override fun getTimeline(cursor: String?, limit: Int): Flow<FeedState> = flow {
+  // ── Generic Feed (FeedDescriptor) ──────────────────────────────────────
+
+  override fun getFeed(
+    descriptor: blue.catbird.domain.feed.FeedDescriptor,
+    cursor: String?,
+    limit: Int,
+  ): Flow<FeedState> = flow {
     val ownerDid = currentUserDidOrNull() ?: "anonymous"
-    val feedKey = "timeline"
-    val isInitialLoad = cursor == null
-    var cachedEmitted = false
-
-    if (isInitialLoad) {
-      // 1. Emit cached posts immediately (<50ms cold-start)
-      val cachedEntities = try {
-        cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
-      } catch (e: Exception) {
-        Timber.w(e, "Failed to read cached posts for $feedKey")
-        emptyList()
-      }
-
-      if (cachedEntities.isNotEmpty()) {
-        val domainPosts = cachedEntities.map { it.toDomainModel() }
-        val savedCursor = try {
-          feedCursorDao.getCursor(feedKey, ownerDid)
-        } catch (e: Exception) {
-          null
-        }
-        emit(
-          FeedState.Success(
-            posts = domainPosts,
-            cursor = savedCursor?.cursor,
-            hasMore = savedCursor?.hasMore ?: true,
-          )
-        )
-        cachedEmitted = true
-      } else {
-        emit(FeedState.Loading)
-      }
-    }
-
-    // 2. Network revalidation
-    try {
-      val response = atProtoClient.app.bsky.feed.getTimeline(
-        AppBskyFeedGetTimelineParameters(limit = limit, cursor = cursor)
-      )
-      val data = response.data
-      if (data == null) {
-        if (!cachedEmitted) {
-          emit(FeedState.Error("Failed to load timeline (code ${response.responseCode})"))
-        }
-        return@flow
-      }
-
-      val domainPosts = mapFeedPage(data.feed)
-
-      // 3. Atomically update Room cache
-      try {
-        if (isInitialLoad) {
-          val entities = domainPosts.mapIndexed { index, post ->
-            post.toEntity(feedKey, ownerDid, index)
-          }
-          cachedPostDao.replaceFeed(feedKey, ownerDid, entities)
-          feedCursorDao.setCursor(
-            FeedCursorEntity(
-              feedKey = feedKey,
-              ownerDid = ownerDid,
-              cursor = data.cursor,
-              hasMore = data.cursor != null,
-            )
-          )
-        } else {
-          val currentCount = cachedPostDao.getPostCount(feedKey, ownerDid)
-          val entities = domainPosts.mapIndexed { index, post ->
-            post.toEntity(feedKey, ownerDid, currentCount + index)
-          }
-          cachedPostDao.insertPosts(entities)
-          feedCursorDao.setCursor(
-            FeedCursorEntity(
-              feedKey = feedKey,
-              ownerDid = ownerDid,
-              cursor = data.cursor,
-              hasMore = data.cursor != null,
-            )
-          )
-        }
-      } catch (e: Exception) {
-        Timber.e(e, "Failed to persist timeline posts to cache")
-      }
-
-      // 4. Emit fresh network data
-      emit(
-        FeedState.Success(
-          posts = domainPosts,
-          cursor = data.cursor,
-          hasMore = data.cursor != null,
-        )
-      )
-    } catch (e: Exception) {
-      if (e is CancellationException) throw e
-      Timber.e(e, "getTimeline failed")
-      if (!cachedEmitted) {
-        val cached = try {
-          cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
-        } catch (ex: Exception) {
-          if (ex is CancellationException) throw ex
-          emptyList()
-        }
-        if (cached.isNotEmpty()) {
-          emit(
-            FeedState.Success(
-              posts = cached.map { it.toDomainModel() },
-              cursor = null,
-              hasMore = false,
-            )
-          )
-        } else {
-          emit(FeedState.Error(e.message ?: "Unknown error"))
-        }
-      }
-    }
-  }
-
-  // ── Custom feed ───────────────────────────────────────────────────────
-
-  override fun getCustomFeed(feedUri: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
-    val ownerDid = currentUserDidOrNull() ?: "anonymous"
-    val feedKey = "custom_$feedUri"
-    val isInitialLoad = cursor == null
-    var cachedEmitted = false
-
-    if (isInitialLoad) {
-      val cachedEntities = try {
-        cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
-      } catch (e: Exception) {
-        Timber.w(e, "Failed to read cached posts for $feedKey")
-        emptyList()
-      }
-
-      if (cachedEntities.isNotEmpty()) {
-        val domainPosts = cachedEntities.map { it.toDomainModel() }
-        val savedCursor = try {
-          feedCursorDao.getCursor(feedKey, ownerDid)
-        } catch (e: Exception) {
-          null
-        }
-        emit(
-          FeedState.Success(
-            posts = domainPosts,
-            cursor = savedCursor?.cursor,
-            hasMore = savedCursor?.hasMore ?: true,
-          )
-        )
-        cachedEmitted = true
-      } else {
-        emit(FeedState.Loading)
-      }
-    }
-
-    try {
-      // Saved feeds can be feed generators OR moderation/curation lists; lists
-      // must go through app.bsky.feed.getListFeed (getFeed 400s on list URIs).
-      val isList = feedUri.contains("/app.bsky.graph.list/")
-      val (feed, feedCursor, responseCode) = if (isList) {
-        val response = atProtoClient.app.bsky.feed.getListFeed(
-          AppBskyFeedGetListFeedParameters(
-            list = ATProtocolURI(feedUri),
-            limit = limit,
-            cursor = cursor,
-          )
-        )
-        Triple(response.data?.feed, response.data?.cursor, response.responseCode)
-      } else {
-        val response = atProtoClient.app.bsky.feed.getFeed(
-          AppBskyFeedGetFeedParameters(
-            feed = ATProtocolURI(feedUri),
-            limit = limit,
-            cursor = cursor,
-          )
-        )
-        Triple(response.data?.feed, response.data?.cursor, response.responseCode)
-      }
-      if (feed == null) {
-        if (!cachedEmitted) {
-          emit(FeedState.Error("Failed to load feed (code $responseCode)"))
-        }
-        return@flow
-      }
-
-      val domainPosts = mapFeedPage(feed)
-
-      try {
-        if (isInitialLoad) {
-          val entities = domainPosts.mapIndexed { index, post ->
-            post.toEntity(feedKey, ownerDid, index)
-          }
-          cachedPostDao.replaceFeed(feedKey, ownerDid, entities)
-          feedCursorDao.setCursor(
-            FeedCursorEntity(
-              feedKey = feedKey,
-              ownerDid = ownerDid,
-              cursor = feedCursor,
-              hasMore = feedCursor != null,
-            )
-          )
-        } else {
-          val currentCount = cachedPostDao.getPostCount(feedKey, ownerDid)
-          val entities = domainPosts.mapIndexed { index, post ->
-            post.toEntity(feedKey, ownerDid, currentCount + index)
-          }
-          cachedPostDao.insertPosts(entities)
-          feedCursorDao.setCursor(
-            FeedCursorEntity(
-              feedKey = feedKey,
-              ownerDid = ownerDid,
-              cursor = feedCursor,
-              hasMore = feedCursor != null,
-            )
-          )
-        }
-      } catch (e: Exception) {
-        if (e is CancellationException) throw e
-        Timber.e(e, "Failed to persist custom feed posts to cache")
-      }
-
-      emit(
-        FeedState.Success(
-          posts = domainPosts,
-          cursor = feedCursor,
-          hasMore = feedCursor != null,
-        )
-      )
-    } catch (e: Exception) {
-      if (e is CancellationException) throw e
-      Timber.e(e, "getCustomFeed failed")
-      if (!cachedEmitted) {
-        val cached = try {
-          cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
-        } catch (ex: Exception) {
-          if (ex is CancellationException) throw ex
-          emptyList()
-        }
-        if (cached.isNotEmpty()) {
-          emit(
-            FeedState.Success(
-              posts = cached.map { it.toDomainModel() },
-              cursor = null,
-              hasMore = false,
-            )
-          )
-        } else {
-          emit(FeedState.Error(e.message ?: "Unknown error"))
-        }
-      }
-    }
-  }
-
-  // ── Author feed ───────────────────────────────────────────────────────
-
-  override fun getAuthorFeed(actor: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
-    val ownerDid = currentUserDidOrNull() ?: "anonymous"
-    val feedKey = "author_$actor"
+    val feedKey = descriptor.key
     val isInitialLoad = cursor == null
     var cachedEmitted = false
 
@@ -353,22 +126,10 @@ class FeedRepositoryImpl @Inject constructor(
     }
 
     try {
-      val response = atProtoClient.app.bsky.feed.getAuthorFeed(
-        AppBskyFeedGetAuthorFeedParameters(
-          actor = ATIdentifier.parse(actor),
-          limit = limit,
-          cursor = cursor,
-        )
-      )
-      val data = response.data
-      if (data == null) {
-        if (!cachedEmitted) {
-          emit(FeedState.Error("Failed to load author feed (code ${response.responseCode})"))
-        }
-        return@flow
-      }
-
-      val domainPosts = mapFeedPage(data.feed)
+      val source = feedSourceFactory.create(descriptor)
+      val result = source.fetch(cursor = cursor, limit = limit)
+      val domainPosts = result.posts
+      val nextCursor = result.cursor
 
       try {
         if (isInitialLoad) {
@@ -380,8 +141,8 @@ class FeedRepositoryImpl @Inject constructor(
             FeedCursorEntity(
               feedKey = feedKey,
               ownerDid = ownerDid,
-              cursor = data.cursor,
-              hasMore = data.cursor != null,
+              cursor = nextCursor,
+              hasMore = nextCursor != null,
             )
           )
         } else {
@@ -394,26 +155,26 @@ class FeedRepositoryImpl @Inject constructor(
             FeedCursorEntity(
               feedKey = feedKey,
               ownerDid = ownerDid,
-              cursor = data.cursor,
-              hasMore = data.cursor != null,
+              cursor = nextCursor,
+              hasMore = nextCursor != null,
             )
           )
         }
       } catch (e: Exception) {
         if (e is CancellationException) throw e
-        Timber.e(e, "Failed to persist author feed posts to cache")
+        Timber.e(e, "Failed to persist feed posts to cache for $feedKey")
       }
 
       emit(
         FeedState.Success(
           posts = domainPosts,
-          cursor = data.cursor,
-          hasMore = data.cursor != null,
+          cursor = nextCursor,
+          hasMore = nextCursor != null,
         )
       )
     } catch (e: Exception) {
       if (e is CancellationException) throw e
-      Timber.e(e, "getAuthorFeed failed")
+      Timber.e(e, "getFeed failed for $feedKey")
       if (!cachedEmitted) {
         val cached = try {
           cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
@@ -436,6 +197,30 @@ class FeedRepositoryImpl @Inject constructor(
     }
   }
 
+  override suspend fun peekLatest(descriptor: blue.catbird.domain.feed.FeedDescriptor): FeedPost? {
+    return try {
+      val source = feedSourceFactory.create(descriptor)
+      source.peekLatest()
+    } catch (e: Exception) {
+      Timber.w(e, "peekLatest failed for ${descriptor.key}")
+      null
+    }
+  }
+
+  // ── Delegating overloads ──────────────────────────────────────────────
+
+  override fun getTimeline(cursor: String?, limit: Int): Flow<FeedState> =
+    getFeed(blue.catbird.domain.feed.FeedDescriptor.Following, cursor, limit)
+
+  override fun getCustomFeed(feedUri: String, cursor: String?, limit: Int): Flow<FeedState> =
+    if (feedUri.contains("/app.bsky.graph.list/")) {
+      getFeed(blue.catbird.domain.feed.FeedDescriptor.ListFeed(feedUri), cursor, limit)
+    } else {
+      getFeed(blue.catbird.domain.feed.FeedDescriptor.Feedgen(feedUri), cursor, limit)
+    }
+
+  override fun getAuthorFeed(actor: String, cursor: String?, limit: Int): Flow<FeedState> =
+    getFeed(blue.catbird.domain.feed.FeedDescriptor.Author(actor, blue.catbird.domain.feed.AuthorFilter.POSTS_AND_AUTHOR_THREADS), cursor, limit)
   // ── Saved feeds (feed picker) ──────────────────────────────────────────
 
   override suspend fun getSavedFeeds(): Result<List<SavedFeed>> = runCatching {
@@ -644,6 +429,29 @@ class FeedRepositoryImpl @Inject constructor(
       ?: throw IllegalStateException("Failed to get popular feed generators (code ${response.responseCode})")
     data.feeds to data.cursor
   }.onFailure { Timber.e(it, "getPopularFeedGenerators failed") }
+
+
+  private fun applyModeration(posts: List<FeedPost>): List<FeedPost> {
+    return posts.mapNotNull { post ->
+      val subject = blue.catbird.services.moderation.ModerationSubjectPost(
+        uri = post.uri,
+        authorDid = post.author.did,
+        text = post.text,
+        labels = emptyList()
+      )
+      val decision = moderationEngine.moderatePost(subject)
+      val listUi = decision.ui(blue.catbird.services.moderation.ModerationContext.CONTENT_LIST)
+      if (listUi.filter) {
+        null
+      } else {
+        val mediaUi = decision.ui(blue.catbird.services.moderation.ModerationContext.CONTENT_MEDIA)
+        post.copy(
+          moderationListUi = listUi,
+          moderationMediaUi = mediaUi
+        )
+      }
+    }
+  }
 }
 
 // ==========================================================================
@@ -690,7 +498,8 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
       likeUri = pv.viewer?.like?.value,
       repostUri = pv.viewer?.repost?.value,
       embed = pv.embed?.toDomainModel(),
-      labels = pv.labels?.map { it.`val` } ?: emptyList(),
+      labels = pv.labels?.map { it.toDomainModel() } ?: emptyList(),
+      authorModeration = pv.author.toAuthorModerationState(),
       reason = reason?.toDomainModel(),
       reply = reply?.toDomainModel(),
       parentPost = if (sliceKind != ThreadSliceKind.SINGLE) parentPv?.toThreadContext() else null,
@@ -698,6 +507,7 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
         sliceKind == ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY
       ) rootPv?.toThreadContext() else null,
       sliceKind = sliceKind,
+      isPinned = reason?.toDomainModel() is FeedReason.Pin,
     )
   } catch (e: Exception) {
     Timber.e(e, "Failed to map FeedViewPost")
@@ -740,13 +550,6 @@ internal fun determineSliceKind(
   return if (truncated) ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY else ThreadSliceKind.ROOT_PARENT_REPLY
 }
 
-/**
- * Maps a feed page to domain posts, preserving feed order. Thread-context
- * dedupe is intentionally NOT applied here: it must run AFTER feed filtering
- * (in the ViewModel), otherwise a top-level post folded into a reply's slice
- * would be silently dropped when "hide replies" removes its host reply. See
- * [dedupeThreadSlices].
- */
 internal fun mapFeedPage(feed: List<AppBskyFeedDefsFeedViewPost>): List<FeedPost> =
   feed.mapNotNull { it.toDomainModel() }
 
@@ -776,10 +579,24 @@ internal fun AppBskyActorDefsProfileViewBasic.toDomainModel(): FeedAuthor = Feed
   avatarUrl = avatar?.toString(),
 )
 
+internal fun AppBskyActorDefsProfileViewBasic.toAuthorModerationState(): AuthorModerationState {
+  val v = viewer
+  return AuthorModerationState(
+    muted = v?.muted == true,
+    mutedByListUri = v?.mutedByList?.uri?.toString(),
+    mutedByListName = v?.mutedByList?.name,
+    blockedBy = v?.blockedBy == true,
+    blockingUri = v?.blocking?.toString(),
+    blockingByListUri = v?.blockingByList?.uri?.toString(),
+    followingUri = v?.following?.toString(),
+    labels = labels?.map { it.toDomainModel() } ?: emptyList(),
+  )
+}
+
 @Suppress("UNCHECKED_CAST")
 internal fun AppBskyFeedDefsFeedViewPostReasonUnion.toDomainModel(): FeedReason? = when (this) {
   is AppBskyFeedDefsFeedViewPostReasonUnion.ReasonRepost -> {
-    val reason = value as StandaloneReasonRepost
+    val reason = value
     FeedReason.Repost(
       by = reason.`by`.toDomainModel(),
       indexedAt = reason.indexedAt.value,
@@ -872,6 +689,8 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? = whe
       thumbnail = vv.thumbnail?.toString(),
       playlist = vv.playlist.toString(),
       alt = vv.alt,
+      aspectRatio = vv.aspectRatio?.let { it.width.toInt() to it.height.toInt() },
+      isGifPresentation = vv.presentation?.toString() == "gif",
     )
   }
 
@@ -962,6 +781,8 @@ private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? 
       thumbnail = vv.thumbnail?.toString(),
       playlist = vv.playlist.toString(),
       alt = vv.alt,
+      aspectRatio = vv.aspectRatio?.let { it.width.toInt() to it.height.toInt() },
+      isGifPresentation = vv.presentation?.toString() == "gif",
     )
   }
   else -> null
@@ -999,6 +820,8 @@ private fun AppBskyEmbedRecordWithMediaViewMediaUnion.toMediaEmbed(): FeedEmbed?
       thumbnail = vv.thumbnail?.toString(),
       playlist = vv.playlist.toString(),
       alt = vv.alt,
+      aspectRatio = vv.aspectRatio?.let { it.width.toInt() to it.height.toInt() },
+      isGifPresentation = vv.presentation?.toString() == "gif",
     )
   }
   else -> null

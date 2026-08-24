@@ -36,6 +36,7 @@ dependencyResolutionManagement {
 
         google()
         mavenCentral()
+        maven { url = uri("https://jitpack.io") }
     }
 }
 rootProject.name = "Catbird"

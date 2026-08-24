@@ -16,6 +16,8 @@ sealed class ShareIntentResult {
   /** Share multiple images — open post composer with images attached. */
   data class ShareImages(val imageUris: List<Uri>, val text: String?) : ShareIntentResult()
 
+  /** Share a video — open post composer with the video attached. */
+  data class ShareVideo(val videoUri: Uri, val text: String?) : ShareIntentResult()
   /** The intent is a deep link (ACTION_VIEW) — delegate to DeepLinkResolver. */
   data class DeepLink(val uri: Uri) : ShareIntentResult()
 
@@ -64,10 +66,20 @@ object ShareIntentHandler {
         }
       }
 
+      type.startsWith("video/") -> {
+        @Suppress("DEPRECATION")
+        val videoUri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        if (videoUri != null) {
+          val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+          ShareIntentResult.ShareVideo(videoUri, text)
+        } else {
+          ShareIntentResult.Unsupported
+        }
+      }
+
       else -> ShareIntentResult.Unsupported
     }
   }
-
   private fun handleSendMultiple(intent: Intent): ShareIntentResult {
     val type = intent.type ?: return ShareIntentResult.Unsupported
     if (!type.startsWith("image/")) return ShareIntentResult.Unsupported

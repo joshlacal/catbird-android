@@ -52,17 +52,18 @@ class PostInteractionServiceTest {
             accessToken = "access",
             refreshToken = "refresh",
             email = "alice@example.com",
-            handle = "alice.bsky.social"
+            handle = "albsky.social"
         )
 
         postInteractionService = PostInteractionService(
             recordClient = recordClient,
             sessionManager = sessionManager,
             json = json,
-            postingService = postingService
+            postingService = postingService,
+            postShadowManager = io.mockk.mockk(relaxed = true),
+            bookmarkRepository = io.mockk.mockk(relaxed = true)
         )
     }
-
     @Test
     fun `like creates a record with plain-string repo and returns record uri`() = runTest {
         val capturedRepos = mutableListOf<String>()

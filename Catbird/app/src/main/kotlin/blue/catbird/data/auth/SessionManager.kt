@@ -3,13 +3,25 @@ package blue.catbird.data.auth
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+internal data class AccountMetadata(
+    val did: String,
+    val handle: String? = null,
+    val avatarUrl: String? = null
+)
 
 /**
  * Manages secure storage of user session data.
  *
  * Gateway session IDs are the canonical Android auth state. Legacy access/refresh
  * token fields are retained only so older installs can be detected and cleaned up
- * during the gateway migration.
+ * during the gateway migration. Multi-account display metadata (handle/avatar)
+ * is kept under a separate `accounts_v2` key so the account switcher can render
+ * every session without reading per-DID credentials.
  */
 class SessionManager(context: Context) {
 
@@ -21,7 +33,10 @@ class SessionManager(context: Context) {
         private const val KEY_GATEWAY_SESSION_ID = "gateway_session_id"
         private const val KEY_EMAIL = "email"
         private const val KEY_HANDLE = "handle"
+        private const val KEY_ACCOUNTS_V2 = "accounts_v2"
     }
+
+    private val metadataJson = Json { ignoreUnknownKeys = true }
 
     private val masterKey = MasterKey.Builder(context)
         .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -127,6 +142,33 @@ class SessionManager(context: Context) {
 
     fun getRefreshToken(): String? {
         return prefs.getString(KEY_REFRESH_TOKEN, null)
+    }
+
+    // -- Multi-account metadata -------------------------------------------
+
+    private fun readAccountsMetadata(): List<AccountMetadata> {
+        val raw = prefs.getString(KEY_ACCOUNTS_V2, null) ?: return emptyList()
+        return runCatching { metadataJson.decodeFromString<List<AccountMetadata>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    fun getAccountsMetadata(): Map<String, Pair<String?, String?>> =
+        readAccountsMetadata().associate { it.did to (it.handle to it.avatarUrl) }
+
+    fun setAccountMetadata(did: String, handle: String?, avatarUrl: String?) {
+        val map = readAccountsMetadata().associateBy { it.did }.toMutableMap()
+        map[did] = AccountMetadata(did = did, handle = handle, avatarUrl = avatarUrl)
+        persistAccountsMetadata(map.values.toList())
+    }
+
+    fun removeAccountMetadata(did: String) {
+        val map = readAccountsMetadata().associateBy { it.did }.toMutableMap()
+        map.remove(did)
+        persistAccountsMetadata(map.values.toList())
+    }
+
+    private fun persistAccountsMetadata(accounts: List<AccountMetadata>) {
+        prefs.edit().putString(KEY_ACCOUNTS_V2, metadataJson.encodeToString(accounts)).apply()
     }
 }
 

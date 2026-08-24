@@ -24,3 +24,42 @@ data class FeedGenerator(
     val isOnline: Boolean,
     val isValid: Boolean,
 )
+
+/**
+ * Lightweight profile returned by typeahead (basic fields only).
+ */
+data class TypeaheadProfile(
+    val did: String,
+    val handle: String,
+    val displayName: String?,
+    val avatarUrl: String?,
+)
+
+data class StarterPackItem(
+    val uri: String,
+    val cid: String,
+    val name: String,
+    val description: String?,
+    val creatorHandle: String,
+    val creatorDisplayName: String?,
+    val sampleAvatarUrls: List<String>,
+    val joinedCount: Int,
+)
+
+data class TrendingTopic(
+    val topic: String,
+    val displayName: String,
+    val link: String,
+    val description: String?,
+    val postCount: Int,
+    val category: String?,
+    val status: String?,
+    val actorAvatarUrls: List<String>,
+)
+
+data class PostSearchPage(
+    val posts: List<FeedPost>,
+    val cursor: String?,
+    val hasMore: Boolean,
+    val detectedQueryLanguages: List<String>,
+)

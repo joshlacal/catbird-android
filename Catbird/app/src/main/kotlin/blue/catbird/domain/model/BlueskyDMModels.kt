@@ -18,6 +18,9 @@ data class BlueskyConvo(
   val muted: Boolean,
   val status: String?,
 ) {
+  val lastMessageAt: Date?
+    get() = lastMessage?.sentAt
+
   /** Displayable title built from member names, excluding the current user. */
   fun displayName(currentUserDid: String): String {
     val others = members.filter { it.did != currentUserDid }
@@ -49,6 +52,8 @@ data class BlueskyMessage(
    * UI can render a quoted-parent chip. `null` when the message is not a reply.
    */
   val repliedTo: BlueskyRepliedTo? = null,
+  val reactions: List<BlueskyReaction> = emptyList(),
+  val embed: BlueskyMessageEmbed? = null,
 )
 
 /**
@@ -90,3 +95,106 @@ data class MessagePage(
 ) {
   val hasMore: Boolean get() = cursor != null
 }
+
+data class UnreadCounts(
+  val accepted: Int,
+  val requests: Int,
+) {
+  companion object {
+    const val CAP = 100
+  }
+}
+
+data class ConvoAvailability(
+  val canChat: Boolean,
+  val existingConvo: BlueskyConvo?,
+)
+
+data class BlueskyReaction(
+  val value: String,
+  val senderDid: String,
+  val createdAt: Date,
+)
+
+data class BlueskyEmbedInput(
+  val postUri: String,
+  val postCid: String,
+)
+
+sealed interface BlueskyMessageEmbed {
+  data class Post(
+    val uri: String,
+    val cid: String,
+    val authorDid: String,
+    val authorHandle: String,
+    val authorDisplayName: String?,
+    val authorAvatarUrl: String?,
+    val text: String,
+    val mediaCount: Int,
+    val indexedAt: Date,
+    val labels: List<String>,
+  ) : BlueskyMessageEmbed
+
+  data object NotFound : BlueskyMessageEmbed
+  data object Blocked : BlueskyMessageEmbed
+  data object Unsupported : BlueskyMessageEmbed
+}
+
+sealed interface ChatLogEntry {
+  val rev: String
+  val convoId: String
+
+  data class MessageCreated(
+    override val rev: String,
+    override val convoId: String,
+    val message: BlueskyMessage,
+  ) : ChatLogEntry
+
+  data class MessageDeleted(
+    override val rev: String,
+    override val convoId: String,
+    val messageId: String,
+  ) : ChatLogEntry
+
+  data class ReactionChanged(
+    override val rev: String,
+    override val convoId: String,
+    val message: BlueskyMessage,
+  ) : ChatLogEntry
+
+  data class ConvoRead(
+    override val rev: String,
+    override val convoId: String,
+  ) : ChatLogEntry
+
+  data class ConvoAccepted(
+    override val rev: String,
+    override val convoId: String,
+  ) : ChatLogEntry
+
+  data class ConvoLeft(
+    override val rev: String,
+    override val convoId: String,
+  ) : ChatLogEntry
+
+  data class ConvoMuteChanged(
+    override val rev: String,
+    override val convoId: String,
+    val muted: Boolean,
+  ) : ChatLogEntry
+
+  data class ConvoBegan(
+    override val rev: String,
+    override val convoId: String,
+  ) : ChatLogEntry
+
+  data class Ignored(
+    override val rev: String,
+    override val convoId: String,
+  ) : ChatLogEntry
+}
+
+data class ChatLogPage(
+  val entries: List<ChatLogEntry>,
+  val cursor: String?,
+)

@@ -120,8 +120,8 @@ object DatabaseModule {
      */
     @Provides
     @Singleton
-    fun provideConversationDao(database: MLSDatabase): ConversationDao {
-        return database.conversationDao()
+    fun provideConversationDao(currentDb: CurrentMlsDatabase): ConversationDao {
+        return currentDb.require().conversationDao()
     }
 
     /**
@@ -135,8 +135,8 @@ object DatabaseModule {
      */
     @Provides
     @Singleton
-    fun provideMessageDao(database: MLSDatabase): MessageDao {
-        return database.messageDao()
+    fun provideMessageDao(currentDb: CurrentMlsDatabase): MessageDao {
+        return currentDb.require().messageDao()
     }
 
     /**
@@ -150,8 +150,8 @@ object DatabaseModule {
      */
     @Provides
     @Singleton
-    fun provideMemberDao(database: MLSDatabase): MemberDao {
-        return database.memberDao()
+    fun provideMemberDao(currentDb: CurrentMlsDatabase): MemberDao {
+        return currentDb.require().memberDao()
     }
 
     /**
@@ -165,50 +165,50 @@ object DatabaseModule {
      */
     @Provides
     @Singleton
-    fun provideEpochKeyDao(database: MLSDatabase): EpochKeyDao {
-        return database.epochKeyDao()
+    fun provideEpochKeyDao(currentDb: CurrentMlsDatabase): EpochKeyDao {
+        return currentDb.require().epochKeyDao()
     }
 
     @Provides
     @Singleton
-    fun providePendingMessageDao(database: MLSDatabase): PendingMessageDao {
-        return database.pendingMessageDao()
+    fun providePendingMessageDao(currentDb: CurrentMlsDatabase): PendingMessageDao {
+        return currentDb.require().pendingMessageDao()
     }
 
     @Provides
     @Singleton
-    fun provideReactionDao(database: MLSDatabase): ReactionDao {
-        return database.reactionDao()
+    fun provideReactionDao(currentDb: CurrentMlsDatabase): ReactionDao {
+        return currentDb.require().reactionDao()
     }
 
     @Provides
     @Singleton
-    fun provideOwnCommitDao(database: MLSDatabase): OwnCommitDao {
-        return database.ownCommitDao()
+    fun provideOwnCommitDao(currentDb: CurrentMlsDatabase): OwnCommitDao {
+        return currentDb.require().ownCommitDao()
     }
 
     @Provides
     @Singleton
-    fun provideMembershipEventDao(database: MLSDatabase): MembershipEventDao {
-        return database.membershipEventDao()
+    fun provideMembershipEventDao(currentDb: CurrentMlsDatabase): MembershipEventDao {
+        return currentDb.require().membershipEventDao()
     }
 
     @Provides
     @Singleton
-    fun provideRecoveryStateDao(database: MLSDatabase): RecoveryStateDao {
-        return database.recoveryStateDao()
+    fun provideRecoveryStateDao(currentDb: CurrentMlsDatabase): RecoveryStateDao {
+        return currentDb.require().recoveryStateDao()
     }
 
     @Provides
     @Singleton
-    fun provideBlueskyConversationDao(database: MLSDatabase): BlueskyConversationDao {
-        return database.blueskyConversationDao()
+    fun provideBlueskyConversationDao(currentDb: CurrentMlsDatabase): BlueskyConversationDao {
+        return currentDb.require().blueskyConversationDao()
     }
 
     @Provides
     @Singleton
-    fun provideSequencerReceiptDao(database: MLSDatabase): SequencerReceiptDao {
-        return database.sequencerReceiptDao()
+    fun provideSequencerReceiptDao(currentDb: CurrentMlsDatabase): SequencerReceiptDao {
+        return currentDb.require().sequencerReceiptDao()
     }
 
     @Provides
@@ -235,6 +235,24 @@ object DatabaseModule {
     @Singleton
     fun provideOutboxDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.OutboxDao {
         return database.outboxDao()
+    }
+
+    @Provides
+    @Singleton
+    fun providePreferencesCacheDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.PreferencesCacheDao {
+        return database.preferencesCacheDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideLabelerDefsCacheDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.LabelerDefsCacheDao {
+        return database.labelerDefsCacheDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideSearchHistoryDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.SearchHistoryDao {
+        return database.searchHistoryDao()
     }
 }
 
@@ -291,7 +309,7 @@ class DatabaseProvider(
     fun clearDatabase(userDID: String) {
         synchronized(lock) {
             databases.remove(userDID)?.close()
-            MLSDatabase.clearInstance()
+            MLSDatabase.close(userDID)
         }
     }
 
@@ -304,7 +322,6 @@ class DatabaseProvider(
         synchronized(lock) {
             databases.values.forEach { it.close() }
             databases.clear()
-            MLSDatabase.clearInstance()
         }
     }
 

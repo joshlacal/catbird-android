@@ -51,7 +51,8 @@ class NotificationActionReceiverTest {
             sessionManager = sessionManager,
             databaseProvider = databaseProvider,
             mlsMessageProcessor = mlsMessageProcessor,
-            blueskyConversationRepository = blueskyRepo
+            blueskyConversationRepository = blueskyRepo,
+            currentConvoTracker = mockk(relaxed = true),
         ).apply {
             this.coroutineDispatcher = testDispatcher
         }

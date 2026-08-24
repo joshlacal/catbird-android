@@ -208,7 +208,7 @@ class AdversarialDataStorageChallengeTest {
         // Mock network failure
         coEvery { atProtoClient.app.bsky.feed.getTimeline(any()) } throws RuntimeException("Network down: connection refused")
 
-        val repo = FeedRepositoryImpl(atProtoClient, cachedPostDao, feedCursorDao)
+        val repo = FeedRepositoryImpl(atProtoClient, cachedPostDao, feedCursorDao, io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true))
         val emissions = repo.getTimeline().toList()
 
         // Should emit cached posts and NOT emit an Error state that replaces cached content

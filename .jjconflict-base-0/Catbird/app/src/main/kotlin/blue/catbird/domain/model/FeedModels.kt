@@ -1,5 +1,8 @@
 package blue.catbird.domain.model
 
+import blue.catbird.services.moderation.ModerationUi
+import blue.catbird.services.moderation.PostModeration
+
 /**
  * Domain models for the feed/timeline system.
  *
@@ -24,7 +27,9 @@ data class FeedPost(
   val likeUri: String?,
   val repostUri: String?,
   val embed: FeedEmbed?,
-  val labels: List<String>,
+  val labels: List<LabelValue> = emptyList(),
+  val authorModeration: AuthorModerationState = AuthorModerationState(),
+  val moderation: PostModeration? = null,
   val reason: FeedReason?,
   val reply: FeedReplyRef?,
   /**
@@ -40,6 +45,19 @@ data class FeedPost(
   val rootPost: ThreadContextPost? = null,
   /** How the feed row should render surrounding thread context. */
   val sliceKind: ThreadSliceKind = ThreadSliceKind.SINGLE,
+  val moderationListUi: ModerationUi? = null,
+  val moderationMediaUi: ModerationUi? = null,
+  val threadMuted: Boolean = false,
+  val feedContext: String? = null,
+  val reqId: String? = null,
+  val isOrphan: Boolean = false,
+  val isParentBlocked: Boolean = false,
+  val isParentNotFound: Boolean = false,
+  val langs: List<String> = emptyList(),
+  val isPinned: Boolean = false,
+  val viewerReplyDisabled: Boolean = false,
+  val viewerEmbeddingDisabled: Boolean = false,
+  val authorBlockedForViewer: Boolean = false,
 )
 
 /**
@@ -82,6 +100,7 @@ data class FeedAuthor(
   val handle: String,
   val displayName: String?,
   val avatarUrl: String?,
+  val following: Boolean = false,
 )
 
 /** Reference to the parent/root of a reply, including URIs for thread grouping. */
@@ -108,7 +127,13 @@ sealed class FeedEmbed {
   data class External(val link: ExternalLink) : FeedEmbed()
   data class Record(val post: QuotePost) : FeedEmbed()
   data class RecordWithMedia(val post: QuotePost, val media: FeedEmbed) : FeedEmbed()
-  data class Video(val thumbnail: String?, val playlist: String, val alt: String?) : FeedEmbed()
+  data class Video(
+    val thumbnail: String?,
+    val playlist: String,
+    val alt: String?,
+    val aspectRatio: Pair<Int, Int>? = null,
+    val isGifPresentation: Boolean = false,
+  ) : FeedEmbed()
   data class Unknown(val type: String) : FeedEmbed()
 }
 

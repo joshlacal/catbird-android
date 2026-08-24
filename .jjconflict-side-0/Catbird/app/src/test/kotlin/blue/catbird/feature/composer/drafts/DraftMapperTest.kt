@@ -1,0 +1,64 @@
+package blue.catbird.feature.composer.drafts
+
+import blue.catbird.feature.composer.state.ComposerGif
+import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.feature.composer.state.ThreadgateSetting
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DraftMapperTest {
+
+    @Test
+    fun `gif survives draft round trip via external url params`() {
+        val gif = ComposerGif(
+            url = "https://media.tenor.com/a/b.gif",
+            width = 100,
+            height = 50,
+            title = "",
+            previewUrl = "p",
+            alt = "waving",
+        )
+        val state = ComposerThreadState(
+            posts = listOf(ComposerPostDraft(id = "p1", gif = gif)),
+        )
+
+        val (draft, _) = DraftMapper.toServerDraft(state, "dev-1", "Pixel 9")
+        val restored = DraftMapper.fromServerDraft(draft, emptyMap())
+
+        val restoredGif = restored.posts[0].gif
+        assertNotNull(restoredGif)
+        assertEquals(100, restoredGif!!.width)
+        assertEquals(50, restoredGif.height)
+        assertEquals("waving", restoredGif.alt)
+        assertEquals("https://media.tenor.com/a/b.gif", restoredGif.url)
+    }
+
+    @Test
+    fun `text labels and gates survive draft round trip`() {
+        val state = ComposerThreadState(
+            posts = listOf(
+                ComposerPostDraft(id = "p1", text = "First post", labels = listOf("sexual")),
+                ComposerPostDraft(id = "p2", text = "Second post"),
+            ),
+            threadgate = listOf(ThreadgateSetting.Nobody),
+            quotesDisabled = true,
+            languages = listOf("en", "ja"),
+        )
+
+        val (draft, _) = DraftMapper.toServerDraft(state, "dev-1", "Pixel 9")
+        val restored = DraftMapper.fromServerDraft(draft, emptyMap())
+
+        assertEquals(2, restored.posts.size)
+        assertEquals("First post", restored.posts[0].text)
+        assertEquals(listOf("sexual"), restored.posts[0].labels)
+        assertEquals("Second post", restored.posts[1].text)
+        assertTrue(restored.quotesDisabled)
+        assertEquals(listOf(ThreadgateSetting.Nobody), restored.threadgate)
+        assertEquals(listOf("en", "ja"), restored.languages)
+        assertFalse(restored.isDirty)
+    }
+}

@@ -1,63 +1,138 @@
 package blue.catbird.services.feed
 
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import blue.catbird.domain.model.FeedEmbed
+import blue.catbird.domain.model.FeedPost
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+
+sealed interface ShadowUri {
+    data object Pending : ShadowUri
+    data class Set(val uri: String) : ShadowUri
+    data object Cleared : ShadowUri
+}
+
+data class PostShadow(
+    val likeUri: ShadowUri? = null,
+    val repostUri: ShadowUri? = null,
+    val bookmarked: Boolean? = null,
+    val isDeleted: Boolean = false,
+    val pinned: Boolean? = null,
+    val optimisticReplyCount: Int? = null,
+    val threadMuted: Boolean? = null,
+    val detachedQuoteUris: Set<String>? = null
+)
 
 @Singleton
 class PostShadowManager @Inject constructor() {
 
-  data class PostShadow(
-    val likeUri: String? = null,
-    val repostUri: String? = null,
-    val bookmarked: Boolean = false,
-    val likeCount: Int? = null,
-    val repostCount: Int? = null,
-    val replyCount: Int? = null,
-  )
+    private val shadows = ConcurrentHashMap<String, PostShadow>()
+    private val revCounter = AtomicLong(0)
+    private val _revision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = _revision.asStateFlow()
 
-  private val shadows = ConcurrentHashMap<String, PostShadow>()
+    fun shadow(uri: String): PostShadow? = shadows[uri]
 
-  private val _shadowUpdates = MutableSharedFlow<String>(extraBufferCapacity = 64)
-  val shadowUpdates: SharedFlow<String> = _shadowUpdates.asSharedFlow()
-
-  fun getShadow(postUri: String): PostShadow? = shadows[postUri]
-
-  fun updateShadow(postUri: String, transform: (PostShadow) -> PostShadow) {
-    shadows.compute(postUri) { _, existing ->
-      transform(existing ?: PostShadow())
+    fun update(uri: String, transform: (PostShadow) -> PostShadow) {
+        shadows.compute(uri) { _, existing ->
+            transform(existing ?: PostShadow())
+        }
+        _revision.value = revCounter.incrementAndGet()
     }
-    _shadowUpdates.tryEmit(postUri)
-  }
 
-  fun setLiked(postUri: String, likeUri: String?) {
-    updateShadow(postUri) { it.copy(likeUri = likeUri) }
-  }
+    fun clearAll() {
+        shadows.clear()
+        _revision.value = revCounter.incrementAndGet()
+    }
 
-  fun setReposted(postUri: String, repostUri: String?) {
-    updateShadow(postUri) { it.copy(repostUri = repostUri) }
-  }
+    fun mergeInto(post: FeedPost): FeedPost? {
+        val s = shadows[post.uri] ?: return post
+        if (s.isDeleted) return null
 
-  fun setBookmarked(postUri: String, bookmarked: Boolean) {
-    updateShadow(postUri) { it.copy(bookmarked = bookmarked) }
-  }
+        // Like count & uri math
+        val serverIsLiked = post.likeUri != null
+        val likePair: Pair<String?, Int> = when (s.likeUri) {
+            null -> Pair(post.likeUri, post.likeCount)
+            is ShadowUri.Pending -> {
+                val delta = if (serverIsLiked) 0 else 1
+                Pair(post.likeUri ?: "optimistic:like:pending", maxOf(0, post.likeCount + delta))
+            }
+            is ShadowUri.Set -> {
+                val delta = if (serverIsLiked) 0 else 1
+                Pair(s.likeUri.uri, maxOf(0, post.likeCount + delta))
+            }
+            is ShadowUri.Cleared -> {
+                val delta = if (serverIsLiked) -1 else 0
+                Pair(null, maxOf(0, post.likeCount + delta))
+            }
+        }
+        val finalLikeUri = likePair.first
+        val finalLikeCount = likePair.second
 
-  fun setLikeCount(postUri: String, count: Int) {
-    updateShadow(postUri) { it.copy(likeCount = count) }
-  }
+        // Repost count & uri math
+        val serverIsReposted = post.repostUri != null
+        val repostPair: Pair<String?, Int> = when (s.repostUri) {
+            null -> Pair(post.repostUri, post.repostCount)
+            is ShadowUri.Pending -> {
+                val delta = if (serverIsReposted) 0 else 1
+                Pair(post.repostUri ?: "optimistic:repost:pending", maxOf(0, post.repostCount + delta))
+            }
+            is ShadowUri.Set -> {
+                val delta = if (serverIsReposted) 0 else 1
+                Pair(s.repostUri.uri, maxOf(0, post.repostCount + delta))
+            }
+            is ShadowUri.Cleared -> {
+                val delta = if (serverIsReposted) -1 else 0
+                Pair(null, maxOf(0, post.repostCount + delta))
+            }
+        }
+        val finalRepostUri = repostPair.first
+        val finalRepostCount = repostPair.second
 
-  fun setRepostCount(postUri: String, count: Int) {
-    updateShadow(postUri) { it.copy(repostCount = count) }
-  }
+        val finalBookmarked = s.bookmarked ?: post.isBookmarked
+        val finalThreadMuted = s.threadMuted ?: post.threadMuted
+        val finalReplyCount = s.optimisticReplyCount ?: post.replyCount
+        val finalPinned = s.pinned ?: post.isPinned
 
-  fun setReplyCount(postUri: String, count: Int) {
-    updateShadow(postUri) { it.copy(replyCount = count) }
-  }
+        val finalEmbed = mergeEmbedDetached(post.embed, s.detachedQuoteUris)
 
-  fun clearAll() {
-    shadows.clear()
-  }
+        return post.copy(
+            likeUri = finalLikeUri,
+            likeCount = finalLikeCount,
+            isLiked = finalLikeUri != null,
+            repostUri = finalRepostUri,
+            repostCount = finalRepostCount,
+            isReposted = finalRepostUri != null,
+            isBookmarked = finalBookmarked,
+            threadMuted = finalThreadMuted,
+            replyCount = finalReplyCount,
+            isPinned = finalPinned,
+            embed = finalEmbed
+        )
+    }
+
+    private fun mergeEmbedDetached(embed: FeedEmbed?, detachedQuoteUris: Set<String>?): FeedEmbed? {
+        if (embed == null || detachedQuoteUris == null) return embed
+        return when (embed) {
+            is FeedEmbed.Record -> {
+                if (embed.post.uri in detachedQuoteUris) {
+                    FeedEmbed.Record(embed.post.copy(isDetached = true))
+                } else if (detachedQuoteUris.isEmpty() && embed.post.isDetached) {
+                    FeedEmbed.Record(embed.post.copy(isDetached = false))
+                } else embed
+            }
+            is FeedEmbed.RecordWithMedia -> {
+                if (embed.post.uri in detachedQuoteUris) {
+                    FeedEmbed.RecordWithMedia(embed.post.copy(isDetached = true), embed.media)
+                } else if (detachedQuoteUris.isEmpty() && embed.post.isDetached) {
+                    FeedEmbed.RecordWithMedia(embed.post.copy(isDetached = false), embed.media)
+                } else embed
+            }
+            else -> embed
+        }
+    }
 }

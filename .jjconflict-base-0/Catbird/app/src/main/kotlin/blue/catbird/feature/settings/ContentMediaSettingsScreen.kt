@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,164 +34,285 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.data.settings.ContentLabelPref
+import blue.catbird.data.prefs.model.LabelPreference
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContentMediaSettingsScreen(
     onBack: () -> Unit,
+    onExternalMediaClick: () -> Unit = {},
+    onFollowingFeedPrefsClick: () -> Unit = {},
+    onThreadPrefsClick: () -> Unit = {},
     viewModel: ContentMediaSettingsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Content & Media") },
+                title = { Text("Content and Media") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
                     }
-                }
+                },
             )
-        }
-    ) { padding ->
+        },
+    ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(paddingValues),
         ) {
-            // -- Master Switch Section ----------------------------------------------------
+            // Preferences links
             item {
-                Text(
-                    text = "Sensitive Content",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                SectionHeader("Feed & Thread Preferences")
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Following feed preferences") },
+                    supportingContent = { Text("Replies, reposts, and quote posts in Following feed") },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier.clickable { onFollowingFeedPrefsClick() },
                 )
             }
 
             item {
                 ListItem(
-                    headlineContent = { Text("Adult Content") },
-                    supportingContent = { Text("Enable viewing of sensitive or mature media") },
+                    headlineContent = { Text("Thread preferences") },
+                    supportingContent = { Text("Sort order and tree view for replies") },
                     trailingContent = {
-                        Switch(
-                            checked = state.adultContentEnabled,
-                            onCheckedChange = { viewModel.setAdultContentEnabled(it) }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
                         )
                     },
+                    modifier = Modifier.clickable { onThreadPrefsClick() },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("External media") },
+                    supportingContent = { Text("Manage embed permissions for YouTube, Spotify, etc.") },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier.clickable { onExternalMediaClick() },
+                )
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            // General Media & Browsing Toggles
+            item {
+                SectionHeader("Media & Links")
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Use in-app browser to open links") },
+                    supportingContent = { Text("Open web links inside Catbird using Chrome Custom Tabs") },
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.useInAppBrowser,
+                            onCheckedChange = { viewModel.setUseInAppBrowser(it) },
+                            modifier = Modifier.semantics { role = Role.Switch },
+                        )
+                    },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Autoplay videos and GIFs") },
+                    supportingContent = { Text("Play video content automatically as you scroll") },
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.autoplayEnabled,
+                            onCheckedChange = { viewModel.setAutoplayEnabled(it) },
+                            modifier = Modifier.semantics { role = Role.Switch },
+                        )
+                    },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Enable trending topics") },
+                    supportingContent = { Text("Show trending topics and tags in search") },
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.trendingTopicsEnabled,
+                            onCheckedChange = { viewModel.setTrendingTopicsEnabled(it) },
+                            modifier = Modifier.semantics { role = Role.Switch },
+                        )
+                    },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Enable trending videos") },
+                    supportingContent = { Text("Show popular videos in your Discover feed") },
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.trendingVideosEnabled,
+                            onCheckedChange = { viewModel.setTrendingVideosEnabled(it) },
+                            modifier = Modifier.semantics { role = Role.Switch },
+                        )
+                    },
+                )
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            // Content Filtering (Moderation Labels)
+            item {
+                SectionHeader("Content Filtering")
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Enable Adult Content") },
+                    supportingContent = {
+                        Text(
+                            text = if (uiState.adultContentEnabled) {
+                                "Adult content is visible. Individual categories can be configured below."
+                            } else {
+                                "All adult content categories are hidden."
+                            },
+                        )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.adultContentEnabled,
+                            onCheckedChange = { viewModel.setAdultContentEnabled(it) },
+                            modifier = Modifier.semantics { role = Role.Switch },
+                        )
+                    },
+                )
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            item {
+                SectionHeader("Content Labels")
+            }
+
+            items(
+                count = uiState.labels.size,
+                key = { uiState.labels[it].key },
+            ) { index ->
+                val item = uiState.labels[index]
+                val isCategoryEnabled = !item.isAdultContent || uiState.adultContentEnabled
+
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewModel.setAdultContentEnabled(!state.adultContentEnabled) }
-                )
-            }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (isCategoryEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    )
 
-            item {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-            }
+                    Spacer(modifier = Modifier.height(4.dp))
 
-            // -- Content Label Preferences Section -----------------------------------------
-            item {
-                Text(
-                    text = "Content Filters",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-
-            state.labels.forEach { labelItem ->
-                item(key = labelItem.key) {
-                    val isRowEnabled = !labelItem.isAdultContent || state.adultContentEnabled
-                    val alpha = if (isRowEnabled) 1f else 0.4f
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = labelItem.label,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
-                            )
-                        },
-                        supportingContent = if (labelItem.isAdultContent && !state.adultContentEnabled) {
-                            {
-                                Text(
-                                    text = "Requires Adult Content enabled",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
-                                )
-                            }
-                        } else null,
-                        trailingContent = {
-                            SegmentedControl(
-                                selectedOption = labelItem.pref,
-                                options = ContentLabelPref.entries,
-                                onOptionSelected = { pref ->
-                                    viewModel.setContentLabelPref(labelItem.key, pref)
-                                },
-                                enabled = isRowEnabled,
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
+                    SegmentedControl(
+                        selectedOption = item.pref,
+                        options = listOf(LabelPreference.IGNORE, LabelPreference.WARN, LabelPreference.HIDE),
+                        onOptionSelected = { pref -> viewModel.setContentLabelPref(item.key, pref) },
+                        enabled = isCategoryEnabled,
                     )
                 }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(32.dp))
             }
         }
     }
 }
 
 @Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
 private fun SegmentedControl(
-    selectedOption: ContentLabelPref,
-    options: List<ContentLabelPref>,
-    onOptionSelected: (ContentLabelPref) -> Unit,
+    selectedOption: LabelPreference,
+    options: List<LabelPreference>,
+    onOptionSelected: (LabelPreference) -> Unit,
     enabled: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val labels = mapOf(
+        LabelPreference.IGNORE to "Show",
+        LabelPreference.WARN to "Warn",
+        LabelPreference.HIDE to "Hide",
+    )
+
     Row(
         modifier = modifier
-            .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.6f else 0.2f),
-                shape = RoundedCornerShape(8.dp)
-            )
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         options.forEach { option ->
-            val isSelected = option == selectedOption
-            val contentColor = when {
-                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                isSelected -> MaterialTheme.colorScheme.onPrimary
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            val isSelected = selectedOption == option
+            val backgroundColor = if (isSelected) {
+                if (enabled) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant
+            } else {
+                Color.Transparent
             }
-            val backgroundColor = when {
-                isSelected && enabled -> MaterialTheme.colorScheme.primary
-                isSelected && !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
-                else -> Color.Transparent
+            val contentColor = if (isSelected) {
+                if (enabled) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            } else {
+                if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
             }
 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(backgroundColor)
                     .clickable(enabled = enabled) { onOptionSelected(option) }
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = option.label,
+                    text = labels[option] ?: option.name,
                     style = MaterialTheme.typography.labelMedium,
-                    color = contentColor
+                    color = contentColor,
                 )
             }
         }

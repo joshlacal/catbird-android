@@ -1,8 +1,10 @@
 package blue.catbird.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.Color
@@ -35,6 +38,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
+import blue.catbird.util.InAppBrowser
+import blue.catbird.util.LinkWarningHelper
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +66,21 @@ import blue.catbird.domain.model.FeedImage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
 import blue.catbird.domain.model.QuotePost
+import blue.catbird.ui.lightbox.LightboxImage
+import blue.catbird.ui.lightbox.LightboxPrefetcher
+import blue.catbird.ui.lightbox.LightboxRequest
+import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.video.FeedVideoEmbed
+import blue.catbird.ui.video.GifEmbedPlayer
+import blue.catbird.ui.embed.ExternalEmbedPlayer
+import blue.catbird.util.embed.EmbedPlayerParser
+import blue.catbird.util.embed.parseAltFromGifDescription
+import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.data.settings.ExternalEmbedPref
+import blue.catbird.services.media.MediaShareService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import blue.catbird.domain.model.ThreadContextPost
 import blue.catbird.domain.model.ThreadSliceKind
 import coil.compose.AsyncImage
@@ -84,7 +104,11 @@ data class PostCardData(
     val likeUri: String? = null,
     val repostUri: String? = null,
     val isBookmarked: Boolean = false,
-)
+    val viewerReplyDisabled: Boolean = false,
+    val viewerEmbeddingDisabled: Boolean = false,
+) {
+    val uri: String get() = postUri
+}
 
 @Composable
 fun PostCard(
@@ -99,6 +123,8 @@ fun PostCard(
     onReportClick: (() -> Unit)? = null,
     onMuteAuthorClick: (() -> Unit)? = null,
     onBlockAuthorClick: (() -> Unit)? = null,
+    onShareClick: (() -> Unit)? = null,
+    onOverflowClick: (() -> Unit)? = null,
     isBookmarked: Boolean = post.isBookmarked,
     // Navigate to a quoted post's thread when its embedded quote card is tapped.
     onQuotePostClick: (String) -> Unit = {},
@@ -110,10 +136,10 @@ fun PostCard(
     // its own separator.
     showDivider: Boolean = true,
 ) {
+    var showOverflowMenu by remember { mutableStateOf(false) }
     // Memoize the relative-time string so Instant.parse + Duration.between only
     // runs when the source timestamp changes (not on every recomposition).
     val timeAgo = remember(post.timeAgo) { formatRelativeTime(post.timeAgo) }
-
     Column(modifier = modifier) {
         Row(
             modifier = Modifier
@@ -183,10 +209,10 @@ fun PostCard(
                 // Media + quote embeds
                 PostEmbed(
                     embed = post.embed,
+                    postUri = post.postUri,
                     onQuotePostClick = onQuotePostClick,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-
                 // Action row
                 Row(
                     modifier = Modifier
@@ -198,6 +224,7 @@ fun PostCard(
                         icon = CatbirdIcons.messageSquare,
                         count = post.replyCount,
                         contentDescription = "Reply",
+                        enabled = !post.viewerReplyDisabled,
                         onClick = onReplyClick,
                     )
                     val repostColor = if (post.repostUri != null) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -223,6 +250,7 @@ fun PostCard(
                             )
                             DropdownMenuItem(
                                 text = { Text("Quote") },
+                                enabled = !post.viewerEmbeddingDisabled,
                                 onClick = {
                                     showRepostMenu = false
                                     onQuoteClick()
@@ -251,10 +279,21 @@ fun PostCard(
                         tint = bookmarkColor,
                         onClick = { onBookmarkClick?.invoke() },
                     )
-                    var showOverflowMenu by remember { mutableStateOf(false) }
+                    ActionButton(
+                        icon = Icons.Outlined.Share,
+                        count = 0,
+                        contentDescription = "Share",
+                        onClick = { onShareClick?.invoke() },
+                    )
                     Box {
                         IconButton(
-                            onClick = { showOverflowMenu = true },
+                            onClick = {
+                                if (onOverflowClick != null) {
+                                    onOverflowClick.invoke()
+                                } else {
+                                    showOverflowMenu = true
+                                }
+                            },
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
@@ -308,6 +347,78 @@ fun PostCard(
             )
         }
     }
+}
+
+fun FeedPost.toPostCardData(): PostCardData {
+    return PostCardData(
+        authorName = author.displayName ?: author.handle,
+        authorHandle = author.handle,
+        authorAvatarUrl = author.avatarUrl,
+        authorDid = author.did,
+        text = text,
+        likeCount = likeCount,
+        repostCount = repostCount + quoteCount,
+        replyCount = replyCount,
+        timeAgo = indexedAt,
+        postUri = uri,
+        embed = embed,
+        cid = cid,
+        likeUri = likeUri,
+        repostUri = repostUri,
+        isBookmarked = isBookmarked,
+        viewerReplyDisabled = false,
+        viewerEmbeddingDisabled = false,
+    )
+}
+
+@Composable
+fun PostCard(
+    post: FeedPost,
+    onClick: (() -> Unit)? = null,
+    onAuthorClick: () -> Unit = {},
+    onLike: () -> Unit = {},
+    onRepost: () -> Unit = {},
+    onBookmark: (() -> Unit)? = null,
+    onReply: () -> Unit = {},
+    onQuote: () -> Unit = {},
+    onPostClick: (() -> Unit)? = null,
+    onLikeClick: (() -> Unit)? = null,
+    onRepostClick: (() -> Unit)? = null,
+    onQuoteClick: (() -> Unit)? = null,
+    onReplyClick: (() -> Unit)? = null,
+    onShowMore: (() -> Unit)? = null,
+    onShowLess: (() -> Unit)? = null,
+    onReport: (() -> Unit)? = null,
+    onMuteAuthor: (() -> Unit)? = null,
+    onBlockAuthor: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    onOverflow: (() -> Unit)? = null,
+    onQuotePostClick: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+    threadConnectorAbove: Boolean = false,
+    showDivider: Boolean = true,
+) {
+    val cardData = remember(post) { post.toPostCardData() }
+    PostCard(
+        post = cardData,
+        onPostClick = onClick ?: onPostClick ?: {},
+        onAuthorClick = onAuthorClick,
+        onReplyClick = if (onReply != {}) onReply else onReplyClick ?: {},
+        onRepostClick = if (onRepost != {}) onRepost else onRepostClick ?: {},
+        onQuoteClick = if (onQuote != {}) onQuote else onQuoteClick ?: {},
+        onLikeClick = if (onLike != {}) onLike else onLikeClick ?: {},
+        onBookmarkClick = onBookmark,
+        onReportClick = onReport,
+        onMuteAuthorClick = onMuteAuthor,
+        onBlockAuthorClick = onBlockAuthor,
+        onShareClick = onShare,
+        onOverflowClick = onOverflow,
+        isBookmarked = post.isBookmarked,
+        onQuotePostClick = onQuotePostClick,
+        modifier = modifier,
+        threadConnectorAbove = threadConnectorAbove,
+        showDivider = showDivider,
+    )
 }
 
 /**
@@ -578,6 +689,7 @@ internal fun ActionButton(
     count: Int,
     contentDescription: String,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    enabled: Boolean = true,
     onClick: () -> Unit = {},
 ) {
     val fullDescription = if (count > 0) "$contentDescription, ${formatCount(count)}" else contentDescription
@@ -591,7 +703,7 @@ internal fun ActionButton(
                 role = Role.Button
                 this.contentDescription = fullDescription
             }
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         Icon(
@@ -614,6 +726,7 @@ internal fun ActionButton(
 fun PostEmbed(
     embed: FeedEmbed?,
     modifier: Modifier = Modifier,
+    postUri: String = "",
     onQuotePostClick: (String) -> Unit = {},
 ) {
     when (embed) {
@@ -623,7 +736,7 @@ fun PostEmbed(
             }
         }
         is FeedEmbed.External -> ExternalEmbed(link = embed.link, modifier = modifier)
-        is FeedEmbed.Video -> VideoEmbed(video = embed, modifier = modifier)
+        is FeedEmbed.Video -> VideoEmbed(video = embed, postUri = postUri, modifier = modifier)
         is FeedEmbed.Record -> QuoteEmbedCard(
             quote = embed.post,
             onClick = { onQuotePostClick(embed.post.uri) },
@@ -632,7 +745,7 @@ fun PostEmbed(
         // record-with-media: media on top, then the nested quote card below it.
         is FeedEmbed.RecordWithMedia -> {
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PostEmbed(embed = embed.media, onQuotePostClick = onQuotePostClick)
+                PostEmbed(embed = embed.media, postUri = postUri, onQuotePostClick = onQuotePostClick)
                 QuoteEmbedCard(
                     quote = embed.post,
                     onClick = { onQuotePostClick(embed.post.uri) },
@@ -642,7 +755,6 @@ fun PostEmbed(
         else -> Unit
     }
 }
-
 /**
  * Quote-post card (QA-4): a nested outlined card showing the quoted post's author,
  * text (up to 6 lines), and a compact media thumbnail row when the quoted post
@@ -800,10 +912,19 @@ private fun ImageEmbed(
 ) {
     val shape = RoundedCornerShape(12.dp)
     val ctx = LocalContext.current
-    var fullscreenImage by remember { mutableStateOf<FeedImage?>(null) }
-    // Per-request RGB_565: image embeds are crop-clipped thumbnails — alpha not needed.
-    // Halves the bitmap heap footprint vs ARGB_8888 (default). Do NOT apply this loader-wide
-    // — avatars and stickers may carry alpha.
+    val lightbox = LocalLightboxController.current
+
+    val lightboxImages = remember(images) {
+        images.map { img ->
+            LightboxImage(
+                fullsizeUri = img.fullsize,
+                thumbUri = img.thumb,
+                alt = img.alt.ifBlank { null },
+                aspectRatio = img.aspectRatio,
+            )
+        }
+    }
+
     when (images.size) {
         1 -> {
             val img = images[0]
@@ -814,16 +935,31 @@ private fun ImageEmbed(
                     .bitmapConfig(Bitmap.Config.RGB_565)
                     .build()
             }
-            AsyncImage(
-                model = request,
-                contentDescription = img.alt.ifBlank { null },
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = modifier
                     .fillMaxWidth()
                     .aspectRatio(ratio.coerceIn(0.5f, 3f))
                     .clip(shape)
-                    .clickable { fullscreenImage = img },
-            )
+                    .clickable {
+                        LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
+                        lightbox.open(LightboxRequest(lightboxImages, 0))
+                    },
+            ) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = img.alt.ifBlank { null },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (img.alt.isNotBlank()) {
+                    AltBadge(
+                        text = img.alt,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp),
+                    )
+                }
+            }
         }
         else -> {
             // 2-4 images in a 2-column grid
@@ -832,25 +968,42 @@ private fun ImageEmbed(
                 modifier = modifier,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                var globalIndex = 0
                 for (row in rows) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (img in row) {
+                            val currentIndex = globalIndex++
                             val request = remember(img.thumb) {
                                 ImageRequest.Builder(ctx)
                                     .data(img.thumb)
                                     .bitmapConfig(Bitmap.Config.RGB_565)
                                     .build()
                             }
-                            AsyncImage(
-                                model = request,
-                                contentDescription = img.alt.ifBlank { null },
-                                contentScale = ContentScale.Crop,
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
                                     .clip(shape)
-                                    .clickable { fullscreenImage = img },
-                            )
+                                    .clickable {
+                                        LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
+                                        lightbox.open(LightboxRequest(lightboxImages, currentIndex))
+                                    },
+                            ) {
+                                AsyncImage(
+                                    model = request,
+                                    contentDescription = img.alt.ifBlank { null },
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (img.alt.isNotBlank()) {
+                                    AltBadge(
+                                        text = img.alt,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(6.dp),
+                                    )
+                                }
+                            }
                         }
                         // Fill remaining space if odd count
                         if (row.size == 1) {
@@ -861,62 +1014,78 @@ private fun ImageEmbed(
             }
         }
     }
-
-    fullscreenImage?.let { img ->
-        FullscreenImageDialog(image = img, onDismiss = { fullscreenImage = null })
-    }
 }
 
-/**
- * Placeholder fullscreen image viewer: dims the screen and shows the fullsize
- * image, tap-to-dismiss. A richer viewer (pinch-zoom, pager across the grid) is
- * a follow-up; this unblocks tapping a feed image to see it full-bleed.
- */
-@Composable
-private fun FullscreenImageDialog(
-    image: FeedImage,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.92f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            AsyncImage(
-                model = image.fullsize,
-                contentDescription = image.alt.ifBlank { null },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-/**
- * External link card: optional thumbnail, title, and source domain in an
- * outlined card. Tapping opens the link in the system browser.
- */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExternalEmbed(
     link: ExternalLink,
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
-    val domain = remember(link.uri) { extractDomain(link.uri) }
+    val context = LocalContext.current
+    val settings = remember(context) { SettingsRepository(context) }
+    val shareService = remember(context) { MediaShareService(context) }
+    var showWarningDialog by remember { mutableStateOf(false) }
+
+    if (showWarningDialog) {
+        LinkWarningDialog(
+            targetUrl = link.uri,
+            onConfirm = {
+                showWarningDialog = false
+                InAppBrowser.openUrl(context, link.uri, settings.useInAppBrowser)
+            },
+            onDismiss = { showWarningDialog = false },
+        )
+    }
+
+    val params = remember(link.uri) { EmbedPlayerParser.parse(link.uri) }
+
+    // 1. Tenor / Klipy GIF fast path
+    if (params?.isGif == true && params.source in EmbedPlayerParser.consentExemptSources) {
+        val parsedAlt = parseAltFromGifDescription(link.description)
+        GifEmbedPlayer(
+            params = params,
+            thumb = link.thumb,
+            altText = parsedAlt.alt.takeIf { parsedAlt.isPreferred },
+            a11yLabel = parsedAlt.alt.ifBlank { "GIF" },
+            modifier = modifier,
+        )
+        return
+    }
+
+    // 2. Consent-checked player or fallback link card
+    val domain = remember(link.uri) {
+        try { java.net.URI(link.uri).host?.removePrefix("www.") ?: "" } catch (_: Exception) { "" }
+    }
+    val pref = if (params != null) settings.getExternalEmbedPref(params.source.key) else ExternalEmbedPref.HIDE
+
     OutlinedCard(
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .clickable { runCatching { uriHandler.openUri(link.uri) } },
+            .combinedClickable(
+                onClick = {
+                    if (LinkWarningHelper.linkRequiresWarning(link.uri, link.title)) {
+                        showWarningDialog = true
+                    } else {
+                        InAppBrowser.openUrl(context, link.uri, settings.useInAppBrowser)
+                    }
+                },
+                onLongClick = {
+                    CoroutineScope(Dispatchers.Main).launch {
+                        shareService.shareUrl(link.uri)
+                    }
+                },
+            ),
     ) {
         Column {
-            if (!link.thumb.isNullOrBlank()) {
+            if (params != null && pref != ExternalEmbedPref.HIDE && !params.isGif) {
+                ExternalEmbedPlayer(
+                    params = params,
+                    thumb = link.thumb,
+                    settings = settings,
+                )
+            } else if (!link.thumb.isNullOrBlank()) {
                 AsyncImage(
                     model = link.thumb,
                     contentDescription = null,
@@ -926,52 +1095,63 @@ private fun ExternalEmbed(
                         .aspectRatio(1.91f),
                 )
             }
-            Column(modifier = Modifier.padding(12.dp)) {
-                if (domain.isNotBlank()) {
-                    Text(
-                        text = domain,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (link.title.isNotBlank()) {
-                    Text(
-                        text = link.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                if (link.description.isNotBlank()) {
-                    Text(
-                        text = link.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+
+            if (params?.hideDetails != true) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    if (domain.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = CatbirdIcons.globe,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = domain,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (link.title.isNotBlank()) {
+                        Text(
+                            text = link.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    if (link.description.isNotBlank()) {
+                        Text(
+                            text = link.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * Video embed: Media3 ExoPlayer player with playback controls and thumbnail preview.
- */
 @Composable
 private fun VideoEmbed(
     video: FeedEmbed.Video,
+    postUri: String,
     modifier: Modifier = Modifier,
 ) {
-    CatbirdVideoPlayer(
-        mediaUri = video.playlist,
-        thumbnailUrl = video.thumbnail,
-        contentDescription = video.alt,
+    FeedVideoEmbed(
+        video = video,
+        postUri = postUri,
         modifier = modifier.fillMaxWidth(),
     )
 }

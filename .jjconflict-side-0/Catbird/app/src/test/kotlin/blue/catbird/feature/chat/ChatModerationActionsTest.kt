@@ -122,7 +122,7 @@ class ChatModerationActionsTest {
             applicationScope = CoroutineScope(Dispatchers.Unconfined)
         )
 
-        coEvery { moderationRepository.createReport(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { moderationRepository.createReport(any<String>(), any<ReportSubject>(), any()) } returns Result.success(Unit)
 
         viewModel.reportSpam("did:alice")
 

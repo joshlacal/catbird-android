@@ -1,0 +1,157 @@
+package blue.catbird.feature.notifications
+
+import blue.catbird.data.notifications.UnreadNotificationsManager
+import blue.catbird.domain.model.NotificationItem
+import blue.catbird.data.repository.NotificationPrefsRepository
+import blue.catbird.data.repository.NotificationRepository
+import blue.catbird.domain.model.AppNotification
+import blue.catbird.domain.model.NotificationAuthor
+import blue.catbird.domain.model.NotificationFeedPage
+import blue.catbird.domain.model.NotificationFilter
+import blue.catbird.domain.model.NotificationReason
+import blue.catbird.domain.model.NotificationType
+import blue.catbird.services.interactions.PostInteractionService
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.Instant
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotificationsViewModelTest {
+
+    private val repository = mockk<NotificationRepository>(relaxed = true)
+    private val unreadManager = mockk<UnreadNotificationsManager>(relaxed = true)
+    private val prefsRepo = mockk<NotificationPrefsRepository>(relaxed = true)
+    private val postInteractionService = mockk<PostInteractionService>(relaxed = true)
+
+    private val testDispatcher = StandardTestDispatcher()
+    private val feedInvalidationsFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val hasUnreadFlow = MutableStateFlow(false)
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        NotificationsViewModel.lastActiveTab = NotificationFilter.ALL
+
+        every { unreadManager.feedInvalidations } returns feedInvalidationsFlow
+        every { unreadManager.hasUnread } returns hasUnreadFlow
+        every { unreadManager.consumeCachedFirstPage() } returns null
+        every { prefsRepo.preferences } returns MutableStateFlow(emptyMap())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun samplePage(count: Int, filter: NotificationFilter): NotificationFeedPage {
+        val now = Instant.parse("2026-08-24T12:00:00Z")
+        val items = (1..count).map { i ->
+            NotificationItem(
+                key = "notif-$i",
+                type = if (filter == NotificationFilter.MENTIONS) NotificationType.MENTION else NotificationType.POST_LIKE,
+                primary = AppNotification(
+                    uri = "at://did:plc:user$i/post/$i",
+                    cid = "cid-$i",
+                    author = NotificationAuthor("did:plc:user$i", "user$i", "User $i", null),
+                    reason = if (filter == NotificationFilter.MENTIONS) NotificationReason.MENTION else NotificationReason.LIKE,
+                    reasonSubject = "at://did:plc:me/post/1",
+                    record = null,
+                    isRead = false,
+                    indexedAt = now.toString(),
+                ),
+                additional = emptyList(),
+            )
+        }
+        return NotificationFeedPage(
+            items = items,
+            cursor = "cursor-1",
+            seenAt = now,
+            unreadCountOnPage = count,
+        )
+    }
+
+    @Test
+    fun `mentions tab never marks notifications read`() = runTest {
+        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
+            Result.success(samplePage(5, NotificationFilter.ALL))
+        coEvery { repository.getFeedPage(NotificationFilter.MENTIONS, any(), any(), any()) } returns
+            Result.success(samplePage(3, NotificationFilter.MENTIONS))
+
+        val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+        advanceUntilIdle()
+
+        // Switch to MENTIONS
+        vm.selectTab(NotificationFilter.MENTIONS)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { unreadManager.markAllRead() }
+        assertEquals(NotificationFilter.MENTIONS, vm.uiState.value.filter)
+        assertEquals(3, vm.uiState.value.items.size)
+    }
+
+    @Test
+    fun `all tab marks read on initial load`() = runTest {
+        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
+            Result.success(samplePage(5, NotificationFilter.ALL))
+
+        val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+        advanceUntilIdle()
+
+        coVerify(atLeast = 1) { unreadManager.markAllRead() }
+        assertEquals(5, vm.uiState.value.items.size)
+    }
+
+    @Test
+    fun `tabs maintain isolated items and cursor state`() = runTest {
+        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
+            Result.success(samplePage(10, NotificationFilter.ALL))
+        coEvery { repository.getFeedPage(NotificationFilter.MENTIONS, any(), any(), any()) } returns
+            Result.success(samplePage(4, NotificationFilter.MENTIONS))
+
+        val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+        advanceUntilIdle()
+        assertEquals(10, vm.uiState.value.items.size)
+
+        vm.selectTab(NotificationFilter.MENTIONS)
+        advanceUntilIdle()
+        assertEquals(4, vm.uiState.value.items.size)
+
+        vm.selectTab(NotificationFilter.ALL)
+        advanceUntilIdle()
+        assertEquals(10, vm.uiState.value.items.size)
+    }
+
+    @Test
+    fun `feed invalidation refreshes ALL tab`() = runTest {
+        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
+            Result.success(samplePage(5, NotificationFilter.ALL))
+
+        val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+        advanceUntilIdle()
+
+        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
+            Result.success(samplePage(8, NotificationFilter.ALL))
+
+        feedInvalidationsFlow.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(8, vm.uiState.value.items.size)
+    }
+}

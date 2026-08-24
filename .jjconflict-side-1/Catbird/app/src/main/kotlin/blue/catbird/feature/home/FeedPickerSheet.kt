@@ -15,7 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import blue.catbird.domain.model.SavedFeed
+import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.ui.components.AvatarImage
 
 @Composable
@@ -50,8 +50,8 @@ fun FeedPickerDrawerContent(
 
             items(pinned, key = { it.id }) { feed ->
                 FeedDrawerItem(
-                    name = feed.displayName ?: feed.id,
-                    avatarUrl = feed.avatarUrl,
+                    name = feed.value.substringAfterLast('/'),
+                    avatarUrl = null,
                     selected = feed.value == currentFeedUri,
                     onClick = { onFeedSelected(feed) },
                 )
@@ -67,8 +67,8 @@ fun FeedPickerDrawerContent(
 
             items(unpinned, key = { it.id }) { feed ->
                 FeedDrawerItem(
-                    name = feed.displayName ?: feed.id,
-                    avatarUrl = feed.avatarUrl,
+                    name = feed.value.substringAfterLast('/'),
+                    avatarUrl = null,
                     selected = feed.value == currentFeedUri,
                     onClick = { onFeedSelected(feed) },
                 )

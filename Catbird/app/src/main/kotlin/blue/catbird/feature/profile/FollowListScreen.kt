@@ -1,22 +1,18 @@
 package blue.catbird.feature.profile
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -31,20 +27,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ProfileView
-import blue.catbird.ui.components.AvatarImage
+import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
+import blue.catbird.ui.components.ProfileRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -67,67 +69,116 @@ data class FollowListUiState(
 class FollowListViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val profileRepository: ProfileRepository,
+    private val profileShadowManager: ProfileShadowManager,
+    private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     private val did: String = savedStateHandle["did"] ?: ""
+    private var currentKind: FollowListKind = FollowListKind.FOLLOWERS
 
-    private val _uiState = MutableStateFlow(FollowListUiState())
-    val uiState: StateFlow<FollowListUiState> = _uiState
-
-    private var kind: FollowListKind? = null
+    private val _rawState = MutableStateFlow(FollowListUiState())
+    private val rawProfiles = MutableStateFlow<List<ProfileView>>(emptyList())
     private var loadJob: Job? = null
 
-    fun setKind(kind: FollowListKind) {
-        if (this.kind == kind && _uiState.value.profiles.isNotEmpty()) return
-        this.kind = kind
+    val currentDid: String? get() = sessionManager.getSession()?.did
+
+    val uiState: StateFlow<FollowListUiState> =
+        combine(_rawState, rawProfiles, profileShadowManager.revision) { state, profiles, _ ->
+            val merged = profiles.map { p ->
+                val shadow = profileShadowManager.shadow(p.did) ?: return@map p
+                val updatedFollowing = when (val f = shadow.followingUri) {
+                    null -> p.isFollowing
+                    is ShadowUri.Pending -> true
+                    is ShadowUri.Set -> true
+                    ShadowUri.Cleared -> false
+                }
+                val updatedFollowUri = when (val f = shadow.followingUri) {
+                    null -> p.followUri
+                    is ShadowUri.Pending -> p.followUri ?: "pending"
+                    is ShadowUri.Set -> f.uri
+                    ShadowUri.Cleared -> null
+                }
+                p.copy(
+                    isFollowing = updatedFollowing,
+                    followUri = updatedFollowUri,
+                )
+            }
+            state.copy(profiles = merged)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FollowListUiState())
+
+    fun initialize(kind: FollowListKind) {
+        if (currentKind == kind && (rawProfiles.value.isNotEmpty() || !_rawState.value.isLoading)) return
+        currentKind = kind
         load(reset = true)
     }
 
     fun loadMore() {
-        val state = _uiState.value
-        if (!state.hasMore || state.isLoadingMore || loadJob?.isActive == true) return
+        if (_rawState.value.isLoading || _rawState.value.isLoadingMore || !_rawState.value.hasMore) return
         load(reset = false)
     }
 
-    private fun load(reset: Boolean) {
-        val kind = kind ?: return
-        if (reset) {
-            loadJob?.cancel()
-        } else if (loadJob?.isActive == true) {
-            return
+    fun toggleFollow(profile: ProfileView) {
+        val wasFollowing = profile.isFollowing
+        val followUri = profile.followUri
+        val profileDid = profile.did
+
+        if (wasFollowing) {
+            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
+            viewModelScope.launch {
+                if (followUri != null && followUri != "pending") {
+                    profileRepository.unfollowUser(followUri).onFailure {
+                        profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(followUri)) }
+                    }
+                }
+            }
+        } else {
+            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Pending) }
+            viewModelScope.launch {
+                profileRepository.followUser(profileDid).onSuccess { newUri ->
+                    profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(newUri)) }
+                }.onFailure {
+                    profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
+                }
+            }
         }
+    }
 
+    private fun load(reset: Boolean) {
+        loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            val cursor = if (reset) null else _uiState.value.cursor
-            _uiState.value = _uiState.value.copy(
-                isLoading = reset,
-                isLoadingMore = !reset,
-                error = null,
-            )
+            if (reset) {
+                _rawState.update { it.copy(isLoading = true, error = null) }
+            } else {
+                _rawState.update { it.copy(isLoadingMore = true, error = null) }
+            }
 
-            val result = when (kind) {
+            val cursor = if (reset) null else _rawState.value.cursor
+            val result = when (currentKind) {
                 FollowListKind.FOLLOWERS -> profileRepository.getFollowers(did, cursor)
                 FollowListKind.FOLLOWING -> profileRepository.getFollowing(did, cursor)
                 FollowListKind.KNOWN_FOLLOWERS -> profileRepository.getKnownFollowers(did, cursor)
             }
 
-            result
-                .onSuccess { page ->
-                    _uiState.value = _uiState.value.copy(
-                        profiles = if (reset) page.profiles else _uiState.value.profiles + page.profiles,
+            result.onSuccess { page ->
+                val current = if (reset) emptyList() else rawProfiles.value
+                rawProfiles.value = current + page.profiles
+                _rawState.update {
+                    it.copy(
+                        isLoading = false,
+                        isLoadingMore = false,
                         cursor = page.cursor,
                         hasMore = page.hasMore,
-                        isLoading = false,
-                        isLoadingMore = false,
                     )
                 }
-                .onFailure { e ->
-                    _uiState.value = _uiState.value.copy(
+            }.onFailure { error ->
+                _rawState.update {
+                    it.copy(
                         isLoading = false,
                         isLoadingMore = false,
-                        error = e.message,
+                        error = error.message ?: "Failed to load ${currentKind.title.lowercase()}",
                     )
                 }
+            }
         }
     }
 }
@@ -140,20 +191,23 @@ fun FollowListScreen(
     onProfileClick: (String) -> Unit,
     viewModel: FollowListViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     LaunchedEffect(kind) {
-        viewModel.setKind(kind)
+        viewModel.initialize(kind)
     }
 
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .collect { lastIndex ->
-                if (lastIndex != null && lastIndex >= listState.layoutInfo.totalItemsCount - 3) {
-                    viewModel.loadMore()
-                }
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && last >= total - 5
+        }.collect { nearEnd ->
+            if (nearEnd && state.hasMore && !state.isLoading && !state.isLoadingMore) {
+                viewModel.loadMore()
             }
+        }
     }
 
     Scaffold(
@@ -162,127 +216,103 @@ fun FollowListScreen(
                 title = { Text(kind.title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
                     }
                 },
             )
         },
     ) { padding ->
         when {
-            uiState.isLoading && uiState.profiles.isEmpty() -> {
+            state.isLoading -> {
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator()
                 }
             }
-            uiState.error != null && uiState.profiles.isEmpty() -> {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                    contentAlignment = Alignment.Center,
+
+            state.error != null && state.profiles.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = uiState.error ?: "Unable to load profiles",
+                        text = state.error ?: "An error occurred",
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.error,
                     )
+                    Button(
+                        onClick = { viewModel.initialize(kind) },
+                        modifier = Modifier.padding(top = 16.dp),
+                    ) {
+                        Text("Retry")
+                    }
                 }
             }
-            uiState.profiles.isEmpty() -> {
+
+            state.profiles.isEmpty() -> {
+                val emptyMessage = when (kind) {
+                    FollowListKind.FOLLOWERS -> "This user doesn't have any followers."
+                    FollowListKind.FOLLOWING -> "This user isn't following anyone."
+                    FollowListKind.KNOWN_FOLLOWERS -> "No known followers."
+                }
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "No profiles yet",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = emptyMessage,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+
             else -> {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     items(
-                        uiState.profiles,
+                        items = state.profiles,
                         key = { it.did },
-                        contentType = { "profile" },
                     ) { profile ->
-                        FollowProfileRow(
+                        ProfileRow(
                             profile = profile,
+                            showFollowButton = profile.did != viewModel.currentDid,
                             onClick = { onProfileClick(profile.did) },
+                            onToggleFollow = { viewModel.toggleFollow(profile) },
                         )
                     }
 
-                    if (uiState.isLoadingMore) {
-                        item(key = "loading-more") {
+                    if (state.isLoadingMore) {
+                        item {
                             Box(
-                                Modifier.fillMaxWidth().padding(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                CircularProgressIndicator()
                             }
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FollowProfileRow(
-    profile: ProfileView,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AvatarImage(
-            avatarUrl = profile.avatarUrl,
-            displayName = profile.displayName ?: profile.handle,
-            size = 48.dp,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = profile.displayName ?: profile.handle,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "@${profile.handle}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (profile.isFollowedBy) {
-                    Text(
-                        text = "Follows you",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-            profile.description?.let { description ->
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

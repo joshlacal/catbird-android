@@ -10,6 +10,8 @@ data class DraftPost(
   val text: String = "",
   val images: List<PostImage> = emptyList(),
   val video: PostVideo? = null,
+  val gif: blue.catbird.feature.composer.state.ComposerGif? = null,
+  val externalLink: blue.catbird.data.repository.ResolvedLink.External? = null,
   val replyTo: ReplyRef? = null,
   val quoteTo: QuoteRef? = null,
   val languages: List<String> = emptyList(),
@@ -17,8 +19,7 @@ data class DraftPost(
   val threadgate: List<String>? = null,
 ) {
   val isEmpty: Boolean
-    get() = text.isBlank() && images.isEmpty() && video == null
-
+    get() = text.isBlank() && images.isEmpty() && video == null && gif == null && externalLink == null && quoteTo == null
   val hasImages: Boolean
     get() = images.isNotEmpty()
 
@@ -26,15 +27,15 @@ data class DraftPost(
     get() = video != null
 
   val canAddImage: Boolean
-    get() = images.size < MAX_IMAGES && video == null
+    get() = images.size < MAX_IMAGES && video == null && gif == null
 
   val canAddVideo: Boolean
-    get() = images.isEmpty() && video == null
+    get() = images.isEmpty() && video == null && gif == null
 
   companion object {
-    const val MAX_IMAGES = 4
+    const val MAX_IMAGES = 10
     const val MAX_TEXT_GRAPHEMES = 300
-    const val MAX_VIDEO_DURATION_MS = 60_000L
+    const val MAX_VIDEO_DURATION_MS = 3 * 60_000L
     const val MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024L
   }
 }
@@ -50,8 +51,11 @@ data class PostVideo(
   val altText: String = "",
   val thumbnailUri: Uri? = null,
   val sizeBytes: Long = 0L,
+  val mimeType: String = "video/mp4",
+  val captions: List<blue.catbird.feature.composer.state.VideoCaption> = emptyList(),
 ) {
   val hasAltText: Boolean get() = altText.isNotBlank()
+  val isGif: Boolean get() = mimeType == "image/gif"
 }
 
 /**

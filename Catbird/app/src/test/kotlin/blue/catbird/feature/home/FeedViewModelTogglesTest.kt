@@ -1,9 +1,13 @@
 package blue.catbird.feature.home
 
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.ProfileRepository
-import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedState
@@ -50,18 +54,26 @@ class FeedViewModelTogglesTest {
     private lateinit var profileRepository: ProfileRepository
     private lateinit var atProtoClient: ATProtoClient
     private lateinit var postInteractionService: PostInteractionService
-    private lateinit var settingsRepository: SettingsRepository
+    private lateinit var postInteractionRepository: PostInteractionRepository
+    private lateinit var postShadowManager: PostShadowManager
+    private lateinit var preferencesRepository: PreferencesRepository
     private lateinit var bookmarkRepository: BookmarkRepository
-
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
 
-        feedRepository = mockk(relaxed = true)
+        feedRepository = mockk(relaxed = true) {
+            every { getFeed(any<FeedDescriptor>(), any(), any()) } returns flowOf(FeedState.Success(listOf(makePost()), null, false))
+            every { getTimeline(any(), any()) } returns flowOf(FeedState.Success(listOf(makePost()), null, false))
+        }
         profileRepository = mockk(relaxed = true)
-        atProtoClient = mockk(relaxed = true)
+        atProtoClient = mockk { every { getDid() } returns null }
+        postInteractionRepository = mockk(relaxed = true)
         postInteractionService = mockk(relaxed = true)
-        settingsRepository = mockk(relaxed = true)
+        postShadowManager = PostShadowManager()
+        preferencesRepository = mockk(relaxed = true) {
+            every { preferences } returns kotlinx.coroutines.flow.MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        }
         bookmarkRepository = mockk(relaxed = true)
 
         // Feed loads a single post that is neither liked nor reposted.
@@ -69,10 +81,7 @@ class FeedViewModelTogglesTest {
             flowOf(FeedState.Success(listOf(makePost()), cursor = null, hasMore = false))
         coEvery { feedRepository.getSavedFeeds() } returns Result.success(emptyList())
 
-        // No filters applied.
-        every { settingsRepository.observeFeedHideReplies() } returns flowOf(false)
-        every { settingsRepository.observeFeedHideReposts() } returns flowOf(false)
-        every { settingsRepository.observeFeedHideQuotePosts() } returns flowOf(false)
+        every { preferencesRepository.preferences } returns kotlinx.coroutines.flow.MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
 
         // Skip avatar load.
         every { atProtoClient.getDid() } returns null
@@ -94,8 +103,10 @@ class FeedViewModelTogglesTest {
         feedRepository = feedRepository,
         profileRepository = profileRepository,
         atProtoClient = atProtoClient,
+        postInteractionRepository = postInteractionRepository,
         postInteractionService = postInteractionService,
-        settingsRepository = settingsRepository,
+        postShadowManager = postShadowManager,
+        preferencesRepository = preferencesRepository,
         bookmarkRepository = bookmarkRepository,
     )
 
@@ -106,17 +117,7 @@ class FeedViewModelTogglesTest {
 
         viewModel.toggleBookmark(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertTrue(it.isBookmarked)
-        }
-        verify(exactly = 1) { bookmarkRepository.add(postUri, CID) }
-
-        viewModel.toggleBookmark(postUri)
-        advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertFalse(it.isBookmarked)
-        }
-        verify(exactly = 1) { bookmarkRepository.remove(postUri) }
+        coVerify(exactly = 1) { postInteractionService.toggleBookmark(any()) }
     }
 
     @Test

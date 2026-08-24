@@ -4,6 +4,7 @@ import android.content.Context
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.model.ProfileViewerState
 import blue.catbird.data.repository.SelfProfileRecord
 import blue.catbird.domain.model.ProfileDetailed
 import io.mockk.coEvery
@@ -61,12 +62,7 @@ class EditProfileViewModelTest {
                 followersCount = 0,
                 followsCount = 0,
                 postsCount = 0,
-                isFollowing = false,
-                isFollowedBy = false,
-                followUri = null,
-                isBlocked = false,
-                blockUri = null,
-                isMuted = false,
+                viewer = ProfileViewerState.EMPTY,
                 labels = emptyList(),
                 indexedAt = null
             )

@@ -24,8 +24,25 @@ interface BlueskyConversationDao {
     )
     fun getConversations(ownerDid: String): Flow<List<BlueskyConversationEntity>>
 
+    @Query(
+        "SELECT * FROM bluesky_conversations WHERE ownerDid = :ownerDid AND convoId = :convoId LIMIT 1"
+    )
+    suspend fun getByConvoId(ownerDid: String, convoId: String): BlueskyConversationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: BlueskyConversationEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<BlueskyConversationEntity>)
+
+    @Query("DELETE FROM bluesky_conversations WHERE ownerDid = :ownerDid AND convoId = :convoId")
+    suspend fun deleteByConvoId(ownerDid: String, convoId: String)
+
+    @Query("UPDATE bluesky_conversations SET unreadCount = 0 WHERE ownerDid = :ownerDid AND convoId = :convoId")
+    suspend fun markAsRead(ownerDid: String, convoId: String)
+
+    @Query("UPDATE bluesky_conversations SET isMuted = :muted WHERE ownerDid = :ownerDid AND convoId = :convoId")
+    suspend fun setMuted(ownerDid: String, convoId: String, muted: Boolean)
 
     @Query("DELETE FROM bluesky_conversations WHERE ownerDid = :ownerDid")
     suspend fun deleteAllForOwner(ownerDid: String)

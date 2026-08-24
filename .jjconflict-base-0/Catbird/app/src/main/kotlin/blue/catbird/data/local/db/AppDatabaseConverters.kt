@@ -184,8 +184,14 @@ internal sealed class FeedEmbedDto {
 
     @Serializable
     @SerialName("video")
-    data class Video(val thumbnail: String?, val playlist: String, val alt: String?) : FeedEmbedDto()
-
+    data class Video(
+        val thumbnail: String?,
+        val playlist: String,
+        val alt: String?,
+        val aspectWidth: Int? = null,
+        val aspectHeight: Int? = null,
+        val isGifPresentation: Boolean = false,
+    ) : FeedEmbedDto()
     @Serializable
     @SerialName("unknown")
     data class Unknown(val type: String) : FeedEmbedDto()
@@ -331,7 +337,14 @@ internal fun FeedEmbed.toDto(): FeedEmbedDto = when (this) {
     is FeedEmbed.External -> FeedEmbedDto.External(link.toDto())
     is FeedEmbed.Record -> FeedEmbedDto.Record(post.toDto())
     is FeedEmbed.RecordWithMedia -> FeedEmbedDto.RecordWithMedia(post.toDto(), media.toDto())
-    is FeedEmbed.Video -> FeedEmbedDto.Video(thumbnail, playlist, alt)
+    is FeedEmbed.Video -> FeedEmbedDto.Video(
+        thumbnail = thumbnail,
+        playlist = playlist,
+        alt = alt,
+        aspectWidth = aspectRatio?.first,
+        aspectHeight = aspectRatio?.second,
+        isGifPresentation = isGifPresentation,
+    )
     is FeedEmbed.Unknown -> FeedEmbedDto.Unknown(type)
 }
 
@@ -340,7 +353,13 @@ internal fun FeedEmbedDto.toDomain(): FeedEmbed = when (this) {
     is FeedEmbedDto.External -> FeedEmbed.External(link.toDomain())
     is FeedEmbedDto.Record -> FeedEmbed.Record(post.toDomain())
     is FeedEmbedDto.RecordWithMedia -> FeedEmbed.RecordWithMedia(post.toDomain(), media.toDomain())
-    is FeedEmbedDto.Video -> FeedEmbed.Video(thumbnail, playlist, alt)
+    is FeedEmbedDto.Video -> FeedEmbed.Video(
+        thumbnail = thumbnail,
+        playlist = playlist,
+        alt = alt,
+        aspectRatio = if (aspectWidth != null && aspectHeight != null) aspectWidth to aspectHeight else null,
+        isGifPresentation = isGifPresentation,
+    )
     is FeedEmbedDto.Unknown -> FeedEmbed.Unknown(type)
 }
 

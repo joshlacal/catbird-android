@@ -5,6 +5,8 @@ import androidx.room.Index
 import blue.catbird.data.local.db.AppDatabaseConverters
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.AuthorModerationState
+import blue.catbird.domain.model.LabelValue
 import blue.catbird.domain.model.ThreadSliceKind
 
 /**
@@ -49,6 +51,11 @@ data class CachedPostEntity(
     val parentPostJson: String?,
     val rootPostJson: String?,
     val sliceKind: String = ThreadSliceKind.SINGLE.name,
+    val feedContext: String? = null,
+    val reqId: String? = null,
+    val threadMuted: Boolean = false,
+    val langsJson: String? = null,
+    val followingAuthor: Boolean = false,
     val cachedAt: Long = System.currentTimeMillis()
 ) {
     /**
@@ -59,7 +66,8 @@ data class CachedPostEntity(
             did = authorDid,
             handle = authorHandle,
             displayName = authorDisplayName,
-            avatarUrl = authorAvatarUrl
+            avatarUrl = authorAvatarUrl,
+            following = followingAuthor,
         )
 
         val resolvedSliceKind = try {
@@ -84,12 +92,19 @@ data class CachedPostEntity(
             likeUri = likeUri,
             repostUri = repostUri,
             embed = AppDatabaseConverters.decodeFeedEmbed(embedJson),
-            labels = AppDatabaseConverters.toStringList(labelsJson),
+            labels = AppDatabaseConverters.toStringList(labelsJson).map {
+                LabelValue(value = it, src = "", uri = uri, cts = indexedAt)
+            },
+            authorModeration = AuthorModerationState(),
             reason = AppDatabaseConverters.decodeFeedReason(reasonJson),
             reply = AppDatabaseConverters.decodeFeedReplyRef(replyJson),
             parentPost = AppDatabaseConverters.decodeThreadContextPost(parentPostJson),
             rootPost = AppDatabaseConverters.decodeThreadContextPost(rootPostJson),
-            sliceKind = resolvedSliceKind
+            sliceKind = resolvedSliceKind,
+            threadMuted = threadMuted,
+            feedContext = feedContext,
+            reqId = reqId,
+            langs = AppDatabaseConverters.toStringList(langsJson),
         )
     }
 }
@@ -126,12 +141,17 @@ fun FeedPost.toEntity(
         likeUri = likeUri,
         repostUri = repostUri,
         embedJson = AppDatabaseConverters.encodeFeedEmbed(embed),
-        labelsJson = AppDatabaseConverters.fromStringList(labels),
+        labelsJson = AppDatabaseConverters.fromStringList(labels.map { it.value }),
         reasonJson = AppDatabaseConverters.encodeFeedReason(reason),
         replyJson = AppDatabaseConverters.encodeFeedReplyRef(reply),
         parentPostJson = AppDatabaseConverters.encodeThreadContextPost(parentPost),
         rootPostJson = AppDatabaseConverters.encodeThreadContextPost(rootPost),
         sliceKind = sliceKind.name,
+        feedContext = feedContext,
+        reqId = reqId,
+        threadMuted = threadMuted,
+        langsJson = AppDatabaseConverters.fromStringList(langs),
+        followingAuthor = author.following,
         cachedAt = cachedAt
     )
 }
