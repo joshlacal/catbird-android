@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -42,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.ui.components.AvatarImage
+import coil.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +76,13 @@ fun ListsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { showCreateSheet = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New")
                     }
                 }
             )
@@ -121,80 +134,53 @@ fun ListsScreen(
                         onRefresh = { viewModel.refresh() },
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        if (state.curateLists.isEmpty() && state.modLists.isEmpty() && state.referenceLists.isEmpty()) {
+                        if (state.curateLists.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "No lists found. Click + to create one.",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.List,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(64.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Text(
+                                        text = "You have no lists",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "Lists let you curate groups of users into custom feeds.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    TextButton(onClick = { showCreateSheet = true }) {
+                                        Text("Create a list")
+                                    }
+                                }
                             }
                         } else {
-                            val listState = rememberLazyListState()
                             LazyColumn(
-                                state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (state.curateLists.isNotEmpty()) {
-                                    item {
-                                        Text(
-                                            text = "Curation Lists",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(vertical = 4.dp)
-                                        )
-                                    }
-                                    items(state.curateLists, key = { it.uri }) { list ->
-                                        ListRowItem(
-                                            list = list,
-                                            onClick = { onListClick(list.uri) },
-                                            onEdit = { listToEdit = list },
-                                            onDelete = { listToDelete = list }
-                                        )
-                                    }
-                                }
-
-                                if (state.modLists.isNotEmpty()) {
-                                    item {
-                                        Text(
-                                            text = "Moderation Lists",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-                                        )
-                                    }
-                                    items(state.modLists, key = { it.uri }) { list ->
-                                        ListRowItem(
-                                            list = list,
-                                            onClick = { onListClick(list.uri) },
-                                            onEdit = { listToEdit = list },
-                                            onDelete = { listToDelete = list }
-                                        )
-                                    }
-                                }
-
-                                if (state.referenceLists.isNotEmpty()) {
-                                    item {
-                                        Text(
-                                            text = "Reference Lists",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-                                        )
-                                    }
-                                    items(state.referenceLists, key = { it.uri }) { list ->
-                                        ListRowItem(
-                                            list = list,
-                                            onClick = { onListClick(list.uri) },
-                                            onEdit = { listToEdit = list },
-                                            onDelete = { listToDelete = list }
-                                        )
-                                    }
+                                items(state.curateLists, key = { it.uri }) { list ->
+                                    CurateListCard(
+                                        list = list,
+                                        onClick = { onListClick(list.uri) },
+                                        onEdit = { listToEdit = list },
+                                        onDelete = { listToDelete = list }
+                                    )
                                 }
                             }
                         }
@@ -207,9 +193,21 @@ fun ListsScreen(
     if (showCreateSheet) {
         CreateEditListSheet(
             onDismiss = { showCreateSheet = false },
-            onSubmit = { name, purpose, description ->
-                viewModel.createList(name, purpose, description)
-                showCreateSheet = false
+            fixedPurpose = ListPurpose.CURATE_LIST,
+            onSubmit = { name, purpose, description, avatarBytes, _ ->
+                viewModel.createList(
+                    name = name,
+                    purpose = purpose,
+                    description = description,
+                    avatar = avatarBytes,
+                    onSuccess = { newUri ->
+                        showCreateSheet = false
+                        onListClick(newUri)
+                    },
+                    onFailure = {
+                        showCreateSheet = false
+                    }
+                )
             }
         )
     }
@@ -217,10 +215,18 @@ fun ListsScreen(
     listToEdit?.let { list ->
         CreateEditListSheet(
             initialList = list,
+            fixedPurpose = list.purpose,
             onDismiss = { listToEdit = null },
-            onSubmit = { name, _, description ->
-                viewModel.updateList(list.uri, name, description)
-                listToEdit = null
+            onSubmit = { name, _, description, avatarBytes, clearAvatar ->
+                viewModel.updateList(
+                    listUri = list.uri,
+                    name = name,
+                    description = description,
+                    avatar = avatarBytes,
+                    clearAvatar = clearAvatar,
+                    onSuccess = { listToEdit = null },
+                    onFailure = { listToEdit = null }
+                )
             }
         )
     }
@@ -250,7 +256,7 @@ fun ListsScreen(
 }
 
 @Composable
-private fun ListRowItem(
+private fun CurateListCard(
     list: AppList,
     onClick: () -> Unit,
     onEdit: () -> Unit,
@@ -263,114 +269,98 @@ private fun ListRowItem(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AvatarImage(
-                    avatarUrl = list.avatarUrl,
-                    displayName = list.name,
-                    size = 48.dp
+            if (list.avatarUrl != null) {
+                AsyncImage(
+                    model = list.avatarUrl,
+                    contentDescription = list.name,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp)),
+                    contentScale = ContentScale.Crop
                 )
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = list.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            } else {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.List,
+                        contentDescription = null,
+                        modifier = Modifier.padding(12.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                    Text(
-                        text = "by @${list.creator.handle}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                PurposeBadge(purpose = list.purpose)
-
-                Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Menu")
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            onClick = {
-                                showMenu = false
-                                onEdit()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                showMenu = false
-                                onDelete()
-                            }
-                        )
-                    }
                 }
             }
 
-            if (!list.description.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
-                    text = list.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    text = list.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!list.description.isNullOrBlank()) {
+                    Text(
+                        text = list.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${list.memberCount} ${if (list.memberCount == 1) "member" else "members"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest
-            ) {
-                Text(
-                    text = "${list.memberCount} member${if (list.memberCount != 1) "s" else ""}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+            Box {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Options"
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Edit") },
+                        onClick = {
+                            showMenu = false
+                            onEdit()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            showMenu = false
+                            onDelete()
+                        }
+                    )
+                }
             }
         }
     }
 }
-
-@Composable
-private fun PurposeBadge(purpose: ListPurpose, modifier: Modifier = Modifier) {
-    val (text, color) = when (purpose) {
-        ListPurpose.CURATE_LIST -> "Curation" to MaterialTheme.colorScheme.primary
-        ListPurpose.MOD_LIST -> "Moderation" to MaterialTheme.colorScheme.error
-        ListPurpose.REFERENCE_LIST -> "Reference" to MaterialTheme.colorScheme.tertiary
-    }
-
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = color.copy(alpha = 0.12f)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
-    }
-}
-

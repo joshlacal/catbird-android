@@ -66,7 +66,7 @@ class FeedRepositoryTest {
       likeUri = "at://did:plc:abc123/app.bsky.feed.like/tid2",
       repostUri = null,
       embed = null,
-      labels = listOf("nudity"),
+      labels = listOf(LabelValue("nudity", src = "did:plc:author", uri = "at://did:plc:abc123/app.bsky.feed.post/tid1", cts = "2024-06-15T12:00:00.000Z")),
       reason = null,
       reply = null,
     )
@@ -74,7 +74,7 @@ class FeedRepositoryTest {
     assertEquals("Hello world!", post.text)
     assertEquals(10, post.likeCount)
     assertTrue(post.isLiked)
-    assertEquals(listOf("nudity"), post.labels)
+    assertEquals(listOf("nudity"), post.labels.map { it.value })
   }
 
   @Test
@@ -429,6 +429,9 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = io.mockk.mockk(relaxed = true),
     )
 
     val emissions = repo.getTimeline().toList()
@@ -458,6 +461,9 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = io.mockk.mockk(relaxed = true),
     )
 
     val emissions = repo.getTimeline().toList()
@@ -488,6 +494,9 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = io.mockk.mockk(relaxed = true),
     )
 
     val emissions = repo.getTimeline().toList()
@@ -515,6 +524,9 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = io.mockk.mockk(relaxed = true),
     )
 
     val emissions = repo.getTimeline().toList()

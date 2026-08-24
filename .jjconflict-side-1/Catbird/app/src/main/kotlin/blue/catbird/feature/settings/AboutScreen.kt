@@ -1,5 +1,7 @@
 package blue.catbird.feature.settings
 
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,15 +31,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.BuildConfig
 
+object LegalLinks {
+    const val TOS = "https://bsky.social/about/support/tos"
+    const val PRIVACY = "https://bsky.social/about/support/privacy-policy"
+    const val COMMUNITY_GUIDELINES = "https://bsky.social/about/support/community-guidelines"
+    const val COPYRIGHT = "https://bsky.social/support/copyright"
+    const val STATUS = "https://status.bsky.app"
+}
+
 private data class LibraryInfo(
     val name: String,
     val version: String,
-    val license: String
+    val license: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,7 +60,24 @@ fun AboutScreen(
     onBack: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    var licensesExpanded by remember { mutableStateOf(false) }
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
+    var showLicenses by remember { mutableStateOf(false) }
+
+    val libraries = remember {
+        listOf(
+            LibraryInfo("Jetpack Compose", "1.7.0", "Apache 2.0"),
+            LibraryInfo("Kotlin", "2.2.0", "Apache 2.0"),
+            LibraryInfo("Hilt", "2.51.1", "Apache 2.0"),
+            LibraryInfo("Room", "2.6.1", "Apache 2.0"),
+            LibraryInfo("Ktor", "2.3.12", "Apache 2.0"),
+            LibraryInfo("Coil", "2.7.0", "Apache 2.0"),
+            LibraryInfo("Kotlinx Coroutines", "1.8.1", "Apache 2.0"),
+            LibraryInfo("Kotlinx Serialization", "1.7.1", "Apache 2.0"),
+            LibraryInfo("Material 3", "1.3.0", "Apache 2.0"),
+            LibraryInfo("Timber", "5.0.1", "Apache 2.0"),
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -54,114 +85,196 @@ fun AboutScreen(
                 title = { Text("About") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
                     }
-                }
+                },
             )
-        }
-    ) { padding ->
+        },
+    ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(paddingValues),
         ) {
-            // -- Header Section ---------------------------------------------------
+            // App Header
             item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = "Catbird",
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        text = "A modern Bluesky client with End-to-End Encrypted MLS messaging",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            item {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            }
+            item { HorizontalDivider() }
 
-            // -- Links Section ----------------------------------------------------
+            // Legal links
             item {
-                ListItem(
-                    headlineContent = { Text("Catbird Website") },
-                    supportingContent = { Text("https://catbird.blue") },
-                    trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { uriHandler.openUri("https://catbird.blue") }
-                )
+                SectionHeader("Legal & Policies")
             }
 
             item {
                 ListItem(
-                    headlineContent = { Text("Bluesky Social") },
-                    supportingContent = { Text("https://bsky.social") },
-                    trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { uriHandler.openUri("https://bsky.social") }
-                )
-            }
-
-            item {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            }
-
-            // -- Open Source Licenses Section --------------------------------------
-            item {
-                ListItem(
-                    headlineContent = { Text("Open source licenses") },
-                    supportingContent = { Text("View third-party software details and licenses") },
+                    headlineContent = { Text("Terms of Service") },
                     trailingContent = {
-                        val icon = if (licensesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore
-                        Icon(icon, contentDescription = if (licensesExpanded) "Collapse" else "Expand")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { licensesExpanded = !licensesExpanded }
+                    modifier = Modifier.clickable {
+                        uriHandler.openUri(LegalLinks.TOS)
+                    },
                 )
             }
 
-            if (licensesExpanded) {
-                val libraries = listOf(
-                    LibraryInfo("Jetpack Compose", "BOM 2026.03.00", "Apache License 2.0"),
-                    LibraryInfo("Dagger Hilt", "2.56.2", "Apache License 2.0"),
-                    LibraryInfo("Room Database", "2.7.2", "Apache License 2.0"),
-                    LibraryInfo("SQLCipher", "4.14.0", "BSD 3-Clause License"),
-                    LibraryInfo("Ktor Client", "3.0.2", "Apache License 2.0"),
-                    LibraryInfo("Coil", "2.7.0", "Apache License 2.0"),
-                    LibraryInfo("Jetpack Media3", "1.2.0", "Apache License 2.0"),
-                    LibraryInfo("WorkManager", "2.9.0", "Apache License 2.0"),
-                    LibraryInfo("Timber", "5.0.1", "Apache License 2.0"),
-                    LibraryInfo("Lucide Icons", "2.2.1", "ISC License"),
-                    // The Android app was bootstrapped from the AOSP Jetchat sample; some
-                    // derived build files (build.gradle.kts, settings.gradle.kts, manifests,
-                    // buildscripts/) retain AOSP headers. See ASSETS_LICENSE for shipped fonts.
-                    LibraryInfo("Jetchat sample (androidx/compose-samples)", "The Android Open Source Project", "Apache License 2.0"),
-                    LibraryInfo("Roboto Flex", "Google Fonts", "SIL Open Font License 1.1")
-                )
-                libraries.forEach { lib ->
-                    item {
-                        ListItem(
-                            headlineContent = { Text(lib.name) },
-                            supportingContent = { Text("${lib.version} • ${lib.license}") },
-                            modifier = Modifier.padding(start = 16.dp)
+            item {
+                ListItem(
+                    headlineContent = { Text("Privacy Policy") },
+                    trailingContent = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp),
                         )
-                    }
+                    },
+                    modifier = Modifier.clickable {
+                        uriHandler.openUri(LegalLinks.PRIVACY)
+                    },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Community Guidelines") },
+                    trailingContent = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        uriHandler.openUri(LegalLinks.COMMUNITY_GUIDELINES)
+                    },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Copyright Policy") },
+                    trailingContent = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        uriHandler.openUri(LegalLinks.COPYRIGHT)
+                    },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Status Page") },
+                    trailingContent = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        uriHandler.openUri(LegalLinks.STATUS)
+                    },
+                )
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            // Build information
+            item {
+                SectionHeader("Build Information")
+            }
+
+            item {
+                val versionString = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                ListItem(
+                    headlineContent = { Text("Version") },
+                    supportingContent = {
+                        Text(
+                            text = versionString,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        val diagnosticInfo = "Version: ${BuildConfig.VERSION_NAME} ; Build: ${BuildConfig.VERSION_CODE} ; Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) ; Device: ${Build.MANUFACTURER} ${Build.MODEL}"
+                        clipboardManager.setText(AnnotatedString(diagnosticInfo))
+                        Toast.makeText(context, "Diagnostic info copied to clipboard", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            // Open Source Licenses
+            item {
+                ListItem(
+                    headlineContent = { Text("Open Source Licenses") },
+                    trailingContent = {
+                        Icon(
+                            imageVector = if (showLicenses) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (showLicenses) "Collapse" else "Expand",
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        showLicenses = !showLicenses
+                    },
+                )
+            }
+
+            if (showLicenses) {
+                items(
+                    count = libraries.size,
+                    key = { libraries[it].name },
+                ) { index ->
+                    val lib = libraries[index]
+                    ListItem(
+                        headlineContent = { Text(lib.name) },
+                        supportingContent = { Text("${lib.version} \u2022 ${lib.license}") },
+                        modifier = Modifier.padding(start = 16.dp),
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }

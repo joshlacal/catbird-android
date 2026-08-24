@@ -43,6 +43,7 @@ open class VideoMetadataExtractor @Inject constructor(
                     path.endsWith(".mp4") -> "video/mp4"
                     path.endsWith(".mov") || path.endsWith(".quicktime") -> "video/quicktime"
                     path.endsWith(".webm") -> "video/webm"
+                    path.endsWith(".gif") -> "image/gif"
                     else -> "video/mp4"
                 }
             }

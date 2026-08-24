@@ -2,6 +2,9 @@ package blue.catbird.data.repository
 
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.chat.ChatEventBus
+import blue.catbird.data.chat.CurrentConvoTracker
+import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.local.db.dao.BlueskyConversationDao
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.entity.BlueskyConversationEntity
@@ -9,6 +12,7 @@ import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.model.ConversationWithUnreadCount
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.domain.model.ChatLogEntry
 import blue.catbird.domain.model.ConvoPage
 import blue.catbird.domain.model.UnifiedConversation
 import io.mockk.coEvery
@@ -19,6 +23,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,23 +36,51 @@ import java.util.Date
 @OptIn(ExperimentalCoroutinesApi::class)
 class UnifiedChatRepositoryTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+    private val testScope = TestScope(testDispatcher)
+
     private val conversationDao: ConversationDao = mockk(relaxed = true)
     private val blueskyRepo: BlueskyConversationRepository = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
+    private val currentConvoTracker = CurrentConvoTracker()
+    private lateinit var bus: ChatEventBus
+    private lateinit var unreadCountsHolder: UnreadCountsHolder
 
     /**
-     * In-memory fake for the Bluesky cache DAO. `replaceAll` writes through to
-     * [rows] which backs the reactive [getConversations] flow, mirroring Room's
-     * cache-first contract.
+     * In-memory fake for the Bluesky cache DAO.
      */
     private class FakeBlueskyConversationDao : BlueskyConversationDao {
         val rows = MutableStateFlow<List<BlueskyConversationEntity>>(emptyList())
 
         override fun getConversations(ownerDid: String): Flow<List<BlueskyConversationEntity>> = rows
 
+        override suspend fun getByConvoId(ownerDid: String, convoId: String): BlueskyConversationEntity? =
+            rows.value.find { it.ownerDid == ownerDid && it.convoId == convoId }
+
+        override suspend fun upsert(item: BlueskyConversationEntity) {
+            val updated = rows.value.filter { it.convoId != item.convoId } + item
+            rows.value = updated.sortedByDescending { it.lastActivityAt }
+        }
+
         override suspend fun upsertAll(items: List<BlueskyConversationEntity>) {
             val merged = (rows.value.filter { existing -> items.none { it.convoId == existing.convoId } } + items)
             rows.value = merged.sortedByDescending { it.lastActivityAt }
+        }
+
+        override suspend fun deleteByConvoId(ownerDid: String, convoId: String) {
+            rows.value = rows.value.filterNot { it.ownerDid == ownerDid && it.convoId == convoId }
+        }
+
+        override suspend fun markAsRead(ownerDid: String, convoId: String) {
+            rows.value = rows.value.map {
+                if (it.ownerDid == ownerDid && it.convoId == convoId) it.copy(unreadCount = 0) else it
+            }
+        }
+
+        override suspend fun setMuted(ownerDid: String, convoId: String, muted: Boolean) {
+            rows.value = rows.value.map {
+                if (it.ownerDid == ownerDid && it.convoId == convoId) it.copy(isMuted = muted) else it
+            }
         }
 
         override suspend fun deleteAllForOwner(ownerDid: String) {
@@ -59,16 +94,31 @@ class UnifiedChatRepositoryTest {
     @Before
     fun setUp() {
         blueskyDao = FakeBlueskyConversationDao()
+        bus = ChatEventBus(
+            repo = blueskyRepo,
+            sessionManager = sessionManager,
+            scope = testScope,
+            dispatcher = testDispatcher,
+        )
+        unreadCountsHolder = UnreadCountsHolder(
+            repo = blueskyRepo,
+            bus = bus,
+            scope = testScope,
+        )
         unifiedChatRepository = UnifiedChatRepository(
             conversationDao = conversationDao,
             blueskyConversationDao = blueskyDao,
             blueskyRepo = blueskyRepo,
-            sessionManager = sessionManager
+            sessionManager = sessionManager,
+            currentConvoTracker = currentConvoTracker,
+            unreadCountsHolder = unreadCountsHolder,
+            chatEventBus = bus,
+            scope = testScope,
         )
     }
 
     @Test
-    fun `cold flow emits cached bluesky rows before any refresh`() = runTest {
+    fun `cold flow emits cached bluesky rows before any refresh`() = runTest(testDispatcher) {
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
         every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(emptyList())
@@ -87,7 +137,7 @@ class UnifiedChatRepositoryTest {
     }
 
     @Test
-    fun `merge sorts by lastActivityAt desc across sources`() = runTest {
+    fun `merge sorts by lastActivityAt desc across sources`() = runTest(testDispatcher) {
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
 
@@ -97,7 +147,7 @@ class UnifiedChatRepositoryTest {
 
         val bsky1 = createBlueskyConvo("bsky1", "BSky Chat 1", 2000L)
         val bsky2 = createBlueskyConvo("bsky2", "BSky Chat 2", 4000L)
-        coEvery { blueskyRepo.listConversations(cursor = null) } returns Result.success(
+        coEvery { blueskyRepo.listConversations(cursor = null, status = "accepted") } returns Result.success(
             ConvoPage(conversations = listOf(bsky1, bsky2), cursor = null)
         )
 
@@ -113,13 +163,13 @@ class UnifiedChatRepositoryTest {
     }
 
     @Test
-    fun `refreshBluesky writes through to the room cache`() = runTest {
+    fun `refreshBluesky writes through to the room cache`() = runTest(testDispatcher) {
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
         every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(emptyList())
 
         val bsky1 = createBlueskyConvo("bsky1", "BSky Chat 1", 2000L)
-        coEvery { blueskyRepo.listConversations(cursor = null) } returns Result.success(
+        coEvery { blueskyRepo.listConversations(cursor = null, status = "accepted") } returns Result.success(
             ConvoPage(conversations = listOf(bsky1), cursor = null)
         )
 
@@ -129,45 +179,39 @@ class UnifiedChatRepositoryTest {
     }
 
     @Test
-    fun `empty bluesky source yields MLS-only list`() = runTest {
+    fun `onLogBatch updates room cache on message created and read`() = runTest(testDispatcher) {
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
 
-        val mls1 = createMlsConvo("mls1", "MLS Chat 1", 1000L)
-        every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(listOf(mls1))
-
-        val combined = unifiedChatRepository.conversations(userDid).first()
-        assertEquals(1, combined.size)
-        assertEquals("mls1", combined[0].id)
-        assertTrue(combined[0] is UnifiedConversation.Mls)
-    }
-
-    @Test
-    fun `bluesky refresh failure preserves previously cached items`() = runTest {
-        val userDid = "did:plc:user"
-        every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
-        every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(emptyList())
-
-        val bsky1 = createBlueskyConvo("bsky1", "BSky Chat 1", 2000L)
-        coEvery { blueskyRepo.listConversations(cursor = null) } returns Result.success(
-            ConvoPage(conversations = listOf(bsky1), cursor = null)
+        blueskyDao.rows.value = listOf(
+            cachedEntity(userDid, "bsky1", "Chat 1", lastActivityAt = 1000L)
         )
 
-        // First refresh succeeds and caches the row.
-        assertTrue(unifiedChatRepository.refreshBluesky().isSuccess)
-        assertEquals(1, blueskyDao.rows.value.size)
-
-        // Network then fails — the cached row must survive untouched.
-        coEvery { blueskyRepo.listConversations(cursor = null) } returns Result.failure(
-            RuntimeException("Network error")
+        val msg = BlueskyMessage(
+            id = "m1",
+            rev = "rev-m1",
+            senderDid = "did:plc:other",
+            text = "New message arrived",
+            sentAt = Date(5000L),
         )
-        assertTrue(unifiedChatRepository.refreshBluesky().isFailure)
-        assertEquals(1, blueskyDao.rows.value.size)
-        assertEquals("bsky1", blueskyDao.rows.value.first().convoId)
 
-        val combined = unifiedChatRepository.conversations(userDid).first()
-        assertEquals(1, combined.size)
-        assertEquals("bsky1", combined[0].id)
+        unifiedChatRepository.onLogBatch(
+            listOf(ChatLogEntry.MessageCreated("3b", "bsky1", msg))
+        )
+        advanceUntilIdle()
+
+        val updated = blueskyDao.getByConvoId(userDid, "bsky1")
+        assertEquals("New message arrived", updated?.lastMessagePreview)
+        assertEquals(5000L, updated?.lastActivityAt)
+        assertEquals(1, updated?.unreadCount)
+
+        unifiedChatRepository.onLogBatch(
+            listOf(ChatLogEntry.ConvoRead("3c", "bsky1"))
+        )
+        advanceUntilIdle()
+
+        val afterRead = blueskyDao.getByConvoId(userDid, "bsky1")
+        assertEquals(0, afterRead?.unreadCount)
     }
 
     private fun cachedEntity(

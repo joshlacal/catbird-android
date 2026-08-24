@@ -13,6 +13,9 @@ import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.gatewayHandleCallback
 import blue.catbird.petrel.client.gatewayLogoutViaStrategy
+import blue.catbird.services.notifications.BskyPushRegistrar
+import blue.catbird.services.notifications.FirebaseMessagingSupport
+import blue.catbird.workers.BskyPushTokenSyncWorker
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
 import blue.catbird.petrel.client.gatewayStrategy
@@ -38,6 +41,7 @@ class AuthRepository(
     private val sessionManager: SessionManager,
     private val databaseProvider: blue.catbird.di.DatabaseProvider,
     private val gatewaySessionStore: AndroidGatewaySessionStore,
+    private val accountManager: AccountManager,
 ) {
     companion object {
         private const val TAG = "AuthRepository"
@@ -93,6 +97,127 @@ class AuthRepository(
             .onFailure { Log.w(TAG, "MLS credential cleanup failed: ${it.message}") }
         runCatching { databaseProvider.deleteDatabase(userDid) }
             .onFailure { Log.w(TAG, "MLS database cleanup failed: ${it.message}") }
+    }
+
+    /**
+     * Activate a persisted gateway session for [did]: restore the session via
+     * the gateway strategy, configure service DIDs, init MLS, and publish
+     * [AuthState.Authenticated]. Only publishes state when [did] is still the
+     * requested current account (guards against a stale switch completing
+     * after another account was selected).
+     */
+    private suspend fun activateSession(did: String) {
+        val sessionId = withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
+            atProtoClient.gatewayRestoreSession(did)
+        }
+        if (sessionId == null) {
+            // Transient network failure: keep the account, surface cached state.
+            Log.w(TAG, "Session restore for $did returned no session — keeping cached state")
+            return
+        }
+        sessionManager.saveGatewaySession(
+            did = did,
+            gatewaySessionId = sessionId,
+            handle = sessionManager.getGatewaySession()?.handle
+        )
+        configureDefaultServiceDIDs()
+        initializeMLSCore(did)
+        scheduleAuthenticatedMLSWork()
+        if (gatewaySessionStore.getCurrentDid() == did) {
+            _authState.value = AuthState.Authenticated(did)
+        }
+        Log.i(TAG, "Activated gateway session for $did")
+    }
+
+    /**
+     * Switch to a different persisted account without logging out the current
+     * one. Resume the target DID's gateway session, re-init MLS, and repoint
+     * the current-DID pointer. The source account row is retained.
+     */
+    suspend fun switchAccount(did: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            gatewaySessionStore.setCurrentDid(did)
+            resetGatewayClient()
+            activateSession(did)
+            accountManager.refresh()
+            BskyPushTokenSyncWorker.enqueueSync(context)
+        }.onFailure { e ->
+            Log.e(TAG, "Failed to switch account to $did: ${e.message}", e)
+            // Restore previous current pointer on failure
+            val prev = _authState.value
+            if (prev is AuthState.Authenticated) {
+                gatewaySessionStore.setCurrentDid(prev.did)
+            }
+        }
+    }
+
+    /**
+     * Start adding a second account via the gateway OAuth flow. Existing login
+     * flow reused; the new session is upserted on completion.
+     */
+    suspend fun beginAddAccount(identifier: String? = null): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = atProtoClient.gatewayStartOAuthFlow(identifier)
+            _authState.value = AuthState.OAuthLoginRequired(url)
+            url
+        }
+    }
+
+    /**
+     * Log out only the current session (retains the account row so it can be
+     * re-logged-in later). For full removal use [removeAccount].
+     */
+    suspend fun logoutCurrentAccount() = withContext(Dispatchers.IO) {
+        val currentDid = (_authState.value as? AuthState.Authenticated)?.did
+            ?: gatewaySessionStore.getCurrentDid()
+        Log.i(TAG, "Logging out current account: $currentDid")
+        runCatching { cancelMLSWork() }
+            .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
+        runCatching { atProtoClient.gatewayLogoutViaStrategy() }
+            .onFailure { Log.w(TAG, "Gateway logout request failed: ${it.message}") }
+        currentDid?.let { did ->
+            val token = FirebaseMessagingSupport.currentTokenOrNull(context)
+            if (token != null) {
+                val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
+                runCatching { registrar.unregister(token, did) }
+            }
+            sessionManager.clearSession()
+            resetGatewayClient()
+        }
+        _authState.value = AuthState.Unauthenticated
+        accountManager.refresh()
+    }
+
+    /**
+     * Remove an account entirely: clear its MLS data and gateway session, and
+     * drop it from the account list.
+     */
+    suspend fun removeAccount(did: String) = withContext(Dispatchers.IO) {
+        Log.i(TAG, "Removing account: $did")
+        val token = FirebaseMessagingSupport.currentTokenOrNull(context)
+        if (token != null) {
+            val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
+            runCatching { registrar.unregister(token, did) }
+        }
+        if ((_authState.value as? AuthState.Authenticated)?.did == did) {
+            cancelMLSWork()
+            _authState.value = AuthState.Unauthenticated
+        }
+        clearMLSData(did)
+        accountManager.removeAccount(did)
+        resetGatewayClient()
+    }
+    /**
+     * Purge local encrypted MLS data and session state for the given DID on account deletion.
+     */
+    suspend fun purgeLocalAccountData(did: String) = withContext(Dispatchers.IO) {
+        Log.i(TAG, "Purging local data for account: $did")
+        clearMLSData(did)
+        accountManager.removeAccount(did)
+        if ((_authState.value as? AuthState.Authenticated)?.did == did) {
+            _authState.value = AuthState.Unauthenticated
+            resetGatewayClient()
+        }
     }
 
     /**

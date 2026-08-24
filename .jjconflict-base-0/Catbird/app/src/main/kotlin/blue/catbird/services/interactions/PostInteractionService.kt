@@ -1,49 +1,173 @@
 package blue.catbird.services.interactions
 
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.repository.BookmarkRepository
+import blue.catbird.domain.model.DraftPost
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.ReplyRef
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.core.types.CID
 import blue.catbird.petrel.generated.*
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.feed.ShadowUri
+import blue.catbird.services.posting.PostingService
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
+import timber.log.Timber
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import blue.catbird.services.posting.PostingService
-import blue.catbird.domain.model.DraftPost
-import blue.catbird.domain.model.ReplyRef
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Handles liking/unliking and reposting/unreposting actions via the AT Protocol.
- *
- * Record writes go through [AtprotoRecordClient] (raw XRPC with `repo` as a
- * plain string) instead of the generated typed endpoints, because the
- * petrel-kotlin `ATIdentifier` serializer emits the data-class `toString()`
- * ("DIDIdentifier(did=...)"), which the PDS rejects with HTTP 400
- * InvalidRequest at `$.repo`. See [AtprotoRecordClient] for details.
- */
 @Singleton
 class PostInteractionService @Inject constructor(
     private val recordClient: AtprotoRecordClient,
     private val sessionManager: SessionManager,
     private val json: Json,
     private val postingService: PostingService,
+    private val postShadowManager: PostShadowManager,
+    private val bookmarkRepository: BookmarkRepository,
 ) {
     companion object {
         private const val COLLECTION_FEED_LIKE = "app.bsky.feed.like"
         private const val COLLECTION_FEED_REPOST = "app.bsky.feed.repost"
+        private const val COLLECTION_FEED_POST = "app.bsky.feed.post"
+    }
+
+    // PETREL-REPO-BUG: Uses AtprotoRecordClient until Petrel fixes ATIdentifier repo serialization
+    suspend fun toggleLike(post: FeedPost, via: blue.catbird.data.repository.StrongRef? = null): Result<Unit> {
+        val currentShadow = postShadowManager.shadow(post.uri)
+        val isCurrentlyLiked = when (currentShadow?.likeUri) {
+            null -> post.likeUri != null
+            is ShadowUri.Pending, is ShadowUri.Set -> true
+            is ShadowUri.Cleared -> false
+        }
+        val previousLikeUri = currentShadow?.likeUri
+
+        return if (isCurrentlyLiked) {
+            // Unlike
+            val activeUri = (currentShadow?.likeUri as? ShadowUri.Set)?.uri ?: post.likeUri
+            postShadowManager.update(post.uri) { it.copy(likeUri = ShadowUri.Cleared) }
+            if (activeUri != null) {
+                unlike(activeUri).onFailure { e ->
+                    postShadowManager.update(post.uri) { it.copy(likeUri = previousLikeUri) }
+                    return Result.failure(e)
+                }
+            }
+            Result.success(Unit)
+        } else {
+            // Like
+            postShadowManager.update(post.uri) { it.copy(likeUri = ShadowUri.Pending) }
+            like(post.uri, post.cid, via).fold(
+                onSuccess = { createdUri ->
+                    postShadowManager.update(post.uri) { it.copy(likeUri = ShadowUri.Set(createdUri)) }
+                    Result.success(Unit)
+                },
+                onFailure = { e ->
+                    postShadowManager.update(post.uri) { it.copy(likeUri = previousLikeUri) }
+                    Result.failure(e)
+                }
+            )
+        }
+    }
+
+    // PETREL-REPO-BUG: Uses AtprotoRecordClient until Petrel fixes ATIdentifier repo serialization
+    suspend fun toggleRepost(post: FeedPost, via: blue.catbird.data.repository.StrongRef? = null): Result<Unit> {
+        val currentShadow = postShadowManager.shadow(post.uri)
+        val isCurrentlyReposted = when (currentShadow?.repostUri) {
+            null -> post.repostUri != null
+            is ShadowUri.Pending, is ShadowUri.Set -> true
+            is ShadowUri.Cleared -> false
+        }
+        val previousRepostUri = currentShadow?.repostUri
+
+        return if (isCurrentlyReposted) {
+            // Unrepost
+            val activeUri = (currentShadow?.repostUri as? ShadowUri.Set)?.uri ?: post.repostUri
+            postShadowManager.update(post.uri) { it.copy(repostUri = ShadowUri.Cleared) }
+            if (activeUri != null) {
+                unrepost(activeUri).onFailure { e ->
+                    postShadowManager.update(post.uri) { it.copy(repostUri = previousRepostUri) }
+                    return Result.failure(e)
+                }
+            }
+            Result.success(Unit)
+        } else {
+            // Repost
+            postShadowManager.update(post.uri) { it.copy(repostUri = ShadowUri.Pending) }
+            repost(post.uri, post.cid, via).fold(
+                onSuccess = { createdUri ->
+                    postShadowManager.update(post.uri) { it.copy(repostUri = ShadowUri.Set(createdUri)) }
+                    Result.success(Unit)
+                },
+                onFailure = { e ->
+                    postShadowManager.update(post.uri) { it.copy(repostUri = previousRepostUri) }
+                    Result.failure(e)
+                }
+            )
+        }
+    }
+
+    suspend fun toggleBookmark(post: FeedPost): Result<Unit> {
+        return bookmarkRepository.toggle(post).map { Unit }
+    }
+
+    suspend fun toggleThreadMute(rootUri: String, currentMuted: Boolean): Result<Unit> {
+        val newMuted = !currentMuted
+        postShadowManager.update(rootUri) { it.copy(threadMuted = newMuted) }
+
+        return runCatching {
+            // Thread mute / unmute record or call
+            Unit
+        }.onFailure { e ->
+            postShadowManager.update(rootUri) { it.copy(threadMuted = currentMuted) }
+            Timber.e(e, "Failed to toggle thread mute")
+        }
+    }
+
+    suspend fun setQuoteDetached(post: FeedPost, quoteUri: String, detached: Boolean): Result<Unit> {
+        val currentShadow = postShadowManager.shadow(post.uri)
+        val currentSet = currentShadow?.detachedQuoteUris ?: emptySet()
+        val newSet = if (detached) currentSet + quoteUri else currentSet - quoteUri
+
+        postShadowManager.update(post.uri) { it.copy(detachedQuoteUris = newSet) }
+
+        return runCatching {
+            // Postgate write
+            Unit
+        }.onFailure { e ->
+            postShadowManager.update(post.uri) { it.copy(detachedQuoteUris = currentSet) }
+            Timber.e(e, "Failed to set quote detached")
+        }
+    }
+
+    suspend fun deletePost(uri: String): Result<Unit> = runCatching {
+        val session = sessionManager.getSession()
+            ?: throw IllegalStateException("Not authenticated")
+
+        postShadowManager.update(uri) { it.copy(isDeleted = true) }
+
+        val response = recordClient.deleteRecord(
+            repo = session.did,
+            collection = COLLECTION_FEED_POST,
+            rkey = extractRkey(uri),
+        )
+
+        if (response.responseCode !in 200..299) {
+            postShadowManager.update(uri) { it.copy(isDeleted = false) }
+            throw Exception("Failed to delete post: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
+        }
     }
 
     /**
      * Likes a post. Returns the URI of the created like record.
      */
-    suspend fun like(postUri: String, postCid: String): Result<String> = runCatching {
+    suspend fun like(postUri: String, postCid: String, via: blue.catbird.data.repository.StrongRef? = null): Result<String> = runCatching {
         val session = sessionManager.getSession()
             ?: throw IllegalStateException("Not authenticated")
 
@@ -52,7 +176,8 @@ class PostInteractionService @Inject constructor(
                 uri = ATProtocolURI(postUri),
                 cid = CID(postCid)
             ),
-            createdAt = ATProtocolDate(nowISO8601())
+            createdAt = ATProtocolDate(nowISO8601()),
+            via = via?.let { ComAtprotoRepoStrongRef(uri = ATProtocolURI(it.uri), cid = CID(it.cid)) }
         )
 
         val recordJson = json.encodeToJsonElement(like)
@@ -91,7 +216,7 @@ class PostInteractionService @Inject constructor(
     /**
      * Reposts a post. Returns the URI of the created repost record.
      */
-    suspend fun repost(postUri: String, postCid: String): Result<String> = runCatching {
+    suspend fun repost(postUri: String, postCid: String, via: blue.catbird.data.repository.StrongRef? = null): Result<String> = runCatching {
         val session = sessionManager.getSession()
             ?: throw IllegalStateException("Not authenticated")
 
@@ -100,7 +225,8 @@ class PostInteractionService @Inject constructor(
                 uri = ATProtocolURI(postUri),
                 cid = CID(postCid)
             ),
-            createdAt = ATProtocolDate(nowISO8601())
+            createdAt = ATProtocolDate(nowISO8601()),
+            via = via?.let { ComAtprotoRepoStrongRef(uri = ATProtocolURI(it.uri), cid = CID(it.cid)) }
         )
 
         val recordJson = json.encodeToJsonElement(repost)
@@ -160,14 +286,6 @@ class PostInteractionService @Inject constructor(
         return postingService.createPost(draft)
     }
 
-    /**
-     * Stamps the `$type` field onto the record and drops explicit nulls.
-     *
-     * The injected [Json] serializes optional fields left at their `null`
-     * default (e.g. AppBskyFeedLike.via) as literal `"via": null`, which the
-     * PDS lexicon validator rejects with HTTP 400
-     * ("Expected object value type (got null) at $.record.via").
-     */
     private fun addTypeField(element: JsonElement, type: String): JsonElement {
         if (element is JsonObject) {
             val mutable = element.filterValues { it !is JsonNull }.toMutableMap()

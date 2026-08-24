@@ -30,6 +30,7 @@ fun CatbirdScaffold(
     isAuthenticated: Boolean = false,
     unreadChatCount: Int = 0,
     unreadNotificationCount: Int = 0,
+    notificationBadgeLabel: String = if (unreadNotificationCount > 0) unreadNotificationCount.toString() else "",
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -38,16 +39,23 @@ fun CatbirdScaffold(
     // while destinations transition through the shared navigation graph.
     var currentTab by rememberSaveable { mutableStateOf(Routes.HOME) }
     LaunchedEffect(currentRoute) {
-        if (TopLevelDestination.entries.any { it.route == currentRoute }) {
-            currentTab = currentRoute ?: currentTab
+        when {
+            currentRoute == Routes.HOME -> currentTab = Routes.HOME
+            currentRoute == Routes.SEARCH || currentRoute?.startsWith("search") == true -> currentTab = Routes.SEARCH
+            currentRoute == Routes.CHATS || currentRoute?.startsWith("chats") == true -> currentTab = Routes.CHATS
+            currentRoute == Routes.NOTIFICATIONS || currentRoute?.startsWith("notifications") == true -> currentTab = Routes.NOTIFICATIONS
+            currentRoute == Routes.MY_PROFILE || currentRoute == Routes.PROFILE -> currentTab = Routes.MY_PROFILE
+            TopLevelDestination.entries.any { it.route == currentRoute } -> {
+                currentTab = currentRoute ?: currentTab
+            }
         }
     }
 
-    // The global navigation belongs only to the four tab roots. Detail,
-    // composer, settings, and conversation flows reclaim the full layout.
-    val showNavigationSuite = isAuthenticated &&
-        TopLevelDestination.entries.any { destination -> destination.route == currentRoute }
-
+    val isFullScreenRoute = currentRoute == Routes.LOGIN ||
+        currentRoute == Routes.ONBOARDING ||
+        currentRoute == Routes.POST_COMPOSER ||
+        currentRoute?.startsWith("post_composer") == true
+    val showNavigationSuite = isAuthenticated && !isFullScreenRoute
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val defaultLayoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo)
     val layoutType = if (showNavigationSuite) defaultLayoutType else NavigationSuiteType.None
@@ -67,26 +75,23 @@ fun CatbirdScaffold(
             TopLevelDestination.entries.forEach { destination ->
                 val selected = destination.route == currentTab
 
-                val badgeCount = when (destination) {
-                    TopLevelDestination.Chats -> unreadChatCount
-                    TopLevelDestination.Notifications -> unreadNotificationCount
-                    else -> 0
-                }
-
                 item(
                     selected = selected,
                     onClick = {
                         when {
-                            // Re-tap at a tab root to preserve the
-                            // established scroll-to-top behavior.
-                            destination.route == currentTab -> {
-                                if (destination == TopLevelDestination.Home) {
-                                    runCatching {
-                                        navController.getBackStackEntry(Routes.HOME)
-                                    }.getOrNull()?.savedStateHandle?.let { handle ->
-                                        val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                        handle[SCROLL_TO_TOP_KEY] = current + 1
-                                    }
+                            destination.route == currentTab ||
+                                (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
+                                val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
+                                runCatching {
+                                    navController.getBackStackEntry(entryRoute)
+                                }.getOrNull()?.savedStateHandle?.let { handle ->
+                                    val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                    handle[SCROLL_TO_TOP_KEY] = current + 1
+                                } ?: runCatching {
+                                    navController.getBackStackEntry(destination.route)
+                                }.getOrNull()?.savedStateHandle?.let { handle ->
+                                    val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                    handle[SCROLL_TO_TOP_KEY] = current + 1
                                 }
                             }
                             currentRoute != destination.route -> {
@@ -104,8 +109,18 @@ fun CatbirdScaffold(
                     icon = {
                         BadgedBox(
                             badge = {
-                                if (badgeCount > 0) {
-                                    Badge { Text("$badgeCount") }
+                                when (destination) {
+                                    TopLevelDestination.Chats -> {
+                                        if (unreadChatCount > 0) {
+                                            Badge { Text(if (unreadChatCount >= 100) "99+" else "$unreadChatCount") }
+                                        }
+                                    }
+                                    TopLevelDestination.Notifications -> {
+                                        if (notificationBadgeLabel.isNotBlank()) {
+                                            Badge { Text(notificationBadgeLabel) }
+                                        }
+                                    }
+                                    else -> {}
                                 }
                             },
                         ) {

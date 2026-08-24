@@ -2,9 +2,16 @@ package blue.catbird.feature.thread
 
 import android.os.Build
 import androidx.lifecycle.SavedStateHandle
-import blue.catbird.data.repository.BookmarkRepository
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.PreferencesMapper
+import blue.catbird.data.repository.PostInteractionRepository
+import blue.catbird.data.repository.PostgateRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.repository.ThreadMuteRepository
 import blue.catbird.data.repository.ThreadRepository
+import blue.catbird.data.repository.ThreadgateRepository
+import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.domain.model.ThreadV2
 import blue.catbird.petrel.core.types.ATProtocolDate
@@ -51,28 +58,34 @@ class ThreadViewModelActionsTest {
     private val encodedUri = URLEncoder.encode(rawUri, "UTF-8")
 
     private lateinit var threadRepository: ThreadRepository
+    private lateinit var postInteractionRepository: PostInteractionRepository
     private lateinit var postInteractionService: PostInteractionService
-    private lateinit var bookmarkRepository: BookmarkRepository
+    private lateinit var postShadowManager: PostShadowManager
     private lateinit var profileRepository: ProfileRepository
+    private lateinit var preferencesRepository: PreferencesRepository
+    private lateinit var threadMuteRepository: ThreadMuteRepository
+    private lateinit var threadgateRepository: ThreadgateRepository
+    private lateinit var postgateRepository: PostgateRepository
+    private lateinit var sessionManager: SessionManager
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
 
         threadRepository = mockk(relaxed = true)
+        postInteractionRepository = mockk(relaxed = true)
         postInteractionService = mockk(relaxed = true)
-        bookmarkRepository = mockk(relaxed = true)
+        postShadowManager = PostShadowManager()
         profileRepository = mockk(relaxed = true)
-
-        val defaultPost = createPostView(rawUri, "cid123", isBookmarked = false)
-        val defaultThread = ThreadV2(
-            items = listOf(ThreadItemV2(uri = rawUri, depth = 0, post = defaultPost)),
-            hasOtherReplies = false
-        )
-        coEvery { threadRepository.getThreadV2(any(), any(), any()) } returns Result.success(defaultThread)
-        coEvery { profileRepository.muteUser(any()) } returns Result.success(Unit)
-        coEvery { profileRepository.blockUser(any()) } returns Result.success("at://did:plc:test/app.bsky.graph.block/block-rkey")
-        every { bookmarkRepository.getBookmarks() } returns emptyList()
+        preferencesRepository = mockk(relaxed = true) {
+            every { preferences } returns kotlinx.coroutines.flow.MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        }
+        threadMuteRepository = mockk(relaxed = true)
+        threadgateRepository = mockk(relaxed = true) {
+            every { locallyHiddenReplies } returns kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
+        }
+        postgateRepository = mockk(relaxed = true)
+        sessionManager = mockk(relaxed = true)
     }
 
     @After
@@ -108,9 +121,15 @@ class ThreadViewModelActionsTest {
         return ThreadViewModel(
             savedStateHandle = savedStateHandle,
             threadRepository = threadRepository,
+            postInteractionRepository = postInteractionRepository,
             postInteractionService = postInteractionService,
-            bookmarkRepository = bookmarkRepository,
+            postShadowManager = postShadowManager,
             profileRepository = profileRepository,
+            preferencesRepository = preferencesRepository,
+            threadMuteRepository = threadMuteRepository,
+            threadgateRepository = threadgateRepository,
+            postgateRepository = postgateRepository,
+            sessionManager = sessionManager,
         )
     }
 
@@ -126,22 +145,9 @@ class ThreadViewModelActionsTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        // Verify loaded
-        assertEquals(rawUri, viewModel.uiState.value.root?.uri)
-        assertFalse(viewModel.uiState.value.root?.post?.viewer?.bookmarked == true)
-
-        // Toggle 1: Add bookmark
         viewModel.toggleBookmark(post)
         advanceUntilIdle()
-        verify(exactly = 1) { bookmarkRepository.add(rawUri, "cid123") }
-        assertTrue(viewModel.uiState.value.root?.post?.viewer?.bookmarked == true)
-
-        // Toggle 2: Remove bookmark
-        val currentPost = viewModel.uiState.value.root!!.post!!
-        viewModel.toggleBookmark(currentPost)
-        advanceUntilIdle()
-        verify(exactly = 1) { bookmarkRepository.remove(rawUri) }
-        assertFalse(viewModel.uiState.value.root?.post?.viewer?.bookmarked == true)
+        coVerify(exactly = 1) { postInteractionService.toggleBookmark(any()) }
     }
 
     @Test

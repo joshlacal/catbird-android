@@ -1,216 +1,581 @@
 package blue.catbird.feature.search
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.repository.SearchHistoryRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.model.StarterPackItem
+import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.search.SearchFilters
+import blue.catbird.domain.search.SearchQueryParser
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.moderation.ModerationContext
+import blue.catbird.services.moderation.ModerationEngine
+import blue.catbird.services.moderation.ModerationSubjectPost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
+import java.net.URLEncoder
 import javax.inject.Inject
 
-enum class SearchTab { TOP, POSTS, PEOPLE, FEEDS }
+enum class SearchTab { TOP, LATEST, PEOPLE, FEEDS, STARTER_PACKS }
 
-data class TrendingTopic(
-    val topic: String,
-    val displayName: String,
-    val postCount: Int,
-    val category: String?,
+data class TabPage<T>(
+    val items: List<T> = emptyList(),
+    val cursor: String? = null,
+    val hasMore: Boolean = false,
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val error: String? = null,
+    val isFetched: Boolean = false,
 )
 
 data class SearchUiState(
-    val query: String = "",
+    val query: String = "",                    // committed query (drives results)
+    val inputText: String = "",                // live input text (drives typeahead)
+    val filters: SearchFilters = SearchFilters(),
     val selectedTab: SearchTab = SearchTab.TOP,
-    val posts: List<FeedPost> = emptyList(),
-    val people: List<ProfileView> = emptyList(),
-    val feeds: List<FeedGenerator> = emptyList(),
-    val suggestions: List<ProfileView> = emptyList(),
-    val suggestedFeeds: List<FeedGenerator> = emptyList(),
-    val trendingTopics: List<TrendingTopic> = emptyList(),
-    val isSearching: Boolean = false,
-    val isLoadingMore: Boolean = false,
-    val cursor: String? = null,
-    val hasMore: Boolean = false,
-    val error: String? = null,
-)
+    val visibleTabs: List<SearchTab> = listOf(
+        SearchTab.TOP,
+        SearchTab.LATEST,
+        SearchTab.PEOPLE,
+        SearchTab.FEEDS,
+        SearchTab.STARTER_PACKS,
+    ),
+    val topPosts: TabPage<FeedPost> = TabPage(),
+    val latestPosts: TabPage<FeedPost> = TabPage(),
+    val people: TabPage<ProfileView> = TabPage(),
+    val feeds: TabPage<FeedGenerator> = TabPage(),
+    val starterPacks: TabPage<StarterPackItem> = TabPage(),
+    val typeahead: List<TypeaheadProfile> = emptyList(),
+    val isTypeaheadLoading: Boolean = false,
+    val termHistory: List<Pair<String, SearchFilters>> = emptyList(),
+    val recentProfiles: List<ProfileView> = emptyList(),
+    val detectedLanguages: List<String> = emptyList(),
+    val isRefreshing: Boolean = false,
+    val fixedAuthor: String? = null,
+) {
+    val showResults: Boolean
+        get() = query.isNotBlank() || !filters.isEmpty() || fixedAuthor != null
+}
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
+    private val historyRepository: SearchHistoryRepository,
+    private val moderationEngine: ModerationEngine,
+    private val postShadowManager: PostShadowManager,
+    savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SearchUiState())
-    val uiState: StateFlow<SearchUiState> = _uiState
+    private val fixedAuthor: String? = savedStateHandle.get<String>("fixedAuthor")
+        ?: savedStateHandle.get<String>("did")
 
-    private var searchJob: Job? = null
-    private var loadMoreJob: Job? = null
+    private val initialQuery: String = savedStateHandle.get<String>("q") ?: ""
+    private val initialTab: SearchTab = parseTab(savedStateHandle.get<String>("tab"))
+
+    private val _uiState = MutableStateFlow(
+        SearchUiState(
+            query = initialQuery,
+            inputText = initialQuery,
+            filters = if (fixedAuthor != null) SearchFilters(author = fixedAuthor) else SearchFilters(),
+            selectedTab = initialTab,
+            visibleTabs = computeVisibleTabs(if (fixedAuthor != null) SearchFilters(author = fixedAuthor) else SearchFilters(), fixedAuthor),
+            fixedAuthor = fixedAuthor,
+        )
+    )
+    val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
+
+    private var typeaheadJob: Job? = null
+    private var tabFetchJobs = mutableMapOf<SearchTab, Job>()
 
     init {
-        loadDiscovery()
-    }
+        observeHistory()
+        observeShadowRevisions()
 
-    private fun loadDiscovery() {
-        viewModelScope.launch {
-            searchRepository.getSuggestions()
-                .onSuccess { suggestions ->
-                    _uiState.value = _uiState.value.copy(suggestions = suggestions)
-                }
-        }
-        viewModelScope.launch {
-            searchRepository.getTrendingTopics()
-                .onSuccess { topics ->
-                    _uiState.value = _uiState.value.copy(trendingTopics = topics)
-                }
-        }
-        viewModelScope.launch {
-            searchRepository.getSuggestedFeeds()
-                .onSuccess { results ->
-                    _uiState.value = _uiState.value.copy(suggestedFeeds = results.items.take(6))
-                }
+        if (_uiState.value.showResults) {
+            submitSearch(initialQuery, _uiState.value.filters)
         }
     }
 
-    fun updateQuery(query: String) {
-        _uiState.value = _uiState.value.copy(query = query)
-        searchJob?.cancel()
-        loadMoreJob?.cancel()
-        if (query.length < 2) {
-            _uiState.value = _uiState.value.copy(
-                posts = emptyList(),
-                people = emptyList(),
-                feeds = emptyList(),
-                isSearching = false,
-            )
+    private fun observeHistory() {
+        if (fixedAuthor == null) {
+            viewModelScope.launch {
+                historyRepository.observeTermHistory().collectLatest { terms ->
+                    _uiState.update { it.copy(termHistory = terms) }
+                }
+            }
+            viewModelScope.launch {
+                historyRepository.observeRecentProfileDids().collectLatest { dids ->
+                    val profiles = searchRepository.getProfiles(dids).getOrDefault(emptyList())
+                    _uiState.update { it.copy(recentProfiles = profiles) }
+                }
+            }
+        }
+    }
+
+    private fun observeShadowRevisions() {
+        viewModelScope.launch {
+            postShadowManager.revision.collect {
+                _uiState.update { state ->
+                    state.copy(
+                        topPosts = state.topPosts.copy(
+                            items = state.topPosts.items.mapNotNull { postShadowManager.mergeInto(it) }
+                        ),
+                        latestPosts = state.latestPosts.copy(
+                            items = state.latestPosts.items.mapNotNull { postShadowManager.mergeInto(it) }
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateInput(text: String) {
+        _uiState.update { it.copy(inputText = text) }
+        typeaheadJob?.cancel()
+
+        if (fixedAuthor != null || text.isBlank()) {
+            _uiState.update { it.copy(typeahead = emptyList(), isTypeaheadLoading = false) }
             return
         }
-        searchJob = viewModelScope.launch {
-            delay(400)
-            search(reset = true)
+
+        typeaheadJob = viewModelScope.launch {
+            delay(250)
+            _uiState.update { it.copy(isTypeaheadLoading = true) }
+            val result = searchRepository.searchActorsTypeahead(text.trim())
+            _uiState.update {
+                it.copy(
+                    typeahead = result.getOrDefault(emptyList()),
+                    isTypeaheadLoading = false,
+                )
+            }
         }
+    }
+
+    fun submitSearch(
+        text: String = _uiState.value.inputText,
+        filters: SearchFilters = _uiState.value.filters,
+    ) {
+        typeaheadJob?.cancel()
+        tabFetchJobs.values.forEach { it.cancel() }
+        tabFetchJobs.clear()
+
+        val effectiveFilters = if (fixedAuthor != null) filters.copy(author = fixedAuthor) else filters
+        val trimmedQuery = text.trim()
+        val visibleTabs = computeVisibleTabs(effectiveFilters, fixedAuthor)
+        val selectedTab = if (_uiState.value.selectedTab in visibleTabs) _uiState.value.selectedTab else SearchTab.TOP
+
+        _uiState.update {
+            it.copy(
+                query = trimmedQuery,
+                inputText = trimmedQuery,
+                filters = effectiveFilters,
+                selectedTab = selectedTab,
+                visibleTabs = visibleTabs,
+                topPosts = TabPage(),
+                latestPosts = TabPage(),
+                people = TabPage(),
+                feeds = TabPage(),
+                starterPacks = TabPage(),
+                typeahead = emptyList(),
+                isTypeaheadLoading = false,
+                detectedLanguages = emptyList(),
+            )
+        }
+
+        if (fixedAuthor == null && (trimmedQuery.isNotEmpty() || !effectiveFilters.isEmpty())) {
+            viewModelScope.launch {
+                historyRepository.recordSearch(trimmedQuery, effectiveFilters)
+            }
+        }
+
+        if (_uiState.value.showResults) {
+            fetchTabFirstPage(selectedTab)
+        }
+    }
+
+    fun applyFilters(filters: SearchFilters) {
+        submitSearch(text = _uiState.value.query, filters = filters)
+    }
+
+    fun setLanguageFilter(code: String) {
+        applyFilters(_uiState.value.filters.copy(lang = code))
     }
 
     fun selectTab(tab: SearchTab) {
-        if (tab == _uiState.value.selectedTab) return
-        _uiState.value = _uiState.value.copy(
-            selectedTab = tab,
-            posts = emptyList(),
-            people = emptyList(),
-            feeds = emptyList(),
-            cursor = null,
-            hasMore = false,
-        )
-        searchJob?.cancel()
-        loadMoreJob?.cancel()
-        if (_uiState.value.query.length >= 2) {
-            searchJob = viewModelScope.launch { search(reset = true) }
+        if (tab !in _uiState.value.visibleTabs) return
+        _uiState.update { it.copy(selectedTab = tab) }
+
+        val page = getPageForTab(tab)
+        if (!page.isFetched && !page.isLoading && _uiState.value.showResults) {
+            fetchTabFirstPage(tab)
         }
     }
 
     fun loadMore() {
-        val state = _uiState.value
-        if (state.isLoadingMore || !state.hasMore) return
-        if (loadMoreJob?.isActive == true) return
-        loadMoreJob = viewModelScope.launch { search(reset = false) }
+        val currentTab = _uiState.value.selectedTab
+        val page = getPageForTab(currentTab)
+        if (!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null) return
+
+        tabFetchJobs[currentTab]?.cancel()
+        tabFetchJobs[currentTab] = viewModelScope.launch {
+            setLoadingMore(currentTab, true)
+            when (currentTab) {
+                SearchTab.TOP -> fetchTopPosts(page.cursor)
+                SearchTab.LATEST -> fetchLatestPosts(page.cursor)
+                SearchTab.PEOPLE -> fetchPeople(page.cursor)
+                SearchTab.FEEDS -> fetchFeeds(page.cursor)
+                SearchTab.STARTER_PACKS -> fetchStarterPacks(page.cursor)
+            }
+            setLoadingMore(currentTab, false)
+        }
     }
 
-    fun searchTrend(topic: String) {
-        _uiState.value = _uiState.value.copy(query = topic, selectedTab = SearchTab.TOP)
-        searchJob?.cancel()
-        loadMoreJob?.cancel()
-        searchJob = viewModelScope.launch { search(reset = true) }
+    fun refresh() {
+        val currentTab = _uiState.value.selectedTab
+        _uiState.update { it.copy(isRefreshing = true) }
+        viewModelScope.launch {
+            fetchTabFirstPage(currentTab)
+            _uiState.update { it.copy(isRefreshing = false) }
+        }
     }
 
-    private suspend fun search(reset: Boolean) {
+    fun clearSearch() {
+        typeaheadJob?.cancel()
+        tabFetchJobs.values.forEach { it.cancel() }
+        tabFetchJobs.clear()
+
+        val resetFilters = if (fixedAuthor != null) SearchFilters(author = fixedAuthor) else SearchFilters()
+        val visibleTabs = computeVisibleTabs(resetFilters, fixedAuthor)
+
+        _uiState.update {
+            it.copy(
+                query = "",
+                inputText = "",
+                filters = resetFilters,
+                selectedTab = SearchTab.TOP,
+                visibleTabs = visibleTabs,
+                topPosts = TabPage(),
+                latestPosts = TabPage(),
+                people = TabPage(),
+                feeds = TabPage(),
+                starterPacks = TabPage(),
+                typeahead = emptyList(),
+                isTypeaheadLoading = false,
+                detectedLanguages = emptyList(),
+            )
+        }
+    }
+
+    fun onHistoryTermClick(entry: Pair<String, SearchFilters>) {
+        submitSearch(text = entry.first, filters = entry.second)
+    }
+
+    fun onProfileVisited(did: String) {
+        if (fixedAuthor == null) {
+            viewModelScope.launch {
+                historyRepository.recordProfile(did)
+            }
+        }
+    }
+
+    fun removeHistoryTerm(entry: Pair<String, SearchFilters>) {
+        viewModelScope.launch {
+            historyRepository.removeSearch(entry.first, entry.second)
+        }
+    }
+
+    fun removeRecentProfile(did: String) {
+        viewModelScope.launch {
+            historyRepository.removeProfile(did)
+        }
+    }
+
+    fun buildShareUrl(): String {
         val state = _uiState.value
-        val cursor = if (reset) null else state.cursor
-        _uiState.value = state.copy(
-            isSearching = reset,
-            isLoadingMore = !reset,
-            error = null,
+        val params = mutableListOf<String>()
+        if (state.query.isNotEmpty()) {
+            params.add("q=${URLEncoder.encode(state.query, "UTF-8")}")
+        }
+        val f = state.filters
+        f.author?.takeIf { it.isNotBlank() }?.let { params.add("author=${URLEncoder.encode(it, "UTF-8")}") }
+        f.mentions?.takeIf { it.isNotBlank() }?.let { params.add("mentions=${URLEncoder.encode(it, "UTF-8")}") }
+        f.domain?.takeIf { it.isNotBlank() }?.let { params.add("domain=${URLEncoder.encode(it, "UTF-8")}") }
+        f.url?.takeIf { it.isNotBlank() }?.let { params.add("url=${URLEncoder.encode(it, "UTF-8")}") }
+        f.tag?.takeIf { it.isNotBlank() }?.let { params.add("tag=${URLEncoder.encode(it, "UTF-8")}") }
+        f.lang?.takeIf { it.isNotBlank() }?.let { params.add("lang=${URLEncoder.encode(it, "UTF-8")}") }
+        f.since?.takeIf { it.isNotBlank() }?.let { params.add("since=${URLEncoder.encode(it, "UTF-8")}") }
+        f.until?.takeIf { it.isNotBlank() }?.let { params.add("until=${URLEncoder.encode(it, "UTF-8")}") }
+        if (f.media) params.add("media=true")
+        if (f.video) params.add("video=true")
+        if (f.following) params.add("following=true")
+        if (f.fromMe) params.add("from=me")
+        if (f.replies != null) params.add("replies=${f.replies}")
+
+        return if (params.isEmpty()) {
+            "https://bsky.app/search"
+        } else {
+            "https://bsky.app/search?${params.joinToString("&")}"
+        }
+    }
+
+    private fun fetchTabFirstPage(tab: SearchTab) {
+        tabFetchJobs[tab]?.cancel()
+        tabFetchJobs[tab] = viewModelScope.launch {
+            setLoading(tab, true)
+            when (tab) {
+                SearchTab.TOP -> fetchTopPosts(null)
+                SearchTab.LATEST -> fetchLatestPosts(null)
+                SearchTab.PEOPLE -> fetchPeople(null)
+                SearchTab.FEEDS -> fetchFeeds(null)
+                SearchTab.STARTER_PACKS -> fetchStarterPacks(null)
+            }
+            setLoading(tab, false)
+        }
+    }
+
+    private suspend fun fetchTopPosts(cursor: String?) {
+        val state = _uiState.value
+        val result = searchRepository.searchPosts(
+            query = state.query,
+            filters = state.filters,
+            sort = "top",
+            cursor = cursor,
         )
+        result.onSuccess { page ->
+            val moderatedPosts = filterPosts(page.posts, state.query, state.filters)
+            val mergedPosts = moderatedPosts.mapNotNull { postShadowManager.mergeInto(it) }
+            _uiState.update { curr ->
+                val newItems = if (cursor == null) mergedPosts else (curr.topPosts.items + mergedPosts).distinctBy { it.uri }
+                val detected = if (cursor == null) {
+                    page.detectedQueryLanguages.filter { lang -> curr.filters.lang != lang }
+                } else {
+                    curr.detectedLanguages
+                }
+                curr.copy(
+                    topPosts = curr.topPosts.copy(
+                        items = newItems,
+                        cursor = page.cursor,
+                        hasMore = page.hasMore,
+                        error = null,
+                        isFetched = true,
+                    ),
+                    detectedLanguages = detected,
+                )
+            }
+        }.onFailure { err ->
+            _uiState.update { curr ->
+                curr.copy(topPosts = curr.topPosts.copy(error = err.message ?: "Failed to search posts"))
+            }
+        }
+    }
 
-        when (state.selectedTab) {
-            SearchTab.TOP -> {
-                searchRepository.searchPosts(state.query, cursor, sort = "top")
-                    .onSuccess { results ->
-                        _uiState.value = _uiState.value.copy(
-                            posts = if (reset) results.items else _uiState.value.posts + results.items,
-                            cursor = results.cursor,
-                            hasMore = results.hasMore,
-                            isSearching = false,
-                            isLoadingMore = false,
-                        )
-                    }
-                    .onFailure { e ->
-                        _uiState.value = _uiState.value.copy(
-                            isSearching = false,
-                            isLoadingMore = false,
-                            error = e.message,
-                        )
-                    }
+    private suspend fun fetchLatestPosts(cursor: String?) {
+        val state = _uiState.value
+        val result = searchRepository.searchPosts(
+            query = state.query,
+            filters = state.filters,
+            sort = "recent",
+            cursor = cursor,
+        )
+        result.onSuccess { page ->
+            val moderatedPosts = filterPosts(page.posts, state.query, state.filters)
+            val mergedPosts = moderatedPosts.mapNotNull { postShadowManager.mergeInto(it) }
+            _uiState.update { curr ->
+                val newItems = if (cursor == null) mergedPosts else (curr.latestPosts.items + mergedPosts).distinctBy { it.uri }
+                val detected = if (cursor == null) {
+                    page.detectedQueryLanguages.filter { lang -> curr.filters.lang != lang }
+                } else {
+                    curr.detectedLanguages
+                }
+                curr.copy(
+                    latestPosts = curr.latestPosts.copy(
+                        items = newItems,
+                        cursor = page.cursor,
+                        hasMore = page.hasMore,
+                        error = null,
+                        isFetched = true,
+                    ),
+                    detectedLanguages = detected,
+                )
             }
-            SearchTab.POSTS -> {
-                searchRepository.searchPosts(state.query, cursor, sort = "latest")
-                    .onSuccess { results ->
-                        _uiState.value = _uiState.value.copy(
-                            posts = if (reset) results.items else _uiState.value.posts + results.items,
-                            cursor = results.cursor,
-                            hasMore = results.hasMore,
-                            isSearching = false,
-                            isLoadingMore = false,
-                        )
-                    }
-                    .onFailure { e ->
-                        _uiState.value = _uiState.value.copy(
-                            isSearching = false,
-                            isLoadingMore = false,
-                            error = e.message,
-                        )
-                    }
+        }.onFailure { err ->
+            _uiState.update { curr ->
+                curr.copy(latestPosts = curr.latestPosts.copy(error = err.message ?: "Failed to search posts"))
             }
-            SearchTab.PEOPLE -> {
-                searchRepository.searchActors(state.query, cursor)
-                    .onSuccess { results ->
-                        _uiState.value = _uiState.value.copy(
-                            people = if (reset) results.items else _uiState.value.people + results.items,
-                            cursor = results.cursor,
-                            hasMore = results.hasMore,
-                            isSearching = false,
-                            isLoadingMore = false,
-                        )
-                    }
-                    .onFailure { e ->
-                        _uiState.value = _uiState.value.copy(
-                            isSearching = false,
-                            isLoadingMore = false,
-                            error = e.message,
-                        )
-                    }
+        }
+    }
+
+    private suspend fun fetchPeople(cursor: String?) {
+        val state = _uiState.value
+        val result = searchRepository.searchActors(
+            query = state.query,
+            cursor = cursor,
+        )
+        result.onSuccess { searchResults ->
+            _uiState.update { curr ->
+                val newItems = if (cursor == null) {
+                    searchResults.items
+                } else {
+                    (curr.people.items + searchResults.items).distinctBy { it.did }
+                }
+                curr.copy(
+                    people = curr.people.copy(
+                        items = newItems,
+                        cursor = searchResults.cursor,
+                        hasMore = searchResults.hasMore,
+                        error = null,
+                        isFetched = true,
+                    )
+                )
             }
-            SearchTab.FEEDS -> {
-                searchRepository.getSuggestedFeeds(cursor)
-                    .onSuccess { results ->
-                        _uiState.value = _uiState.value.copy(
-                            feeds = if (reset) results.items else _uiState.value.feeds + results.items,
-                            cursor = results.cursor,
-                            hasMore = results.hasMore,
-                            isSearching = false,
-                            isLoadingMore = false,
-                        )
-                    }
-                    .onFailure { e ->
-                        _uiState.value = _uiState.value.copy(
-                            isSearching = false,
-                            isLoadingMore = false,
-                            error = e.message,
-                        )
-                    }
+        }.onFailure { err ->
+            _uiState.update { curr ->
+                curr.copy(people = curr.people.copy(error = err.message ?: "Failed to search people"))
             }
+        }
+    }
+
+    private suspend fun fetchFeeds(cursor: String?) {
+        val state = _uiState.value
+        val result = searchRepository.searchFeeds(
+            query = state.query,
+            cursor = cursor,
+        )
+        result.onSuccess { searchResults ->
+            _uiState.update { curr ->
+                val newItems = if (cursor == null) {
+                    searchResults.items
+                } else {
+                    (curr.feeds.items + searchResults.items).distinctBy { it.uri }
+                }
+                curr.copy(
+                    feeds = curr.feeds.copy(
+                        items = newItems,
+                        cursor = searchResults.cursor,
+                        hasMore = searchResults.hasMore,
+                        error = null,
+                        isFetched = true,
+                    )
+                )
+            }
+        }.onFailure { err ->
+            _uiState.update { curr ->
+                curr.copy(feeds = curr.feeds.copy(error = err.message ?: "Failed to search feeds"))
+            }
+        }
+    }
+
+    private suspend fun fetchStarterPacks(cursor: String?) {
+        val state = _uiState.value
+        val result = searchRepository.searchStarterPacks(
+            query = state.query,
+            cursor = cursor,
+        )
+        result.onSuccess { searchResults ->
+            _uiState.update { curr ->
+                val newItems = if (cursor == null) {
+                    searchResults.items
+                } else {
+                    (curr.starterPacks.items + searchResults.items).distinctBy { it.uri }
+                }
+                curr.copy(
+                    starterPacks = curr.starterPacks.copy(
+                        items = newItems,
+                        cursor = searchResults.cursor,
+                        hasMore = searchResults.hasMore,
+                        error = null,
+                        isFetched = true,
+                    )
+                )
+            }
+        }.onFailure { err ->
+            _uiState.update { curr ->
+                curr.copy(starterPacks = curr.starterPacks.copy(error = err.message ?: "Failed to search starter packs"))
+            }
+        }
+    }
+
+    private fun filterPosts(posts: List<FeedPost>, query: String, filters: SearchFilters): List<FeedPost> {
+        val isSpecificUser = filters.author != null || filters.fromMe || query.contains("from:", ignoreCase = true)
+        if (isSpecificUser) return posts
+
+        return posts.filter { post ->
+            val subject = ModerationSubjectPost(
+                uri = post.uri,
+                authorDid = post.author.did,
+                text = post.text,
+            )
+            val decision = moderationEngine.moderatePost(subject)
+            !decision.ui(ModerationContext.CONTENT_LIST).filter
+        }
+    }
+
+    private fun getPageForTab(tab: SearchTab): TabPage<*> = when (tab) {
+        SearchTab.TOP -> _uiState.value.topPosts
+        SearchTab.LATEST -> _uiState.value.latestPosts
+        SearchTab.PEOPLE -> _uiState.value.people
+        SearchTab.FEEDS -> _uiState.value.feeds
+        SearchTab.STARTER_PACKS -> _uiState.value.starterPacks
+    }
+
+    private fun setLoading(tab: SearchTab, loading: Boolean) {
+        _uiState.update { curr ->
+            when (tab) {
+                SearchTab.TOP -> curr.copy(topPosts = curr.topPosts.copy(isLoading = loading))
+                SearchTab.LATEST -> curr.copy(latestPosts = curr.latestPosts.copy(isLoading = loading))
+                SearchTab.PEOPLE -> curr.copy(people = curr.people.copy(isLoading = loading))
+                SearchTab.FEEDS -> curr.copy(feeds = curr.feeds.copy(isLoading = loading))
+                SearchTab.STARTER_PACKS -> curr.copy(starterPacks = curr.starterPacks.copy(isLoading = loading))
+            }
+        }
+    }
+
+    private fun setLoadingMore(tab: SearchTab, loadingMore: Boolean) {
+        _uiState.update { curr ->
+            when (tab) {
+                SearchTab.TOP -> curr.copy(topPosts = curr.topPosts.copy(isLoadingMore = loadingMore))
+                SearchTab.LATEST -> curr.copy(latestPosts = curr.latestPosts.copy(isLoadingMore = loadingMore))
+                SearchTab.PEOPLE -> curr.copy(people = curr.people.copy(isLoadingMore = loadingMore))
+                SearchTab.FEEDS -> curr.copy(feeds = curr.feeds.copy(isLoadingMore = loadingMore))
+                SearchTab.STARTER_PACKS -> curr.copy(starterPacks = curr.starterPacks.copy(isLoadingMore = loadingMore))
+            }
+        }
+    }
+
+    companion object {
+        fun computeVisibleTabs(filters: SearchFilters, fixedAuthor: String?): List<SearchTab> {
+            return if (filters.hasPostOnlyFilters || filters.fromMe || fixedAuthor != null) {
+                listOf(SearchTab.TOP, SearchTab.LATEST)
+            } else {
+                listOf(
+                    SearchTab.TOP,
+                    SearchTab.LATEST,
+                    SearchTab.PEOPLE,
+                    SearchTab.FEEDS,
+                    SearchTab.STARTER_PACKS,
+                )
+            }
+        }
+
+        fun parseTab(tabStr: String?): SearchTab = when (tabStr?.lowercase()) {
+            "latest", "recent" -> SearchTab.LATEST
+            "user", "profile", "people" -> SearchTab.PEOPLE
+            "feed", "feeds" -> SearchTab.FEEDS
+            "starter_packs", "starterpacks", "starter_pack", "starterpack" -> SearchTab.STARTER_PACKS
+            else -> SearchTab.TOP
         }
     }
 }

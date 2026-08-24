@@ -2,6 +2,9 @@ package blue.catbird.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.settings.AccentChoice
+import blue.catbird.data.settings.AppFontFamily
+import blue.catbird.data.settings.DarkThemeStyle
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.TextSize
 import blue.catbird.data.settings.ThemeMode
@@ -15,6 +18,9 @@ import javax.inject.Inject
 data class AppearanceSettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val textSize: TextSize = TextSize.DEFAULT,
+    val darkThemeStyle: DarkThemeStyle = DarkThemeStyle.DIM,
+    val fontFamily: AppFontFamily = AppFontFamily.SYSTEM,
+    val accentColor: AccentChoice = AccentChoice.Dynamic,
 )
 
 @HiltViewModel
@@ -24,16 +30,28 @@ class AppearanceSettingsViewModel @Inject constructor(
 
     val uiState: StateFlow<AppearanceSettingsUiState> = combine(
         settingsRepository.observeTheme(),
-        settingsRepository.observeTextSize()
-    ) { themeMode, textSize ->
-        AppearanceSettingsUiState(themeMode, textSize)
+        settingsRepository.observeTextSize(),
+        settingsRepository.observeDarkThemeStyle(),
+        settingsRepository.observeFontFamily(),
+        settingsRepository.observeAccentColor(),
+    ) { themeMode, textSize, darkStyle, fontFamily, accent ->
+        AppearanceSettingsUiState(
+            themeMode = themeMode,
+            textSize = textSize,
+            darkThemeStyle = darkStyle,
+            fontFamily = fontFamily,
+            accentColor = accent,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = AppearanceSettingsUiState(
             themeMode = settingsRepository.themeMode,
-            textSize = settingsRepository.textSize
-        )
+            textSize = settingsRepository.textSize,
+            darkThemeStyle = settingsRepository.darkThemeStyle,
+            fontFamily = settingsRepository.fontFamily,
+            accentColor = settingsRepository.accentColor,
+        ),
     )
 
     fun setThemeMode(themeMode: ThemeMode) {
@@ -42,5 +60,17 @@ class AppearanceSettingsViewModel @Inject constructor(
 
     fun setTextSize(textSize: TextSize) {
         settingsRepository.textSize = textSize
+    }
+
+    fun setDarkThemeStyle(style: DarkThemeStyle) {
+        settingsRepository.darkThemeStyle = style
+    }
+
+    fun setFontFamily(font: AppFontFamily) {
+        settingsRepository.fontFamily = font
+    }
+
+    fun setAccentColor(accent: AccentChoice) {
+        settingsRepository.accentColor = accent
     }
 }

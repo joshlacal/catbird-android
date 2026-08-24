@@ -1,90 +1,61 @@
 package blue.catbird.services.feed
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
-import org.junit.Before
+import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedPost
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class PostShadowManagerTest {
 
-  private lateinit var manager: PostShadowManager
+    private val manager = PostShadowManager()
 
-  @Before
-  fun setup() {
-    manager = PostShadowManager()
-  }
-
-  @Test
-  fun `getShadow returns null for unknown post`() {
-    assertNull(manager.getShadow("at://unknown"))
-  }
-
-  @Test
-  fun `setLiked creates shadow and sets likeUri`() {
-    manager.setLiked("at://post/1", "at://like/1")
-    val shadow = manager.getShadow("at://post/1")
-    assertNotNull(shadow)
-    assertEquals("at://like/1", shadow!!.likeUri)
-  }
-
-  @Test
-  fun `setLiked with null clears likeUri`() {
-    manager.setLiked("at://post/1", "at://like/1")
-    manager.setLiked("at://post/1", null)
-    assertNull(manager.getShadow("at://post/1")!!.likeUri)
-  }
-
-  @Test
-  fun `setReposted creates shadow and sets repostUri`() {
-    manager.setReposted("at://post/1", "at://repost/1")
-    assertEquals("at://repost/1", manager.getShadow("at://post/1")!!.repostUri)
-  }
-
-  @Test
-  fun `setBookmarked updates bookmark state`() {
-    manager.setBookmarked("at://post/1", true)
-    assertTrue(manager.getShadow("at://post/1")!!.bookmarked)
-    manager.setBookmarked("at://post/1", false)
-    assertFalse(manager.getShadow("at://post/1")!!.bookmarked)
-  }
-
-  @Test
-  fun `setLikeCount updates count`() {
-    manager.setLikeCount("at://post/1", 42)
-    assertEquals(42, manager.getShadow("at://post/1")!!.likeCount)
-  }
-
-  @Test
-  fun `updateShadow applies transform`() {
-    manager.setLiked("at://post/1", "at://like/1")
-    manager.updateShadow("at://post/1") { it.copy(repostUri = "at://repost/1") }
-    val shadow = manager.getShadow("at://post/1")!!
-    assertEquals("at://like/1", shadow.likeUri)
-    assertEquals("at://repost/1", shadow.repostUri)
-  }
-
-  @Test
-  fun `shadowUpdates emits postUri on change`() = runTest {
-    val emissions = mutableListOf<String>()
-    val job = launch(UnconfinedTestDispatcher(testScheduler)) {
-      manager.shadowUpdates.collect { emissions.add(it) }
+    private fun makePost(uri: String = "at://p/1", likeUri: String? = null, likeCount: Int = 3): FeedPost {
+        return FeedPost(
+            uri = uri,
+            cid = "cid1",
+            author = FeedAuthor(did = "did:plc:author", handle = "author.bsky.social", displayName = "Author", avatarUrl = null),
+            text = "Hello world",
+            indexedAt = "2026-01-01T00:00:00Z",
+            replyCount = 0,
+            repostCount = 0,
+            likeCount = likeCount,
+            quoteCount = 0,
+            isLiked = likeUri != null,
+            isReposted = false,
+            isBookmarked = false,
+            likeUri = likeUri,
+            repostUri = null,
+            embed = null,
+            labels = emptyList(),
+            reason = null,
+            reply = null
+        )
     }
-    manager.setLiked("at://post/1", "at://like/1")
-    manager.setReposted("at://post/2", "at://repost/1")
-    assertEquals(listOf("at://post/1", "at://post/2"), emissions)
-    job.cancel()
-  }
 
-  @Test
-  fun `clearAll removes all shadows`() {
-    manager.setLiked("at://post/1", "at://like/1")
-    manager.setReposted("at://post/2", "at://repost/1")
-    manager.clearAll()
-    assertNull(manager.getShadow("at://post/1"))
-    assertNull(manager.getShadow("at://post/2"))
-  }
+    @Test
+    fun pending_like_increments_count_once_and_resolves_to_server_uri() {
+        val post = makePost(uri = "at://p/1", likeUri = null, likeCount = 3)
+        manager.update("at://p/1") { it.copy(likeUri = ShadowUri.Pending) }
+        val pendingMerged = manager.mergeInto(post)
+        assertNotNull(pendingMerged)
+        assertEquals(4, pendingMerged!!.likeCount)
+        assertTrue(pendingMerged.isLiked)
+
+        manager.update("at://p/1") { it.copy(likeUri = ShadowUri.Set("at://did/app.bsky.feed.like/xyz")) }
+        val resolvedMerged = manager.mergeInto(post)
+        assertNotNull(resolvedMerged)
+        assertEquals(4, resolvedMerged!!.likeCount)
+        assertEquals("at://did/app.bsky.feed.like/xyz", resolvedMerged.likeUri)
+    }
+
+    @Test
+    fun deleted_post_returns_null_tombstone() {
+        val post = makePost(uri = "at://p/1")
+        manager.update("at://p/1") { it.copy(isDeleted = true) }
+        val merged = manager.mergeInto(post)
+        assertNull("Deleted post should merge to null", merged)
+    }
 }

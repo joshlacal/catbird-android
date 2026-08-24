@@ -1,6 +1,7 @@
 package blue.catbird.feature.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Edit
@@ -24,6 +27,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,30 +40,35 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import blue.catbird.theme.accentTextColor
-import blue.catbird.theme.TitleMediumEmphasized
-import blue.catbird.ui.components.AvatarImage
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.UnifiedConversation
+import blue.catbird.theme.TitleMediumEmphasized
+import blue.catbird.theme.accentTextColor
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +76,8 @@ fun ConversationListScreen(
     onConversationClick: (String) -> Unit,
     onNewConversation: () -> Unit,
     onBlueskyConversationClick: (String) -> Unit = {},
+    onRequestsClick: () -> Unit = {},
+    onNavigateToProfile: ((String) -> Unit)? = null,
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -78,9 +89,27 @@ fun ConversationListScreen(
         }
     }
 
-    var actionTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onResume()
+            } else if (event == Lifecycle.Event.ON_PAUSE) {
+                viewModel.onPause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onPause()
+        }
+    }
+
+    var mlsActionTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
+    var bskyActionTarget by remember { mutableStateOf<UnifiedConversation.Bluesky?>(null) }
     var muteTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
-    var leaveTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
+    var leaveMlsTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
+    var leaveBskyTarget by remember { mutableStateOf<UnifiedConversation.Bluesky?>(null) }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -114,9 +143,11 @@ fun ConversationListScreen(
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = { viewModel.refresh() },
-            modifier = Modifier.fillMaxSize().padding(padding)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
         ) {
-            if (uiState.conversations.isEmpty() && !uiState.isLoading) {
+            if (uiState.conversations.isEmpty() && uiState.requestCount == 0 && !uiState.isLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -148,6 +179,17 @@ fun ConversationListScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    // Requests Banner
+                    if (uiState.requestCount > 0) {
+                        item(key = "requests_banner") {
+                            RequestsBanner(
+                                requestCount = uiState.requestCount,
+                                avatars = uiState.requestAvatars,
+                                onClick = onRequestsClick,
+                            )
+                        }
+                    }
+
                     items(
                         uiState.conversations,
                         key = { it.id },
@@ -162,8 +204,9 @@ fun ConversationListScreen(
                                 }
                             },
                             onLongClick = {
-                                if (convo is UnifiedConversation.Mls) {
-                                    actionTarget = convo
+                                when (convo) {
+                                    is UnifiedConversation.Mls -> mlsActionTarget = convo
+                                    is UnifiedConversation.Bluesky -> bskyActionTarget = convo
                                 }
                             },
                         )
@@ -173,27 +216,54 @@ fun ConversationListScreen(
         }
     }
 
-    // Long-press action sheet
-    actionTarget?.let { target ->
-        ConversationActionSheet(
+    // MLS action sheet
+    mlsActionTarget?.let { target ->
+        MlsConversationActionSheet(
             conversation = target,
-            onDismiss = { actionTarget = null },
+            onDismiss = { mlsActionTarget = null },
             onMute = {
-                actionTarget = null
+                mlsActionTarget = null
                 muteTarget = target
             },
             onMarkRead = {
                 viewModel.markAllRead(target.id)
-                actionTarget = null
+                mlsActionTarget = null
             },
             onLeave = {
-                actionTarget = null
-                leaveTarget = target
+                mlsActionTarget = null
+                leaveMlsTarget = target
             },
         )
     }
 
-    // Mute duration picker
+    // Bluesky action sheet
+    bskyActionTarget?.let { target ->
+        BlueskyConversationActionSheet(
+            conversation = target,
+            onDismiss = { bskyActionTarget = null },
+            onMute = {
+                viewModel.setBlueskyMuted(target.id, !target.isMuted)
+                bskyActionTarget = null
+            },
+            onMarkRead = {
+                viewModel.markBlueskyRead(target.id)
+                bskyActionTarget = null
+            },
+            onGoToProfile = {
+                bskyActionTarget = null
+                val otherDid = target.convo.members.firstOrNull()?.did
+                if (otherDid != null && onNavigateToProfile != null) {
+                    onNavigateToProfile(otherDid)
+                }
+            },
+            onLeave = {
+                bskyActionTarget = null
+                leaveBskyTarget = target
+            },
+        )
+    }
+
+    // Mute duration picker (MLS)
     muteTarget?.let { target ->
         MuteDurationSheet(
             isCurrentlyMuted = target.isMuted,
@@ -205,10 +275,10 @@ fun ConversationListScreen(
         )
     }
 
-    // Leave confirmation
-    leaveTarget?.let { target ->
+    // MLS Leave confirmation
+    leaveMlsTarget?.let { target ->
         AlertDialog(
-            onDismissRequest = { leaveTarget = null },
+            onDismissRequest = { leaveMlsTarget = null },
             title = {
                 Text(if (target.isGroup) "Leave Group?" else "Leave Conversation?")
             },
@@ -219,7 +289,7 @@ fun ConversationListScreen(
                 TextButton(
                     onClick = {
                         viewModel.leaveConversation(target.id)
-                        leaveTarget = null
+                        leaveMlsTarget = null
                     },
                 ) {
                     Text(
@@ -229,10 +299,103 @@ fun ConversationListScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { leaveTarget = null }) {
+                TextButton(onClick = { leaveMlsTarget = null }) {
                     Text("Cancel")
                 }
             },
+        )
+    }
+
+    // Bluesky Leave confirmation
+    leaveBskyTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { leaveBskyTarget = null },
+            title = {
+                Text("Leave Conversation?")
+            },
+            text = {
+                Text("Your messages will be deleted for you, but not for the other participant.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.leaveBlueskyConvo(target.id)
+                        leaveBskyTarget = null
+                    },
+                ) {
+                    Text(
+                        "Leave",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { leaveBskyTarget = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun RequestsBanner(
+    requestCount: Int,
+    avatars: List<String?>,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
+                if (avatars.isNotEmpty()) {
+                    avatars.take(3).forEach { avatarUrl ->
+                        AvatarImage(
+                            avatarUrl = avatarUrl,
+                            displayName = "Request",
+                            size = 32.dp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = requestCount.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "$requestCount chat request${if (requestCount > 1) "s" else ""}",
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -322,7 +485,9 @@ private fun ConversationRow(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -367,7 +532,7 @@ private fun formatTimestamp(epochMs: Long): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConversationActionSheet(
+private fun MlsConversationActionSheet(
     conversation: UnifiedConversation.Mls,
     onDismiss: () -> Unit,
     onMute: () -> Unit,
@@ -410,6 +575,65 @@ private fun ConversationActionSheet(
             ActionSheetRow(
                 icon = Icons.AutoMirrored.Filled.ExitToApp,
                 label = if (conversation.isGroup) "Leave group" else "Leave conversation",
+                onClick = onLeave,
+                destructive = true,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BlueskyConversationActionSheet(
+    conversation: UnifiedConversation.Bluesky,
+    onDismiss: () -> Unit,
+    onMute: () -> Unit,
+    onMarkRead: () -> Unit,
+    onGoToProfile: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isMuted = conversation.isMuted
+    val hasUnread = conversation.unreadCount > 0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = conversation.title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+
+            ActionSheetRow(
+                icon = if (isMuted) Icons.Default.Notifications else Icons.Default.NotificationsOff,
+                label = if (isMuted) "Unmute" else "Mute",
+                onClick = onMute,
+            )
+
+            if (hasUnread) {
+                ActionSheetRow(
+                    icon = Icons.Default.MarkEmailRead,
+                    label = "Mark as read",
+                    onClick = onMarkRead,
+                )
+            }
+
+            ActionSheetRow(
+                icon = Icons.Default.Person,
+                label = "Go to profile",
+                onClick = onGoToProfile,
+            )
+
+            ActionSheetRow(
+                icon = Icons.AutoMirrored.Filled.ExitToApp,
+                label = "Leave conversation",
                 onClick = onLeave,
                 destructive = true,
             )

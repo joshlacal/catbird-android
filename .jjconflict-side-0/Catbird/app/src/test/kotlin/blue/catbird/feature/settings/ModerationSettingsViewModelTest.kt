@@ -5,6 +5,8 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfilePage
+import blue.catbird.domain.model.ProfileViewerState
+import blue.catbird.services.feed.ProfileShadowManager
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -28,7 +30,7 @@ class ModerationSettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val moderationRepository: ModerationRepository = mockk(relaxed = true)
     private val profileRepository: ProfileRepository = mockk(relaxed = true)
-
+    private val profileShadowManager = ProfileShadowManager()
     private val profile1 = ModerationProfile(
         did = "did:plc:1",
         handle = "alice.bsky.social",
@@ -61,7 +63,7 @@ class ModerationSettingsViewModelTest {
 
     @Test
     fun `initialization loads muted and blocked accounts`() = runTest {
-        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository)
+        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -73,7 +75,7 @@ class ModerationSettingsViewModelTest {
     fun `unmute removes row optimistically and calls repository`() = runTest {
         coEvery { moderationRepository.unmuteActor(profile1.did) } returns Result.success(Unit)
 
-        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository)
+        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
         advanceUntilIdle()
 
         viewModel.unmuteUser(profile1)
@@ -92,7 +94,7 @@ class ModerationSettingsViewModelTest {
             Exception("Unmute failed")
         )
 
-        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository)
+        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
         advanceUntilIdle()
 
         viewModel.unmuteUser(profile1)
@@ -116,19 +118,14 @@ class ModerationSettingsViewModelTest {
             followersCount = 0,
             followsCount = 0,
             postsCount = 0,
-            isFollowing = false,
-            isFollowedBy = false,
-            followUri = null,
-            isBlocked = true,
-            blockUri = "at://did:plc:my/app.bsky.graph.block/block-rkey",
-            isMuted = false,
+            viewer = ProfileViewerState(blocking = "at://did:plc:my/app.bsky.graph.block/block-rkey"),
             labels = emptyList(),
             indexedAt = null
         )
         coEvery { profileRepository.getProfile(profile2.did) } returns Result.success(mockProfileDetailed)
         coEvery { profileRepository.unblockUser("at://did:plc:my/app.bsky.graph.block/block-rkey") } returns Result.success(Unit)
 
-        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository)
+        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
         advanceUntilIdle()
 
         viewModel.unblockUser(profile2)
@@ -147,7 +144,7 @@ class ModerationSettingsViewModelTest {
             Exception("Profile fetch failed")
         )
 
-        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository)
+        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
         advanceUntilIdle()
 
         viewModel.unblockUser(profile2)
@@ -172,12 +169,7 @@ class ModerationSettingsViewModelTest {
             followersCount = 0,
             followsCount = 0,
             postsCount = 0,
-            isFollowing = false,
-            isFollowedBy = false,
-            followUri = null,
-            isBlocked = true,
-            blockUri = "at://did:plc:my/app.bsky.graph.block/block-rkey",
-            isMuted = false,
+            viewer = ProfileViewerState(blocking = "at://did:plc:my/app.bsky.graph.block/block-rkey"),
             labels = emptyList(),
             indexedAt = null
         )
@@ -186,7 +178,7 @@ class ModerationSettingsViewModelTest {
             Exception("Delete record failed")
         )
 
-        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository)
+        val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
         advanceUntilIdle()
 
         viewModel.unblockUser(profile2)

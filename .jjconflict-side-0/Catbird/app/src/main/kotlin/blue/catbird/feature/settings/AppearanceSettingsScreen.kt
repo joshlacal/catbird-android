@@ -1,15 +1,24 @@
 package blue.catbird.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,10 +33,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.settings.AccentChoice
+import blue.catbird.data.settings.AppFontFamily
+import blue.catbird.data.settings.DarkThemeStyle
 import blue.catbird.data.settings.TextSize
 import blue.catbird.data.settings.ThemeMode
 
@@ -37,7 +52,7 @@ fun AppearanceSettingsScreen(
     onBack: () -> Unit,
     viewModel: AppearanceSettingsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -45,147 +60,250 @@ fun AppearanceSettingsScreen(
                 title = { Text("Appearance") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
                     }
-                }
+                },
             )
-        }
-    ) { padding ->
+        },
+    ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(paddingValues),
         ) {
-            // -- Theme Section ----------------------------------------------------
+            // Theme Mode
             item {
-                Text(
-                    text = "Theme",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                SectionHeader("Color Mode")
+            }
+
+            item {
+                ThemeOptionRow(
+                    title = "System default",
+                    subtitle = "Match system theme settings",
+                    selected = uiState.themeMode == ThemeMode.SYSTEM,
+                    onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
                 )
             }
 
-            ThemeMode.entries.forEach { mode ->
+            item {
+                ThemeOptionRow(
+                    title = "Light",
+                    subtitle = "Always use light theme",
+                    selected = uiState.themeMode == ThemeMode.LIGHT,
+                    onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
+                )
+            }
+
+            item {
+                ThemeOptionRow(
+                    title = "Dark",
+                    subtitle = "Always use dark theme",
+                    selected = uiState.themeMode == ThemeMode.DARK,
+                    onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
+                )
+            }
+
+            // Dark Theme Style (visible unless Light)
+            if (uiState.themeMode != ThemeMode.LIGHT) {
+                item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
                 item {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = when (mode) {
-                                    ThemeMode.SYSTEM -> "System default"
-                                    ThemeMode.LIGHT -> "Light"
-                                    ThemeMode.DARK -> "Dark"
-                                }
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = when (mode) {
-                                    ThemeMode.SYSTEM -> "Follow your device settings"
-                                    ThemeMode.LIGHT -> "Always use light theme"
-                                    ThemeMode.DARK -> "Always use dark theme"
-                                }
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = state.themeMode == mode,
-                                onClick = { viewModel.setThemeMode(mode) }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.setThemeMode(mode) }
+                    SectionHeader("Dark Theme Style")
+                }
+
+                item {
+                    ThemeOptionRow(
+                        title = "Dim",
+                        subtitle = "Softened dark blue-grey surfaces",
+                        selected = uiState.darkThemeStyle == DarkThemeStyle.DIM,
+                        onClick = { viewModel.setDarkThemeStyle(DarkThemeStyle.DIM) },
+                    )
+                }
+
+                item {
+                    ThemeOptionRow(
+                        title = "Dark",
+                        subtitle = "Deep near-black OLED surfaces",
+                        selected = uiState.darkThemeStyle == DarkThemeStyle.DARK,
+                        onClick = { viewModel.setDarkThemeStyle(DarkThemeStyle.DARK) },
                     )
                 }
             }
 
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            // Font Family
             item {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                SectionHeader("Typography")
+            }
+
+            item {
+                ThemeOptionRow(
+                    title = "System Font",
+                    subtitle = "Default Android system typeface",
+                    selected = uiState.fontFamily == AppFontFamily.SYSTEM,
+                    onClick = { viewModel.setFontFamily(AppFontFamily.SYSTEM) },
                 )
             }
 
-            // -- Text Size Section ------------------------------------------------
             item {
-                Text(
-                    text = "Text size",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                ThemeOptionRow(
+                    title = "Brand Typography",
+                    subtitle = "Catbird styled typeface",
+                    selected = uiState.fontFamily == AppFontFamily.THEME,
+                    onClick = { viewModel.setFontFamily(AppFontFamily.THEME) },
                 )
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            // Accent Color
+            item {
+                SectionHeader("Accent Color")
+            }
+
+            item {
+                val brandColors = listOf(
+                    "dynamic" to (MaterialTheme.colorScheme.primary to "Dynamic (Material You)"),
+                    "blue" to (Color(0xFF0A7AFF) to "Ocean Blue"),
+                    "purple" to (Color(0xFF7F5AF0) to "Royal Purple"),
+                    "teal" to (Color(0xFF2CB67D) to "Emerald Teal"),
+                    "orange" to (Color(0xFFFF8E3C) to "Sunset Orange"),
+                    "pink" to (Color(0xFFFF5470) to "Coral Pink"),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    brandColors.forEach { (key, colorPair) ->
+                        val (color, name) = colorPair
+                        val isSelected = when (uiState.accentColor) {
+                            is AccentChoice.Dynamic -> key == "dynamic"
+                            is AccentChoice.Brand -> (uiState.accentColor as AccentChoice.Brand).tokenKey == key
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(
+                                    width = if (isSelected) 3.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                    shape = CircleShape,
+                                )
+                                .clickable {
+                                    if (key == "dynamic") {
+                                        viewModel.setAccentColor(AccentChoice.Dynamic)
+                                    } else {
+                                        viewModel.setAccentColor(AccentChoice.Brand(key))
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = name,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+
+            // Text Size
+            item {
+                SectionHeader("Text Size")
             }
 
             TextSize.entries.forEach { size ->
                 item {
                     ListItem(
-                        headlineContent = { Text(size.label) },
-                        leadingContent = {
-                            RadioButton(
-                                selected = state.textSize == size,
-                                onClick = { viewModel.setTextSize(size) }
+                        headlineContent = {
+                            Text(
+                                text = size.label,
+                                style = MaterialTheme.typography.bodyLarge,
                             )
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.setTextSize(size) }
+                        leadingContent = {
+                            RadioButton(
+                                selected = uiState.textSize == size,
+                                onClick = { viewModel.setTextSize(size) },
+                            )
+                        },
+                        modifier = Modifier.clickable { viewModel.setTextSize(size) },
                     )
                 }
             }
 
+            // Preview Card
             item {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-            }
-
-            // -- Preview Section --------------------------------------------------
-            item {
-                Text(
-                    text = "Preview",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-
-            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                SectionHeader("Preview")
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    )
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Preview Text",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = MaterialTheme.typography.titleMedium.fontSize * state.textSize.scale
-                            )
+                            text = "Preview Post",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "This is how text will appear at the ${state.textSize.label} size setting.",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = MaterialTheme.typography.bodyMedium.fontSize * state.textSize.scale
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "This is how post text will look with your current theme, font, and text size settings in Catbird.",
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
             }
-
-            item {
-                Spacer(modifier = Modifier.height(32.dp))
-            }
         }
     }
+}
+
+@Composable
+private fun ThemeOptionRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = {
+            RadioButton(
+                selected = selected,
+                onClick = onClick,
+            )
+        },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }

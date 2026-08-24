@@ -1,9 +1,13 @@
 package blue.catbird.feature.home
 
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.ProfileRepository
-import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
@@ -67,14 +71,21 @@ class FeedFilterTest {
     hideReposts: Boolean = false,
     hideQuotePosts: Boolean = false,
   ): FeedViewModel {
-    val settings: SettingsRepository = mockk(relaxed = true) {
-      every { observeFeedHideReplies() } returns flowOf(hideReplies)
-      every { observeFeedHideReposts() } returns flowOf(hideReposts)
-      every { observeFeedHideQuotePosts() } returns flowOf(hideQuotePosts)
+    val prefs = PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(
+      feedViewPrefs = blue.catbird.data.prefs.model.FeedViewPrefs(
+        hideReplies = hideReplies,
+        hideReposts = hideReposts,
+        hideQuotePosts = hideQuotePosts
+      )
+    )
+    val preferencesRepository: PreferencesRepository = mockk(relaxed = true) {
+      every { preferences } returns kotlinx.coroutines.flow.MutableStateFlow(prefs)
     }
+    val postInteractionRepository: PostInteractionRepository = mockk(relaxed = true)
+    val postShadowManager = PostShadowManager()
     val bookmarkRepository: BookmarkRepository = mockk(relaxed = true)
     return FeedViewModel(
-      fakeRepository, profileRepository, atProtoClient, postInteractionService, settings, bookmarkRepository,
+      fakeRepository, profileRepository, atProtoClient, postInteractionRepository, postInteractionService, postShadowManager, preferencesRepository, bookmarkRepository,
     )
   }
 
@@ -257,10 +268,12 @@ class FeedFilterTest {
       emit(FeedState.Success(posts, cursor = null, hasMore = false))
     }
 
+    override fun getFeed(descriptor: FeedDescriptor, cursor: String?, limit: Int): Flow<FeedState> = success()
+    override suspend fun peekLatest(descriptor: FeedDescriptor): FeedPost? = posts.firstOrNull()
     override fun getTimeline(cursor: String?, limit: Int): Flow<FeedState> = success()
     override fun getCustomFeed(feedUri: String, cursor: String?, limit: Int): Flow<FeedState> = success()
     override fun getAuthorFeed(actor: String, cursor: String?, limit: Int): Flow<FeedState> = success()
-
+    override fun observeSavedFeeds(): Flow<List<SavedFeed>> = flowOf(emptyList())
     override suspend fun getSavedFeeds(): Result<List<SavedFeed>> = Result.success(emptyList())
     override suspend fun likePost(uri: String, cid: String): Result<String> = Result.success("")
     override suspend fun unlikePost(likeUri: String): Result<Unit> = Result.success(Unit)

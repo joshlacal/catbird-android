@@ -49,10 +49,12 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var mlsInitializer: MLSInitializer
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var unreadNotificationsManager: blue.catbird.data.notifications.UnreadNotificationsManager
+    @Inject lateinit var unreadCountsHolder: blue.catbird.data.chat.UnreadCountsHolder
+    @Inject lateinit var accountManager: blue.catbird.data.auth.AccountManager
 
     private var navController: NavHostController? = null
-    private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
-
+    private var pendingDeepLink: DeepLinkHandler.DeepLinkResult? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         // P0-5: install splash screen BEFORE super.onCreate so the system shows the
         // branded splash during cold start instead of a blank window.
@@ -72,6 +74,32 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Notification channels and permission check
+        blue.catbird.services.notifications.NotificationHelper.createNotificationChannels(this)
+        val permissionLauncher = registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+        ) { isGranted ->
+            if (isGranted) {
+                blue.catbird.workers.BskyPushTokenSyncWorker.enqueueSync(this)
+            }
+        }
+        lifecycleScope.launch {
+            authRepository.authState.collect { authState ->
+                if (authState is AuthState.Authenticated) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && !askedThisSession) {
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                android.Manifest.permission.POST_NOTIFICATIONS
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            askedThisSession = true
+                            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+            }
+        }
+
 
         lifecycle.addObserver(mlsInitializer)
 
@@ -101,6 +129,11 @@ class MainActivity : ComponentActivity() {
                 val controller = rememberNavController()
                 val authState by authRepository.authState.collectAsStateWithLifecycle()
                 val isAuthenticated = authState is AuthState.Authenticated
+                val notificationBadgeLabel by unreadNotificationsManager.badgeLabel
+                    .collectAsStateWithLifecycle(initialValue = "")
+                val unreadChatCounts by unreadCountsHolder.counts
+                    .collectAsStateWithLifecycle()
+                val unreadChatCount = unreadChatCounts.accepted + unreadChatCounts.requests
 
                 DisposableEffect(controller) {
                     navController = controller
@@ -110,8 +143,9 @@ class MainActivity : ComponentActivity() {
                 CatbirdScaffold(
                     navController = controller,
                     isAuthenticated = isAuthenticated,
+                    unreadChatCount = unreadChatCount,
+                    notificationBadgeLabel = notificationBadgeLabel,
                 )
-
                 // Process pending deep link once navController is ready
                 pendingDeepLink?.let { result ->
                     result.route?.let { route ->
@@ -148,16 +182,35 @@ class MainActivity : ComponentActivity() {
         // Navigation deep link — route via navController
         if (result.route != null) {
             val controller = navController
-            if (controller != null) {
-                DeepLinkHandler.navigate(controller, result.route)
+            val requiredDid = result.requiredDid
+            val currentDid = accountManager.currentDid.value
+
+            if (requiredDid != null && requiredDid != currentDid) {
+                lifecycleScope.launch {
+                    try {
+                        authRepository.switchAccount(requiredDid)
+                    } catch (e: Exception) {
+                        Timber.e(e, "Failed to switch account for notification deep link")
+                    }
+                    if (controller != null) {
+                        DeepLinkHandler.navigate(controller, result.route)
+                    } else {
+                        pendingDeepLink = result
+                    }
+                }
             } else {
-                // NavController not yet ready — defer
-                pendingDeepLink = result
+                if (controller != null) {
+                    DeepLinkHandler.navigate(controller, result.route)
+                } else {
+                    // NavController not yet ready — defer
+                    pendingDeepLink = result
+                }
             }
         }
     }
 
     companion object {
+        var askedThisSession = false
         private const val TAG = "MainActivity"
     }
 }

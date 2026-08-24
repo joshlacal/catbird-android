@@ -1,0 +1,169 @@
+package blue.catbird.data.notifications
+
+import android.content.Context
+import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.repository.NotificationRepository
+import blue.catbird.domain.model.AppNotification
+import blue.catbird.domain.model.NotificationAuthor
+import blue.catbird.domain.model.NotificationFeedPage
+import blue.catbird.domain.model.NotificationItem
+import blue.catbird.domain.model.NotificationReason
+import blue.catbird.domain.model.NotificationType
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.Instant
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class UnreadNotificationsManagerTest {
+
+    private val context = mockk<Context>(relaxed = true)
+    private val repository = mockk<NotificationRepository>(relaxed = true)
+    private val accountManager = mockk<AccountManager>(relaxed = true)
+    private val currentDidFlow = MutableStateFlow<String?>("did:plc:me")
+
+    private val testDispatcher = StandardTestDispatcher()
+    private val testScope = TestScope(testDispatcher)
+
+    private lateinit var manager: UnreadNotificationsManager
+
+    @Before
+    fun setUp() {
+        every { accountManager.currentDid } returns currentDidFlow
+        manager = UnreadNotificationsManager(
+            context = context,
+            repository = repository,
+            accountManager = accountManager,
+            scope = testScope,
+        )
+    }
+
+    private fun samplePage(unreadCount: Int): NotificationFeedPage {
+        val now = Instant.parse("2026-08-24T12:00:00Z")
+        val items = (1..unreadCount).map { i ->
+            NotificationItem(
+                key = "notif-$i",
+                type = NotificationType.POST_LIKE,
+                primary = AppNotification(
+                    uri = "at://did:plc:user$i/like/$i",
+                    cid = "cid-$i",
+                    author = NotificationAuthor("did:plc:user$i", "user$i", "User $i", null),
+                    reason = NotificationReason.LIKE,
+                    reasonSubject = "at://did:plc:me/post/1",
+                    record = null,
+                    isRead = false,
+                    indexedAt = now.toString(),
+                ),
+                additional = emptyList(),
+            )
+        }
+        return NotificationFeedPage(
+            items = items,
+            cursor = "cursor-1",
+            seenAt = now.minusSeconds(60),
+            unreadCountOnPage = unreadCount,
+        )
+    }
+
+    @Test
+    fun `badge caps at 30 plus`() = testScope.runTest {
+        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+            Result.success(samplePage(34))
+
+        manager.checkUnread()
+        advanceUntilIdle()
+
+        assertEquals("30+", manager.badgeLabel.value)
+        assertTrue(manager.hasUnread.value)
+    }
+
+    @Test
+    fun `badge shows exact count below 30`() = testScope.runTest {
+        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+            Result.success(samplePage(7))
+
+        manager.checkUnread()
+        advanceUntilIdle()
+
+        assertEquals("7", manager.badgeLabel.value)
+        assertTrue(manager.hasUnread.value)
+    }
+
+    @Test
+    fun `badge is empty when unread count is 0`() = testScope.runTest {
+        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+            Result.success(samplePage(0))
+
+        manager.checkUnread()
+        advanceUntilIdle()
+
+        assertEquals("", manager.badgeLabel.value)
+        assertEquals(false, manager.hasUnread.value)
+    }
+
+    @Test
+    fun `markAllRead clears badge and updates repository`() = testScope.runTest {
+        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+            Result.success(samplePage(5))
+        coEvery { repository.markAllSeen(any()) } returns Result.success(Unit)
+
+        manager.checkUnread()
+        advanceUntilIdle()
+        assertEquals("5", manager.badgeLabel.value)
+
+        manager.markAllRead()
+        advanceUntilIdle()
+
+        assertEquals("", manager.badgeLabel.value)
+        assertEquals(false, manager.hasUnread.value)
+        coVerify(atLeast = 1) { repository.markAllSeen(any()) }
+    }
+
+    @Test
+    fun `cached first page is consumed exactly once`() = testScope.runTest {
+        val page = samplePage(3)
+        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns Result.success(page)
+
+        manager.checkUnread()
+        advanceUntilIdle()
+
+        val consumed = manager.consumeCachedFirstPage()
+        assertNotNull(consumed)
+        assertEquals(3, consumed?.items?.size)
+
+        val secondConsume = manager.consumeCachedFirstPage()
+        assertNull(secondConsume)
+    }
+
+    @Test
+    fun `account switch resets badge and cached page`() = testScope.runTest {
+        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+            Result.success(samplePage(12))
+
+        manager.checkUnread()
+        advanceUntilIdle()
+        assertEquals("12", manager.badgeLabel.value)
+
+        // Switch to null or another DID
+        currentDidFlow.value = "did:plc:other"
+        advanceUntilIdle()
+
+        // Cache was cleared on switch
+        assertNull(manager.consumeCachedFirstPage())
+    }
+}

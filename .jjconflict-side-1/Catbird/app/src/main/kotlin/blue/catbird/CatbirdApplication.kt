@@ -1,9 +1,11 @@
-package blue.catbird
-
 import android.app.Application
+import android.os.Build
 import android.os.StrictMode
+import blue.catbird.BuildConfig
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import dagger.hilt.android.HiltAndroidApp
@@ -79,6 +81,13 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
                     .directory(cacheDir.resolve("image_cache"))
                     .maxSizeBytes(50L * 1024 * 1024)
                     .build()
+            }
+            .components {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
             }
             .crossfade(false)
             .build()

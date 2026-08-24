@@ -79,6 +79,7 @@ class PostingServiceVideoTest {
             facetDetector = facetDetector,
             sessionManager = sessionManager,
             json = json,
+            httpClient = mockk(relaxed = true),
             context = context
         )
     }

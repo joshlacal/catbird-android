@@ -8,94 +8,154 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import blue.catbird.data.repository.ThreadRepository
-import blue.catbird.domain.model.DraftPost
-import blue.catbird.domain.model.ReplyRef
-import blue.catbird.domain.model.QuoteRef
-import blue.catbird.domain.model.PostVideo
-import blue.catbird.domain.model.PostImage
-import blue.catbird.services.posting.PostingService
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.repository.DraftRepository
+import blue.catbird.data.repository.GifRepository
+import blue.catbird.data.repository.LinkResolver
+import blue.catbird.data.repository.ResolvedLink
+import blue.catbird.data.repository.SearchRepository
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.model.DraftPost
+import blue.catbird.domain.model.PostImage
+import blue.catbird.domain.model.PostVideo
+import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.model.QuoteRef
+import blue.catbird.domain.model.ReplyRef
+import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerGif
+import blue.catbird.feature.composer.state.ComposerImageRef
+import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.feature.composer.state.ThreadgateSetting
+import blue.catbird.feature.composer.state.VideoCaption
+import blue.catbird.feature.composer.state.composerReduce
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.generated.AppBskyFeedGetPostsParameters
+import blue.catbird.petrel.generated.getPosts
+import blue.catbird.petrel.generated.getLists
+import blue.catbird.services.posting.FacetDetector
+import blue.catbird.services.posting.LinkCardSuggester
+import blue.catbird.services.posting.PostingService
+import blue.catbird.services.posting.PublishStage
+import blue.catbird.services.posting.ThreadPublishRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.io.File
-import blue.catbird.data.repository.SearchRepository
-import blue.catbird.domain.model.ProfileView
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
-data class ComposerImage(
-    val id: String,
-    val bytes: ByteArray,
-    val altText: String = "",
-    val previewUri: Uri? = null
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-        other as ComposerImage
-        if (id != other.id) return false
-        if (!bytes.contentEquals(other.bytes)) return false
-        if (altText != other.altText) return false
-        if (previewUri != other.previewUri) return false
-        return true
-    }
+data class MentionToken(
+    val query: String,
+    val startIndex: Int,
+    val endIndex: Int,
+)
 
-    override fun hashCode(): Int {
-        var result = id.hashCode()
-        result = 31 * result + bytes.contentHashCode()
-        result = 31 * result + altText.hashCode()
-        result = 31 * result + (previewUri?.hashCode() ?: 0)
-        return result
-    }
+internal fun detectMentionToken(text: String, cursor: Int): MentionToken? {
+    if (cursor <= 0 || cursor > text.length) return null
+    val lastAt = text.lastIndexOf('@', cursor - 1)
+    if (lastAt == -1) return null
+    if (lastAt > 0 && !text[lastAt - 1].isWhitespace()) return null
+
+    val sub = text.substring(lastAt + 1, cursor)
+    if (sub.contains(' ') || sub.contains('\n')) return null
+
+    return MentionToken(query = sub, startIndex = lastAt, endIndex = cursor)
+}
+
+sealed interface ComposerEvent {
+    data class ShowToast(val message: String) : ComposerEvent
+    data class PostSuccess(val rootUri: String) : ComposerEvent
+    data object CloseComposer : ComposerEvent
 }
 
 data class ComposerUiState(
-    val text: String = "",
-    val selectionStart: Int = 0,
-    val selectionEnd: Int = 0,
-    val images: List<ComposerImage> = emptyList(),
-    val video: PostVideo? = null,
-    val uploadProgress: Float? = null,
+    val threadState: ComposerThreadState = ComposerThreadState(),
     val isPosting: Boolean = false,
+    val publishStage: PublishStage? = null,
+    val publishQueued: Boolean = false,
     val error: String? = null,
     val postedUri: String? = null,
     val isLoadingTarget: Boolean = false,
     val targetAuthorHandle: String? = null,
     val targetText: String? = null,
-    val targetError: String? = null,
     val isReplying: Boolean = false,
     val isQuoting: Boolean = false,
-    val mentionSuggestions: List<ProfileView> = emptyList(),
+    val mentionSuggestions: List<TypeaheadProfile> = emptyList(),
     val mentionQueryActive: Boolean = false,
-    val threadgate: List<String>? = null,
-    val languages: List<String> = listOf(java.util.Locale.getDefault().language),
-    val labels: List<String> = emptyList(),
+    val myLists: List<ListRef> = emptyList(),
+    val suggestedLanguage: LanguageSuggester.Suggestion? = null,
+    val requireAltText: Boolean = false,
+    val openGalleryOnStart: Boolean = false,
 ) {
-    val charCount: Int get() = text.graphemeLength()
-    val canPost: Boolean get() = (text.isNotBlank() || images.isNotEmpty() || video != null) && charCount <= 300 && !isPosting && !isLoadingTarget
+    val activePost: ComposerPostDraft get() = threadState.activePost
+
+    val canPost: Boolean
+        get() {
+            if (isPosting || isLoadingTarget) return false
+            val activePosts = threadState.posts.filterNot { it.isEmpty }
+            if (activePosts.isEmpty()) return false
+
+            for (post in activePosts) {
+                if (FacetDetector.shortenedGraphemeLength(post.text) > 300) return false
+                if (post.video is ComposerVideoState.Error) return false
+                if (requireAltText) {
+                    if (post.images.any { it.altText.isBlank() }) return false
+                    if (post.gif != null && post.gif.alt.isBlank()) return false
+                    if (post.video != null && post.video.altText.isBlank()) return false
+                }
+            }
+            return true
+        }
+
+    val missingAltWarning: Boolean
+        get() {
+            if (!requireAltText) return false
+            val active = activePost
+            return (active.images.isNotEmpty() && active.images.any { it.altText.isBlank() }) ||
+                (active.gif != null && active.gif.alt.isBlank()) ||
+                (active.video != null && active.video.altText.isBlank())
+        }
 }
 
 @HiltViewModel
 class PostComposerViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
-    private val threadRepository: ThreadRepository,
     private val postingService: PostingService,
     private val searchRepository: SearchRepository,
+    private val linkResolver: LinkResolver,
+    private val gifRepository: GifRepository,
+    private val draftRepository: DraftRepository,
+    private val settingsRepository: SettingsRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val languageSuggester: LanguageSuggester,
+    private val atProtoClient: ATProtoClient,
+    private val sessionManager: SessionManager,
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val videoMetadataExtractor: VideoMetadataExtractor = VideoMetadataExtractor(context, ioDispatcher),
@@ -103,107 +163,215 @@ class PostComposerViewModel @Inject constructor(
 
     private val replyToUri: String? = savedStateHandle["replyToUri"]
     private val quoteUri: String? = savedStateHandle["quoteUri"]
+    private val mentionArg: String? = savedStateHandle["mention"]
+    private val initialTextArg: String? = savedStateHandle["initialText"]
+    private val openGalleryArg: Boolean = savedStateHandle["openGallery"] ?: false
 
     private var replyRef: ReplyRef? = null
     private var quoteRef: QuoteRef? = null
 
+    private val linkSuggester = LinkCardSuggester()
+    private val pastSuggested = ConcurrentHashMap.newKeySet<String>()
+    private var prevLinks = emptyList<LinkCardSuggester.DetectedLink>()
+
+    private val videoUploadJobs = ConcurrentHashMap<String, Job>()
+
+    private val _events = MutableSharedFlow<ComposerEvent>()
+    val events: SharedFlow<ComposerEvent> = _events.asSharedFlow()
+
     private val _uiState = MutableStateFlow(
         ComposerUiState(
             isReplying = replyToUri != null,
-            isQuoting = quoteUri != null
+            isQuoting = quoteUri != null,
+            openGalleryOnStart = openGalleryArg,
         )
     )
-    val uiState: StateFlow<ComposerUiState> = _uiState
+    val uiState: StateFlow<ComposerUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
     private var activeMentionToken: MentionToken? = null
 
+    private val json = Json { ignoreUnknownKeys = true }
+
     init {
+        restoreOrInitState()
+        observePreferences()
+    }
+
+    private fun restoreOrInitState() {
+        val savedJson: String? = savedStateHandle["composerState"]
+        if (savedJson != null) {
+            try {
+                val state = json.decodeFromString<ComposerThreadState>(savedJson)
+                _uiState.update { it.copy(threadState = state) }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to restore composerState from SavedStateHandle")
+                initFromNavArgs()
+            }
+        } else {
+            initFromNavArgs()
+        }
+    }
+
+    private fun initFromNavArgs() {
+        var state = ComposerThreadState(
+            languages = listOf(settingsRepository.postLanguage.ifBlank { "en" }),
+        )
+
+        // Handle initial text & mention
+        val initText = buildString {
+            if (!mentionArg.isNullOrBlank()) {
+                append("@$mentionArg ")
+            }
+            if (!initialTextArg.isNullOrBlank()) {
+                append(initialTextArg)
+            }
+        }
+
+        if (initText.isNotBlank()) {
+            val activeId = state.posts[0].id
+            state = composerReduce(state, ComposerAction.UpdateText(activeId, initText))
+
+            // Run immediate link suggestion on initial text
+            val detected = detectLinksInText(initText)
+            val suggested = linkSuggester.suggest(immediate = true, next = detected, prev = emptyList(), pastSuggested = pastSuggested)
+            if (suggested != null) {
+                state = composerReduce(state, ComposerAction.AttachLink(activeId, suggested))
+            }
+        }
+
+        _uiState.update { it.copy(threadState = state) }
+
+        // Fetch target post for reply/quote
         val targetUri = replyToUri ?: quoteUri
         if (targetUri != null) {
             fetchTargetPost(targetUri)
         }
     }
 
-    private fun fetchTargetPost(uri: String) {
-        // Set loading synchronously so canPost is false before the fetch coroutine runs.
-        _uiState.update { it.copy(isLoadingTarget = true, targetError = null) }
+    private fun observePreferences() {
         viewModelScope.launch {
-            threadRepository.getThread(uri)
-                .onSuccess { threadTree ->
-                    val targetPost = threadTree.main.post
-                    val authorHandle = targetPost.author.handle.value
-                    val text = targetPost.record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
-
-                    if (replyToUri != null) {
-                        val parentUri = targetPost.uri.value
-                        val parentCid = targetPost.cid.value
-
-                        val replyJson = targetPost.record.jsonObject["reply"]?.jsonObject
-                        val rootJson = replyJson?.get("root")?.jsonObject
-                        val rootUri = rootJson?.get("uri")?.jsonPrimitive?.contentOrNull
-                        val rootCid = rootJson?.get("cid")?.jsonPrimitive?.contentOrNull
-
-                        val finalRootUri = rootUri ?: parentUri
-                        val finalRootCid = rootCid ?: parentCid
-
-                        replyRef = ReplyRef(
-                            parentUri = parentUri,
-                            parentCid = parentCid,
-                            rootUri = finalRootUri,
-                            rootCid = finalRootCid,
-                            parentAuthorHandle = authorHandle,
-                            parentAuthorDisplayName = targetPost.author.displayName,
-                            parentText = text,
-                        )
-                    }
-
-                    if (quoteUri != null) {
-                        quoteRef = QuoteRef(
-                            uri = targetPost.uri.value,
-                            cid = targetPost.cid.value,
-                            authorHandle = authorHandle,
-                            authorDisplayName = targetPost.author.displayName,
-                            text = text,
-                        )
-                    }
-
-                    _uiState.update {
-                        it.copy(
-                            isLoadingTarget = false,
-                            targetAuthorHandle = authorHandle,
-                            targetText = text,
-                        )
-                    }
+            settingsRepository.observePostLanguage().collect { lang ->
+                val codes = lang.split(",").filter { it.isNotBlank() }.take(3)
+                if (codes.isNotEmpty()) {
+                    dispatch(ComposerAction.SetLanguages(codes))
                 }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingTarget = false,
-                            targetError = e.message ?: "Failed to fetch post",
+            }
+        }
+
+        viewModelScope.launch {
+            preferencesRepository.preferences.map { it.postInteractionSettings }.distinctUntilChanged().collect { pref ->
+                val (settings, quotesDisabled) = threadgateSettingsFromPref(pref)
+                dispatch(ComposerAction.SetThreadgate(settings))
+                dispatch(ComposerAction.SetQuotesDisabled(quotesDisabled))
+            }
+        }
+
+        viewModelScope.launch {
+            // Curate lists for threadgate
+            val session = sessionManager.getSession()
+            if (session != null) {
+                runCatching {
+                    val resp = atProtoClient.app.bsky.graph.getLists(
+                        blue.catbird.petrel.generated.AppBskyGraphGetListsParameters(
+                            actor = blue.catbird.petrel.core.types.ATIdentifier.parse(session.did),
+                            limit = 50,
                         )
-                    }
+                    )
+                    resp.data?.lists?.map { list ->
+                        ListRef(
+                            uri = list.uri.toString(),
+                            name = list.name,
+                            avatar = list.avatar?.toString(),
+                        )
+                    } ?: emptyList()
+                }.onSuccess { lists ->
+                    _uiState.update { it.copy(myLists = lists) }
                 }
+            }
         }
     }
 
-    fun updateText(text: String) {
-        onTextChanged(text, text.length)
+    private fun persistState(state: ComposerThreadState) {
+        try {
+            val encoded = json.encodeToString(state)
+            savedStateHandle["composerState"] = encoded
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to serialize composer state into SavedStateHandle")
+        }
     }
 
-    fun onTextChanged(text: String, cursorPos: Int) {
-        _uiState.update {
-            it.copy(
-                text = text,
-                selectionStart = cursorPos,
-                selectionEnd = cursorPos,
-                error = null
-            )
-        }
+    fun dispatch(action: ComposerAction) {
+        val next = composerReduce(_uiState.value.threadState, action)
+        _uiState.update { it.copy(threadState = next) }
+        persistState(next)
+    }
 
+    private fun fetchTargetPost(uri: String) {
+        _uiState.update { it.copy(isLoadingTarget = true) }
+        viewModelScope.launch {
+            try {
+                val resp = atProtoClient.app.bsky.feed.getPosts(
+                    AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(uri)))
+                )
+                val targetPost = resp.data?.posts?.firstOrNull()
+                    ?: throw Exception("Target post not found")
+
+                // Check blocked author guard
+                val viewer = targetPost.author.viewer
+                if (viewer?.blocking != null || viewer?.blockedBy == true) {
+                    _events.emit(ComposerEvent.ShowToast("Cannot interact with a blocked user"))
+                    _events.emit(ComposerEvent.CloseComposer)
+                    return@launch
+                }
+
+                val authorHandle = targetPost.author.handle.toString()
+                val text = (targetPost.record as? kotlinx.serialization.json.JsonObject)
+                    ?.get("text")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: ""
+
+                if (replyToUri != null) {
+                    val parentUri = targetPost.uri.toString()
+                    val parentCid = targetPost.cid.toString()
+                    replyRef = ReplyRef(
+                        parentUri = parentUri,
+                        parentCid = parentCid,
+                        rootUri = parentUri,
+                        rootCid = parentCid,
+                        parentAuthorHandle = authorHandle,
+                        parentAuthorDisplayName = targetPost.author.displayName,
+                        parentText = text,
+                    )
+                } else if (quoteUri != null) {
+                    quoteRef = QuoteRef(
+                        uri = targetPost.uri.toString(),
+                        cid = targetPost.cid.toString(),
+                        authorHandle = authorHandle,
+                        authorDisplayName = targetPost.author.displayName,
+                        text = text,
+                    )
+                    dispatch(ComposerAction.AttachLink(_uiState.value.activePost.id, quoteUri))
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isLoadingTarget = false,
+                        targetAuthorHandle = authorHandle,
+                        targetText = text,
+                    )
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to fetch target post")
+                _uiState.update { it.copy(isLoadingTarget = false) }
+            }
+        }
+    }
+
+    fun onTextChanged(postId: String, text: String, cursorPos: Int) {
+        dispatch(ComposerAction.UpdateText(postId, text))
+
+        // Check mention token
         val token = detectMentionToken(text, cursorPos)
         activeMentionToken = token
-
         searchJob?.cancel()
 
         if (token != null && token.query.isNotEmpty()) {
@@ -212,167 +380,213 @@ class PostComposerViewModel @Inject constructor(
                 delay(250)
                 searchRepository.searchActorsTypeahead(token.query, limit = 6)
                     .onSuccess { list ->
-                        val mappedList = list.map { typeahead ->
-                            ProfileView(
-                                did = typeahead.did,
-                                handle = typeahead.handle,
-                                displayName = typeahead.displayName,
-                                avatarUrl = typeahead.avatarUrl,
-                                description = null,
-                                isFollowing = false,
-                                followUri = null,
-                                isFollowedBy = false
-                            )
-                        }
                         _uiState.update {
                             it.copy(
-                                mentionSuggestions = mappedList,
-                                mentionQueryActive = false
+                                mentionSuggestions = list,
+                                mentionQueryActive = false,
                             )
                         }
                     }
-                    .onFailure { e ->
-                        Timber.e(e, "Failed to search actors typeahead for query: ${token.query}")
+                    .onFailure {
                         _uiState.update {
-                            it.copy(
-                                mentionSuggestions = emptyList(),
-                                mentionQueryActive = false
-                            )
+                            it.copy(mentionSuggestions = emptyList(), mentionQueryActive = false)
                         }
                     }
             }
         } else {
-            _uiState.update {
-                it.copy(
-                    mentionSuggestions = emptyList(),
-                    mentionQueryActive = false
-                )
-            }
+            _uiState.update { it.copy(mentionSuggestions = emptyList(), mentionQueryActive = false) }
         }
+
+        // Link suggestions
+        val nextLinks = detectLinksInText(text)
+        val suggestedUrl = linkSuggester.suggest(
+            immediate = false,
+            next = nextLinks,
+            prev = prevLinks,
+            pastSuggested = pastSuggested,
+        )
+        prevLinks = nextLinks
+        if (suggestedUrl != null) {
+            dispatch(ComposerAction.AttachLink(postId, suggestedUrl))
+        }
+
+        // Language suggestion
+        viewModelScope.launch {
+            val deviceLocales = listOf(java.util.Locale.getDefault().language)
+            val suggestion = languageSuggester.suggest(
+                text = text,
+                currentLanguages = _uiState.value.threadState.languages,
+                deviceLocales = deviceLocales,
+            )
+            _uiState.update { it.copy(suggestedLanguage = suggestion) }
+        }
+    }
+
+    private fun detectLinksInText(text: String): List<LinkCardSuggester.DetectedLink> {
+        val urlRegex = Regex("""https?://[^\s<>\[\]()'"]*[^\s<>\[\]()'"\.,;:!?]""")
+        return urlRegex.findAll(text).map { match ->
+            val end = match.range.last + 1
+            val textAfter = text.substring(end)
+            LinkCardSuggester.DetectedLink(
+                url = match.value,
+                byteEnd = end,
+                textAfter = textAfter,
+            )
+        }.toList()
     }
 
     fun acceptMention(handle: String) {
         val token = activeMentionToken ?: return
-        val originalText = _uiState.value.text
+        val active = _uiState.value.activePost
+        val originalText = active.text
 
         if (token.startIndex >= 0 && token.endIndex <= originalText.length && token.startIndex <= token.endIndex) {
             val replacement = "@$handle "
             val newText = originalText.substring(0, token.startIndex) + replacement + originalText.substring(token.endIndex)
-            val newCursorPos = token.startIndex + replacement.length
-
+            dispatch(ComposerAction.UpdateText(active.id, newText))
             _uiState.update {
                 it.copy(
-                    text = newText,
-                    selectionStart = newCursorPos,
-                    selectionEnd = newCursorPos,
                     mentionSuggestions = emptyList(),
-                    mentionQueryActive = false
+                    mentionQueryActive = false,
                 )
             }
         }
         activeMentionToken = null
     }
 
+    fun acceptSuggestedLanguage(langCode: String) {
+        dispatch(ComposerAction.SetLanguages(listOf(langCode)))
+        _uiState.update { it.copy(suggestedLanguage = null) }
+    }
+
+    fun dismissSuggestedLanguage() {
+        _uiState.update { it.copy(suggestedLanguage = null) }
+    }
+
     fun addImages(uris: List<Uri>, contentResolver: ContentResolver) {
-        viewModelScope.launch(Dispatchers.Default) {
-            for (uri in uris) {
-                if (_uiState.value.images.size >= 4) {
-                    break
+        val activeId = _uiState.value.activePost.id
+        val currentImages = _uiState.value.activePost.images
+
+        val capResult = applyGalleryCap(currentImages.size, uris.size)
+        when (capResult) {
+            is AddImagesResult.Full -> {
+                viewModelScope.launch {
+                    _events.emit(ComposerEvent.ShowToast("You can only add up to 10 images per post"))
                 }
+                return
+            }
+            is AddImagesResult.Partial -> {
+                viewModelScope.launch {
+                    _events.emit(ComposerEvent.ShowToast("Only ${capResult.added} of ${uris.size} images added; limit is 10"))
+                }
+            }
+            is AddImagesResult.Ok -> {}
+        }
+
+        viewModelScope.launch(ioDispatcher) {
+            val toProcess = uris.take(10 - currentImages.size)
+            val newRefs = mutableListOf<ComposerImageRef>()
+
+            for (uri in toProcess) {
                 try {
-                    val options = BitmapFactory.Options().apply {
-                        inJustDecodeBounds = true
-                    }
-                    contentResolver.openInputStream(uri)?.use {
-                        BitmapFactory.decodeStream(it, null, options)
-                    }
-
-                    val srcWidth = options.outWidth
-                    val srcHeight = options.outHeight
-                    if (srcWidth <= 0 || srcHeight <= 0) continue
-
-                    val longestEdge = maxOf(srcWidth, srcHeight)
-                    val maxEdge = 2048
-                    var sampleSize = 1
-                    while (longestEdge / sampleSize > maxEdge) {
-                        sampleSize *= 2
-                    }
-
-                    val decodeOptions = BitmapFactory.Options().apply {
-                        inSampleSize = sampleSize
-                    }
-                    val bitmap = contentResolver.openInputStream(uri)?.use {
-                        BitmapFactory.decodeStream(it, null, decodeOptions)
-                    } ?: continue
-
-                    val currentWidth = bitmap.width
-                    val currentHeight = bitmap.height
-                    val scaledBitmap = if (currentWidth > maxEdge || currentHeight > maxEdge) {
-                        val ratio = currentWidth.toFloat() / currentHeight.toFloat()
-                        val (targetWidth, targetHeight) = if (currentWidth > currentHeight) {
-                            maxEdge to (maxEdge / ratio).toInt().coerceAtLeast(1)
-                        } else {
-                            (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
-                        }
-                        Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true).also {
-                            if (it != bitmap) {
-                                bitmap.recycle()
-                            }
-                        }
-                    } else {
-                        bitmap
-                    }
-
-                    var quality = 90
-                    var compressedBytes: ByteArray? = null
-                    while (quality >= 0) {
-                        val bos = ByteArrayOutputStream()
-                        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, bos)
-                        val bytes = bos.toByteArray()
-                        if (bytes.size <= 1_000_000) {
-                            compressedBytes = bytes
-                            break
-                        }
-                        quality -= 10
-                    }
-                    scaledBitmap.recycle()
-
-                    if (compressedBytes != null) {
-                        val newImage = ComposerImage(
+                    val (file, width, height) = processAndSaveImage(uri, contentResolver)
+                    newRefs.add(
+                        ComposerImageRef(
                             id = UUID.randomUUID().toString(),
-                            bytes = compressedBytes,
-                            previewUri = uri
+                            uri = Uri.fromFile(file).toString(),
+                            width = width,
+                            height = height,
                         )
-                        _uiState.update { state ->
-                            if (state.images.size < 4) {
-                                state.copy(images = state.images + newImage, video = null)
-                            } else {
-                                state
-                            }
-                        }
-                    }
+                    )
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to process image: $uri")
                 }
             }
+
+            withContext(Dispatchers.Main) {
+                dispatch(ComposerAction.AddImages(activeId, newRefs))
+            }
         }
     }
 
-    fun removeImage(id: String) {
-        _uiState.update { state ->
-            state.copy(images = state.images.filterNot { it.id == id })
+    private fun processAndSaveImage(uri: Uri, contentResolver: ContentResolver): Triple<File, Int, Int> {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+
+        val srcWidth = options.outWidth
+        val srcHeight = options.outHeight
+        val longestEdge = maxOf(srcWidth, srcHeight)
+        val maxEdge = 2048
+
+        var sampleSize = 1
+        while (longestEdge / sampleSize > maxEdge) {
+            sampleSize *= 2
         }
+
+        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, decodeOptions)
+        } ?: throw Exception("Failed to decode bitmap from $uri")
+
+        val currentWidth = bitmap.width
+        val currentHeight = bitmap.height
+        val scaled = if (currentWidth > maxEdge || currentHeight > maxEdge) {
+            val ratio = currentWidth.toFloat() / currentHeight.toFloat()
+            val (tw, th) = if (currentWidth > currentHeight) {
+                maxEdge to (maxEdge / ratio).toInt().coerceAtLeast(1)
+            } else {
+                (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
+            }
+            Bitmap.createScaledBitmap(bitmap, tw, th, true).also {
+                if (it != bitmap) bitmap.recycle()
+            }
+        } else {
+            bitmap
+        }
+
+        val outFile = File(context.cacheDir, "img_${UUID.randomUUID()}.jpg")
+        var quality = 90
+        while (quality >= 10) {
+            val bos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, bos)
+            val bytes = bos.toByteArray()
+            if (bytes.size <= 1_000_000 || quality == 10) {
+                FileOutputStream(outFile).use { it.write(bytes) }
+                break
+            }
+            quality -= 10
+        }
+        val outWidth = scaled.width
+        val outHeight = scaled.height
+        scaled.recycle()
+
+        return Triple(outFile, outWidth, outHeight)
     }
 
-    fun setAltText(id: String, text: String) {
-        _uiState.update { state ->
-            state.copy(images = state.images.map { img ->
-                if (img.id == id) img.copy(altText = text) else img
-            })
+    fun onImageCropped(imageId: String, croppedUri: Uri) {
+        val activeId = _uiState.value.activePost.id
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val (file, width, height) = processAndSaveImage(croppedUri, context.contentResolver)
+                withContext(Dispatchers.Main) {
+                    dispatch(
+                        ComposerAction.SetImageCrop(
+                            postId = activeId,
+                            imageId = imageId,
+                            newUri = Uri.fromFile(file).toString(),
+                            width = width,
+                            height = height,
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to process cropped image: $croppedUri")
+            }
         }
     }
 
     fun addVideo(uri: Uri, contentResolver: ContentResolver) {
+        val activeId = _uiState.value.activePost.id
         viewModelScope.launch {
             val metadata = videoMetadataExtractor.extract(uri, contentResolver)
             if (metadata == null) {
@@ -380,158 +594,183 @@ class PostComposerViewModel @Inject constructor(
                 return@launch
             }
 
-            val mime = metadata.mimeType.lowercase()
-            if (!mime.startsWith("video/")) {
-                _uiState.update { it.copy(error = "Selected file is not a supported video format") }
+            if (metadata.durationMs > DraftPost.MAX_VIDEO_DURATION_MS) {
+                _uiState.update { it.copy(error = "Videos must be less than 3 minutes long.") }
                 return@launch
             }
 
-            val maxSizeBytes = DraftPost.MAX_VIDEO_SIZE_BYTES
-            if (metadata.sizeBytes > maxSizeBytes) {
+            if (metadata.sizeBytes > DraftPost.MAX_VIDEO_SIZE_BYTES) {
                 _uiState.update { it.copy(error = "Video size exceeds 100MB limit") }
                 return@launch
             }
 
-            val maxDurationMs = DraftPost.MAX_VIDEO_DURATION_MS
-            if (metadata.durationMs > maxDurationMs) {
-                _uiState.update { it.copy(error = "Video duration exceeds 60 second limit") }
-                return@launch
-            }
+            val idleState = ComposerVideoState.Idle(uri = uri.toString())
+            dispatch(ComposerAction.SetVideo(activeId, idleState))
 
-            val postVideo = PostVideo(
-                uri = uri,
-                durationMs = metadata.durationMs,
-                width = metadata.width,
-                height = metadata.height,
-                altText = "",
-                thumbnailUri = metadata.thumbnailUri,
-                sizeBytes = metadata.sizeBytes,
-            )
+            // Start upload immediately in background
+            startVideoUpload(activeId, uri, metadata.width, metadata.height, metadata.mimeType)
+        }
+    }
 
-            // Mutual exclusivity: selecting video clears images
-            _uiState.update { state ->
-                state.copy(
-                    video = postVideo,
-                    images = emptyList(),
-                    error = null,
+    private fun startVideoUpload(postId: String, uri: Uri, width: Int, height: Int, mimeType: String) {
+        videoUploadJobs[postId]?.cancel()
+        val job = viewModelScope.launch(ioDispatcher) {
+            try {
+                val postVideo = PostVideo(
+                    uri = uri,
+                    durationMs = 0L,
+                    width = width,
+                    height = height,
+                    mimeType = mimeType,
                 )
+
+                dispatch(ComposerAction.SetVideoState(postId, ComposerVideoState.Uploading(uri.toString(), 0.1f)))
+
+                val blob = postingService.uploadVideo(postVideo) { progress ->
+                    dispatch(ComposerAction.SetVideoState(postId, ComposerVideoState.Uploading(uri.toString(), progress)))
+                }
+
+                val doneState = ComposerVideoState.Done(
+                    uri = uri.toString(),
+                    jobId = "",
+                    blobJson = blob.cid.toString(),
+                    width = width,
+                    height = height,
+                )
+                dispatch(ComposerAction.SetVideoState(postId, doneState))
+
+                // If publish was queued, check if ready now
+                if (_uiState.value.publishQueued) {
+                    checkAndPublishQueued()
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Video upload failed for $postId")
+                val errorState = ComposerVideoState.Error(
+                    uri = uri.toString(),
+                    message = e.message ?: "Video processing failed",
+                )
+                dispatch(ComposerAction.SetVideoState(postId, errorState))
+                _uiState.update { it.copy(publishQueued = false) }
             }
         }
+        videoUploadJobs[postId] = job
     }
 
-    fun removeVideo() {
-        _uiState.update { it.copy(video = null) }
+    fun removeVideo(postId: String) {
+        videoUploadJobs[postId]?.cancel()
+        videoUploadJobs.remove(postId)
+        dispatch(ComposerAction.RemoveVideo(postId))
     }
 
-    fun updateVideoAltText(alt: String) {
-        _uiState.update { state ->
-            state.copy(video = state.video?.copy(altText = alt))
+    fun publish() {
+        if (!_uiState.value.canPost) return
+
+        // Check in-flight video uploads
+        val hasInFlightVideo = _uiState.value.threadState.posts.any {
+            it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
+        }
+        if (hasInFlightVideo) {
+            _uiState.update { it.copy(publishQueued = true) }
+            return
+        }
+
+        executePublish()
+    }
+
+    private fun checkAndPublishQueued() {
+        val hasInFlight = _uiState.value.threadState.posts.any {
+            it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
+        }
+        if (!hasInFlight && _uiState.value.publishQueued) {
+            _uiState.update { it.copy(publishQueued = false) }
+            executePublish()
         }
     }
 
-    fun setThreadgate(threadgate: List<String>?) {
-        _uiState.update { it.copy(threadgate = threadgate) }
-    }
-
-    fun setLanguages(languages: List<String>) {
-        _uiState.update { it.copy(languages = languages) }
-    }
-
-    fun setLabels(labels: List<String>) {
-        _uiState.update { it.copy(labels = labels) }
-    }
-
-    fun post() {
-        val state = _uiState.value
-        if (!state.canPost) return
+    private fun executePublish() {
+        _uiState.update { it.copy(isPosting = true, error = null) }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isPosting = true, uploadProgress = null, error = null) }
-            
-            // Map attachments to PostImages using cached files (offloaded to ioDispatcher)
-            val postImages = if (state.images.isEmpty()) {
-                emptyList()
-            } else {
-                withContext(ioDispatcher) {
-                    state.images.map { composerImage ->
-                        val file = File(context.cacheDir, "compressed_image_${composerImage.id}.jpg")
-                        try {
-                            file.writeBytes(composerImage.bytes)
-                        } catch (e: Exception) {
-                            Timber.e(e, "Failed to write compressed image bytes to cache file")
-                        }
-                        PostImage(
-                            uri = Uri.fromFile(file),
-                            altText = composerImage.altText
-                        )
-                    }
+            try {
+                val nonTrailingPosts = _uiState.value.threadState.posts.filterNot { it.isEmpty }
+                if (nonTrailingPosts.isEmpty()) {
+                    _uiState.update { it.copy(isPosting = false) }
+                    return@launch
                 }
-            }
 
-            val draft = DraftPost(
-                text = state.text,
-                images = postImages,
-                video = state.video,
-                replyTo = replyRef,
-                quoteTo = quoteRef,
-                languages = state.languages,
-                labels = state.labels,
-                threadgate = state.threadgate
-            )
-            val result = if (state.video != null) {
-                postingService.createPost(draft, onProgress = { progress ->
-                    _uiState.update { it.copy(uploadProgress = progress) }
-                })
-            } else {
-                postingService.createPost(draft)
+                val draftPosts = nonTrailingPosts.map { post ->
+                    val resolvedExternal = post.linkUrl?.let { url ->
+                        linkResolver.resolve(url).getOrNull() as? ResolvedLink.External
+                    }
+                    val postImages = post.images.map { img ->
+                        PostImage(
+                            uri = Uri.parse(img.uri),
+                            altText = img.altText,
+                            aspectRatio = if (img.width > 0 && img.height > 0) {
+                                blue.catbird.domain.model.AspectRatio(img.width, img.height)
+                            } else null,
+                        )
+                    }
+                    val postVideo = (post.video as? ComposerVideoState.Done)?.let { vid ->
+                        PostVideo(
+                            uri = Uri.parse(vid.uri),
+                            durationMs = 0L,
+                            width = vid.width,
+                            height = vid.height,
+                            altText = vid.altText,
+                            captions = vid.captions,
+                        )
+                    }
+
+                    DraftPost(
+                        text = post.text.trim(),
+                        images = postImages,
+                        video = postVideo,
+                        gif = post.gif,
+                        externalLink = resolvedExternal,
+                        labels = post.labels,
+                        languages = _uiState.value.threadState.languages,
+                    )
+                }
+
+                val request = ThreadPublishRequest(
+                    posts = draftPosts,
+                    replyTo = replyRef,
+                    threadgate = _uiState.value.threadState.threadgate,
+                    quotesDisabled = _uiState.value.threadState.quotesDisabled,
+                    languages = _uiState.value.threadState.languages,
+                    onStage = { stage ->
+                        _uiState.update { it.copy(publishStage = stage) }
+                    },
+                )
+
+                val result = postingService.publishThread(request)
+                if (result.isSuccess) {
+                    val rootUri = result.getOrThrow().first()
+                    settingsRepository.savePostLanguageToHistory()
+
+                    // Cleanup draft if it was loaded
+                    _uiState.value.threadState.draftId?.let { id ->
+                        draftRepository.delete(id, emptySet())
+                    }
+
+                    savedStateHandle.remove<String>("composerState")
+                    _uiState.update { it.copy(isPosting = false, postedUri = rootUri) }
+                    _events.emit(ComposerEvent.PostSuccess(rootUri))
+                } else {
+                    val err = result.exceptionOrNull()?.message ?: "Post failed to upload. Please check your Internet connection and try again."
+                    _uiState.update { it.copy(isPosting = false, error = err) }
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Publish thread failed")
+                _uiState.update {
+                    it.copy(
+                        isPosting = false,
+                        error = e.message ?: "Post failed to upload. Please check your Internet connection and try again.",
+                    )
+                }
             }
-            result
-                .onSuccess { uri ->
-                    _uiState.update {
-                        it.copy(
-                            isPosting = false,
-                            uploadProgress = null,
-                            postedUri = uri,
-                        )
-                    }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isPosting = false,
-                            uploadProgress = null,
-                            error = e.message ?: "Failed to post",
-                        )
-                    }
-                }
         }
     }
-}
 
-private fun String.graphemeLength(): Int {
-    // Bluesky counts grapheme clusters; for a close approximation use code point count
-    return codePointCount(0, length)
-}
-
-internal data class MentionToken(
-    val query: String,
-    val startIndex: Int,
-    val endIndex: Int
-)
-
-internal fun detectMentionToken(text: String, cursor: Int): MentionToken? {
-    if (cursor < 0 || cursor > text.length) return null
-    val atIndex = text.lastIndexOf('@', startIndex = cursor - 1)
-    if (atIndex == -1) return null
-
-    val isValidStart = atIndex == 0 || text[atIndex - 1].isWhitespace()
-    if (!isValidStart) return null
-
-    val query = text.substring(atIndex + 1, cursor)
-    val isValidChar: (Char) -> Boolean = { char ->
-        char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '.' || char == '-'
-    }
-    if (!query.all(isValidChar)) return null
-
-    return MentionToken(query, atIndex, cursor)
 }
