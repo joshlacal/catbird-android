@@ -8,8 +8,10 @@ import blue.catbird.data.local.entities.toEntity
 import blue.catbird.domain.model.*
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.*
+import blue.catbird.petrel.generated.getTimeline
 import blue.catbird.petrel.network.ATProtoResponse
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +34,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
 class FeedRepositoryTest {
+
+  @Before
+  fun setUp() {
+    mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetTimelineKt")
+  }
 
   // ── Domain model construction ──────────────────────────────────────
 
