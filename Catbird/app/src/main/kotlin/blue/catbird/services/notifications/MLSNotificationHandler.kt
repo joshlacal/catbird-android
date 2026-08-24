@@ -160,13 +160,16 @@ class MLSNotificationHandler : FirebaseMessagingService() {
 
         val body = "Open Catbird to read the latest message."
 
-        val notificationId = data["message_id"]?.hashCode() ?: conversationId.hashCode()
+        val messageId = data["message_id"]
+        val notificationId = messageId?.hashCode() ?: conversationId.hashCode()
         NotificationHelper.showMessageNotification(
             context = applicationContext,
             notificationId = notificationId,
             title = title,
             body = body,
-            conversationId = conversationId
+            conversationId = conversationId,
+            isBsky = false,
+            messageId = messageId
         )
     }
 

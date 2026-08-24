@@ -27,6 +27,20 @@ object DeepLinkHandler {
     fun parse(intent: Intent?): DeepLinkResult {
         if (intent == null) return DeepLinkResult()
 
+        // Notification / Direct conversation routing via Intent extras
+        val conversationId = intent.getStringExtra("conversationId")
+            ?: intent.getStringExtra("convo_id")
+        if (!conversationId.isNullOrBlank()) {
+            val isBsky = intent.getBooleanExtra("is_bsky", false) ||
+                intent.getBooleanExtra("isBsky", false)
+            val route = if (isBsky) {
+                Routes.bskyConversation(conversationId)
+            } else {
+                Routes.conversationDetail(conversationId)
+            }
+            return DeepLinkResult(route = route)
+        }
+
         // Share intents
         if (intent.action == Intent.ACTION_SEND) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
