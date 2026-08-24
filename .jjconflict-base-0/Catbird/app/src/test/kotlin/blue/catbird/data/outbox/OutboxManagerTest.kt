@@ -16,16 +16,17 @@ import blue.catbird.network.NetworkMonitor
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.posting.PostingService
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
@@ -45,7 +46,7 @@ import java.io.IOException
 class OutboxManagerTest {
 
     private val testDispatcher = StandardTestDispatcher()
-    private val testScope = TestScope(testDispatcher)
+    private lateinit var appScope: CoroutineScope
 
     private lateinit var db: AppDatabase
     private lateinit var outboxDao: OutboxDao
@@ -81,7 +82,8 @@ class OutboxManagerTest {
         db = AppDatabase.buildInMemoryDatabase(context)
         outboxDao = db.outboxDao()
 
-        fakeNetworkMonitor = FakeNetworkMonitor(initialOnline = true)
+        appScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        fakeNetworkMonitor = FakeNetworkMonitor(initialOnline = false)
 
         sessionManager = mockk()
         every { sessionManager.getSession() } returns SessionData(
@@ -106,19 +108,18 @@ class OutboxManagerTest {
             mlsMessageProcessor = { mlsMessageProcessor },
             json = json,
             ioDispatcher = testDispatcher,
-            applicationScope = testScope
+            applicationScope = appScope
         )
     }
 
     @After
     fun tearDown() {
+        appScope.cancel()
         db.close()
     }
 
     @Test
-    fun testEnqueuePostStoresInDao() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(false)
-
+    fun testEnqueuePostStoresInDao() = runTest(testDispatcher) {
         val draft = DraftPost(text = "Hello offline world!")
         val actionId = outboxManager.enqueuePost(draft, "did:plc:alice")
         advanceUntilIdle()
@@ -132,9 +133,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testEnqueueLikeStoresInDao() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(false)
-
+    fun testEnqueueLikeStoresInDao() = runTest(testDispatcher) {
         val actionId = outboxManager.enqueueLike("at://did:plc:target/post/1", "cid1", "did:plc:alice")
         advanceUntilIdle()
 
@@ -145,9 +144,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testEnqueueRepostStoresInDao() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(false)
-
+    fun testEnqueueRepostStoresInDao() = runTest(testDispatcher) {
         val actionId = outboxManager.enqueueRepost("at://did:plc:target/post/2", "cid2", "did:plc:alice")
         advanceUntilIdle()
 
@@ -158,9 +155,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testEnqueueUnlikeStoresInDao() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(false)
-
+    fun testEnqueueUnlikeStoresInDao() = runTest(testDispatcher) {
         val actionId = outboxManager.enqueueUnlike("at://did:plc:alice/like/1", "did:plc:alice")
         advanceUntilIdle()
 
@@ -171,9 +166,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testEnqueueMessageStoresInDao() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(false)
-
+    fun testEnqueueMessageStoresInDao() = runTest(testDispatcher) {
         val actionId = outboxManager.enqueueMessage("conv_123", "Hello in chat", null, "did:plc:alice")
         advanceUntilIdle()
 
@@ -184,9 +177,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testDrainQueueExecutesInFifoOrder() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(true)
-
+    fun testDrainQueueExecutesInFifoOrder() = runTest(testDispatcher) {
         val executionOrder = mutableListOf<String>()
 
         coEvery { postInteractionService.like(any(), any()) } answers {
@@ -195,7 +186,6 @@ class OutboxManagerTest {
             Result.success("at://like/new")
         }
 
-        // Insert two actions in specific timestamp order
         val action1 = OutboxEntity(
             id = "a1",
             ownerDid = "did:plc:alice",
@@ -219,6 +209,7 @@ class OutboxManagerTest {
         outboxDao.insertAction(action2)
         outboxDao.insertAction(action1)
 
+        fakeNetworkMonitor.setOnline(true)
         val result = outboxManager.drainQueue("did:plc:alice")
         advanceUntilIdle()
 
@@ -229,9 +220,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testTransientFailureTriggersExponentialBackoff() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(true)
-
+    fun testTransientFailureTriggersExponentialBackoff() = runTest(testDispatcher) {
         coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
             IOException("ConnectException: failed to connect")
         )
@@ -249,6 +238,7 @@ class OutboxManagerTest {
         )
         outboxDao.insertAction(action)
 
+        fakeNetworkMonitor.setOnline(true)
         val result = outboxManager.drainQueue("did:plc:alice")
         advanceUntilIdle()
 
@@ -264,9 +254,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testTerminalFailureAfterMaxRetries() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(true)
-
+    fun testTerminalFailureAfterMaxRetries() = runTest(testDispatcher) {
         coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
             IOException("Network timeout")
         )
@@ -284,6 +272,7 @@ class OutboxManagerTest {
         )
         outboxDao.insertAction(action)
 
+        fakeNetworkMonitor.setOnline(true)
         val result = outboxManager.drainQueue("did:plc:alice")
         advanceUntilIdle()
 
@@ -294,9 +283,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testTerminalFailureOn400BadRequest() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(true)
-
+    fun testTerminalFailureOn400BadRequest() = runTest(testDispatcher) {
         coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
             Exception("HTTP 400 Bad Request: InvalidRequest - schema validation failed")
         )
@@ -314,6 +301,7 @@ class OutboxManagerTest {
         )
         outboxDao.insertAction(action)
 
+        fakeNetworkMonitor.setOnline(true)
         val result = outboxManager.drainQueue("did:plc:alice")
         advanceUntilIdle()
 
@@ -324,9 +312,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testIdempotencyDuplicateRecordTreatedAsSuccess() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(true)
-
+    fun testIdempotencyDuplicateRecordTreatedAsSuccess() = runTest(testDispatcher) {
         coEvery { postInteractionService.like(any(), any()) } returns Result.failure(
             Exception("DuplicateRecord: Record already exists on server")
         )
@@ -343,6 +329,7 @@ class OutboxManagerTest {
         )
         outboxDao.insertAction(action)
 
+        fakeNetworkMonitor.setOnline(true)
         val result = outboxManager.drainQueue("did:plc:alice")
         advanceUntilIdle()
 
@@ -351,9 +338,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testIdempotencyNotFoundOnUnlikeTreatedAsSuccess() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(true)
-
+    fun testIdempotencyNotFoundOnUnlikeTreatedAsSuccess() = runTest(testDispatcher) {
         coEvery { postInteractionService.unlike(any()) } returns Result.failure(
             Exception("RecordNotFound: 404 Record does not exist")
         )
@@ -370,6 +355,7 @@ class OutboxManagerTest {
         )
         outboxDao.insertAction(action)
 
+        fakeNetworkMonitor.setOnline(true)
         val result = outboxManager.drainQueue("did:plc:alice")
         advanceUntilIdle()
 
@@ -378,9 +364,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testManualRetryAction() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(false)
-
+    fun testManualRetryAction() = runTest(testDispatcher) {
         val action = OutboxEntity(
             id = "retry_me",
             ownerDid = "did:plc:alice",
@@ -404,7 +388,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testRemoveAction() = testScope.runTest {
+    fun testRemoveAction() = runTest(testDispatcher) {
         val action = OutboxEntity(
             id = "delete_me",
             ownerDid = "did:plc:alice",
@@ -422,9 +406,7 @@ class OutboxManagerTest {
     }
 
     @Test
-    fun testObservePendingCountFlow() = testScope.runTest {
-        fakeNetworkMonitor.setOnline(false)
-
+    fun testObservePendingCountFlow() = runTest(testDispatcher) {
         val countFlow = outboxManager.observePendingCount("did:plc:alice")
         assertEquals(0, countFlow.first())
 
