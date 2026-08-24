@@ -1,3 +1,5 @@
+package blue.catbird
+
 import android.app.Application
 import android.os.Build
 import android.os.StrictMode
