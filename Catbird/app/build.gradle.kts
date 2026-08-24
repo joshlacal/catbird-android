@@ -24,6 +24,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 fun buildConfigString(value: String): String =
@@ -178,8 +179,8 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
             all {
-                it.jvmArgs("-Xmx4096m", "-XX:+UseG1GC")
-                it.setForkEvery(25L)
+                it.jvmArgs("-Xmx3072m", "-XX:+UseG1GC")
+                it.maxParallelForks = 1
             }
         }
     }
@@ -206,6 +207,12 @@ android {
     sourceSets["main"].kotlin.srcDirs(
         "build/generated/source/brand/main/kotlin"
     )
+}
+
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    baselineProfileOutputDir = "src/main/baselineProfiles"
 }
 
 // Catbird design-system tokens.
@@ -431,6 +438,10 @@ dependencies {
 
     // Google Fonts
     implementation("androidx.compose.ui:ui-text-google-fonts")
+
+    // ProfileInstaller for ART Ahead-Of-Time profile installation
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     // Testing
     testImplementation(libs.mockk)

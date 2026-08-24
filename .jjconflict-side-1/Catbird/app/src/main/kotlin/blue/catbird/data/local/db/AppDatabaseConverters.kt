@@ -49,6 +49,30 @@ object AppDatabaseConverters {
         return date?.time
     }
 
+    @TypeConverter
+    @JvmStatic
+    fun fromOutboxActionType(value: blue.catbird.data.local.entities.OutboxActionType?): String? {
+        return value?.name
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun toOutboxActionType(value: String?): blue.catbird.data.local.entities.OutboxActionType? {
+        return value?.let { runCatching { blue.catbird.data.local.entities.OutboxActionType.valueOf(it) }.getOrNull() }
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun fromOutboxStatus(value: blue.catbird.data.local.entities.OutboxStatus?): String? {
+        return value?.name
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun toOutboxStatus(value: String?): blue.catbird.data.local.entities.OutboxStatus? {
+        return value?.let { runCatching { blue.catbird.data.local.entities.OutboxStatus.valueOf(it) }.getOrNull() }
+    }
+
     // ── FeedEmbed Serialization ──────────────────────────────────────────
 
     @JvmStatic

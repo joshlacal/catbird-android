@@ -7,8 +7,10 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import blue.catbird.data.local.dao.CachedPostDao
 import blue.catbird.data.local.dao.FeedCursorDao
+import blue.catbird.data.local.dao.OutboxDao
 import blue.catbird.data.local.entities.CachedPostEntity
 import blue.catbird.data.local.entities.FeedCursorEntity
+import blue.catbird.data.local.entities.OutboxEntity
 
 /**
  * Standard unencrypted SQLite Room database for performance-critical local caching,
@@ -21,6 +23,7 @@ import blue.catbird.data.local.entities.FeedCursorEntity
     entities = [
         CachedPostEntity::class,
         FeedCursorEntity::class,
+        OutboxEntity::class,
     ],
     version = 1,
     exportSchema = false
@@ -30,6 +33,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun cachedPostDao(): CachedPostDao
     abstract fun feedCursorDao(): FeedCursorDao
+    abstract fun outboxDao(): OutboxDao
 
     companion object {
         const val DATABASE_NAME = "catbird_app.db"

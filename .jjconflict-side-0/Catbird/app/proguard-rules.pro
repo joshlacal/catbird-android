@@ -180,3 +180,8 @@
 # JVM-only; safe to ignore on Android.
 -dontwarn java.lang.management.**
 -dontwarn io.ktor.util.debug.IntellijIdeaDebugDetector
+
+# AndroidX Baseline Profile & ProfileInstaller
+-keep class androidx.profileinstaller.** { *; }
+-keep class * extends androidx.profileinstaller.ProfileInstallReceiver
+-dontwarn androidx.profileinstaller.**
