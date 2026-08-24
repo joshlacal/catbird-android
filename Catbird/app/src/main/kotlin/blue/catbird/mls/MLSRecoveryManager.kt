@@ -444,6 +444,5 @@ class MLSRecoveryManager @Inject constructor(
 
     // Matches the canonical FFI representation (lowercase hex, no separators).
     // See MLSPlatformLayer.toFfiView for the inverse.
-    private fun ByteArray.toHex(): String =
-        joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = MLSBlobCrypto.bytesToHex(this)
 }

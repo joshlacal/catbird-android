@@ -77,11 +77,12 @@ object MLSBlobCrypto {
     private const val AES_KEY_SIZE = 32
     private const val GCM_IV_SIZE = 12
     private const val GCM_TAG_BITS = 128
+    private val SECURE_RANDOM = SecureRandom()
+    private val HEX_CHARS = "0123456789abcdef".toCharArray()
 
     fun encrypt(plaintext: ByteArray): Triple<ByteArray, ByteArray, ByteArray> {
-        val secureRandom = SecureRandom()
-        val key = ByteArray(AES_KEY_SIZE).also { secureRandom.nextBytes(it) }
-        val iv = ByteArray(GCM_IV_SIZE).also { secureRandom.nextBytes(it) }
+        val key = ByteArray(AES_KEY_SIZE).also { SECURE_RANDOM.nextBytes(it) }
+        val iv = ByteArray(GCM_IV_SIZE).also { SECURE_RANDOM.nextBytes(it) }
 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         val keySpec = SecretKeySpec(key, "AES")
@@ -122,14 +123,27 @@ object MLSBlobCrypto {
     }
 
     fun bytesToHex(bytes: ByteArray): String {
-        return bytes.joinToString("") { "%02x".format(it) }
+        val result = CharArray(bytes.size * 2)
+        for (i in bytes.indices) {
+            val v = bytes[i].toInt() and 0xFF
+            result[i * 2] = HEX_CHARS[v ushr 4]
+            result[i * 2 + 1] = HEX_CHARS[v and 0x0F]
+        }
+        return String(result)
     }
 
     fun hexToBytes(hex: String): ByteArray {
-        val len = hex.length
+        val cleaned = hex.trim()
+        val len = cleaned.length
+        require(len % 2 == 0) { "Hex string must have even length: $len" }
         val data = ByteArray(len / 2)
-        for (i in 0 until len step 2) {
-            data[i / 2] = ((Character.digit(hex[i], 16) shl 4) + Character.digit(hex[i + 1], 16)).toByte()
+        var i = 0
+        while (i < len) {
+            val high = Character.digit(cleaned[i], 16)
+            val low = Character.digit(cleaned[i + 1], 16)
+            require(high != -1 && low != -1) { "Invalid hex character in: $cleaned" }
+            data[i / 2] = ((high shl 4) or low).toByte()
+            i += 2
         }
         return data
     }

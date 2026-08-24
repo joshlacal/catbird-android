@@ -37,6 +37,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -243,9 +247,20 @@ private fun ConversationRow(
     val hasUnread = conversation.unreadCount > 0
     val isMuted = conversation.isMuted
 
+    val unreadText = if (hasUnread && !isMuted) "${conversation.unreadCount} unread, " else ""
+    val mutedText = if (isMuted) "Muted, " else ""
+    val encryptedText = if (conversation is UnifiedConversation.Mls) "Encrypted, " else ""
+    val lastMsg = conversation.lastMessagePreview?.let { "Last message: $it" } ?: ""
+    val timeText = conversation.lastActivityAt.takeIf { it > 0 }?.let { ", ${formatTimestamp(it)}" } ?: ""
+    val rowDescription = "${conversation.title}, $encryptedText$mutedText$unreadText$lastMsg$timeText"
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = rowDescription
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

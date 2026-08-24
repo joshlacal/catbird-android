@@ -38,6 +38,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -326,19 +331,26 @@ fun PostComposerScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .clickable { viewModel.removeVideo() },
+                            .minimumInteractiveComponentSize()
+                            .semantics { role = Role.Button }
+                            .clickable { viewModel.removeVideo() }
+                            .padding(8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Remove video",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove video",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
 
                     // Duration badge (top-left)
@@ -375,19 +387,29 @@ fun PostComposerScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(badgeBgColor)
+                            .minimumInteractiveComponentSize()
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = if (video.altText.isNotEmpty()) "Edit video alt text: ${video.altText}" else "Add video alt text"
+                            }
                             .clickable { editingVideoAlt = true }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .padding(8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "ALT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = badgeTextColor,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(badgeBgColor)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "ALT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeTextColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     // Upload progress overlay
@@ -434,7 +456,7 @@ fun PostComposerScreen(
                         ) {
                             AsyncImage(
                                 model = image.previewUri ?: image.bytes,
-                                contentDescription = "Image preview",
+                                contentDescription = image.altText.ifBlank { "Image preview" },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp)),
@@ -445,19 +467,26 @@ fun PostComposerScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.6f))
-                                    .clickable { viewModel.removeImage(image.id) },
+                                    .minimumInteractiveComponentSize()
+                                    .semantics { role = Role.Button }
+                                    .clickable { viewModel.removeImage(image.id) }
+                                    .padding(4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Remove image",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(12.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.6f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove image",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
 
                             // ALT badge (bottom-left; filled style when altText.isNotEmpty())
@@ -475,22 +504,32 @@ fun PostComposerScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
-                                    .padding(4.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(badgeBgColor)
+                                    .minimumInteractiveComponentSize()
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = if (image.altText.isNotEmpty()) "Edit image alt text: ${image.altText}" else "Add image alt text"
+                                    }
                                     .clickable {
                                         editingImageId = image.id
                                         editingAltText = image.altText
                                     }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    .padding(4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "ALT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = badgeTextColor,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(badgeBgColor)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "ALT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeTextColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -544,13 +583,16 @@ fun PostComposerScreen(
                     }
 
                     // Globe (Language) button
+                    val defaultLang = listOf(java.util.Locale.getDefault().language)
+                    val langDesc = if (uiState.languages != defaultLang) {
+                        "Language: active (${uiState.languages.joinToString()})"
+                    } else "Language"
                     IconButton(onClick = { showLanguageSheet = true }) {
                         Box {
                             Icon(
                                 imageVector = Icons.Default.Language,
-                                contentDescription = "Language"
+                                contentDescription = langDesc
                             )
-                            val defaultLang = listOf(java.util.Locale.getDefault().language)
                             if (uiState.languages != defaultLang) {
                                 Box(
                                     modifier = Modifier
@@ -563,11 +605,14 @@ fun PostComposerScreen(
                     }
 
                     // Shield/Warning (SelfLabel) button
+                    val labelDesc = if (uiState.labels.isNotEmpty()) {
+                        "Content Warning: active (${uiState.labels.joinToString()})"
+                    } else "Content Warning"
                     IconButton(onClick = { showSelfLabelSheet = true }) {
                         Box {
                             Icon(
                                 imageVector = Icons.Default.Warning,
-                                contentDescription = "Content Warning"
+                                contentDescription = labelDesc
                             )
                             if (uiState.labels.isNotEmpty()) {
                                 Box(
@@ -581,11 +626,14 @@ fun PostComposerScreen(
                     }
 
                     // Lock (Threadgate) button
+                    val gateDesc = if (uiState.threadgate != null) {
+                        "Reply Restriction: active"
+                    } else "Reply Restriction"
                     IconButton(onClick = { showThreadgateSheet = true }) {
                         Box {
                             Icon(
                                 imageVector = Icons.Default.Lock,
-                                contentDescription = "Reply Restriction"
+                                contentDescription = gateDesc
                             )
                             if (uiState.threadgate != null) {
                                 Box(

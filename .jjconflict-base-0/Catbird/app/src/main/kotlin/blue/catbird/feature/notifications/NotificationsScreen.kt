@@ -38,6 +38,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -219,16 +223,26 @@ private fun NotificationRow(
     onClick: () -> Unit,
     onAuthorClick: (String) -> Unit,
 ) {
+    val relativeTime = remember(group.indexedAt) {
+        formatRelativeTime(group.indexedAt)
+    }
+    val unreadPrefix = if (!group.isRead) "Unread: " else ""
+    val preview = group.subjectText?.let { ": $it" } ?: ""
+    val rowDescription = "$unreadPrefix${buildAuthorText(group)} ${reasonText(group.reason)}, $relativeTime$preview"
+
     val unreadBg = if (!group.isRead) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f)
     } else {
         MaterialTheme.colorScheme.surface
     }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(unreadBg)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = rowDescription
+            }
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {

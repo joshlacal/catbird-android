@@ -82,9 +82,15 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideFeedRepository(
-        atProtoClient: blue.catbird.petrel.client.ATProtoClient
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
+        cachedPostDao: blue.catbird.data.local.dao.CachedPostDao,
+        feedCursorDao: blue.catbird.data.local.dao.FeedCursorDao,
     ): blue.catbird.data.repository.FeedRepository {
-        return blue.catbird.data.repository.FeedRepositoryImpl(atProtoClient)
+        return blue.catbird.data.repository.FeedRepositoryImpl(
+            atProtoClient = atProtoClient,
+            cachedPostDao = cachedPostDao,
+            feedCursorDao = feedCursorDao,
+        )
     }
 
     @Provides

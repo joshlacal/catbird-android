@@ -42,6 +42,11 @@ import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -531,12 +536,28 @@ private fun StatItem(
     label: String,
     onClick: (() -> Unit)? = null,
 ) {
+    val countFormatted = formatCount(count)
+    val description = "$countFormatted $label"
     Row(
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        modifier = if (onClick != null) {
+            Modifier
+                .minimumInteractiveComponentSize()
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = description
+                }
+                .clickable(onClick = onClick)
+                .padding(vertical = 4.dp, horizontal = 2.dp)
+        } else {
+            Modifier.semantics(mergeDescendants = true) {
+                contentDescription = description
+            }
+        },
     ) {
         Text(
-            formatCount(count),
+            countFormatted,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             ),
