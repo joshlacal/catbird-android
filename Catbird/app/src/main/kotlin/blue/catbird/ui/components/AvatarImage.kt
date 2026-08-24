@@ -22,7 +22,7 @@ import coil.compose.AsyncImage
 @Composable
 fun AvatarImage(
     avatarUrl: String?,
-    displayName: String?,
+    displayName: String? = null,
     modifier: Modifier = Modifier,
     size: Dp = 42.dp,
     contentDescription: String? = null,

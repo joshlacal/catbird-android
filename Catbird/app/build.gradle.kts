@@ -374,6 +374,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.process)
 
     // Navigation
     implementation(libs.androidx.navigation.compose)
@@ -425,6 +426,28 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+
+    // Approved parity dependencies (Wave 1+)
+    // Lightbox zoom (me.saket.telephoto)
+    implementation(libs.telephoto.zoomable)
+    implementation(libs.telephoto.subsampling)
+    // Image crop
+    implementation(libs.ucrop)
+    // QR encode (starter packs, invite)
+    implementation(libs.zxing.core)
+    // Drag reorder (saved feeds, lists)
+    implementation(libs.reorderable)
+    // ML Kit translate + barcode (post translate, invite scanner)
+    implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.barcode)
+    implementation(libs.mlkit.language.id)
+    // CameraX (invite QR scanner)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+    // hCaptcha (signup) — JitPack submodule notation (not valid in version catalog)
+    implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.0.1")
 
     // Security
     implementation(libs.androidx.security.crypto)

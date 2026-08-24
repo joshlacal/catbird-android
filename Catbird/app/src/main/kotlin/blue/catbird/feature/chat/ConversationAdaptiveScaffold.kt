@@ -43,6 +43,8 @@ fun ConversationAdaptiveScaffold(
     onConversationClick: (String) -> Unit,
     onNewConversation: () -> Unit,
     onBlueskyConversationClick: (String) -> Unit = {},
+    onRequestsClick: () -> Unit = {},
+    onNavigateToProfile: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val adaptiveInfo = currentWindowAdaptiveInfo()
@@ -53,6 +55,8 @@ fun ConversationAdaptiveScaffold(
             onConversationClick = onConversationClick,
             onNewConversation = onNewConversation,
             onBlueskyConversationClick = onBlueskyConversationClick,
+            onRequestsClick = onRequestsClick,
+            onNavigateToProfile = onNavigateToProfile,
         )
     } else {
         var selectedMlsId by remember { mutableStateOf<String?>(null) }
@@ -76,6 +80,8 @@ fun ConversationAdaptiveScaffold(
                         selectedMlsId = null
                         onBlueskyConversationClick(id)
                     },
+                    onRequestsClick = onRequestsClick,
+                    onNavigateToProfile = onNavigateToProfile,
                 )
             }
 

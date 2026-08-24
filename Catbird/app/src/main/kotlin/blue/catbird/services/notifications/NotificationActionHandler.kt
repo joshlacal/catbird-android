@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.mls.MLSMessageProcessor
@@ -26,8 +27,12 @@ class NotificationActionHandler @Inject constructor(
     private val databaseProvider: DatabaseProvider,
     private val mlsMessageProcessor: MLSMessageProcessor,
     private val blueskyConversationRepository: BlueskyConversationRepository,
+    private val currentConvoTracker: CurrentConvoTracker,
 ) {
     var coroutineDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    fun isCurrentConvo(convoId: String): Boolean =
+        currentConvoTracker.current.value == convoId
 
     fun handleAction(
         context: Context,

@@ -6,6 +6,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Theme mode for the app.
@@ -62,6 +64,44 @@ enum class ContentLabelPref(val label: String) {
   }
 }
 
+/**
+ * External embed player display consent preference.
+ */
+enum class ExternalEmbedPref {
+  SHOW,
+  HIDE,
+  UNSET;
+}
+
+enum class DarkThemeStyle {
+  DIM, DARK;
+  companion object {
+    fun fromOrdinal(ordinal: Int): DarkThemeStyle = entries.getOrElse(ordinal) { DIM }
+  }
+}
+
+enum class AppFontFamily {
+  SYSTEM, THEME;
+  companion object {
+    fun fromOrdinal(ordinal: Int): AppFontFamily = entries.getOrElse(ordinal) { SYSTEM }
+  }
+}
+
+sealed class AccentChoice {
+  data object Dynamic : AccentChoice()
+  data class Brand(val tokenKey: String) : AccentChoice()
+
+  companion object {
+    fun fromString(str: String?): AccentChoice =
+      if (str == null || str == "dynamic") Dynamic else Brand(str)
+    fun toString(choice: AccentChoice): String =
+      when (choice) {
+        is Dynamic -> "dynamic"
+        is Brand -> choice.tokenKey
+      }
+  }
+}
+
 data class MLSPushTokenTerminalFailureNotice(
   val responseCode: Int?,
   val reason: String,
@@ -92,6 +132,38 @@ class SettingsRepository(context: Context) {
 
   fun observeTheme(): Flow<ThemeMode> = observeKey(KEY_THEME) { themeMode }
   fun observeTextSize(): Flow<TextSize> = observeKey(KEY_TEXT_SIZE) { textSize }
+
+  var darkThemeStyle: DarkThemeStyle
+    get() = DarkThemeStyle.fromOrdinal(prefs.getInt(KEY_DARK_THEME_STYLE, DarkThemeStyle.DIM.ordinal))
+    set(value) = prefs.edit().putInt(KEY_DARK_THEME_STYLE, value.ordinal).apply()
+
+  fun observeDarkThemeStyle(): Flow<DarkThemeStyle> = observeKey(KEY_DARK_THEME_STYLE) { darkThemeStyle }
+
+  var fontFamily: AppFontFamily
+    get() = AppFontFamily.fromOrdinal(prefs.getInt(KEY_FONT_FAMILY, AppFontFamily.SYSTEM.ordinal))
+    set(value) = prefs.edit().putInt(KEY_FONT_FAMILY, value.ordinal).apply()
+
+  fun observeFontFamily(): Flow<AppFontFamily> = observeKey(KEY_FONT_FAMILY) { fontFamily }
+
+  var accentColor: AccentChoice
+    get() = AccentChoice.fromString(prefs.getString(KEY_ACCENT_COLOR, "dynamic"))
+    set(value) = prefs.edit().putString(KEY_ACCENT_COLOR, AccentChoice.toString(value)).apply()
+
+  fun observeAccentColor(): Flow<AccentChoice> = observeKey(KEY_ACCENT_COLOR) { accentColor }
+
+  // -- Accessibility ---------------------------------------------------------
+
+  var requireAltText: Boolean
+    get() = prefs.getBoolean(KEY_REQUIRE_ALT_TEXT, false)
+    set(value) = prefs.edit().putBoolean(KEY_REQUIRE_ALT_TEXT, value).apply()
+
+  fun observeRequireAltText(): Flow<Boolean> = observeKey(KEY_REQUIRE_ALT_TEXT) { requireAltText }
+
+  var hapticsDisabled: Boolean
+    get() = prefs.getBoolean(KEY_HAPTICS_DISABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_HAPTICS_DISABLED, value).apply()
+
+  fun observeHapticsDisabled(): Flow<Boolean> = observeKey(KEY_HAPTICS_DISABLED) { hapticsDisabled }
 
   // -- Content preferences --------------------------------------------------
 
@@ -223,6 +295,230 @@ class SettingsRepository(context: Context) {
     get() = prefs.getBoolean(KEY_HIDE_READ_RECEIPTS, false)
     set(value) = prefs.edit().putBoolean(KEY_HIDE_READ_RECEIPTS, value).apply()
 
+
+  // -- Media & External embeds -----------------------------------------------
+
+  var autoplayDisabled: Boolean
+    get() = prefs.getBoolean(KEY_AUTOPLAY_DISABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_AUTOPLAY_DISABLED, value).apply()
+
+  fun observeAutoplayDisabled(): Flow<Boolean> =
+    observeKey(KEY_AUTOPLAY_DISABLED) { autoplayDisabled }
+
+  var largeAltBadgeEnabled: Boolean
+    get() = prefs.getBoolean(KEY_LARGE_ALT_BADGE, false)
+    set(value) = prefs.edit().putBoolean(KEY_LARGE_ALT_BADGE, value).apply()
+
+  fun observeLargeAltBadgeEnabled(): Flow<Boolean> =
+    observeKey(KEY_LARGE_ALT_BADGE) { largeAltBadgeEnabled }
+
+  fun getExternalEmbedPref(source: String): ExternalEmbedPref =
+    when (prefs.getString("$KEY_EXTERNAL_EMBED_PREFIX$source", null)) {
+      "show" -> ExternalEmbedPref.SHOW
+      "hide" -> ExternalEmbedPref.HIDE
+      else -> ExternalEmbedPref.UNSET
+    }
+
+  fun setExternalEmbedPref(source: String, pref: ExternalEmbedPref) {
+    prefs.edit().apply {
+      when (pref) {
+        ExternalEmbedPref.SHOW -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "show")
+        ExternalEmbedPref.HIDE -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "hide")
+        ExternalEmbedPref.UNSET -> remove("$KEY_EXTERNAL_EMBED_PREFIX$source")
+      }
+    }.apply()
+  }
+
+  fun observeExternalEmbedPref(source: String): Flow<ExternalEmbedPref> =
+    observeKey("$KEY_EXTERNAL_EMBED_PREFIX$source") { getExternalEmbedPref(source) }
+
+  fun setAllExternalEmbedPrefs(sources: List<String>, pref: ExternalEmbedPref) {
+    prefs.edit().apply {
+      for (source in sources) {
+        when (pref) {
+          ExternalEmbedPref.SHOW -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "show")
+          ExternalEmbedPref.HIDE -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "hide")
+          ExternalEmbedPref.UNSET -> remove("$KEY_EXTERNAL_EMBED_PREFIX$source")
+        }
+      }
+    }.apply()
+  }
+
+  fun embedSourceAllowed(source: EmbedSource): Boolean {
+    val pref = getExternalEmbedPref(source.name.lowercase())
+    return when (pref) {
+      ExternalEmbedPref.SHOW -> true
+      ExternalEmbedPref.HIDE -> false
+      ExternalEmbedPref.UNSET -> EmbedSource.EXEMPT_SOURCES.contains(source)
+    }
+  }
+
+  fun setEmbedSourceAllowed(source: EmbedSource, allowed: Boolean) {
+    setExternalEmbedPref(source.name.lowercase(), if (allowed) ExternalEmbedPref.SHOW else ExternalEmbedPref.HIDE)
+  }
+
+  fun observeEmbedConsent(): Flow<Map<EmbedSource, Boolean>> = callbackFlow {
+    fun compute(): Map<EmbedSource, Boolean> = EmbedSource.entries.associateWith { embedSourceAllowed(it) }
+    trySend(compute())
+    val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+      if (key != null && key.startsWith(KEY_EXTERNAL_EMBED_PREFIX)) {
+        trySend(compute())
+      }
+    }
+    prefs.registerOnSharedPreferenceChangeListener(listener)
+    awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+  }.distinctUntilChanged()
+
+  var useInAppBrowser: Boolean
+    get() = prefs.getBoolean(KEY_USE_IN_APP_BROWSER, true)
+    set(value) = prefs.edit().putBoolean(KEY_USE_IN_APP_BROWSER, value).apply()
+
+  fun observeUseInAppBrowser(): Flow<Boolean> =
+    observeKey(KEY_USE_IN_APP_BROWSER) { useInAppBrowser }
+
+  var inAppBrowserConsentAsked: Boolean
+    get() = prefs.getBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, false)
+    set(value) = prefs.edit().putBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, value).apply()
+
+  fun observeInAppBrowserConsentAsked(): Flow<Boolean> =
+    observeKey(KEY_IN_APP_BROWSER_CONSENT_ASKED) { inAppBrowserConsentAsked }
+
+  var onboardingCompleted: Boolean
+    get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+    set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+
+  fun observeOnboardingCompleted(): Flow<Boolean> =
+    observeKey(KEY_ONBOARDING_COMPLETED) { onboardingCompleted }
+
+  var progressGuideDismissed: Boolean
+    get() = prefs.getBoolean(KEY_PROGRESS_GUIDE_DISMISSED, false)
+    set(value) = prefs.edit().putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value).apply()
+
+  fun observeProgressGuideDismissed(): Flow<Boolean> =
+    observeKey(KEY_PROGRESS_GUIDE_DISMISSED) { progressGuideDismissed }
+
+  var progressGuideFollowCount: Int
+    get() = prefs.getInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, 0)
+    set(value) = prefs.edit().putInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, value).apply()
+
+  fun observeProgressGuideFollowCount(): Flow<Int> =
+    observeKey(KEY_PROGRESS_GUIDE_FOLLOW_COUNT) { progressGuideFollowCount }
+
+  var completedNuxs: Set<String>
+    get() = prefs.getStringSet(KEY_COMPLETED_NUXS, emptySet()) ?: emptySet()
+    set(value) = prefs.edit().putStringSet(KEY_COMPLETED_NUXS, value).apply()
+
+  fun observeCompletedNuxs(): Flow<Set<String>> =
+    observeKey(KEY_COMPLETED_NUXS) { completedNuxs }
+
+  var nuxSnoozeUntil: Long
+    get() = prefs.getLong(KEY_NUX_SNOOZE_UNTIL, 0L)
+    set(value) = prefs.edit().putLong(KEY_NUX_SNOOZE_UNTIL, value).apply()
+
+  fun observeNuxSnoozeUntil(): Flow<Long> =
+    observeKey(KEY_NUX_SNOOZE_UNTIL) { nuxSnoozeUntil }
+
+  var trendingVideosDisabled: Boolean
+    get() = prefs.getBoolean(KEY_TRENDING_VIDEOS_DISABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_TRENDING_VIDEOS_DISABLED, value).apply()
+
+  fun observeTrendingVideosDisabled(): Flow<Boolean> =
+    observeKey(KEY_TRENDING_VIDEOS_DISABLED) { trendingVideosDisabled }
+
+  var appLanguage: String
+    get() = prefs.getString(KEY_APP_LANGUAGE, "") ?: ""
+    set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+  fun observeAppLanguage(): Flow<String> =
+    observeKey(KEY_APP_LANGUAGE) { appLanguage }
+
+  var primaryLanguage: String
+    get() = prefs.getString(KEY_PRIMARY_LANGUAGE, java.util.Locale.getDefault().language.ifBlank { "en" })
+      ?: java.util.Locale.getDefault().language.ifBlank { "en" }
+    set(value) = prefs.edit().putString(KEY_PRIMARY_LANGUAGE, value).apply()
+
+  fun observePrimaryLanguage(): Flow<String> =
+    observeKey(KEY_PRIMARY_LANGUAGE) { primaryLanguage }
+
+  var selectedAppIcon: String
+    get() = prefs.getString(KEY_SELECTED_APP_ICON, "default") ?: "default"
+    set(value) = prefs.edit().putString(KEY_SELECTED_APP_ICON, value).apply()
+
+  fun observeSelectedAppIcon(): Flow<String> =
+    observeKey(KEY_SELECTED_APP_ICON) { selectedAppIcon }
+
+  var betaFeaturesEnabled: Boolean
+    get() = prefs.getBoolean(KEY_BETA_FEATURES_ENABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_BETA_FEATURES_ENABLED, value).apply()
+
+  fun observeBetaFeaturesEnabled(): Flow<Boolean> =
+    observeKey(KEY_BETA_FEATURES_ENABLED) { betaFeaturesEnabled }
+  // -- Search & Languages ---------------------------------------------------
+
+  var contentLanguages: List<String>
+    get() = prefs.getStringSet(KEY_CONTENT_LANGUAGES, emptySet())?.toList() ?: emptyList()
+    set(value) = prefs.edit().putStringSet(KEY_CONTENT_LANGUAGES, value.toSet()).apply()
+
+  fun observeContentLanguages(): Flow<List<String>> =
+    observeKey(KEY_CONTENT_LANGUAGES) { contentLanguages }
+
+  var trendingTopicsDisabled: Boolean
+    get() = prefs.getBoolean(KEY_TRENDING_TOPICS_DISABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_TRENDING_TOPICS_DISABLED, value).apply()
+
+  fun observeTrendingTopicsDisabled(): Flow<Boolean> =
+    observeKey(KEY_TRENDING_TOPICS_DISABLED) { trendingTopicsDisabled }
+
+  // -- Composer Post Language ------------------------------------------------
+
+  var postLanguage: String
+    get() = prefs.getString(KEY_POST_LANGUAGE, null) ?: java.util.Locale.getDefault().language.ifBlank { "en" }
+    set(value) {
+      val capped = value.split(",").filter { it.isNotBlank() }.take(MAX_POST_LANGUAGES).joinToString(",")
+      prefs.edit().putString(KEY_POST_LANGUAGE, capped.ifBlank { "en" }).apply()
+    }
+
+  fun observePostLanguage(): Flow<String> =
+    observeKey(KEY_POST_LANGUAGE) { postLanguage }
+
+  var postLanguageHistory: List<String>
+    get() {
+      val raw = prefs.getString(KEY_POST_LANGUAGE_HISTORY, null)
+      if (raw != null) {
+        return try {
+          kotlinx.serialization.json.Json.decodeFromString<List<String>>(raw)
+        } catch (_: Exception) {
+          defaultPostLanguageHistory()
+        }
+      }
+      return defaultPostLanguageHistory()
+    }
+    set(value) {
+      val jsonString = kotlinx.serialization.json.Json.encodeToString(value.take(MAX_POST_LANGUAGE_HISTORY))
+      prefs.edit().putString(KEY_POST_LANGUAGE_HISTORY, jsonString).apply()
+    }
+
+  fun observePostLanguageHistory(): Flow<List<String>> =
+    observeKey(KEY_POST_LANGUAGE_HISTORY) { postLanguageHistory }
+
+  fun savePostLanguageToHistory() {
+    val current = postLanguage
+    val currentHistory = postLanguageHistory.toMutableList()
+    currentHistory.remove(current)
+    currentHistory.add(0, current)
+    postLanguageHistory = currentHistory.take(MAX_POST_LANGUAGE_HISTORY)
+  }
+
+  private fun defaultPostLanguageHistory(): List<String> {
+    val defaultLang = java.util.Locale.getDefault().language.ifBlank { "en" }
+    return (listOf(defaultLang) + listOf("en", "ja", "pt", "de")).distinct().take(MAX_POST_LANGUAGE_HISTORY)
+  }
+  var selectedFeedKey: String?
+    get() = prefs.getString(KEY_SELECTED_FEED, null)
+    set(value) = prefs.edit().putString(KEY_SELECTED_FEED, value).apply()
+
+  fun observeSelectedFeedKey(): Flow<String?> = observeKey(KEY_SELECTED_FEED) { selectedFeedKey }
+
   // -- Helpers --------------------------------------------------------------
 
   private fun <T> observeKey(key: String, reader: () -> T): Flow<T> = callbackFlow {
@@ -265,6 +561,33 @@ class SettingsRepository(context: Context) {
 
     private const val KEY_HIDE_READ_RECEIPTS = "hide_read_receipts"
 
+    private const val KEY_EXTERNAL_EMBED_PREFIX = "external_embed_"
+    private const val KEY_AUTOPLAY_DISABLED = "autoplay_disabled"
+    private const val KEY_LARGE_ALT_BADGE = "large_alt_badge"
+    private const val KEY_CONTENT_LANGUAGES = "content_languages"
+    private const val KEY_TRENDING_TOPICS_DISABLED = "trending_topics_disabled"
+    private const val KEY_POST_LANGUAGE = "post_language"
+    private const val KEY_POST_LANGUAGE_HISTORY = "post_language_history"
+    private const val KEY_DARK_THEME_STYLE = "dark_theme_style"
+    private const val KEY_FONT_FAMILY = "font_family"
+    private const val KEY_ACCENT_COLOR = "accent_color"
+    private const val KEY_REQUIRE_ALT_TEXT = "require_alt_text"
+    private const val KEY_HAPTICS_DISABLED = "haptics_disabled"
+    private const val KEY_USE_IN_APP_BROWSER = "use_in_app_browser"
+    private const val KEY_TRENDING_VIDEOS_DISABLED = "trending_videos_disabled"
+    private const val KEY_APP_LANGUAGE = "app_language"
+    private const val KEY_PRIMARY_LANGUAGE = "primary_language"
+    private const val KEY_SELECTED_APP_ICON = "selected_app_icon"
+    private const val KEY_BETA_FEATURES_ENABLED = "beta_features_enabled"
+    private const val KEY_SELECTED_FEED = "selected_feed_key"
+    private const val KEY_IN_APP_BROWSER_CONSENT_ASKED = "in_app_browser_consent_asked"
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    private const val KEY_PROGRESS_GUIDE_DISMISSED = "progress_guide_dismissed"
+    private const val KEY_PROGRESS_GUIDE_FOLLOW_COUNT = "progress_guide_follow_count"
+    private const val KEY_COMPLETED_NUXS = "completed_nuxs"
+    private const val KEY_NUX_SNOOZE_UNTIL = "nux_snooze_until"
+    const val MAX_POST_LANGUAGE_HISTORY = 6
+    const val MAX_POST_LANGUAGES = 3
     /** Content label categories available for filtering. */
     val CONTENT_LABEL_CATEGORIES = listOf(
       "nsfw" to "NSFW Content",

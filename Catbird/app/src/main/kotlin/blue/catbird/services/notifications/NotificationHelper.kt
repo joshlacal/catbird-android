@@ -37,6 +37,31 @@ object NotificationHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java)
 
+            // Group for Bluesky social channels
+            val bskyGroup = android.app.NotificationChannelGroup(
+                "bluesky",
+                "Bluesky activity"
+            )
+            manager.createNotificationChannelGroup(bskyGroup)
+
+            val socialChannels = listOf(
+                "like" to "Likes",
+                "repost" to "Reposts",
+                "reply" to "Replies",
+                "mention" to "Mentions",
+                "quote" to "Quotes",
+                "follow" to "New followers",
+                "like-via-repost" to "Likes of your reposts",
+                "repost-via-repost" to "Reposts of your reposts",
+                "subscribed-post" to "Activity from others",
+            ).map { (id, name) ->
+                NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                    group = "bluesky"
+                    enableVibration(true)
+                }
+            }
+            socialChannels.forEach { manager.createNotificationChannel(it) }
+
             val messagesChannel = NotificationChannel(
                 CHANNEL_ID_MESSAGES,
                 CHANNEL_NAME_MESSAGES,

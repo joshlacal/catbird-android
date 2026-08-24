@@ -8,6 +8,7 @@ import blue.catbird.data.local.entities.CachedPostEntity
 import blue.catbird.data.local.entities.toEntity
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.LabelValue
 import blue.catbird.domain.model.ThreadSliceKind
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -65,7 +66,7 @@ class CachedPostDaoTest {
             likeUri = if (isLiked) "at://did:plc:alice/like/1" else null,
             repostUri = if (isReposted) "at://did:plc:alice/repost/1" else null,
             embed = null,
-            labels = listOf("tech"),
+            labels = listOf(LabelValue("tech", src = "did:plc:alice", uri = uri, cts = "2026-08-24T00:00:00Z")),
             reason = null,
             reply = null,
             parentPost = null,
