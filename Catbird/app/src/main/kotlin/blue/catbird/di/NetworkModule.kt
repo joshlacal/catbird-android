@@ -189,4 +189,20 @@ object NetworkModule {
     ): blue.catbird.data.auth.AndroidGatewaySessionStore {
         return blue.catbird.data.auth.AndroidGatewaySessionStore(context)
     }
+
+    @Provides
+    @Singleton
+    fun provideNetworkMonitor(
+        networkMonitor: blue.catbird.network.NetworkMonitorImpl
+    ): blue.catbird.network.NetworkMonitor {
+        return networkMonitor
+    }
+
+    @Provides
+    @Singleton
+    fun provideOutboxManager(
+        outboxManager: blue.catbird.data.outbox.OutboxManagerImpl
+    ): blue.catbird.data.outbox.OutboxManager {
+        return outboxManager
+    }
 }
