@@ -109,8 +109,7 @@ class MLSClient @Inject constructor(
         val dbDir = File(appContext.filesDir, "mls-state").apply { mkdirs() }
         val dbPath = File(dbDir, "$didHash.db").absolutePath
 
-        val encryptionKey = keyStoreManager.getOrCreateDatabaseKey()
-            .joinToString("") { "%02x".format(it) }
+        val encryptionKey = MLSBlobCrypto.bytesToHex(keyStoreManager.getOrCreateDatabaseKey())
 
         val keychainImpl = AndroidKeychainAccess(appContext, userDid)
         val context = MlsContext(dbPath, encryptionKey, keychainImpl)
@@ -282,9 +281,31 @@ class MLSClient @Inject constructor(
         } catch (e: Throwable) {
             Timber.w(e, "Failed to clear content root key during shutdown")
         }
-        clientBridge?.shutdown()
-        orchestratorBridge?.close()
-        mlsContext?.close()
+        try {
+            clientBridge?.shutdown()
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to shutdown clientBridge")
+        }
+        try {
+            clientBridge?.close()
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to close clientBridge")
+        }
+        try {
+            orchestratorBridge?.shutdown()
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to shutdown orchestratorBridge")
+        }
+        try {
+            orchestratorBridge?.close()
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to close orchestratorBridge")
+        }
+        try {
+            mlsContext?.close()
+        } catch (e: Throwable) {
+            Timber.w(e, "Failed to close mlsContext")
+        }
         clientBridge = null
         orchestratorBridge = null
         mlsContext = null
@@ -294,9 +315,10 @@ class MLSClient @Inject constructor(
     }
 
     private fun sha256Hex(input: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(input.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        MLSBlobCrypto.bytesToHex(
+            MessageDigest.getInstance("SHA-256")
+                .digest(input.toByteArray())
+        )
 }
 
 /**
@@ -334,16 +356,7 @@ private class AndroidKeychainAccess(
         prefs.edit().remove("mls_${userDid}_$key").apply()
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = MLSBlobCrypto.bytesToHex(this)
 
-    private fun hexToBytes(hex: String): ByteArray {
-        val len = hex.length
-        val data = ByteArray(len / 2)
-        var i = 0
-        while (i < len) {
-            data[i / 2] = ((Character.digit(hex[i], 16) shl 4) + Character.digit(hex[i + 1], 16)).toByte()
-            i += 2
-        }
-        return data
-    }
+    private fun hexToBytes(hex: String): ByteArray = MLSBlobCrypto.hexToBytes(hex)
 }

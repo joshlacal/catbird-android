@@ -301,8 +301,9 @@ val postProcessBrandTokens by tasks.registering(Exec::class) {
         brandPkgDir.get().asFile.absolutePath,
         brandAssetDir.file("tokens.json").asFile.absolutePath,
     )
+    inputs.dir(brandOutputRoot)
     inputs.file(brandAssetDir.file("tokens.json"))
-    outputs.file(brandPkgDir.map { it.file("BrandConstants.kt") })
+    outputs.dir(brandOutputRoot)
 }
 
 tasks.named("preBuild") {
@@ -430,6 +431,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.uiautomator)

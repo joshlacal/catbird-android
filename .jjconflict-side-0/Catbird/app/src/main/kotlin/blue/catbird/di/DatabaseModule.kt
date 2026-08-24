@@ -210,6 +210,26 @@ object DatabaseModule {
     fun provideSequencerReceiptDao(database: MLSDatabase): SequencerReceiptDao {
         return database.sequencerReceiptDao()
     }
+
+    @Provides
+    @Singleton
+    fun provideAppDatabase(
+        @ApplicationContext context: Context
+    ): blue.catbird.data.local.db.AppDatabase {
+        return blue.catbird.data.local.db.AppDatabase.buildDatabase(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideCachedPostDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.CachedPostDao {
+        return database.cachedPostDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideFeedCursorDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.FeedCursorDao {
+        return database.feedCursorDao()
+    }
 }
 
 /**

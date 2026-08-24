@@ -35,6 +35,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -250,7 +255,6 @@ fun PostCard(
                     Box {
                         IconButton(
                             onClick = { showOverflowMenu = true },
-                            modifier = Modifier.size(28.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
@@ -539,6 +543,8 @@ private fun ViewFullThreadRow(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .minimumInteractiveComponentSize()
+            .semantics { role = Role.Button }
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -567,24 +573,30 @@ private fun ViewFullThreadRow(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ActionButton(
+internal fun ActionButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     count: Int,
     contentDescription: String,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit = {},
 ) {
+    val fullDescription = if (count > 0) "$contentDescription, ${formatCount(count)}" else contentDescription
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                this.contentDescription = fullDescription
+            }
             .clickable(onClick = onClick)
-            .padding(4.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = contentDescription,
+            contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = tint,
         )
@@ -971,7 +983,7 @@ private fun extractDomain(uri: String): String = try {
     ""
 }
 
-private fun formatRelativeTime(isoTimestamp: String): String {
+internal fun formatRelativeTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""
     return try {
         val instant = Instant.parse(isoTimestamp)

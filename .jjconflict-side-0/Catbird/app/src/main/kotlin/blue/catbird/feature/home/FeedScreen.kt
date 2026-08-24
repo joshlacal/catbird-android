@@ -227,6 +227,7 @@ fun FeedScreen(
                         AvatarImage(
                             avatarUrl = uiState.userAvatarUrl,
                             displayName = null,
+                            contentDescription = "Open account menu",
                             size = 32.dp,
                             modifier = Modifier.padding(end = 16.dp),
                             onClick = { showAccountSheet = true },

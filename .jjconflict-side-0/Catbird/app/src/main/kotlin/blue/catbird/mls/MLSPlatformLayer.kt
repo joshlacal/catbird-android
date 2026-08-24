@@ -1662,7 +1662,7 @@ class MLSPlatformLayer @Inject constructor(
                 val updated = conversationDao.setResetPendingForUser(
                     conversationID = convo.coordinates.conversationId,
                     userDID = userDid,
-                    resetPendingTargetGroupId = groupIdBytes.joinToString("") { "%02x".format(it) },
+                    resetPendingTargetGroupId = MLSBlobCrypto.bytesToHex(groupIdBytes),
                     resetPendingGeneration = serverResetGeneration,
                     pendingResetNotifiedAtMs = System.currentTimeMillis(),
                 )
@@ -1674,7 +1674,7 @@ class MLSPlatformLayer @Inject constructor(
                     val alreadyAtOrBeyond = raced != null && (
                         (raced.resetPending &&
                             raced.resetPendingGeneration == serverResetGeneration &&
-                            raced.resetPendingTargetGroupId == groupIdBytes.joinToString("") { "%02x".format(it) }) ||
+                            raced.resetPendingTargetGroupId == MLSBlobCrypto.bytesToHex(groupIdBytes)) ||
                             raced.resetGeneration >= serverResetGeneration
                         )
                     if (!alreadyAtOrBeyond) {
@@ -1878,8 +1878,10 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    private fun ByteArray.toHexShort(): String =
-        take(8).joinToString("") { "%02x".format(it) } + "…"
+    private fun ByteArray.toHexShort(): String {
+        val shortBytes = if (size <= 8) this else copyOf(8)
+        return MLSBlobCrypto.bytesToHex(shortBytes) + if (size > 8) "…" else ""
+    }
 
     private fun groupIdFromFfi(groupId: String): ByteArray =
         hexToBytes(groupId) ?: groupId.toByteArray()
@@ -1943,7 +1945,7 @@ class MLSPlatformLayer @Inject constructor(
 }
 
 private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConversationView(
-    groupId = groupId.joinToString("") { "%02x".format(it) },
+    groupId = MLSBlobCrypto.bytesToHex(groupId),
     conversationId = conversationID,
     epoch = epoch.toULong(),
     members = memberDao.getActiveMembersList(conversationID).map {
@@ -1958,7 +1960,7 @@ private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConv
 
 private fun BlueCatbirdChatDefsConversationState.toBareFfiView(): FfiConversationView =
     FfiConversationView(
-        groupId = coordinates.groupId.data.joinToString("") { "%02x".format(it) },
+        groupId = MLSBlobCrypto.bytesToHex(coordinates.groupId.data),
         conversationId = coordinates.conversationId,
         epoch = coordinates.epoch.toULong(),
         members = participants.map {

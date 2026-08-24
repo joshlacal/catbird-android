@@ -54,6 +54,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -195,9 +200,15 @@ fun ConversationDetailScreen(
                     title = {
                         Column(
                             modifier = if (uiState.isGroup) {
-                                Modifier.clickable {
-                                    onGroupDetailClick(uiState.conversationId)
-                                }
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
+                                    }
+                                    .clickable {
+                                        onGroupDetailClick(uiState.conversationId)
+                                    }
                             } else Modifier,
                         ) {
                             Text(
@@ -757,17 +768,26 @@ private fun MessageBubble(
                 ) {
                     val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
                     quickEmojis.forEach { emoji ->
-                        Text(
-                            text = emoji,
-                            style = MaterialTheme.typography.titleLarge,
+                        Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "React with $emoji"
+                                }
                                 .clickable {
                                     onToggleReaction(emoji)
                                     showReactionsPopup = false
                                 }
-                                .padding(8.dp)
-                        )
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = emoji,
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        }
                     }
                 }
                 DropdownMenuItem(
@@ -806,7 +826,7 @@ private fun MessageBubble(
 }
 
 @Composable
-private fun ReactionChip(
+internal fun ReactionChip(
     emoji: String,
     count: Int,
     hasReacted: Boolean,
@@ -822,11 +842,18 @@ private fun ReactionChip(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val stateDescription = if (hasReacted) ", reacted" else ""
+    val semanticsDesc = "$emoji reaction, $count ${if (count == 1) "reaction" else "reactions"}$stateDescription"
 
     Row(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .background(containerColor)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = semanticsDesc
+            }
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -844,7 +871,7 @@ private fun ReactionChip(
  * state and is non-tappable.
  */
 @Composable
-private fun QuotedParentChip(
+internal fun QuotedParentChip(
     senderName: String?,
     preview: String?,
     isUnavailable: Boolean,
@@ -857,8 +884,15 @@ private fun QuotedParentChip(
     Box(
         modifier = Modifier
             .widthIn(max = maxWidth)
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+            .semantics(mergeDescendants = true) {
+                if (!isUnavailable) {
+                    role = Role.Button
+                    contentDescription = "Replying to $label: $previewText"
+                }
+            }
             .clickable(enabled = !isUnavailable, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {

@@ -290,8 +290,7 @@ class MLSGroupMetadataResolver @Inject constructor(
         }
     }
 
-    private fun ByteArray.toHex(): String =
-        joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = MLSBlobCrypto.bytesToHex(this)
 
     companion object {
         private const val GROUP_AVATAR_DIR = "mls_group_avatars"

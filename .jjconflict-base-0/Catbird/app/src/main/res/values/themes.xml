@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- P0-5: Catbird splash + post-splash window theme. Compose drives all colours;
-         this is just the platform window theme used for cold-start branding. -->
+    <!-- Catbird splash + post-splash window theme. Compose drives all colors;
+         this is the platform window theme used for cold-start branding. -->
     <style name="Theme.Catbird.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
