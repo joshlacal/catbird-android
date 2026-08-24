@@ -1,6 +1,7 @@
 package blue.catbird.feature.thread
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
@@ -38,6 +40,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -629,6 +636,8 @@ private fun ReplySliceItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .semantics { role = Role.Button }
                     .clickable { onPostClick(slice.continueThreadUri) }
                     .padding(start = 16.dp + AVATAR_COLUMN_WIDTH + 12.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
             ) {
@@ -687,16 +696,16 @@ private fun ReplyPostItem(
                     if (showLineAbove) {
                         drawLine(
                             color = lineColor,
-                            start = Offset(centerX, 0f),
-                            end = Offset(centerX, avatarSizePx / 2),
+                            start = androidx.compose.ui.geometry.Offset(centerX, 0f),
+                            end = androidx.compose.ui.geometry.Offset(centerX, avatarSizePx / 2),
                             strokeWidth = lineWidthPx,
                         )
                     }
                     if (showLineBelow) {
                         drawLine(
                             color = lineColor,
-                            start = Offset(centerX, avatarSizePx),
-                            end = Offset(centerX, size.height),
+                            start = androidx.compose.ui.geometry.Offset(centerX, avatarSizePx),
+                            end = androidx.compose.ui.geometry.Offset(centerX, size.height),
                             strokeWidth = lineWidthPx,
                         )
                     }
@@ -854,7 +863,6 @@ private fun ThreadActionRow(
         Box {
             IconButton(
                 onClick = { showOverflowMenu = true },
-                modifier = Modifier.size(28.dp),
             ) {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
@@ -908,17 +916,23 @@ private fun ThreadActionButton(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit = {},
 ) {
+    val fullDescription = if (count > 0) "$contentDescription, ${formatCount(count)}" else contentDescription
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                this.contentDescription = fullDescription
+            }
             .clickable(onClick = onClick)
-            .padding(4.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = contentDescription,
+            contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = tint,
         )
