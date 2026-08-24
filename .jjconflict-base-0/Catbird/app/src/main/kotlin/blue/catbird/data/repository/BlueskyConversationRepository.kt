@@ -38,6 +38,7 @@ interface BlueskyConversationRepository {
   suspend fun leaveConversation(convoId: String): Result<Unit>
   suspend fun muteConversation(convoId: String): Result<Unit>
   suspend fun unmuteConversation(convoId: String): Result<Unit>
+  suspend fun updateRead(convoId: String, messageId: String? = null): Result<BlueskyConvo>
   suspend fun getOrCreateConversation(memberDids: List<String>): Result<BlueskyConvo>
   suspend fun searchUsers(query: String, limit: Int = 10): Result<List<BlueskyProfile>>
 }
@@ -180,6 +181,24 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
         Unit
       }
     }.onFailure { Timber.e(it, "$TAG: unmuteConversation($convoId) failed") }
+
+  override suspend fun updateRead(
+    convoId: String,
+    messageId: String?,
+  ): Result<BlueskyConvo> =
+    runCatching {
+      withContext(ioDispatcher) {
+        val response = atProtoClient.chat.bsky.convo.updateRead(
+          ChatBskyConvoUpdateReadInput(
+            convoId = convoId,
+            messageId = messageId,
+          )
+        )
+        val output = response.data
+          ?: throw IllegalStateException("Empty response (HTTP ${response.responseCode})")
+        output.convo.toDomain()
+      }
+    }.onFailure { Timber.e(it, "$TAG: updateRead($convoId) failed") }
 
   override suspend fun getOrCreateConversation(memberDids: List<String>): Result<BlueskyConvo> =
     runCatching {

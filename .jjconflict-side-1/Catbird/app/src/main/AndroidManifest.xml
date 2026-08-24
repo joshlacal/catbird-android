@@ -157,5 +157,9 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".services.notifications.NotificationActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

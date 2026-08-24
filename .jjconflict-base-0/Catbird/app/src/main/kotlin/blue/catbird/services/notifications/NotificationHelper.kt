@@ -25,6 +25,14 @@ object NotificationHelper {
     private const val CHANNEL_NAME_MESSAGES = "Messages"
     private const val CHANNEL_NAME_SYSTEM = "System"
 
+    const val ACTION_DIRECT_REPLY = "blue.catbird.ACTION_DIRECT_REPLY"
+    const val ACTION_MARK_AS_READ = "blue.catbird.ACTION_MARK_AS_READ"
+    const val KEY_TEXT_REPLY = "key_text_reply"
+    const val EXTRA_CONVERSATION_ID = "conversationId"
+    const val EXTRA_NOTIFICATION_ID = "notificationId"
+    const val EXTRA_IS_BSKY = "is_bsky"
+    const val EXTRA_MESSAGE_ID = "messageId"
+
     fun createNotificationChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -56,7 +64,9 @@ object NotificationHelper {
         notificationId: Int,
         title: String,
         body: String,
-        conversationId: String? = null
+        conversationId: String? = null,
+        isBsky: Boolean = false,
+        messageId: String? = null
     ) {
         if (!canPostNotifications(context)) {
             Log.i(TAG, "Skipping message notification because notifications are disabled or not permitted")
@@ -66,7 +76,8 @@ object NotificationHelper {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (conversationId != null) {
-                putExtra("conversationId", conversationId)
+                putExtra(EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(EXTRA_IS_BSKY, isBsky)
             }
         }
 
@@ -86,7 +97,7 @@ object NotificationHelper {
             .setContentIntent(pendingIntent)
             .build()
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID_MESSAGES)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_MESSAGES)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle(title)
             .setContentText(body)
@@ -96,8 +107,70 @@ object NotificationHelper {
             .setPublicVersion(publicVersion)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .build()
 
+        if (conversationId != null) {
+            // 1. Direct Reply action with RemoteInput
+            val remoteInput = androidx.core.app.RemoteInput.Builder(KEY_TEXT_REPLY)
+                .setLabel("Reply...")
+                .build()
+
+            val replyIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_DIRECT_REPLY
+                putExtra(EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(EXTRA_IS_BSKY, isBsky)
+                if (messageId != null) {
+                    putExtra(EXTRA_MESSAGE_ID, messageId)
+                }
+            }
+
+            val replyPendingIntent = PendingIntent.getBroadcast(
+                context,
+                notificationId,
+                replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+
+            val replyAction = NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_send,
+                "Reply",
+                replyPendingIntent
+            )
+                .addRemoteInput(remoteInput)
+                .setAllowGeneratedReplies(true)
+                .build()
+
+            // 2. Mark as Read action
+            val markReadIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_MARK_AS_READ
+                putExtra(EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(EXTRA_IS_BSKY, isBsky)
+                if (messageId != null) {
+                    putExtra(EXTRA_MESSAGE_ID, messageId)
+                }
+            }
+
+            val markReadPendingIntent = PendingIntent.getBroadcast(
+                context,
+                notificationId + 100_000,
+                markReadIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val markReadAction = NotificationCompat.Action.Builder(
+                android.R.drawable.checkbox_on_background,
+                "Mark as Read",
+                markReadPendingIntent
+            )
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                .build()
+
+            builder.addAction(replyAction)
+            builder.addAction(markReadAction)
+        }
+
+        val notification = builder.build()
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.notify(notificationId, notification)
     }

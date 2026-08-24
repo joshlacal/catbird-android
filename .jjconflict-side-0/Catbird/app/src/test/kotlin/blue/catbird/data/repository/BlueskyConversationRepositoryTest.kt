@@ -437,6 +437,12 @@ private class FakeBlueskyConversationRepository : BlueskyConversationRepository 
     if (shouldFail) Result.failure(RuntimeException("Unmute failed"))
     else Result.success(Unit)
 
+  override suspend fun updateRead(convoId: String, messageId: String?): Result<BlueskyConvo> =
+    if (shouldFail) Result.failure(RuntimeException("UpdateRead failed"))
+    else conversations.find { it.id == convoId }
+      ?.let { Result.success(it) }
+      ?: Result.failure(NoSuchElementException("Conversation $convoId not found"))
+
   override suspend fun getOrCreateConversation(memberDids: List<String>): Result<BlueskyConvo> {
     if (shouldFail) return Result.failure(RuntimeException("Create failed"))
     val existing = conversations.firstOrNull()
