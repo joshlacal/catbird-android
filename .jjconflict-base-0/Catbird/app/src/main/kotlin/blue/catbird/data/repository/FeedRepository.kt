@@ -22,6 +22,7 @@ import blue.catbird.petrel.generated.AppBskyEmbedRecordViewRecord as StandaloneR
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewNotFound as StandaloneRecordViewNotFound
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewBlocked as StandaloneRecordViewBlocked
 import blue.catbird.petrel.generated.AppBskyEmbedRecordViewDetached as StandaloneRecordViewDetached
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.*
@@ -155,11 +156,13 @@ class FeedRepositoryImpl @Inject constructor(
         )
       )
     } catch (e: Exception) {
+      if (e is CancellationException) throw e
       Timber.e(e, "getTimeline failed")
       if (!cachedEmitted) {
         val cached = try {
           cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
         } catch (ex: Exception) {
+          if (ex is CancellationException) throw ex
           emptyList()
         }
         if (cached.isNotEmpty()) {
@@ -275,6 +278,7 @@ class FeedRepositoryImpl @Inject constructor(
           )
         }
       } catch (e: Exception) {
+        if (e is CancellationException) throw e
         Timber.e(e, "Failed to persist custom feed posts to cache")
       }
 
@@ -286,11 +290,13 @@ class FeedRepositoryImpl @Inject constructor(
         )
       )
     } catch (e: Exception) {
+      if (e is CancellationException) throw e
       Timber.e(e, "getCustomFeed failed")
       if (!cachedEmitted) {
         val cached = try {
           cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
         } catch (ex: Exception) {
+          if (ex is CancellationException) throw ex
           emptyList()
         }
         if (cached.isNotEmpty()) {
@@ -320,6 +326,7 @@ class FeedRepositoryImpl @Inject constructor(
       val cachedEntities = try {
         cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
       } catch (e: Exception) {
+        if (e is CancellationException) throw e
         Timber.w(e, "Failed to read cached posts for $feedKey")
         emptyList()
       }
@@ -329,6 +336,7 @@ class FeedRepositoryImpl @Inject constructor(
         val savedCursor = try {
           feedCursorDao.getCursor(feedKey, ownerDid)
         } catch (e: Exception) {
+          if (e is CancellationException) throw e
           null
         }
         emit(
@@ -392,6 +400,7 @@ class FeedRepositoryImpl @Inject constructor(
           )
         }
       } catch (e: Exception) {
+        if (e is CancellationException) throw e
         Timber.e(e, "Failed to persist author feed posts to cache")
       }
 
@@ -403,11 +412,13 @@ class FeedRepositoryImpl @Inject constructor(
         )
       )
     } catch (e: Exception) {
+      if (e is CancellationException) throw e
       Timber.e(e, "getAuthorFeed failed")
       if (!cachedEmitted) {
         val cached = try {
           cachedPostDao.getFeedPosts(feedKey, ownerDid, limit)
         } catch (ex: Exception) {
+          if (ex is CancellationException) throw ex
           emptyList()
         }
         if (cached.isNotEmpty()) {

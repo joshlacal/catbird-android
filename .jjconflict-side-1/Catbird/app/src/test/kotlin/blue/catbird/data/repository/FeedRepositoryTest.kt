@@ -8,7 +8,9 @@ import blue.catbird.data.local.entities.toEntity
 import blue.catbird.domain.model.*
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.*
+import blue.catbird.petrel.network.ATProtoResponse
 import io.mockk.mockk
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -411,17 +413,20 @@ class FeedRepositoryTest {
 
     val client = mockk<ATProtoClient>(relaxed = true)
     io.mockk.every { client.getDid() } returns null
+    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } returns ATProtoResponse(
+      responseCode = 200,
+      data = AppBskyFeedGetTimelineOutput(feed = emptyList(), cursor = null),
+    )
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
     )
 
-    val emissions = repo.getTimeline().take(1).toList()
-    assertEquals(1, emissions.size)
-    val firstEmission = emissions.first()
-    assertTrue("Expected FeedState.Success from cache", firstEmission is FeedState.Success)
-    val success = firstEmission as FeedState.Success
+    val emissions = repo.getTimeline().toList()
+    // First emission from cache, second emission from network
+    assertTrue("Expected FeedState.Success from cache", emissions.first() is FeedState.Success)
+    val success = emissions.first() as FeedState.Success
     assertEquals(5, success.posts.size)
     assertEquals("at://cached/0", success.posts[0].uri)
 
@@ -437,16 +442,20 @@ class FeedRepositoryTest {
 
     val client = mockk<ATProtoClient>(relaxed = true)
     io.mockk.every { client.getDid() } returns null
+    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } returns ATProtoResponse(
+      responseCode = 200,
+      data = AppBskyFeedGetTimelineOutput(feed = emptyList(), cursor = null),
+    )
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
     )
 
-    val emissions = repo.getTimeline().take(1).toList()
-    assertEquals(1, emissions.size)
-    val firstEmission = emissions.first()
-    assertTrue("Expected FeedState.Loading on empty cache", firstEmission is FeedState.Loading)
+    val emissions = repo.getTimeline().toList()
+    assertEquals(2, emissions.size)
+    assertTrue("Expected FeedState.Loading on empty cache", emissions[0] is FeedState.Loading)
+    assertTrue("Expected FeedState.Success after network", emissions[1] is FeedState.Success)
 
     db.close()
   }
@@ -473,11 +482,38 @@ class FeedRepositoryTest {
       feedCursorDao = feedCursorDao,
     )
 
-    val emissions = repo.getTimeline().take(1).toList()
-    // First emission was cached posts
-    assertTrue(emissions.first() is FeedState.Success)
-    val firstSuccess = emissions.first() as FeedState.Success
-    assertEquals(3, firstSuccess.posts.size)
+    val emissions = repo.getTimeline().toList()
+    assertEquals(1, emissions.size)
+    assertTrue("Expected cached FeedState.Success", emissions[0] is FeedState.Success)
+    val success = emissions[0] as FeedState.Success
+    assertEquals(3, success.posts.size)
+    assertEquals("at://offline/0", success.posts[0].uri)
+
+    db.close()
+  }
+
+  @Test
+  fun `getTimeline emits FeedState Error when network fails and cache is empty`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = AppDatabase.buildInMemoryDatabase(context)
+    val cachedPostDao = db.cachedPostDao()
+    val feedCursorDao = db.feedCursorDao()
+
+    val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
+    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } throws RuntimeException("Network offline")
+
+    val repo = FeedRepositoryImpl(
+      atProtoClient = client,
+      cachedPostDao = cachedPostDao,
+      feedCursorDao = feedCursorDao,
+    )
+
+    val emissions = repo.getTimeline().toList()
+    assertEquals(2, emissions.size)
+    assertTrue("First emission should be Loading", emissions[0] is FeedState.Loading)
+    assertTrue("Second emission should be Error", emissions[1] is FeedState.Error)
+    assertEquals("Network offline", (emissions[1] as FeedState.Error).message)
 
     db.close()
   }

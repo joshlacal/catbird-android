@@ -230,6 +230,12 @@ object DatabaseModule {
     fun provideFeedCursorDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.FeedCursorDao {
         return database.feedCursorDao()
     }
+
+    @Provides
+    @Singleton
+    fun provideOutboxDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.OutboxDao {
+        return database.outboxDao()
+    }
 }
 
 /**
