@@ -60,5 +60,6 @@ class TalkBackAccessibilityTest {
 
         val node = composeTestRule.onNodeWithContentDescription("Replying to Bob: Meeting at 3pm")
         node.assertExists()
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
     }
 }

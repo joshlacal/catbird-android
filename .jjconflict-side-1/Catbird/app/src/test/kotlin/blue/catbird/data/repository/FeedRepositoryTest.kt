@@ -7,6 +7,7 @@ import blue.catbird.data.local.db.AppDatabase
 import blue.catbird.data.local.entities.toEntity
 import blue.catbird.domain.model.*
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.*
 import io.mockk.mockk
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -409,6 +410,7 @@ class FeedRepositoryTest {
     cachedPostDao.insertPosts(dummyPosts)
 
     val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
@@ -434,6 +436,7 @@ class FeedRepositoryTest {
     val feedCursorDao = db.feedCursorDao()
 
     val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
@@ -461,13 +464,16 @@ class FeedRepositoryTest {
     cachedPostDao.insertPosts(dummyPosts)
 
     val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
+    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } throws RuntimeException("Network offline")
+
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
     )
 
-    val emissions = repo.getTimeline().toList()
+    val emissions = repo.getTimeline().take(1).toList()
     // First emission was cached posts
     assertTrue(emissions.first() is FeedState.Success)
     val firstSuccess = emissions.first() as FeedState.Success

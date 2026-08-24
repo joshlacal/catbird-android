@@ -45,6 +45,7 @@ class AppDatabaseTest {
 
     @Test
     fun databaseIsOpen() {
+        db.openHelper.writableDatabase
         assertTrue(db.isOpen)
     }
 }
