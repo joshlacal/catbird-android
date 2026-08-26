@@ -5,6 +5,7 @@ import blue.catbird.data.local.dao.OutboxDao
 import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.DraftPost
@@ -42,6 +43,7 @@ class OutboxManagerImpl @Inject constructor(
     private val postingService: Provider<PostingService>,
     private val postInteractionService: Provider<PostInteractionService>,
     private val mlsMessageProcessor: Provider<MLSMessageProcessor>,
+    private val blueskyRepository: Provider<BlueskyConversationRepository>,
     private val json: Json,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
@@ -223,6 +225,35 @@ class OutboxManagerImpl @Inject constructor(
         actionId
     }
 
+    override suspend fun enqueueBskyMessage(
+        conversationId: String,
+        text: String,
+        replyToId: String?,
+        ownerDid: String?
+    ): String = withContext(ioDispatcher) {
+        val effectiveOwner = resolveOwnerDid(ownerDid)
+        val actionId = UUID.randomUUID().toString()
+        val payload = MessageOutboxPayload(conversationId = conversationId, text = text, replyToId = replyToId)
+        val payloadJson = json.encodeToString(payload)
+        val idempotencyKey = "bsky_msg_${effectiveOwner}_${conversationId}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
+
+        val entity = OutboxEntity(
+            id = actionId,
+            ownerDid = effectiveOwner,
+            actionType = OutboxActionType.SEND_BSKY_DM,
+            payloadJson = payloadJson,
+            createdAt = System.currentTimeMillis(),
+            scheduledAt = System.currentTimeMillis(),
+            status = OutboxStatus.PENDING,
+            retryCount = 0,
+            idempotencyKey = idempotencyKey,
+        )
+
+        outboxDao.insertAction(entity)
+        triggerDrainIfOnline(effectiveOwner)
+        actionId
+    }
+
     private fun triggerDrainIfOnline(ownerDid: String) {
         if (networkMonitor.isCurrentlyOnline()) {
             applicationScope.launch {
@@ -346,12 +377,17 @@ class OutboxManagerImpl @Inject constructor(
             OutboxActionType.DELETE_POST -> {
                 val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
                 val uri = payload.recordUri ?: payload.postUri
-                val result = postInteractionService.get().unlike(uri)
+                val result = postInteractionService.get().deletePost(uri)
                 result.getOrThrow()
             }
             OutboxActionType.SEND_BSKY_DM -> {
                 val payload = json.decodeFromString<MessageOutboxPayload>(action.payloadJson)
-                mlsMessageProcessor.get().sendMessage(payload.conversationId, payload.text)
+                val result = blueskyRepository.get().sendMessage(
+                    convoId = payload.conversationId,
+                    text = payload.text,
+                    replyToMessageId = payload.replyToId,
+                )
+                result.getOrThrow()
             }
         }
     }

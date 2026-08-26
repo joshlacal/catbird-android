@@ -1,5 +1,7 @@
 package blue.catbird.ui.components
 
+import android.app.Activity
+import android.graphics.Rect
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeMute
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -60,6 +65,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import blue.catbird.ui.video.pip.LocalVideoPipManager
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
@@ -81,7 +87,9 @@ fun CatbirdVideoPlayer(
     initiallyMuted: Boolean = true,
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val lifecycleOwner = LocalLifecycleOwner.current
+    val videoPipManager = LocalVideoPipManager.current
 
     var isPlaying by remember { mutableStateOf(autoPlay) }
     var isBuffering by remember { mutableStateOf(false) }
@@ -104,8 +112,16 @@ fun CatbirdVideoPlayer(
         }
     }
 
-    // Attach Player listener
+    // Attach Player listener and register with VideoPipManager
     DisposableEffect(exoPlayer) {
+        val width = if (aspectRatio != null && aspectRatio > 0f) (aspectRatio * 1000).toInt() else 16
+        val height = if (aspectRatio != null && aspectRatio > 0f) 1000 else 9
+        videoPipManager?.registerPlayer(
+            player = exoPlayer,
+            width = width,
+            height = height,
+        )
+
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -132,6 +148,7 @@ fun CatbirdVideoPlayer(
         exoPlayer.addListener(listener)
 
         onDispose {
+            videoPipManager?.unregisterPlayer()
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
@@ -188,6 +205,16 @@ fun CatbirdVideoPlayer(
 
     Box(
         modifier = boxModifier
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                val rect = Rect(
+                    bounds.left.toInt(),
+                    bounds.top.toInt(),
+                    bounds.right.toInt(),
+                    bounds.bottom.toInt()
+                )
+                videoPipManager?.updateSourceRect(rect)
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -310,7 +337,7 @@ fun CatbirdVideoPlayer(
                     // Position / Duration timestamp
                     val posSec = (currentPositionMs / 1000).toInt()
                     val durSec = (durationMs / 1000).toInt()
-                    val timeLabel = String.format("%d:%02d / %d:%02d", posSec / 60, posSec % 60, durSec / 60, durSec % 60)
+                    val timeLabel = String.format(java.util.Locale.US, "%d:%02d / %d:%02d", posSec / 60, posSec % 60, durSec / 60, durSec % 60)
 
                     Text(
                         text = timeLabel,
@@ -318,26 +345,56 @@ fun CatbirdVideoPlayer(
                         color = Color.White
                     )
 
-                    // Mute / Unmute toggle
-                    IconButton(
-                        onClick = {
-                            isMuted = !isMuted
-                            exoPlayer.volume = if (isMuted) 0f else 1f
-                        },
+                    // Action buttons (PiP + Mute)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.6f)),
-                            contentAlignment = Alignment.Center
+                        // Picture-in-Picture button
+                        if (videoPipManager?.isPipSupported == true) {
+                            IconButton(
+                                onClick = {
+                                    activity?.let { videoPipManager.enterPip(it) }
+                                },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.6f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PictureInPictureAlt,
+                                        contentDescription = "Enter Picture in Picture",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Mute / Unmute toggle
+                        IconButton(
+                            onClick = {
+                                isMuted = !isMuted
+                                exoPlayer.volume = if (isMuted) 0f else 1f
+                            },
                         ) {
-                            Icon(
-                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = if (isMuted) "Unmute" else "Mute",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.6f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = if (isMuted) "Unmute" else "Mute",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

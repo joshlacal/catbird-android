@@ -58,6 +58,10 @@ class ExploreViewModelTest {
         Dispatchers.setMain(testDispatcher)
         every { settingsRepository.observeTrendingTopicsDisabled() } returns MutableStateFlow(false)
         every { preferencesRepository.preferences } returns MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        coEvery { searchRepository.getTrends(any()) } returns Result.success(emptyList())
+        coEvery { searchRepository.getSuggestedFeeds() } returns Result.success(emptyList())
+        coEvery { searchRepository.getSuggestedUsersForExplore(any(), any()) } returns Result.success(emptyList())
+        coEvery { searchRepository.getSuggestedStarterPacks() } returns Result.success(emptyList())
     }
 
     @After

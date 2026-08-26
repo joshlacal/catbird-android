@@ -41,14 +41,18 @@ import androidx.compose.material3.Text
 import blue.catbird.util.InAppBrowser
 import blue.catbird.util.LinkWarningHelper
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +114,47 @@ data class PostCardData(
     val uri: String get() = postUri
 }
 
+fun buildPostA11yDescription(post: PostCardData, timeAgo: String, isBookmarked: Boolean): String {
+    return buildString {
+        append("Post by ${post.authorName}, @${post.authorHandle}, $timeAgo. ")
+        if (post.text.isNotBlank()) {
+            append("${post.text}. ")
+        }
+        post.embed?.let { embed ->
+            when (embed) {
+                is FeedEmbed.Images -> {
+                    val count = embed.images.size
+                    val alts = embed.images.mapNotNull { it.alt.takeIf { a -> a.isNotBlank() } }
+                    if (alts.isNotEmpty()) {
+                        append("Contains $count ${if (count == 1) "image" else "images"}: ${alts.joinToString("; ")}. ")
+                    } else {
+                        append("Contains $count ${if (count == 1) "image" else "images"}. ")
+                    }
+                }
+                is FeedEmbed.Video -> {
+                    append("Contains video${embed.alt?.let { ": $it" } ?: ""}. ")
+                }
+                is FeedEmbed.External -> {
+                    append("Link: ${embed.link.title}. ")
+                }
+                is FeedEmbed.Record -> {
+                    append("Quoting post by ${embed.post.author.displayName ?: embed.post.author.handle}: ${embed.post.text}. ")
+                }
+                is FeedEmbed.RecordWithMedia -> {
+                    append("Quoting post with media. ")
+                }
+                is FeedEmbed.Unknown -> {}
+            }
+        }
+        append("${post.replyCount} ${if (post.replyCount == 1) "reply" else "replies"}, ")
+        append("${post.repostCount} ${if (post.repostCount == 1) "repost" else "reposts"}, ")
+        append("${post.likeCount} ${if (post.likeCount == 1) "like" else "likes"}. ")
+        if (post.likeUri != null) append("Liked. ")
+        if (post.repostUri != null) append("Reposted. ")
+        if (isBookmarked) append("Bookmarked. ")
+    }.trim()
+}
+
 @Composable
 fun PostCard(
     post: PostCardData,
@@ -137,13 +182,98 @@ fun PostCard(
     showDivider: Boolean = true,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
+    val hapticController = rememberHapticFeedbackController()
     // Memoize the relative-time string so Instant.parse + Duration.between only
     // runs when the source timestamp changes (not on every recomposition).
     val timeAgo = remember(post.timeAgo) { formatRelativeTime(post.timeAgo) }
+    val a11yDescription = remember(post, timeAgo, isBookmarked) {
+        buildPostA11yDescription(post, timeAgo, isBookmarked)
+    }
+
     Column(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("post_card")
+                .semantics(mergeDescendants = true) {
+                    contentDescription = a11yDescription
+                    customActions = listOfNotNull(
+                        CustomAccessibilityAction(
+                            label = if (!post.viewerReplyDisabled) "Reply to ${post.authorName}" else "Reply disabled",
+                            action = {
+                                if (!post.viewerReplyDisabled) {
+                                    hapticController.performTap()
+                                    onReplyClick()
+                                    true
+                                } else false
+                            }
+                        ),
+                        CustomAccessibilityAction(
+                            label = if (post.likeUri != null) "Unlike post" else "Like post",
+                            action = {
+                                hapticController.performSuccess()
+                                onLikeClick()
+                                true
+                            }
+                        ),
+                        CustomAccessibilityAction(
+                            label = if (post.repostUri != null) "Undo repost" else "Repost",
+                            action = {
+                                hapticController.performSuccess()
+                                onRepostClick()
+                                true
+                            }
+                        ),
+                        if (!post.viewerEmbeddingDisabled) {
+                            CustomAccessibilityAction(
+                                label = "Quote post",
+                                action = {
+                                    hapticController.performTap()
+                                    onQuoteClick()
+                                    true
+                                }
+                            )
+                        } else null,
+                        onBookmarkClick?.let { bookmarkAction ->
+                            CustomAccessibilityAction(
+                                label = if (isBookmarked) "Remove bookmark" else "Bookmark post",
+                                action = {
+                                    hapticController.performTap()
+                                    bookmarkAction()
+                                    true
+                                }
+                            )
+                        },
+                        onShareClick?.let { shareAction ->
+                            CustomAccessibilityAction(
+                                label = "Share post",
+                                action = {
+                                    hapticController.performTap()
+                                    shareAction()
+                                    true
+                                }
+                            )
+                        },
+                        CustomAccessibilityAction(
+                            label = "View profile of ${post.authorName}",
+                            action = {
+                                onAuthorClick()
+                                true
+                            }
+                        ),
+                        CustomAccessibilityAction(
+                            label = "More post options",
+                            action = {
+                                if (onOverflowClick != null) {
+                                    onOverflowClick()
+                                } else {
+                                    showOverflowMenu = true
+                                }
+                                true
+                            }
+                        ),
+                    )
+                }
                 .clickable(onClick = onPostClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -182,7 +312,7 @@ fun PostCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
-                        text = " @${post.authorHandle}",
+                        text = " · @${post.authorHandle}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -225,7 +355,10 @@ fun PostCard(
                         count = post.replyCount,
                         contentDescription = "Reply",
                         enabled = !post.viewerReplyDisabled,
-                        onClick = onReplyClick,
+                        onClick = {
+                            hapticController.performTap()
+                            onReplyClick()
+                        },
                     )
                     val repostColor = if (post.repostUri != null) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
                     var showRepostMenu by remember { mutableStateOf(false) }
@@ -235,7 +368,10 @@ fun PostCard(
                             count = post.repostCount,
                             contentDescription = "Repost",
                             tint = repostColor,
-                            onClick = { showRepostMenu = true },
+                            onClick = {
+                                hapticController.performTap()
+                                showRepostMenu = true
+                            },
                         )
                         DropdownMenu(
                             expanded = showRepostMenu,
@@ -245,6 +381,7 @@ fun PostCard(
                                 text = { Text("Repost") },
                                 onClick = {
                                     showRepostMenu = false
+                                    hapticController.performSuccess()
                                     onRepostClick()
                                 }
                             )
@@ -253,6 +390,7 @@ fun PostCard(
                                 enabled = !post.viewerEmbeddingDisabled,
                                 onClick = {
                                     showRepostMenu = false
+                                    hapticController.performTap()
                                     onQuoteClick()
                                 }
                             )
@@ -268,7 +406,10 @@ fun PostCard(
                         count = post.likeCount,
                         contentDescription = "Like",
                         tint = likeColor,
-                        onClick = onLikeClick,
+                        onClick = {
+                            hapticController.performSuccess()
+                            onLikeClick()
+                        },
                     )
                     val bookmarkIcon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
                     val bookmarkColor = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -277,13 +418,19 @@ fun PostCard(
                         count = 0,
                         contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
                         tint = bookmarkColor,
-                        onClick = { onBookmarkClick?.invoke() },
+                        onClick = {
+                            hapticController.performTap()
+                            onBookmarkClick?.invoke()
+                        },
                     )
                     ActionButton(
                         icon = Icons.Outlined.Share,
                         count = 0,
                         contentDescription = "Share",
-                        onClick = { onShareClick?.invoke() },
+                        onClick = {
+                            hapticController.performTap()
+                            onShareClick?.invoke()
+                        },
                     )
                     Box {
                         IconButton(
@@ -376,11 +523,11 @@ fun PostCard(
     post: FeedPost,
     onClick: (() -> Unit)? = null,
     onAuthorClick: () -> Unit = {},
-    onLike: () -> Unit = {},
-    onRepost: () -> Unit = {},
+    onLike: (() -> Unit)? = null,
+    onRepost: (() -> Unit)? = null,
     onBookmark: (() -> Unit)? = null,
-    onReply: () -> Unit = {},
-    onQuote: () -> Unit = {},
+    onReply: (() -> Unit)? = null,
+    onQuote: (() -> Unit)? = null,
     onPostClick: (() -> Unit)? = null,
     onLikeClick: (() -> Unit)? = null,
     onRepostClick: (() -> Unit)? = null,
@@ -401,12 +548,12 @@ fun PostCard(
     val cardData = remember(post) { post.toPostCardData() }
     PostCard(
         post = cardData,
-        onPostClick = onClick ?: onPostClick ?: {},
+        onPostClick = onPostClick ?: onClick ?: {},
         onAuthorClick = onAuthorClick,
-        onReplyClick = if (onReply != {}) onReply else onReplyClick ?: {},
-        onRepostClick = if (onRepost != {}) onRepost else onRepostClick ?: {},
-        onQuoteClick = if (onQuote != {}) onQuote else onQuoteClick ?: {},
-        onLikeClick = if (onLike != {}) onLike else onLikeClick ?: {},
+        onReplyClick = onReplyClick ?: onReply ?: {},
+        onRepostClick = onRepostClick ?: onRepost ?: {},
+        onQuoteClick = onQuoteClick ?: onQuote ?: {},
+        onLikeClick = onLikeClick ?: onLike ?: {},
         onBookmarkClick = onBookmark,
         onReportClick = onReport,
         onMuteAuthorClick = onMuteAuthor,
@@ -1025,6 +1172,7 @@ private fun ExternalEmbed(
     val context = LocalContext.current
     val settings = remember(context) { SettingsRepository(context) }
     val shareService = remember(context) { MediaShareService(context) }
+    val coroutineScope = rememberCoroutineScope()
     var showWarningDialog by remember { mutableStateOf(false) }
 
     if (showWarningDialog) {
@@ -1072,7 +1220,7 @@ private fun ExternalEmbed(
                     }
                 },
                 onLongClick = {
-                    CoroutineScope(Dispatchers.Main).launch {
+                    coroutineScope.launch {
                         shareService.shareUrl(link.uri)
                     }
                 },
@@ -1168,7 +1316,7 @@ internal fun formatRelativeTime(isoTimestamp: String): String {
     return try {
         val instant = Instant.parse(isoTimestamp)
         val duration = Duration.between(instant, Instant.now())
-        val seconds = duration.seconds
+        val seconds = duration.seconds.coerceAtLeast(0)
         when {
             seconds < 60 -> "${seconds}s"
             seconds < 3600 -> "${seconds / 60}m"
@@ -1183,7 +1331,7 @@ internal fun formatRelativeTime(isoTimestamp: String): String {
 
 private fun formatCount(count: Int): String = when {
     count < 1000 -> count.toString()
-    count < 10_000 -> String.format("%.1fK", count / 1000.0).replace(".0K", "K")
+    count < 10_000 -> String.format(java.util.Locale.US, "%.1fK", count / 1000.0).replace(".0K", "K")
     count < 1_000_000 -> "${count / 1000}K"
-    else -> String.format("%.1fM", count / 1_000_000.0).replace(".0M", "M")
+    else -> String.format(java.util.Locale.US, "%.1fM", count / 1_000_000.0).replace(".0M", "M")
 }

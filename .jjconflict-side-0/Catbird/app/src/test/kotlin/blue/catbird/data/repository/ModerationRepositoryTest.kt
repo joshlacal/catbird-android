@@ -15,10 +15,11 @@ import blue.catbird.petrel.network.NetworkService
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
+import io.mockk.mockkStatic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -33,6 +34,7 @@ class ModerationRepositoryTest {
 
     @Before
     fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyGraphGetMutesKt")
         every { atProtoClient.networkService } returns networkService
         every { authRepository.authState } returns MutableStateFlow(AuthState.Authenticated("did:plc:me"))
         every { accountManager.currentDid } returns MutableStateFlow("did:plc:me")
@@ -41,25 +43,34 @@ class ModerationRepositoryTest {
 
     @Test
     fun `createReport to labeler sets atproto-proxy header`() = runTest {
-        val headerSlot = slot<Map<String, String>>()
+        val capturedHeaders = io.mockk.slot<Map<String, String>>()
         coEvery {
-            networkService.performRequest<ComAtprotoModerationCreateReportOutput>(
+            networkService.performRequestInternal<ComAtprotoModerationCreateReportOutput>(
+                typeInfo = any(),
                 method = "POST",
                 endpoint = "com.atproto.moderation.createReport",
-                headers = capture(headerSlot),
-                body = any()
+                queryParams = any(),
+                headers = capture(capturedHeaders),
+                body = any(),
+                queryItems = any()
             )
-        } returns ATProtoResponse(responseCode = 200, data = mockk<ComAtprotoModerationCreateReportOutput>(relaxed = true))
+        } returns ATProtoResponse(
+            responseCode = 200,
+            data = mockk<ComAtprotoModerationCreateReportOutput>(relaxed = true)
+        )
 
-        repo.createReport(
+        val result = repo.createReport(
             reasonType = ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONHARASSMENTTROLL,
             subject = ReportSubject.Post("at://did:plc:a/app.bsky.feed.post/1", "bafy123"),
             reason = null,
             labelerDid = "did:plc:labeler",
             modToolMeta = null
-        ).getOrThrow()
-
-        assertEquals("did:plc:labeler#atproto_labeler", headerSlot.captured["atproto-proxy"])
+        )
+        if (result.isFailure) {
+            org.junit.Assert.fail("createReport failed: ${result.exceptionOrNull()?.stackTraceToString()}")
+        }
+        assertTrue(result.isSuccess)
+        assertEquals("did:plc:labeler#atproto_labeler", capturedHeaders.captured["atproto-proxy"])
     }
 
     @Test

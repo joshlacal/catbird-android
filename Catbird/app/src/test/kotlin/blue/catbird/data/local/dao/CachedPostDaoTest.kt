@@ -92,7 +92,7 @@ class CachedPostDaoTest {
         val domain = retrieved[0].toDomainModel()
         assertEquals("at://post/0", domain.uri)
         assertEquals("Alice", domain.author.displayName)
-        assertEquals(listOf("tech"), domain.labels)
+        assertEquals(listOf("tech"), domain.labels.map { it.value })
     }
 
     @Test

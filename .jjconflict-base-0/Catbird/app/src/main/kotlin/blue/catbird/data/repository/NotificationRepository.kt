@@ -47,13 +47,14 @@ interface NotificationRepository {
         cursor: String? = null,
         limit: Int = 30,
         hydrateSubjects: Boolean = true,
+        priority: Boolean? = null,
     ): Result<NotificationFeedPage>
 
     suspend fun markAllSeen(seenAt: Instant): Result<Unit>
 
     // Legacy helpers
     suspend fun getNotifications(cursor: String? = null, limit: Int = 50): Result<NotificationPage>
-    suspend fun getUnreadCount(): Result<Int>
+    suspend fun getUnreadCount(priority: Boolean? = null): Result<Int>
     suspend fun markAllSeen(): Result<Unit>
 }
 
@@ -69,6 +70,7 @@ class NotificationRepositoryImpl @Inject constructor(
         cursor: String?,
         limit: Int,
         hydrateSubjects: Boolean,
+        priority: Boolean?,
     ): Result<NotificationFeedPage> = runCatching {
         val reasons = if (filter == NotificationFilter.MENTIONS) {
             listOf("mention", "reply", "quote")
@@ -80,6 +82,7 @@ class NotificationRepositoryImpl @Inject constructor(
             reasons = reasons,
             limit = limit.coerceIn(1, 100),
             cursor = cursor,
+            priority = priority,
         )
 
         val response = atProtoClient.app.bsky.notification.listNotifications(params)
@@ -146,8 +149,8 @@ class NotificationRepositoryImpl @Inject constructor(
             )
         }
 
-    override suspend fun getUnreadCount(): Result<Int> = runCatching {
-        val params = AppBskyNotificationGetUnreadCountParameters()
+    override suspend fun getUnreadCount(priority: Boolean?): Result<Int> = runCatching {
+        val params = AppBskyNotificationGetUnreadCountParameters(priority = priority)
         val response = atProtoClient.app.bsky.notification.getUnreadCount(params)
         response.data?.count
             ?: throw IllegalStateException("Empty unread count response (HTTP ${response.responseCode})")

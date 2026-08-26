@@ -28,14 +28,23 @@ class AppearanceSettingsViewModelTest {
 
     private val themeFlow = MutableStateFlow(ThemeMode.SYSTEM)
     private val textSizeFlow = MutableStateFlow(TextSize.DEFAULT)
+    private val darkThemeStyleFlow = MutableStateFlow(blue.catbird.data.settings.DarkThemeStyle.DIM)
+    private val fontFamilyFlow = MutableStateFlow(blue.catbird.data.settings.AppFontFamily.SYSTEM)
+    private val accentColorFlow = MutableStateFlow<blue.catbird.data.settings.AccentChoice>(blue.catbird.data.settings.AccentChoice.Dynamic)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         every { settingsRepository.observeTheme() } returns themeFlow
         every { settingsRepository.observeTextSize() } returns textSizeFlow
+        every { settingsRepository.observeDarkThemeStyle() } returns darkThemeStyleFlow
+        every { settingsRepository.observeFontFamily() } returns fontFamilyFlow
+        every { settingsRepository.observeAccentColor() } returns accentColorFlow
         every { settingsRepository.themeMode } returns ThemeMode.SYSTEM
         every { settingsRepository.textSize } returns TextSize.DEFAULT
+        every { settingsRepository.darkThemeStyle } returns blue.catbird.data.settings.DarkThemeStyle.DIM
+        every { settingsRepository.fontFamily } returns blue.catbird.data.settings.AppFontFamily.SYSTEM
+        every { settingsRepository.accentColor } returns blue.catbird.data.settings.AccentChoice.Dynamic
     }
 
     @After

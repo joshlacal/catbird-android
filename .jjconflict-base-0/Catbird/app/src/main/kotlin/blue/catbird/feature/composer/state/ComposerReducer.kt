@@ -137,6 +137,7 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
                 val currentVideo = post.video ?: return@updatePost post
                 val updated = when (currentVideo) {
                     is ComposerVideoState.Idle -> currentVideo.copy(altText = action.altText)
+                    is ComposerVideoState.Transcoding -> currentVideo.copy(altText = action.altText)
                     is ComposerVideoState.Uploading -> currentVideo.copy(altText = action.altText)
                     is ComposerVideoState.Processing -> currentVideo.copy(altText = action.altText)
                     is ComposerVideoState.Done -> currentVideo.copy(altText = action.altText)
@@ -151,6 +152,7 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
                 val currentVideo = post.video ?: return@updatePost post
                 val updated = when (currentVideo) {
                     is ComposerVideoState.Idle -> currentVideo.copy(captions = action.captions)
+                    is ComposerVideoState.Transcoding -> currentVideo.copy(captions = action.captions)
                     is ComposerVideoState.Uploading -> currentVideo.copy(captions = action.captions)
                     is ComposerVideoState.Processing -> currentVideo.copy(captions = action.captions)
                     is ComposerVideoState.Done -> currentVideo.copy(captions = action.captions)

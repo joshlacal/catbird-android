@@ -1,9 +1,12 @@
 package blue.catbird.feature.chat
 
+import android.os.Parcelable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.chat.MessageDraftStore
+import kotlinx.parcelize.Parcelize
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.dao.MessageDao
@@ -51,6 +54,10 @@ import blue.catbird.mls.MLSReplyRef
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.parseMlsPayload
 
+import blue.catbird.data.chat.TypingIndicatorManager
+import blue.catbird.data.chat.TypingIndicatorState
+import blue.catbird.domain.model.MessageDeliveryStatus
+
 data class ChatMessageItem(
     val id: String,
     val senderDid: String,
@@ -59,6 +66,8 @@ data class ChatMessageItem(
     val timestamp: Long,
     val isOwn: Boolean,
     val isDelivered: Boolean,
+    val deliveryStatus: MessageDeliveryStatus = if (!isDelivered && isOwn) MessageDeliveryStatus.PENDING else MessageDeliveryStatus.DELIVERED,
+    val errorMessage: String? = null,
     val isSystem: Boolean = false,
     val parsedMessage: ParsedMlsMessage = ParsedMlsMessage.PlainText(text),
     /**
@@ -74,11 +83,12 @@ data class ChatMessageItem(
  * UI state so the composer can show a "Replying to …" bar and stamp the
  * outgoing payload's `replyTo` field.
  */
+@Parcelize
 data class ReplyTarget(
     val messageId: String,
     val senderName: String,
     val textPreview: String,
-)
+) : Parcelable
 
 data class QuarantineState(
     val reason: FfiQuarantineReason?,
@@ -115,11 +125,12 @@ data class ConversationDetailUiState(
     val reportSuccess: Boolean = false,
     /** Active reply target set via long-press → "Reply"; null = normal send. */
     val replyTarget: ReplyTarget? = null,
+    val typingState: TypingIndicatorState = TypingIndicatorState.None,
 )
 
 @HiltViewModel
 class ConversationDetailViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val messageDao: MessageDao,
     private val conversationDao: ConversationDao,
     private val memberDao: MemberDao,
@@ -131,13 +142,35 @@ class ConversationDetailViewModel @Inject constructor(
     private val mlsImageCache: MLSImageCache,
     private val blockCoordinator: MLSBlockCoordinator,
     private val moderationRepository: ModerationRepository,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope,
+    @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @param:ApplicationScope private val applicationScope: CoroutineScope,
+    private val draftStore: MessageDraftStore? = null,
+    private val typingIndicatorManager: TypingIndicatorManager? = null,
 ) : ViewModel() {
 
-    private val conversationId: String = savedStateHandle["conversationId"] ?: ""
+    companion object {
+        private const val KEY_DRAFT_TEXT = "draft_text"
+        private const val KEY_REPLY_TARGET = "reply_target"
 
-    private val _uiState = MutableStateFlow(ConversationDetailUiState(conversationId = conversationId))
+        /** Most-recent messages loaded when a conversation is first opened. */
+        const val INITIAL_MESSAGE_LIMIT = 50
+
+        /** Additional messages loaded per [loadOlderMessages] call. */
+        const val MESSAGE_PAGE_SIZE = 50
+
+        /** Max decrypted-plaintext entries retained across Room re-emissions. */
+        const val PLAINTEXT_CACHE_MAX = 500
+    }
+
+    private val conversationId: String = savedStateHandle["conversationId"] ?: ""
+    private val restoredReplyTarget: ReplyTarget? = savedStateHandle[KEY_REPLY_TARGET]
+
+    private val _uiState = MutableStateFlow(
+        ConversationDetailUiState(
+            conversationId = conversationId,
+            replyTarget = restoredReplyTarget,
+        )
+    )
     val uiState: StateFlow<ConversationDetailUiState> = _uiState
 
     val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
@@ -175,6 +208,8 @@ class ConversationDetailViewModel @Inject constructor(
         observeMessages()
         observeConversation()
         observeReactions()
+        observeTyping()
+        markAsRead()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -264,8 +299,66 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
+    private fun observeTyping() {
+        viewModelScope.launch {
+            typingIndicatorManager?.observeTypingUsers(conversationId)?.collect { dids ->
+                val nameResolver: (String) -> String = { did ->
+                    senderNames[did] ?: did.takeLast(12)
+                }
+                val state = TypingIndicatorManager.formatTypingState(dids, nameResolver)
+                _uiState.update { it.copy(typingState = state) }
+            }
+        }
+    }
+
+    fun markAsRead() {
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                messageDao.markAllAsRead(conversationId)
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to mark all as read for $conversationId")
+            }
+        }
+    }
+
+    fun resume() {
+        markAsRead()
+    }
+
+    fun background(currentText: String? = null) {
+        currentText?.let {
+            savedStateHandle["draft_$conversationId"] = it
+            savedStateHandle[KEY_DRAFT_TEXT] = it
+            draftStore?.set(conversationId, it)
+        }
+        markAsRead()
+        typingIndicatorManager?.onLocalMessageSent { }
+    }
+
+    fun getDraft(): String =
+        savedStateHandle["draft_$conversationId"]
+            ?: savedStateHandle[KEY_DRAFT_TEXT]
+            ?: draftStore?.get(conversationId).orEmpty()
+
+    fun onComposerTextChanged(text: String) {
+        savedStateHandle["draft_$conversationId"] = text
+        savedStateHandle[KEY_DRAFT_TEXT] = text
+        draftStore?.set(conversationId, text)
+        typingIndicatorManager?.onLocalUserTyping(conversationId, text) { }
+    }
+
+    fun retryMessage(messageId: String) {
+        val targetMessage = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
+        sendMessage(targetMessage.text)
+    }
+
     fun sendMessage(text: String) {
         if (text.isBlank()) return
+        savedStateHandle.remove<String>("draft_$conversationId")
+        savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
+        savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
+        draftStore?.clear(conversationId)
+        typingIndicatorManager?.onLocalMessageSent { }
         // Defense in depth: composer is hidden when quarantined, but the
         // user could still hit Send via voice command / accessibility before
         // recomposition. Surface the same UX as the orchestrator's preflight.
@@ -313,16 +406,17 @@ class ConversationDetailViewModel @Inject constructor(
                 parsed.caption.ifBlank { "Photo" }
             is ParsedMlsMessage.PlainText -> parsed.text
         }
-        _uiState.value = _uiState.value.copy(
-            replyTarget = ReplyTarget(
-                messageId = messageId,
-                senderName = senderName,
-                textPreview = preview,
-            ),
+        val targetObj = ReplyTarget(
+            messageId = messageId,
+            senderName = senderName,
+            textPreview = preview,
         )
+        savedStateHandle[KEY_REPLY_TARGET] = targetObj
+        _uiState.value = _uiState.value.copy(replyTarget = targetObj)
     }
 
     fun clearReplyTarget() {
+        savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
         _uiState.value = _uiState.value.copy(replyTarget = null)
     }
 
@@ -598,18 +692,32 @@ class ConversationDetailViewModel @Inject constructor(
         } else {
             null
         }
+        val isOwnMessage = senderDID == userDid || isSent
+        val status = when {
+            processingState == "failed_terminal" -> MessageDeliveryStatus.FAILED_TERMINAL
+            processingState == "failed" || processingState == "failed_retryable" || error != null -> MessageDeliveryStatus.FAILED_RETRYABLE
+            !isDelivered && isOwnMessage -> MessageDeliveryStatus.PENDING
+            else -> MessageDeliveryStatus.DELIVERED
+        }
         return ChatMessageItem(
             id = messageID,
             senderDid = senderDID,
             senderName = senderNames[senderDID],
             text = finalText,
             timestamp = sentAt.time,
-            isOwn = senderDID == userDid || isSent,
+            isOwn = isOwnMessage,
             isDelivered = isDelivered,
+            deliveryStatus = status,
+            errorMessage = error,
             isSystem = resolvedSystemType != null,
             parsedMessage = parsedPayload?.message ?: ParsedMlsMessage.PlainText(finalText),
             replyTo = parsedPayload?.replyTo,
         )
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        typingIndicatorManager?.clearConversation(conversationId)
     }
 
     private fun observeReactions() {
@@ -696,17 +804,6 @@ class ConversationDetailViewModel @Inject constructor(
             }
         }
         return plaintext ?: "[Encrypted]"
-    }
-
-    companion object {
-        /** Most-recent messages loaded when a conversation is first opened. */
-        const val INITIAL_MESSAGE_LIMIT = 50
-
-        /** Additional messages loaded per [loadOlderMessages] call. */
-        const val MESSAGE_PAGE_SIZE = 50
-
-        /** Max decrypted-plaintext entries retained across Room re-emissions. */
-        const val PLAINTEXT_CACHE_MAX = 500
     }
 }
 

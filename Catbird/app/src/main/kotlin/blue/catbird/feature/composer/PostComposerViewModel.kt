@@ -40,9 +40,11 @@ import blue.catbird.petrel.generated.getPosts
 import blue.catbird.petrel.generated.getLists
 import blue.catbird.services.posting.FacetDetector
 import blue.catbird.services.posting.LinkCardSuggester
+import blue.catbird.services.media.MediaCompressor
 import blue.catbird.services.posting.PostingService
 import blue.catbird.services.posting.PublishStage
 import blue.catbird.services.posting.ThreadPublishRequest
+import blue.catbird.services.posting.VideoUploadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -159,6 +161,10 @@ class PostComposerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val videoMetadataExtractor: VideoMetadataExtractor = VideoMetadataExtractor(context, ioDispatcher),
+    private val videoUploadManager: VideoUploadManager = VideoUploadManager(
+        MediaCompressor(context, videoMetadataExtractor, ioDispatcher),
+        postingService
+    ),
 ) : ViewModel() {
 
     private val replyToUri: String? = savedStateHandle["replyToUri"]
@@ -207,6 +213,13 @@ class PostComposerViewModel @Inject constructor(
             } catch (e: Exception) {
                 Timber.w(e, "Failed to restore composerState from SavedStateHandle")
                 initFromNavArgs()
+                return
+            }
+
+            // Ensure target post replyRef & quoteRef are restored across process death
+            val targetUri = replyToUri ?: quoteUri
+            if (targetUri != null && replyRef == null && quoteRef == null) {
+                fetchTargetPost(targetUri)
             }
         } else {
             initFromNavArgs()
@@ -595,56 +608,40 @@ class PostComposerViewModel @Inject constructor(
             }
 
             if (metadata.durationMs > DraftPost.MAX_VIDEO_DURATION_MS) {
-                _uiState.update { it.copy(error = "Videos must be less than 3 minutes long.") }
+                _uiState.update { it.copy(error = "Videos must be 60 seconds or less.") }
                 return@launch
             }
 
             if (metadata.sizeBytes > DraftPost.MAX_VIDEO_SIZE_BYTES) {
-                _uiState.update { it.copy(error = "Video size exceeds 100MB limit") }
+                _uiState.update { it.copy(error = "Video size exceeds 50MB limit") }
                 return@launch
             }
 
             val idleState = ComposerVideoState.Idle(uri = uri.toString())
             dispatch(ComposerAction.SetVideo(activeId, idleState))
 
-            // Start upload immediately in background
-            startVideoUpload(activeId, uri, metadata.width, metadata.height, metadata.mimeType)
+            // Start transcoding and upload pipeline
+            startVideoUpload(activeId, uri)
         }
     }
 
-    private fun startVideoUpload(postId: String, uri: Uri, width: Int, height: Int, mimeType: String) {
+    private fun startVideoUpload(postId: String, uri: Uri) {
         videoUploadJobs[postId]?.cancel()
         val job = viewModelScope.launch(ioDispatcher) {
             try {
-                val postVideo = PostVideo(
-                    uri = uri,
-                    durationMs = 0L,
-                    width = width,
-                    height = height,
-                    mimeType = mimeType,
-                )
+                videoUploadManager.processAndUploadVideo(uri, postId).collect { state ->
+                    dispatch(ComposerAction.SetVideoState(postId, state))
 
-                dispatch(ComposerAction.SetVideoState(postId, ComposerVideoState.Uploading(uri.toString(), 0.1f)))
-
-                val blob = postingService.uploadVideo(postVideo) { progress ->
-                    dispatch(ComposerAction.SetVideoState(postId, ComposerVideoState.Uploading(uri.toString(), progress)))
-                }
-
-                val doneState = ComposerVideoState.Done(
-                    uri = uri.toString(),
-                    jobId = "",
-                    blobJson = blob.cid.toString(),
-                    width = width,
-                    height = height,
-                )
-                dispatch(ComposerAction.SetVideoState(postId, doneState))
-
-                // If publish was queued, check if ready now
-                if (_uiState.value.publishQueued) {
-                    checkAndPublishQueued()
+                    if (state is ComposerVideoState.Done) {
+                        if (_uiState.value.publishQueued) {
+                            checkAndPublishQueued()
+                        }
+                    } else if (state is ComposerVideoState.Error) {
+                        _uiState.update { it.copy(publishQueued = false) }
+                    }
                 }
             } catch (e: Exception) {
-                Timber.e(e, "Video upload failed for $postId")
+                Timber.e(e, "Video upload pipeline failed for $postId")
                 val errorState = ComposerVideoState.Error(
                     uri = uri.toString(),
                     message = e.message ?: "Video processing failed",
@@ -665,9 +662,9 @@ class PostComposerViewModel @Inject constructor(
     fun publish() {
         if (!_uiState.value.canPost) return
 
-        // Check in-flight video uploads
+        // Check in-flight video transcoding or uploads
         val hasInFlightVideo = _uiState.value.threadState.posts.any {
-            it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
+            it.video is ComposerVideoState.Transcoding || it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
         }
         if (hasInFlightVideo) {
             _uiState.update { it.copy(publishQueued = true) }
@@ -679,7 +676,7 @@ class PostComposerViewModel @Inject constructor(
 
     private fun checkAndPublishQueued() {
         val hasInFlight = _uiState.value.threadState.posts.any {
-            it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
+            it.video is ComposerVideoState.Transcoding || it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
         }
         if (!hasInFlight && _uiState.value.publishQueued) {
             _uiState.update { it.copy(publishQueued = false) }

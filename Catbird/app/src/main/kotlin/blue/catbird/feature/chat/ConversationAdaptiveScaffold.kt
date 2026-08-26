@@ -1,122 +1,181 @@
 package blue.catbird.feature.chat
 
+import android.os.Parcelable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
+import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
+import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
+import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowWidthSizeClass
+import blue.catbird.feature.chat.bluesky.BskyConversationScreen
+import kotlinx.coroutines.launch
+import kotlinx.parcelize.Parcelize
 
-sealed interface SelectedConversation {
+@Parcelize
+sealed interface SelectedConversation : Parcelable {
+    @Parcelize
     data class Mls(val conversationId: String) : SelectedConversation
+
+    @Parcelize
     data class Bluesky(val convoId: String) : SelectedConversation
 }
 
 /**
- * Adaptive scaffold for Chats:
- * - Compact screens (<600dp width): Single pane conversation list.
- * - Expanded screens (>=840dp / tablets): Responsive two-pane layout with list on the left and selected chat on the right.
+ * Responsive chat bubble max-width calculation:
+ * Clamps chat bubbles to at most 80% of the containing detail pane width.
  */
-@Suppress("DEPRECATION")
+fun calculateChatBubbleMaxWidth(paneWidth: Dp): Dp = paneWidth * 0.80f
+
+/**
+ * Adaptive scaffold for Chats:
+ * - Single pane (compact screens / phones): List pane with navigation to detail pane.
+ * - Dual pane (expanded screens / tablets & unfolded foldables): Side-by-side list and detail panes.
+ * Uses [NavigableListDetailPaneScaffold] with built-in predictive back handling.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun ConversationAdaptiveScaffold(
-    onConversationClick: (String) -> Unit,
-    onNewConversation: () -> Unit,
-    onBlueskyConversationClick: (String) -> Unit = {},
+    onNavigateBack: () -> Unit = {},
+    onNewConversation: () -> Unit = {},
     onRequestsClick: () -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
+    onGroupDetailClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    initialConversation: SelectedConversation? = null,
 ) {
+    val initialHistory = remember(initialConversation) {
+        if (initialConversation != null) {
+            listOf(
+                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
+                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.Detail, initialConversation),
+            )
+        } else {
+            listOf(ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List))
+        }
+    }
+
     val adaptiveInfo = currentWindowAdaptiveInfo()
-    val isExpanded = adaptiveInfo.windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED
+    val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
+    val navigator = rememberListDetailPaneScaffoldNavigator<SelectedConversation>(
+        scaffoldDirective = directive,
+        initialDestinationHistory = initialHistory,
+    )
+    val coroutineScope = rememberCoroutineScope()
+    val isSinglePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
+    val showDetailBackButton = isSinglePane || navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange)
 
-    if (!isExpanded) {
-        ConversationListScreen(
-            onConversationClick = onConversationClick,
-            onNewConversation = onNewConversation,
-            onBlueskyConversationClick = onBlueskyConversationClick,
-            onRequestsClick = onRequestsClick,
-            onNavigateToProfile = onNavigateToProfile,
-        )
-    } else {
-        var selectedMlsId by remember { mutableStateOf<String?>(null) }
-        var selectedBskyId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialConversation) {
+        if (initialConversation != null && navigator.currentDestination?.contentKey != initialConversation) {
+            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, initialConversation)
+        }
+    }
 
-        Row(modifier = modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .width(380.dp)
-                    .fillMaxHeight()
-            ) {
+    NavigableListDetailPaneScaffold(
+        navigator = navigator,
+        defaultBackBehavior = BackNavigationBehavior.PopUntilContentChange,
+        modifier = modifier.fillMaxSize(),
+        listPane = {
+            AnimatedPane(modifier = Modifier.fillMaxSize()) {
                 ConversationListScreen(
                     onConversationClick = { id ->
-                        selectedMlsId = id
-                        selectedBskyId = null
-                        onConversationClick(id)
+                        coroutineScope.launch {
+                            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SelectedConversation.Mls(id))
+                        }
                     },
                     onNewConversation = onNewConversation,
                     onBlueskyConversationClick = { id ->
-                        selectedBskyId = id
-                        selectedMlsId = null
-                        onBlueskyConversationClick(id)
+                        coroutineScope.launch {
+                            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SelectedConversation.Bluesky(id))
+                        }
                     },
                     onRequestsClick = onRequestsClick,
                     onNavigateToProfile = onNavigateToProfile,
                 )
             }
-
-            VerticalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.ChatBubbleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        },
+        detailPane = {
+            AnimatedPane(modifier = Modifier.fillMaxSize()) {
+                when (val active = navigator.currentDestination?.contentKey) {
+                    is SelectedConversation.Mls -> {
+                        ConversationDetailScreen(
+                            conversationId = active.conversationId,
+                            showBackButton = showDetailBackButton,
+                            onBack = {
+                                coroutineScope.launch {
+                                    if (navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange)) {
+                                        navigator.navigateBack(BackNavigationBehavior.PopUntilContentChange)
+                                    } else if (isSinglePane) {
+                                        onNavigateBack()
+                                    }
+                                }
+                            },
+                            onGroupDetailClick = { id -> onGroupDetailClick?.invoke(id) },
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Select a conversation to start chatting",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    is SelectedConversation.Bluesky -> {
+                        BskyConversationScreen(
+                            convoId = active.convoId,
+                            showBackButton = showDetailBackButton,
+                            onBack = {
+                                coroutineScope.launch {
+                                    if (navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange)) {
+                                        navigator.navigateBack(BackNavigationBehavior.PopUntilContentChange)
+                                    } else if (isSinglePane) {
+                                        onNavigateBack()
+                                    }
+                                }
+                            },
+                            onNavigateToProfile = onNavigateToProfile,
                         )
+                    }
+                    null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Default.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(64.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = "Select a conversation to start chatting",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-    }
+        },
+    )
 }

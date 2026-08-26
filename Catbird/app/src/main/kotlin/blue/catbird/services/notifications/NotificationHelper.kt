@@ -34,54 +34,52 @@ object NotificationHelper {
     const val EXTRA_MESSAGE_ID = "messageId"
 
     fun createNotificationChannels(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = context.getSystemService(NotificationManager::class.java)
+        val manager = context.getSystemService(NotificationManager::class.java)
 
-            // Group for Bluesky social channels
-            val bskyGroup = android.app.NotificationChannelGroup(
-                "bluesky",
-                "Bluesky activity"
-            )
-            manager.createNotificationChannelGroup(bskyGroup)
+        // Group for Bluesky social channels
+        val bskyGroup = android.app.NotificationChannelGroup(
+            "bluesky",
+            "Bluesky activity"
+        )
+        manager.createNotificationChannelGroup(bskyGroup)
 
-            val socialChannels = listOf(
-                "like" to "Likes",
-                "repost" to "Reposts",
-                "reply" to "Replies",
-                "mention" to "Mentions",
-                "quote" to "Quotes",
-                "follow" to "New followers",
-                "like-via-repost" to "Likes of your reposts",
-                "repost-via-repost" to "Reposts of your reposts",
-                "subscribed-post" to "Activity from others",
-            ).map { (id, name) ->
-                NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
-                    group = "bluesky"
-                    enableVibration(true)
-                }
-            }
-            socialChannels.forEach { manager.createNotificationChannel(it) }
-
-            val messagesChannel = NotificationChannel(
-                CHANNEL_ID_MESSAGES,
-                CHANNEL_NAME_MESSAGES,
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "New message notifications"
+        val socialChannels = listOf(
+            "like" to "Likes",
+            "repost" to "Reposts",
+            "reply" to "Replies",
+            "mention" to "Mentions",
+            "quote" to "Quotes",
+            "follow" to "New followers",
+            "like-via-repost" to "Likes of your reposts",
+            "repost-via-repost" to "Reposts of your reposts",
+            "subscribed-post" to "Activity from others",
+        ).map { (id, name) ->
+            NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                group = "bluesky"
                 enableVibration(true)
             }
-
-            val systemChannel = NotificationChannel(
-                CHANNEL_ID_SYSTEM,
-                CHANNEL_NAME_SYSTEM,
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "System notifications (key package refresh, etc.)"
-            }
-
-            manager.createNotificationChannel(messagesChannel)
-            manager.createNotificationChannel(systemChannel)
         }
+        socialChannels.forEach { manager.createNotificationChannel(it) }
+
+        val messagesChannel = NotificationChannel(
+            CHANNEL_ID_MESSAGES,
+            CHANNEL_NAME_MESSAGES,
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "New message notifications"
+            enableVibration(true)
+        }
+
+        val systemChannel = NotificationChannel(
+            CHANNEL_ID_SYSTEM,
+            CHANNEL_NAME_SYSTEM,
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "System notifications (key package refresh, etc.)"
+        }
+
+        manager.createNotificationChannel(messagesChannel)
+        manager.createNotificationChannel(systemChannel)
     }
 
     fun showMessageNotification(
@@ -122,10 +120,26 @@ object NotificationHelper {
             .setContentIntent(pendingIntent)
             .build()
 
+        val userPerson = androidx.core.app.Person.Builder()
+            .setName("You")
+            .setKey("user_self")
+            .build()
+
+        val senderPerson = androidx.core.app.Person.Builder()
+            .setName(title)
+            .setKey(title)
+            .build()
+
+        val messagingStyle = NotificationCompat.MessagingStyle(userPerson)
+            .setConversationTitle(title)
+            .setGroupConversation(false)
+            .addMessage(body, System.currentTimeMillis(), senderPerson)
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID_MESSAGES)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(messagingStyle)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

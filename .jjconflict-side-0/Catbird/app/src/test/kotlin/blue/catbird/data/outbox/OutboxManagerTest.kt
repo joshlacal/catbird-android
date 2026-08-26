@@ -106,6 +106,7 @@ class OutboxManagerTest {
             postingService = { postingService },
             postInteractionService = { postInteractionService },
             mlsMessageProcessor = { mlsMessageProcessor },
+            blueskyRepository = { mockk() },
             json = json,
             ioDispatcher = testDispatcher,
             applicationScope = appScope
@@ -414,5 +415,60 @@ class OutboxManagerTest {
         advanceUntilIdle()
 
         assertEquals(1, countFlow.first())
+    }
+
+    @Test
+    fun testSendBskyDmRoutesToBlueskyRepository() = runTest(testDispatcher) {
+        val bskyRepo = mockk<blue.catbird.data.repository.BlueskyConversationRepository>()
+        coEvery { bskyRepo.sendMessage("bsky_123", "Hello Bluesky DM", null, null) } returns Result.success(mockk(relaxed = true))
+
+        val localOutbox = OutboxManagerImpl(
+            outboxDao = outboxDao,
+            networkMonitor = fakeNetworkMonitor,
+            sessionManager = sessionManager,
+            postingService = { postingService },
+            postInteractionService = { postInteractionService },
+            mlsMessageProcessor = { mlsMessageProcessor },
+            blueskyRepository = { bskyRepo },
+            json = json,
+            ioDispatcher = testDispatcher,
+            applicationScope = appScope
+        )
+
+        val actionId = localOutbox.enqueueBskyMessage("bsky_123", "Hello Bluesky DM", null, "did:plc:alice")
+        advanceUntilIdle()
+
+        fakeNetworkMonitor.setOnline(true)
+        val result = localOutbox.drainQueue("did:plc:alice")
+        advanceUntilIdle()
+
+        assertEquals(1, result.succeeded)
+        io.mockk.coVerify(exactly = 1) { bskyRepo.sendMessage("bsky_123", "Hello Bluesky DM", null, null) }
+        io.mockk.coVerify(exactly = 0) { mlsMessageProcessor.sendMessage(any(), any(), any()) }
+    }
+
+    @Test
+    fun testDeletePostRoutesToPostInteractionService() = runTest(testDispatcher) {
+        coEvery { postInteractionService.deletePost("at://did:plc:alice/app.bsky.feed.post/345") } returns Result.success(Unit)
+
+        val action = OutboxEntity(
+            id = "del_post_1",
+            ownerDid = "did:plc:alice",
+            actionType = OutboxActionType.DELETE_POST,
+            payloadJson = json.encodeToString(InteractionOutboxPayload(postUri = "at://did:plc:alice/app.bsky.feed.post/345")),
+            createdAt = System.currentTimeMillis(),
+            scheduledAt = System.currentTimeMillis(),
+            status = OutboxStatus.PENDING,
+            idempotencyKey = "del_post_key"
+        )
+        outboxDao.insertAction(action)
+
+        fakeNetworkMonitor.setOnline(true)
+        val result = outboxManager.drainQueue("did:plc:alice")
+        advanceUntilIdle()
+
+        assertEquals(1, result.succeeded)
+        io.mockk.coVerify(exactly = 1) { postInteractionService.deletePost("at://did:plc:alice/app.bsky.feed.post/345") }
+        io.mockk.coVerify(exactly = 0) { postInteractionService.unlike(any()) }
     }
 }

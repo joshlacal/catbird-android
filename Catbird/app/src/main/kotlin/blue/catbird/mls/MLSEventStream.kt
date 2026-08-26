@@ -56,6 +56,7 @@ class MLSEventStream @Inject constructor(
     private val sessionManager: SessionManager,
     private val subscriptionClient: CanonicalSubscriptionClient,
     private val credentialStore: MLSCredentialStore,
+    private val typingIndicatorManager: blue.catbird.data.chat.TypingIndicatorManager? = null,
 ) {
     companion object {
         /** Starting reconnect delay after a stream failure. */
@@ -173,9 +174,15 @@ class MLSEventStream @Inject constructor(
                 dispatchPayload(envelope.payload, scope)
             }
             is BlueCatbirdChatDefsSubscriptionMessage.TypingEvent -> {
-                // TODO(POST-OPTION-A): expose via a transient StateFlow when
-                // the chat typing indicator UI ships.
-                Timber.v("MLSEventStream: typingEvent — dropped (no consumer yet)")
+                val typing = message.value
+                val currentDid = sessionManager.getSession()?.did.orEmpty()
+                typingIndicatorManager?.onPeerTypingEvent(
+                    convoId = typing.conversationId,
+                    senderDid = typing.actorDid.toString(),
+                    isTyping = typing.isTyping,
+                    currentViewerDid = currentDid,
+                )
+                Timber.v("MLSEventStream: typingEvent — convo=${typing.conversationId} actor=${typing.actorDid} isTyping=${typing.isTyping}")
             }
             is BlueCatbirdChatDefsSubscriptionMessage.Unexpected -> {
                 Timber.d("MLSEventStream: unexpected frame — polling loop covers it")

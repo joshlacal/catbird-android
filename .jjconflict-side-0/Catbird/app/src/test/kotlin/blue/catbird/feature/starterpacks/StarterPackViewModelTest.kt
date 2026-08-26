@@ -61,6 +61,9 @@ class StarterPackViewModelTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        coEvery { listRepository.getList(any(), any()) } returns Result.success(
+            blue.catbird.domain.model.ListWithMembers(mockk(relaxed = true), emptyList(), null, false)
+        )
         every { sessionManager.getSession() } returns SessionData(
             did = myDid,
             accessToken = "access",

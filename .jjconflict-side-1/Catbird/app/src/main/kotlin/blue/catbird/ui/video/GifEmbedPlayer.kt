@@ -20,7 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +64,7 @@ fun GifEmbedPlayer(
     val density = LocalDensity.current
     val windowHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
 
-    val autoplayEnabled by coordinator.autoplayEnabled.collectAsState()
+    val autoplayEnabled by coordinator.autoplayEnabled.collectAsStateWithLifecycle()
 
     val rawRatio = params.dimensions?.let { (w, h) -> w.toFloat() / h.toFloat() } ?: 1f
     val clampedRatio = rawRatio.coerceAtLeast(0.5f)

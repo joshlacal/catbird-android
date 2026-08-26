@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,15 +70,15 @@ fun CreateEditListSheet(
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState()
 
-    var name by remember { mutableStateOf(initialList?.name ?: "") }
-    var description by remember { mutableStateOf(initialList?.description ?: "") }
+    var name by rememberSaveable { mutableStateOf(initialList?.name ?: "") }
+    var description by rememberSaveable { mutableStateOf(initialList?.description ?: "") }
     var purpose by remember {
         mutableStateOf(fixedPurpose ?: initialList?.purpose ?: ListPurpose.CURATE_LIST)
     }
 
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedImageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var clearAvatar by remember { mutableStateOf(false) }
+    var clearAvatar by rememberSaveable { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()

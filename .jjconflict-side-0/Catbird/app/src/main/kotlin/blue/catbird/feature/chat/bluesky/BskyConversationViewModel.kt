@@ -28,6 +28,9 @@ import timber.log.Timber
 import java.text.BreakIterator
 import javax.inject.Inject
 
+import blue.catbird.data.chat.TypingIndicatorManager
+import blue.catbird.data.chat.TypingIndicatorState
+
 data class BskyConversationUiState(
     val conversationName: String = "",
     val messages: List<BlueskyMessage> = emptyList(),
@@ -54,6 +57,7 @@ data class BskyConversationUiState(
     val snackbarMessage: String? = null,
     val otherMemberDid: String? = null,
     val graphemeCount: Int = 0,
+    val typingState: TypingIndicatorState = TypingIndicatorState.None,
 )
 
 @HiltViewModel
@@ -66,11 +70,17 @@ class BskyConversationViewModel @Inject constructor(
     private val draftStore: MessageDraftStore,
     private val currentConvoTracker: CurrentConvoTracker,
     private val atProtoClient: ATProtoClient,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
+    private val typingIndicatorManager: TypingIndicatorManager? = null,
 ) : ViewModel() {
 
-    val convoId: String = savedStateHandle.get<String>("convoId")
-        ?: throw IllegalArgumentException("convoId is required")
+    companion object {
+        private const val KEY_DRAFT_TEXT = "draft_text"
+        private const val KEY_REPLY_TARGET_ID = "reply_target_id"
+        private const val KEY_STAGED_EMBED_URI = "staged_embed_uri"
+    }
+
+    val convoId: String = savedStateHandle.get<String>("convoId") ?: ""
 
     private val pendingEmbedUri: String? = savedStateHandle.get<String>("pendingEmbedUri")
 
@@ -94,23 +104,48 @@ class BskyConversationViewModel @Inject constructor(
         session.init()
         observeSession()
 
-        // If a pendingEmbedUri was passed in via nav argument, stage it immediately
-        if (!pendingEmbedUri.isNullOrBlank()) {
-            resolveEmbedUri(pendingEmbedUri)
+        val restoredDraft: String? = savedStateHandle["draft_$convoId"] ?: savedStateHandle[KEY_DRAFT_TEXT]
+        if (!restoredDraft.isNullOrBlank()) {
+            draftStore.set(convoId, restoredDraft)
+        }
+
+        val restoredEmbedUri: String? = savedStateHandle[KEY_STAGED_EMBED_URI] ?: pendingEmbedUri
+        // If a pendingEmbedUri or restoredEmbedUri was passed/restored, stage it immediately
+        if (!restoredEmbedUri.isNullOrBlank()) {
+            resolveEmbedUri(restoredEmbedUri)
         }
     }
 
     private fun observeSession() {
+        viewModelScope.launch {
+            typingIndicatorManager?.observeTypingUsers(convoId)?.collect { dids ->
+                val nameResolver: (String) -> String = { did ->
+                    val member = _uiState.value.members.firstOrNull { it.did == did }
+                    member?.effectiveDisplayName ?: did.takeLast(12)
+                }
+                val state = TypingIndicatorManager.formatTypingState(dids, nameResolver)
+                _uiState.update { it.copy(typingState = state) }
+            }
+        }
+
         viewModelScope.launch {
             session.state.collect { sessionState ->
                 val convo = sessionState.convo
                 val otherMember = convo?.members?.firstOrNull { it.did != myDid }
                 val isRequest = convo?.status == "request"
 
+                val restoredReplyTargetId: String? = savedStateHandle[KEY_REPLY_TARGET_ID]
+                val resolvedReplyTarget = if (_uiState.value.replyTarget == null && restoredReplyTargetId != null) {
+                    sessionState.items.firstOrNull { it.id == restoredReplyTargetId }
+                } else {
+                    _uiState.value.replyTarget
+                }
+
                 _uiState.update { current ->
                     current.copy(
                         conversationName = convo?.displayName(myDid) ?: current.conversationName,
                         messages = sessionState.items,
+                        replyTarget = resolvedReplyTarget,
                         isLoading = sessionState.isLoading,
                         isLoadingMore = sessionState.isLoadingMore,
                         hasMore = sessionState.hasMore,
@@ -157,15 +192,22 @@ class BskyConversationViewModel @Inject constructor(
 
     fun background(currentText: String) {
         currentConvoTracker.leave(convoId)
+        savedStateHandle["draft_$convoId"] = currentText
+        savedStateHandle[KEY_DRAFT_TEXT] = currentText
         draftStore.set(convoId, currentText)
+        typingIndicatorManager?.onLocalMessageSent { }
         session.background()
     }
 
-    fun getDraft(): String = draftStore.get(convoId)
+    fun getDraft(): String = savedStateHandle["draft_$convoId"] ?: savedStateHandle[KEY_DRAFT_TEXT] ?: draftStore.get(convoId)
 
     fun onComposerTextChanged(text: String) {
+        savedStateHandle["draft_$convoId"] = text
+        savedStateHandle[KEY_DRAFT_TEXT] = text
+        draftStore.set(convoId, text)
         val count = countGraphemes(text)
         _uiState.update { it.copy(graphemeCount = count) }
+        typingIndicatorManager?.onLocalUserTyping(convoId, text) { }
 
         if (_uiState.value.stagedEmbed != null) return
 
@@ -176,6 +218,7 @@ class BskyConversationViewModel @Inject constructor(
     }
 
     private fun resolveEmbedUri(uri: String) {
+        savedStateHandle[KEY_STAGED_EMBED_URI] = uri
         embedResolutionJob?.cancel()
         embedResolutionJob = viewModelScope.launch {
             delay(300L) // debounce
@@ -198,6 +241,7 @@ class BskyConversationViewModel @Inject constructor(
     }
 
     fun clearStagedEmbed() {
+        savedStateHandle.remove<String>(KEY_STAGED_EMBED_URI)
         dismissedEmbedUri = _uiState.value.stagedEmbed?.uri
         _uiState.update { it.copy(stagedEmbed = null) }
     }
@@ -211,7 +255,12 @@ class BskyConversationViewModel @Inject constructor(
 
         val replyToId = _uiState.value.replyTarget?.id
         session.send(text, replyToId, embed)
+        typingIndicatorManager?.onLocalMessageSent { }
 
+        savedStateHandle.remove<String>("draft_$convoId")
+        savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
+        savedStateHandle.remove<String>(KEY_REPLY_TARGET_ID)
+        savedStateHandle.remove<String>(KEY_STAGED_EMBED_URI)
         draftStore.clear(convoId)
         dismissedEmbedUri = null
         _uiState.update {
@@ -225,6 +274,10 @@ class BskyConversationViewModel @Inject constructor(
 
     fun retryFailedSends() {
         session.retryFailedSends()
+    }
+
+    fun retryMessage(messageId: String) {
+        session.retryMessage(messageId)
     }
 
     fun retryBus() {
@@ -241,10 +294,12 @@ class BskyConversationViewModel @Inject constructor(
 
     fun setReplyTarget(message: BlueskyMessage) {
         if (message.isDeleted || message.isPending) return
+        savedStateHandle[KEY_REPLY_TARGET_ID] = message.id
         _uiState.update { it.copy(replyTarget = message) }
     }
 
     fun clearReplyTarget() {
+        savedStateHandle.remove<String>(KEY_REPLY_TARGET_ID)
         _uiState.update { it.copy(replyTarget = null) }
     }
 
@@ -426,6 +481,7 @@ class BskyConversationViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        typingIndicatorManager?.clearConversation(convoId)
         session.dispose()
     }
 }

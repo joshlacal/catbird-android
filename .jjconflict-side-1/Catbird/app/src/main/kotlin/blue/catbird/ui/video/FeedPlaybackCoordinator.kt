@@ -6,7 +6,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.di.MainDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,8 +28,9 @@ import javax.inject.Singleton
 class FeedPlaybackCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SettingsRepository,
+    @MainDispatcher private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
     private val _activeKey = MutableStateFlow<String?>(null)
     val activeKey: StateFlow<String?> = _activeKey.asStateFlow()
@@ -100,6 +103,8 @@ class FeedPlaybackCoordinator @Inject constructor(
         }
     }
 
+    private var mediaSessionHelper: MediaSessionHelper? = null
+
     fun acquirePlayer(key: String, mediaUri: String): ExoPlayer {
         val player = exoPlayer ?: ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_ONE
@@ -110,6 +115,10 @@ class FeedPlaybackCoordinator @Inject constructor(
             currentPlayerKey = key
             player.setMediaItem(MediaItem.fromUri(mediaUri))
             player.prepare()
+            if (mediaSessionHelper == null) {
+                mediaSessionHelper = MediaSessionHelper(context, player)
+            }
+            mediaSessionHelper?.attachSession(title = "Video Playback", artist = "Catbird Feed")
         }
         return player
     }
@@ -117,11 +126,15 @@ class FeedPlaybackCoordinator @Inject constructor(
     fun releasePlayer(key: String) {
         if (currentPlayerKey == key) {
             exoPlayer?.pause()
+            mediaSessionHelper?.releaseSession()
+            mediaSessionHelper = null
         }
     }
 
     fun pauseAll() {
         exoPlayer?.pause()
+        mediaSessionHelper?.releaseSession()
+        mediaSessionHelper = null
     }
 }
 

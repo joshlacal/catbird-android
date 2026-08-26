@@ -36,15 +36,10 @@ import java.util.Date
 @OptIn(ExperimentalCoroutinesApi::class)
 class UnifiedChatRepositoryTest {
 
-    private val testDispatcher = StandardTestDispatcher()
-    private val testScope = TestScope(testDispatcher)
-
     private val conversationDao: ConversationDao = mockk(relaxed = true)
     private val blueskyRepo: BlueskyConversationRepository = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val currentConvoTracker = CurrentConvoTracker()
-    private lateinit var bus: ChatEventBus
-    private lateinit var unreadCountsHolder: UnreadCountsHolder
 
     /**
      * In-memory fake for the Bluesky cache DAO.
@@ -88,37 +83,33 @@ class UnifiedChatRepositoryTest {
         }
     }
 
+    private val chatEventBus: ChatEventBus = mockk(relaxed = true)
+    private val unreadCountsHolder: UnreadCountsHolder = mockk(relaxed = true)
     private lateinit var blueskyDao: FakeBlueskyConversationDao
-    private lateinit var unifiedChatRepository: UnifiedChatRepository
 
-    @Before
-    fun setUp() {
-        blueskyDao = FakeBlueskyConversationDao()
-        bus = ChatEventBus(
-            repo = blueskyRepo,
-            sessionManager = sessionManager,
-            scope = testScope,
-            dispatcher = testDispatcher,
-        )
-        unreadCountsHolder = UnreadCountsHolder(
-            repo = blueskyRepo,
-            bus = bus,
-            scope = testScope,
-        )
-        unifiedChatRepository = UnifiedChatRepository(
+    private fun createRepo(): UnifiedChatRepository {
+        every { chatEventBus.events } returns kotlinx.coroutines.flow.MutableSharedFlow<ChatEventBus.BusEvent>()
+        return UnifiedChatRepository(
             conversationDao = conversationDao,
             blueskyConversationDao = blueskyDao,
             blueskyRepo = blueskyRepo,
             sessionManager = sessionManager,
             currentConvoTracker = currentConvoTracker,
             unreadCountsHolder = unreadCountsHolder,
-            chatEventBus = bus,
-            scope = testScope,
+            chatEventBus = chatEventBus,
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
         )
     }
 
+    @Before
+    fun setUp() {
+        blueskyDao = FakeBlueskyConversationDao()
+        every { sessionManager.getSession() } returns SessionData(did = "did:plc:user", email = null, handle = null)
+    }
+
     @Test
-    fun `cold flow emits cached bluesky rows before any refresh`() = runTest(testDispatcher) {
+    fun `cold flow emits cached bluesky rows before any refresh`() = runTest {
+        val unifiedChatRepository = createRepo()
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
         every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(emptyList())
@@ -137,7 +128,8 @@ class UnifiedChatRepositoryTest {
     }
 
     @Test
-    fun `merge sorts by lastActivityAt desc across sources`() = runTest(testDispatcher) {
+    fun `merge sorts by lastActivityAt desc across sources`() = runTest {
+        val unifiedChatRepository = createRepo()
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
 
@@ -163,7 +155,8 @@ class UnifiedChatRepositoryTest {
     }
 
     @Test
-    fun `refreshBluesky writes through to the room cache`() = runTest(testDispatcher) {
+    fun `refreshBluesky writes through to the room cache`() = runTest {
+        val unifiedChatRepository = createRepo()
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
         every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(emptyList())
@@ -179,7 +172,8 @@ class UnifiedChatRepositoryTest {
     }
 
     @Test
-    fun `onLogBatch updates room cache on message created and read`() = runTest(testDispatcher) {
+    fun `onLogBatch updates room cache on message created and read`() = runTest {
+        val unifiedChatRepository = createRepo()
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
 

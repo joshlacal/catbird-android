@@ -202,7 +202,7 @@ class DeepLinkResolverTest {
   @Test
   fun `bsky app hashtag URL routes to search tab`() {
     val result = resolve("https://bsky.app/hashtag/kotlin")
-    assertEquals(Routes.SEARCH, result.route)
+    assertEquals(Routes.hashtag("kotlin"), result.route)
   }
 
   @Ignore("SearchQuery destination (with q= extraction) removed in M3 Expressive rebuild; search links now route to the bare search tab — 2026-06-10, N12")
@@ -219,7 +219,7 @@ class DeepLinkResolverTest {
   @Test
   fun `bsky app search URL routes to search tab`() {
     val result = resolve("https://bsky.app/search?q=hello+world")
-    assertEquals(Routes.SEARCH, result.route)
+    assertEquals(Routes.search(q = "hello world"), result.route)
   }
 
   @Test

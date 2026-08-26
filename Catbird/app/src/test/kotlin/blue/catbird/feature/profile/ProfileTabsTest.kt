@@ -29,6 +29,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -79,6 +81,7 @@ class ProfileTabsTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         every { preferencesRepository.preferences } returns MutableStateFlow(mockPreferences())
+        every { moderationEngine.moderateProfile(any()) } returns blue.catbird.services.moderation.ModerationDecision(emptyList(), false)
     }
 
     @After
@@ -130,6 +133,7 @@ class ProfileTabsTest {
         coEvery { profileRepository.getAuthorFeed(did, "posts_with_replies", null, false) } returns Result.success(repliesPage)
 
         val viewModel = createViewModel(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
 
         // Run initial load (POSTS)
         advanceUntilIdle()
@@ -167,10 +171,12 @@ class ProfileTabsTest {
         coEvery { profileRepository.getAuthorFeed(any(), any(), any(), any()) } returns Result.success(FeedPage(emptyList(), null, false))
 
         val ownViewModel = createViewModel(myDid)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { ownViewModel.uiState.collect() }
         advanceUntilIdle()
         assertTrue(ownViewModel.uiState.value.visibleTabs.contains(ProfileTab.LIKES))
 
         val otherViewModel = createViewModel(otherDid)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { otherViewModel.uiState.collect() }
         advanceUntilIdle()
         assertFalse(otherViewModel.uiState.value.visibleTabs.contains(ProfileTab.LIKES))
     }

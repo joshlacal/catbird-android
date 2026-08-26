@@ -41,6 +41,7 @@ import blue.catbird.feature.chat.MemberHistoryScreen
 import blue.catbird.feature.chat.NewConversationScreen
 import blue.catbird.feature.composer.PostComposerScreen
 import blue.catbird.feature.home.FeedScreen
+import blue.catbird.feature.notifications.NotificationsAdaptiveScaffold
 import blue.catbird.feature.notifications.NotificationsScreen
 import blue.catbird.feature.profile.FollowListKind
 import blue.catbird.feature.profile.FollowListScreen
@@ -48,6 +49,8 @@ import blue.catbird.feature.profile.ProfileScreen
 import blue.catbird.feature.profile.EditProfileScreen
 import blue.catbird.feature.search.SearchScreen
 import blue.catbird.feature.settings.DeviceManagementScreen
+import blue.catbird.feature.settings.SettingsAdaptiveScaffold
+import blue.catbird.feature.settings.SettingsDestination
 import blue.catbird.feature.settings.SettingsHomeScreen
 import blue.catbird.feature.settings.AppearanceSettingsScreen
 import blue.catbird.feature.settings.ContentMediaSettingsScreen
@@ -183,13 +186,18 @@ fun CatbirdNavHost(
             )
         }
         composable(Routes.NOTIFICATIONS) {
-            NotificationsScreen(
+            NotificationsAdaptiveScaffold(
                 onNotificationClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                 onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
                 onActivityClick = { uris -> navController.navigate(Routes.notificationsActivity(uris)) },
                 onSettingsClick = { navController.navigate(Routes.SETTINGS_NOTIFICATIONS) },
                 onComposeClick = { navController.navigate(Routes.POST_COMPOSER) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
+                onLikedByClick = { uri -> navController.navigate(Routes.postLikedBy(uri)) },
+                onRepostedByClick = { uri -> navController.navigate(Routes.postRepostedBy(uri)) },
+                onQuotesClick = { uri -> navController.navigate(Routes.postQuotes(uri)) },
             )
         }
         composable(Routes.NOTIFICATIONS_ACTIVITY) {
@@ -203,21 +211,11 @@ fun CatbirdNavHost(
         }
         composable(Routes.CHATS) {
             ConversationAdaptiveScaffold(
-                onConversationClick = { id ->
-                    navController.navigate(Routes.conversationDetail(id))
-                },
-                onNewConversation = {
-                    navController.navigate(Routes.NEW_CONVERSATION)
-                },
-                onBlueskyConversationClick = { id ->
-                    navController.navigate(Routes.bskyConversation(id))
-                },
-                onRequestsClick = {
-                    navController.navigate(Routes.CHAT_REQUESTS)
-                },
-                onNavigateToProfile = { did ->
-                    navController.navigate(Routes.profile(did))
-                },
+                onNavigateBack = { navController.popBackStack() },
+                onNewConversation = { navController.navigate(Routes.NEW_CONVERSATION) },
+                onRequestsClick = { navController.navigate(Routes.CHAT_REQUESTS) },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onGroupDetailClick = { id -> navController.navigate(Routes.groupDetail(id)) },
             )
         }
         composable(Routes.CHAT_REQUESTS) {
@@ -382,8 +380,10 @@ fun CatbirdNavHost(
         composable(
             route = Routes.CONVERSATION_DETAIL,
             arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
-        ) {
+        ) { backStackEntry ->
+            val conversationId = backStackEntry.arguments?.getString("conversationId") ?: ""
             ConversationDetailScreen(
+                conversationId = conversationId,
                 onBack = { navController.popBackStack() },
                 onGroupDetailClick = { id ->
                     navController.navigate(Routes.groupDetail(id))
@@ -401,8 +401,12 @@ fun CatbirdNavHost(
                     defaultValue = null
                 },
             ),
-        ) {
+        ) { backStackEntry ->
+            val convoId = backStackEntry.arguments?.getString("convoId") ?: ""
+            val pendingEmbedUri = backStackEntry.arguments?.getString("pendingEmbedUri")
             BskyConversationScreen(
+                convoId = convoId,
+                pendingEmbedUri = pendingEmbedUri,
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToThread = { uri -> navController.navigate(Routes.thread(uri)) },
@@ -521,149 +525,295 @@ fun CatbirdNavHost(
         }
 
         composable(Routes.DEVICE_MANAGEMENT) {
-            DeviceManagementScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Devices,
             )
         }
 
         composable(Routes.MODERATION_INTERACTION_SETTINGS) {
-            blue.catbird.feature.composer.interactionsettings.PostInteractionDefaultsScreen(
-                onNavigateBack = { navController.popBackStack() },
+            SettingsAdaptiveScaffold(
+                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ModerationInteraction,
             )
         }
 
         composable(Routes.MODERATION_VERIFICATION_SETTINGS) {
-            blue.catbird.feature.moderation.VerificationSettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ModerationVerification,
             )
         }
 
-
-
         composable(Routes.SETTINGS) {
-            SettingsHomeScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
-                onNavigate = { route -> navController.navigate(route) },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
             )
         }
 
         composable(Routes.SETTINGS_APPEARANCE) {
-            AppearanceSettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Appearance,
             )
         }
 
         composable(Routes.SETTINGS_CONTENT) {
-            ContentMediaSettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
-                onExternalMediaClick = { navController.navigate(Routes.SETTINGS_EXTERNAL_MEDIA) },
-                onFollowingFeedPrefsClick = { navController.navigate(Routes.SETTINGS_FOLLOWING_FEED_PREFS) },
-                onThreadPrefsClick = { navController.navigate(Routes.SETTINGS_THREAD_PREFS) },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ContentMedia,
             )
         }
 
         composable(Routes.SETTINGS_PRIVACY) {
-            blue.catbird.feature.settings.privacy.PrivacySecurityScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
-                onNavigateToActivityPrivacy = { navController.navigate(Routes.SETTINGS_PRIVACY_ACTIVITY) },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Privacy,
             )
         }
 
         composable(Routes.SETTINGS_PRIVACY_ACTIVITY) {
-            blue.catbird.feature.settings.privacy.ActivityPrivacyScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.PrivacyActivity,
             )
         }
 
         composable(Routes.SETTINGS_ACCESSIBILITY) {
-            AccessibilitySettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Accessibility,
             )
         }
 
         composable(Routes.SETTINGS_LANGUAGES) {
-            LanguageSettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Languages,
             )
         }
 
         composable(Routes.SETTINGS_FOLLOWING_FEED_PREFS) {
-            blue.catbird.feature.settings.prefs.FollowingFeedPrefsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.FollowingFeedPrefs,
             )
         }
 
         composable(Routes.SETTINGS_THREAD_PREFS) {
-            blue.catbird.feature.settings.prefs.ThreadPrefsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ThreadPrefs,
             )
         }
 
         composable(Routes.SETTINGS_AUTOMATION_LABEL) {
-            AutomationLabelScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.AutomationLabel,
             )
         }
 
         composable(Routes.SETTINGS_APP_ICON) {
-            AppIconSettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.AppIcon,
             )
         }
 
         composable(Routes.SETTINGS_BETA_FEATURES) {
-            BetaFeaturesScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.BetaFeatures,
             )
         }
+
         composable(Routes.SETTINGS_EXTERNAL_MEDIA) {
-            ExternalMediaSettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ExternalMedia,
             )
         }
 
         composable(Routes.MODERATION) {
-            ModerationHomeScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToInteractionSettings = { navController.navigate(Routes.MODERATION_INTERACTION_SETTINGS) },
-                onNavigateToModLists = { navController.navigate(Routes.MODERATION_LISTS) },
-                onNavigateToMutedAccounts = { navController.navigate(Routes.MODERATION_MUTED) },
-                onNavigateToBlockedAccounts = { navController.navigate(Routes.MODERATION_BLOCKED) },
-                onNavigateToVerificationSettings = { navController.navigate(Routes.MODERATION_VERIFICATION_SETTINGS) },
-                onNavigateToLabeler = { did -> navController.navigate(Routes.profile(did)) },
+            SettingsAdaptiveScaffold(
+                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Moderation,
             )
         }
 
         composable(Routes.SETTINGS_MODERATION) {
-            ModerationHomeScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToInteractionSettings = { navController.navigate(Routes.MODERATION_INTERACTION_SETTINGS) },
-                onNavigateToModLists = { navController.navigate(Routes.MODERATION_LISTS) },
-                onNavigateToMutedAccounts = { navController.navigate(Routes.MODERATION_MUTED) },
-                onNavigateToBlockedAccounts = { navController.navigate(Routes.MODERATION_BLOCKED) },
-                onNavigateToVerificationSettings = { navController.navigate(Routes.MODERATION_VERIFICATION_SETTINGS) },
-                onNavigateToLabeler = { did -> navController.navigate(Routes.profile(did)) },
+            SettingsAdaptiveScaffold(
+                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Moderation,
             )
         }
 
         composable(Routes.MODERATION_MUTED) {
-            MutedAccountsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
-                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) }
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ModerationMuted,
             )
         }
 
         composable(Routes.MODERATION_BLOCKED) {
-            BlockedAccountsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
-                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) }
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ModerationBlocked,
             )
         }
 
         composable(Routes.MODERATION_LISTS) {
-            ModerationListsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
-                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) }
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.ModerationLists,
             )
         }
 
@@ -675,37 +825,72 @@ fun CatbirdNavHost(
         }
 
         composable(Routes.SETTINGS_NOTIFICATIONS) {
-            NotificationSettingsScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
-                onNavigateToActivitySettings = { navController.navigate(Routes.SETTINGS_NOTIFICATIONS_ACTIVITY) },
-            )
-        }
-        composable(Routes.SETTINGS_NOTIFICATIONS_ACTIVITY) {
-            blue.catbird.feature.settings.ActivityNotificationSettingsScreen(
-                onBack = { navController.popBackStack() },
-                onProfileClick = { did -> navController.navigate(Routes.profile(did)) },
-            )
-        }
-        composable(Routes.SETTINGS_CHAT) {
-            ChatSettingsScreen(
-                onBack = { navController.popBackStack() },
-            )
-        }
-
-        composable(Routes.SETTINGS_ACCOUNT) {
-            AccountSettingsScreen(
-                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
                     }
                 },
+                initialDestination = SettingsDestination.Notifications,
+            )
+        }
+
+        composable(Routes.SETTINGS_NOTIFICATIONS_ACTIVITY) {
+            SettingsAdaptiveScaffold(
+                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.NotificationsActivity,
+            )
+        }
+
+        composable(Routes.SETTINGS_CHAT) {
+            SettingsAdaptiveScaffold(
+                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Chat,
+            )
+        }
+
+        composable(Routes.SETTINGS_ACCOUNT) {
+            SettingsAdaptiveScaffold(
+                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Account,
             )
         }
 
         composable(Routes.SETTINGS_ABOUT) {
-            AboutScreen(
+            SettingsAdaptiveScaffold(
                 onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.About,
             )
         }
 

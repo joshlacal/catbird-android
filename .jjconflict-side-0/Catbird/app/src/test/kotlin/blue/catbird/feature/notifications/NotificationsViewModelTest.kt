@@ -53,6 +53,7 @@ class NotificationsViewModelTest {
         every { unreadManager.hasUnread } returns hasUnreadFlow
         every { unreadManager.consumeCachedFirstPage() } returns null
         every { prefsRepo.preferences } returns MutableStateFlow(emptyMap())
+        every { prefsRepo.isPriorityEnabled } returns MutableStateFlow(false)
     }
 
     @After
@@ -89,16 +90,13 @@ class NotificationsViewModelTest {
 
     @Test
     fun `mentions tab never marks notifications read`() = runTest {
-        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
+        NotificationsViewModel.lastActiveTab = NotificationFilter.MENTIONS
+        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
             Result.success(samplePage(5, NotificationFilter.ALL))
-        coEvery { repository.getFeedPage(NotificationFilter.MENTIONS, any(), any(), any()) } returns
+        coEvery { repository.getFeedPage(NotificationFilter.MENTIONS, any(), any(), any(), any()) } returns
             Result.success(samplePage(3, NotificationFilter.MENTIONS))
 
         val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
-        advanceUntilIdle()
-
-        // Switch to MENTIONS
-        vm.selectTab(NotificationFilter.MENTIONS)
         advanceUntilIdle()
 
         coVerify(exactly = 0) { unreadManager.markAllRead() }

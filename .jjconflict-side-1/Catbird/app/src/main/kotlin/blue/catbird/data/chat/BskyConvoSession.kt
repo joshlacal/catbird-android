@@ -7,6 +7,7 @@ import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyReaction
 import blue.catbird.domain.model.BlueskyRepliedTo
 import blue.catbird.domain.model.ChatLogEntry
+import blue.catbird.domain.model.MessageDeliveryStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -246,7 +247,12 @@ class BskyConvoSession(
 
   fun retryFailedSends() {
     _state.update { it.copy(sendFailure = SendFailure.NONE) }
+    publishSnapshot()
     processSendQueue()
+  }
+
+  fun retryMessage(messageId: String) {
+    retryFailedSends()
   }
 
   private fun processSendQueue() {
@@ -275,6 +281,7 @@ class BskyConvoSession(
           val isRecoverable = error is IOException || isRecoverableError(error)
           val failureType = if (isRecoverable) SendFailure.RECOVERABLE else SendFailure.UNRECOVERABLE
           _state.update { it.copy(sendFailure = failureType) }
+          publishSnapshot()
           break
         }
       }
@@ -439,7 +446,19 @@ class BskyConvoSession(
     pastMessages.values.forEach { rawList.add(it) }
     newMessages.values.forEach { rawList.add(it) }
 
+    val currentSendFailure = _state.value.sendFailure
     pendingSends.forEach { p ->
+      val isFailed = currentSendFailure == SendFailure.RECOVERABLE || currentSendFailure == SendFailure.UNRECOVERABLE
+      val deliveryStatus = when (currentSendFailure) {
+        SendFailure.RECOVERABLE -> MessageDeliveryStatus.FAILED_RETRYABLE
+        SendFailure.UNRECOVERABLE -> MessageDeliveryStatus.FAILED_TERMINAL
+        SendFailure.NONE -> MessageDeliveryStatus.PENDING
+      }
+      val errorMessage = when (currentSendFailure) {
+        SendFailure.RECOVERABLE -> "Message failed to send — Tap to retry"
+        SendFailure.UNRECOVERABLE -> "Message failed to send"
+        SendFailure.NONE -> null
+      }
       rawList.add(
         BlueskyMessage(
           id = p.tempId,
@@ -448,7 +467,9 @@ class BskyConvoSession(
           text = p.text,
           sentAt = p.createdAt,
           isFromMe = true,
-          isPending = true,
+          isPending = !isFailed,
+          deliveryStatus = deliveryStatus,
+          errorMessage = errorMessage,
           repliedTo = p.replyToPreview,
         )
       )

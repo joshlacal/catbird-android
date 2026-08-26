@@ -7,6 +7,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.StarterPackRepository
+import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackFeed
@@ -40,6 +41,11 @@ data class WizardState(
     val searchQuery: String = "",
     val searchResults: List<TypeaheadProfile> = emptyList(),
     val isSearching: Boolean = false,
+    val feedSearchQuery: String = "",
+    val feedSearchResults: List<StarterPackFeed> = emptyList(),
+    val suggestedFeeds: List<StarterPackFeed> = emptyList(),
+    val isSearchingFeeds: Boolean = false,
+    val isLoadingSuggestedFeeds: Boolean = false,
     val processing: Boolean = false,
     val error: String? = null,
     val limitToast: String? = null,
@@ -76,6 +82,7 @@ class WizardViewModel @Inject constructor(
     val events: SharedFlow<WizardEvent> = _events.asSharedFlow()
 
     private var searchJob: Job? = null
+    private var feedSearchJob: Job? = null
 
     init {
         initialize()
@@ -193,6 +200,71 @@ class WizardViewModel @Inject constructor(
         )
     }
 
+    fun toggleFeed(feed: StarterPackFeed) {
+        if (_state.value.feeds.any { it.uri == feed.uri }) {
+            removeFeed(feed.uri)
+        } else {
+            addFeed(feed)
+        }
+    }
+
+    fun loadSuggestedFeeds() {
+        if (_state.value.suggestedFeeds.isNotEmpty() || _state.value.isLoadingSuggestedFeeds) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isLoadingSuggestedFeeds = true)
+            searchRepository.getSuggestedFeeds().fold(
+                onSuccess = { feedGens ->
+                    val mapped = feedGens.map { it.toStarterPackFeed() }
+                    _state.value = _state.value.copy(
+                        suggestedFeeds = mapped,
+                        isLoadingSuggestedFeeds = false
+                    )
+                },
+                onFailure = {
+                    // Fallback to popular feeds search with empty query
+                    searchRepository.searchFeeds("").fold(
+                        onSuccess = { res ->
+                            _state.value = _state.value.copy(
+                                suggestedFeeds = res.items.map { it.toStarterPackFeed() },
+                                isLoadingSuggestedFeeds = false
+                            )
+                        },
+                        onFailure = {
+                            _state.value = _state.value.copy(isLoadingSuggestedFeeds = false)
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    fun updateFeedSearchQuery(query: String) {
+        _state.value = _state.value.copy(feedSearchQuery = query)
+        feedSearchJob?.cancel()
+
+        if (query.isBlank()) {
+            _state.value = _state.value.copy(feedSearchResults = emptyList(), isSearchingFeeds = false)
+            return
+        }
+
+        feedSearchJob = viewModelScope.launch {
+            delay(300)
+            _state.value = _state.value.copy(isSearchingFeeds = true)
+            searchRepository.searchFeeds(query).fold(
+                onSuccess = { results ->
+                    val mapped = results.items.map { it.toStarterPackFeed() }
+                    _state.value = _state.value.copy(
+                        feedSearchResults = mapped,
+                        isSearchingFeeds = false
+                    )
+                },
+                onFailure = {
+                    _state.value = _state.value.copy(isSearchingFeeds = false)
+                }
+            )
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         _state.value = _state.value.copy(searchQuery = query)
         searchJob?.cancel()
@@ -227,6 +299,7 @@ class WizardViewModel @Inject constructor(
             WizardStep.PROFILES -> {
                 if (_state.value.profiles.isNotEmpty()) {
                     _state.value = _state.value.copy(step = WizardStep.FEEDS)
+                    loadSuggestedFeeds()
                 }
             }
             WizardStep.FEEDS -> {
@@ -302,4 +375,12 @@ class WizardViewModel @Inject constructor(
             }
         }
     }
+
+    private fun FeedGenerator.toStarterPackFeed() = StarterPackFeed(
+        uri = uri,
+        displayName = displayName,
+        avatarUrl = avatarUrl,
+        creatorHandle = creator.handle,
+        likeCount = likeCount,
+    )
 }

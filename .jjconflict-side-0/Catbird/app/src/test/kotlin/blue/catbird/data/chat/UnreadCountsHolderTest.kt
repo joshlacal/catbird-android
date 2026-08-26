@@ -6,8 +6,7 @@ import blue.catbird.domain.model.UnreadCounts
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -18,40 +17,41 @@ class UnreadCountsHolderTest {
 
   private lateinit var fakeRepo: FakeBlueskyConversationRepository
   private lateinit var sessionManager: SessionManager
-  private val testDispatcher = StandardTestDispatcher()
-  private val testScope = TestScope(testDispatcher)
-  private lateinit var bus: ChatEventBus
-  private lateinit var holder: UnreadCountsHolder
 
   @Before
   fun setUp() {
     fakeRepo = FakeBlueskyConversationRepository()
     sessionManager = mockk(relaxed = true)
-    bus = ChatEventBus(
+  }
+
+  private fun createHolder(scope: kotlinx.coroutines.CoroutineScope, scheduler: kotlinx.coroutines.test.TestCoroutineScheduler): UnreadCountsHolder {
+    val bus = ChatEventBus(
       repo = fakeRepo,
       sessionManager = sessionManager,
-      scope = testScope,
-      dispatcher = testDispatcher,
+      scope = scope,
+      dispatcher = StandardTestDispatcher(scheduler),
     )
-    holder = UnreadCountsHolder(
+    return UnreadCountsHolder(
       repo = fakeRepo,
       bus = bus,
-      scope = testScope,
+      scope = scope,
     )
   }
 
   @Test
-  fun `refresh updates unread counts from repo`() = testScope.runTest {
+  fun `refresh updates unread counts from repo`() = runTest {
+    val holder = createHolder(backgroundScope, testScheduler)
     fakeRepo.unreadCounts = UnreadCounts(accepted = 7, requests = 3)
     holder.refresh()
-    advanceUntilIdle()
+    runCurrent()
 
     assertEquals(7, holder.counts.value.accepted)
     assertEquals(3, holder.counts.value.requests)
   }
 
   @Test
-  fun `optimistic decrement never touches capped counter`() {
+  fun `optimistic decrement never touches capped counter`() = runTest {
+    val holder = createHolder(backgroundScope, testScheduler)
     holder.setForTest(UnreadCounts(accepted = 100, requests = 2))
 
     holder.optimisticConvoRead(status = "accepted")
@@ -62,7 +62,8 @@ class UnreadCountsHolderTest {
   }
 
   @Test
-  fun `optimistic decrement reduces count when below cap`() {
+  fun `optimistic decrement reduces count when below cap`() = runTest {
+    val holder = createHolder(backgroundScope, testScheduler)
     holder.setForTest(UnreadCounts(accepted = 5, requests = 3))
 
     holder.optimisticConvoRead(status = "accepted")

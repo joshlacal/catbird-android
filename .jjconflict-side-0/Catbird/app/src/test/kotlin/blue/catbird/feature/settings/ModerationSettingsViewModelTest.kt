@@ -123,7 +123,7 @@ class ModerationSettingsViewModelTest {
             indexedAt = null
         )
         coEvery { profileRepository.getProfile(profile2.did) } returns Result.success(mockProfileDetailed)
-        coEvery { profileRepository.unblockUser("at://did:plc:my/app.bsky.graph.block/block-rkey") } returns Result.success(Unit)
+        coEvery { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") } returns Result.success(Unit)
 
         val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
         advanceUntilIdle()
@@ -133,7 +133,7 @@ class ModerationSettingsViewModelTest {
 
         advanceUntilIdle()
         coVerify(exactly = 1) { profileRepository.getProfile(profile2.did) }
-        coVerify(exactly = 1) { profileRepository.unblockUser("at://did:plc:my/app.bsky.graph.block/block-rkey") }
+        coVerify(exactly = 1) { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") }
         assertTrue(viewModel.uiState.value.blockedProfiles.isEmpty())
         assertNull(viewModel.uiState.value.error)
     }
@@ -152,7 +152,7 @@ class ModerationSettingsViewModelTest {
 
         advanceUntilIdle()
         coVerify(exactly = 1) { profileRepository.getProfile(profile2.did) }
-        coVerify(exactly = 0) { profileRepository.unblockUser(any()) }
+        coVerify(exactly = 0) { moderationRepository.unblockActor(any()) }
         assertEquals(listOf(profile2), viewModel.uiState.value.blockedProfiles)
         assertEquals("Profile fetch failed", viewModel.uiState.value.error)
     }
@@ -174,7 +174,7 @@ class ModerationSettingsViewModelTest {
             indexedAt = null
         )
         coEvery { profileRepository.getProfile(profile2.did) } returns Result.success(mockProfileDetailed)
-        coEvery { profileRepository.unblockUser("at://did:plc:my/app.bsky.graph.block/block-rkey") } returns Result.failure(
+        coEvery { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") } returns Result.failure(
             Exception("Delete record failed")
         )
 
@@ -186,7 +186,7 @@ class ModerationSettingsViewModelTest {
 
         advanceUntilIdle()
         coVerify(exactly = 1) { profileRepository.getProfile(profile2.did) }
-        coVerify(exactly = 1) { profileRepository.unblockUser("at://did:plc:my/app.bsky.graph.block/block-rkey") }
+        coVerify(exactly = 1) { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") }
         assertEquals(listOf(profile2), viewModel.uiState.value.blockedProfiles)
         assertEquals("Delete record failed", viewModel.uiState.value.error)
     }

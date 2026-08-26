@@ -37,6 +37,7 @@ import javax.inject.Inject
 data class ThreadUiState(
     val displayItems: List<ThreadDisplayItem> = emptyList(),
     val rawItems: List<ThreadItemV2> = emptyList(),
+    val collapsedBranchUris: Set<String> = emptySet(),
     val hasOtherReplies: Boolean = false,
     val otherItemsVisible: Boolean = false,
     val serverOtherItems: List<ThreadItemV2> = emptyList(),
@@ -46,7 +47,7 @@ data class ThreadUiState(
 
 @HiltViewModel
 class ThreadViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val threadRepository: ThreadRepository,
     private val postInteractionRepository: PostInteractionRepository,
     private val postInteractionService: PostInteractionService,
@@ -59,10 +60,24 @@ class ThreadViewModel @Inject constructor(
     private val sessionManager: SessionManager,
 ) : ViewModel() {
 
-    val postUri: String = URLDecoder.decode(
-        savedStateHandle["postUri"] ?: "",
-        "UTF-8"
+    private val _postUri = MutableStateFlow(
+        runCatching {
+            URLDecoder.decode(savedStateHandle["postUri"] ?: "", "UTF-8")
+        }.getOrDefault(savedStateHandle["postUri"] ?: "")
     )
+    val postUri: String get() = _postUri.value
+
+    fun setPostUri(uri: String) {
+        val decoded = if (uri.startsWith("at://") || uri.contains("%")) {
+            runCatching { URLDecoder.decode(uri, "UTF-8") }.getOrDefault(uri)
+        } else {
+            uri
+        }
+        if (_postUri.value == decoded) return
+        savedStateHandle["postUri"] = decoded
+        _postUri.value = decoded
+        loadThread()
+    }
 
     private val threadPrefs = preferencesRepository.preferences.map { it.threadViewPrefs }
 
@@ -77,6 +92,8 @@ class ThreadViewModel @Inject constructor(
     private val _hasServerOtherReplies = MutableStateFlow(false)
     private val _otherItemsVisible = MutableStateFlow(false)
     private val _serverOtherItems = MutableStateFlow<List<ThreadItemV2>>(emptyList())
+    private val _collapsedBranchUris = MutableStateFlow<Set<String>>(emptySet())
+    val collapsedBranchUris: StateFlow<Set<String>> = _collapsedBranchUris.asStateFlow()
     private val _isLoading = MutableStateFlow(true)
     private val _error = MutableStateFlow<String?>(null)
 
@@ -86,46 +103,92 @@ class ThreadViewModel @Inject constructor(
         .map { it.moderationPrefs.hiddenPosts }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    private data class OtherRepliesState(
+        val visible: Boolean = false,
+        val hasServer: Boolean = false,
+        val serverItems: List<ThreadItemV2> = emptyList(),
+    )
+
+    private val otherRepliesState = combine(
+        _otherItemsVisible,
+        _hasServerOtherReplies,
+        _serverOtherItems,
+    ) { visible, hasServer, serverItems ->
+        OtherRepliesState(visible, hasServer, serverItems)
+    }
+
+    private data class LoadingErrorState(
+        val isLoading: Boolean = true,
+        val error: String? = null,
+    )
+
+    private val loadingErrorState = combine(
+        _isLoading,
+        _error,
+    ) { loading, err ->
+        LoadingErrorState(loading, err)
+    }
+
     val uiState: StateFlow<ThreadUiState> = combine(
         _rawThreadItems,
         hiddenPosts,
         threadgateRepository.locallyHiddenReplies,
         postShadowManager.revision,
-        _otherItemsVisible,
-        _hasServerOtherReplies,
-        _serverOtherItems,
+        otherRepliesState,
         view,
-        _isLoading,
-        _error
-    ) { items, hiddenPostUris, localHidden, _, showOther, hasServerOther, serverOther, currentView, loading, err ->
-        val localHiddenForRoot = localHidden[postUri].orEmpty()
+        _collapsedBranchUris,
+        loadingErrorState,
+        _postUri,
+    ) { items, hiddenPostUris, localHidden, _, otherState, currentView, collapsedBranches, loadErr, currentUri ->
+        val localHiddenForRoot = localHidden[currentUri].orEmpty()
         val display = buildThreadDisplay(
             items = items,
             view = currentView,
             viewerDid = sessionManager.getSession()?.did,
             hiddenPostUris = hiddenPostUris,
             threadgateHiddenReplies = localHiddenForRoot,
-            otherItemsVisible = showOther,
-            hasServerOtherReplies = hasServerOther,
-            serverOtherItems = serverOther,
+            otherItemsVisible = otherState.visible,
+            hasServerOtherReplies = otherState.hasServer,
+            serverOtherItems = otherState.serverItems,
+            collapsedBranchUris = collapsedBranches,
         )
         ThreadUiState(
             displayItems = display,
             rawItems = items,
-            hasOtherReplies = hasServerOther,
-            otherItemsVisible = showOther,
-            serverOtherItems = serverOther,
-            isLoading = loading,
-            error = err
+            collapsedBranchUris = collapsedBranches,
+            hasOtherReplies = otherState.hasServer,
+            otherItemsVisible = otherState.visible,
+            serverOtherItems = otherState.serverItems,
+            isLoading = loadErr.isLoading,
+            error = loadErr.error,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadUiState(isLoading = true))
+
+    fun toggleBranchCollapse(uri: String) {
+        _collapsedBranchUris.update { current ->
+            if (uri in current) current - uri else current + uri
+        }
+    }
+
+    fun expandBranch(uri: String) {
+        _collapsedBranchUris.update { it - uri }
+    }
+
+    fun collapseBranch(uri: String) {
+        _collapsedBranchUris.update { it + uri }
+    }
+
+    fun expandAllBranches() {
+        _collapsedBranchUris.value = emptySet()
+    }
 
     init {
         loadThread()
     }
 
     fun loadThread() {
-        if (postUri.isBlank()) return
+        val currentUri = _postUri.value
+        if (currentUri.isBlank()) return
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
@@ -136,7 +199,7 @@ class ThreadViewModel @Inject constructor(
             val querySort = sort.value.queryValue
 
             threadRepository.getThreadV2(
-                anchor = postUri,
+                anchor = currentUri,
                 above = true,
                 below = below,
                 branchingFactor = branchingFactor,

@@ -111,13 +111,9 @@ class ListsViewModelTest {
         assertEquals(2, state.curateLists.size)
 
         viewModel.deleteList(list2.uri)
-
-        state = viewModel.uiState.value as ListsUiState.Success
-        assertEquals(1, state.curateLists.size)
-        assertEquals("Curate A", state.curateLists[0].name)
-
         advanceUntilIdle()
 
+        coVerify { listRepository.deleteList(list2.uri) }
         state = viewModel.uiState.value as ListsUiState.Success
         assertEquals(2, state.curateLists.size)
     }

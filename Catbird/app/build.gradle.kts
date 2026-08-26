@@ -179,8 +179,15 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
             all {
-                it.jvmArgs("-Xmx3072m", "-XX:+UseG1GC")
-                it.maxParallelForks = 1
+                it.jvmArgs("-Xmx4096m", "-XX:+UseG1GC")
+                it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+                it.forkEvery = 40
+                it.systemProperty("robolectric.logging.enabled", "false")
+                it.testLogging {
+                    events("started", "passed", "skipped", "failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showStandardStreams = false
+                }
             }
         }
     }
@@ -397,6 +404,7 @@ dependencies {
     // Ktor (HTTP Client - used by Petrel)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.android)
+    implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.client.logging)
     implementation(libs.ktor.client.websockets)
@@ -426,6 +434,8 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
 
     // Approved parity dependencies (Wave 1+)
     // Lightbox zoom (me.saket.telephoto)
@@ -451,6 +461,7 @@ dependencies {
 
     // Security
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.biometric)
 
     // Browser (Chrome Custom Tabs for OAuth)
     implementation("androidx.browser:browser:1.8.0")

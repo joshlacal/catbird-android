@@ -149,6 +149,7 @@ class AdversarialDataStorageChallengeTest {
             postingService = { postingService },
             postInteractionService = { postInteractionService },
             mlsMessageProcessor = { mlsMessageProcessor },
+            blueskyRepository = { mockk() },
             json = json,
             ioDispatcher = testDispatcher,
             applicationScope = appScope
@@ -200,6 +201,7 @@ class AdversarialDataStorageChallengeTest {
 
     @Test
     fun `Feed SWR - cold start with network down renders cached posts without crash or error screen`() = runTest(testDispatcher) {
+        every { atProtoClient.getDid() } returns "did:plc:alice"
         val cachedPosts = (0 until 5).map { i ->
             createDummyPost("at://cached/post_$i").toEntity("timeline", "did:plc:alice", position = i)
         }
@@ -208,7 +210,19 @@ class AdversarialDataStorageChallengeTest {
         // Mock network failure
         coEvery { atProtoClient.app.bsky.feed.getTimeline(any()) } throws RuntimeException("Network down: connection refused")
 
-        val repo = FeedRepositoryImpl(atProtoClient, cachedPostDao, feedCursorDao, io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true))
+        val feedSourceFactory = blue.catbird.data.feed.FeedSourceFactory(
+            client = atProtoClient,
+            preferencesRepository = io.mockk.mockk(relaxed = true),
+            settingsRepository = io.mockk.mockk(relaxed = true),
+        )
+        val repo = FeedRepositoryImpl(
+            atProtoClient = atProtoClient,
+            cachedPostDao = cachedPostDao,
+            feedCursorDao = feedCursorDao,
+            moderationEngine = io.mockk.mockk(relaxed = true),
+            preferencesRepository = io.mockk.mockk(relaxed = true),
+            feedSourceFactory = feedSourceFactory,
+        )
         val emissions = repo.getTimeline().toList()
 
         // Should emit cached posts and NOT emit an Error state that replaces cached content

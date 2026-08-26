@@ -556,7 +556,7 @@ abstract class MLSDatabase : RoomDatabase() {
          */
         private fun buildDatabase(context: Context, userDID: String): MLSDatabase {
             // Generate or retrieve encryption key from Android Keystore
-            val passphrase = getOrCreateDatabaseKey(context)
+            val passphrase = getOrCreateDatabaseKey(context, userDID)
 
             // Create SupportOpenHelperFactory for SQLCipher
             System.loadLibrary("sqlcipher")
@@ -600,8 +600,8 @@ abstract class MLSDatabase : RoomDatabase() {
         /**
          * Get or create database encryption key bytes.
          */
-        private fun getOrCreateDatabaseKey(context: Context): ByteArray {
-            return KeyStoreManager(context.applicationContext).getOrCreateDatabaseKey()
+        private fun getOrCreateDatabaseKey(context: Context, userDID: String? = null): ByteArray {
+            return KeyStoreManager(context.applicationContext).getOrCreateDatabaseKey(userDID)
         }
 
         /**
@@ -624,19 +624,28 @@ abstract class MLSDatabase : RoomDatabase() {
 
             val dbName = "${DATABASE_NAME}_${userHash}.db"
             context.applicationContext.deleteDatabase(dbName)
+            KeyStoreManager(context.applicationContext).deleteDatabaseKey(userDID)
         }
 
         /**
-         * Delete the encryption key from Android Keystore
+         * Delete the encryption key from Android Keystore.
          * WARNING: This will make all encrypted databases unreadable
          */
-        fun deleteEncryptionKey() {
-            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
-                load(null)
-            }
-
-            if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
-                keyStore.deleteEntry(KEYSTORE_ALIAS)
+        fun deleteEncryptionKey(context: Context? = null) {
+            if (context != null) {
+                KeyStoreManager(context.applicationContext).deleteMasterKey()
+            } else {
+                try {
+                    val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
+                        load(null)
+                    }
+                    if (keyStore.containsAlias(KeyStoreManager.MASTER_KEY_ALIAS)) {
+                        keyStore.deleteEntry(KeyStoreManager.MASTER_KEY_ALIAS)
+                    }
+                    if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
+                        keyStore.deleteEntry(KEYSTORE_ALIAS)
+                    }
+                } catch (_: Exception) {}
             }
         }
     }

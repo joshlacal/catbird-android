@@ -421,17 +421,18 @@ class FeedRepositoryTest {
 
     val client = mockk<ATProtoClient>(relaxed = true)
     io.mockk.every { client.getDid() } returns null
-    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } returns ATProtoResponse(
-      responseCode = 200,
-      data = AppBskyFeedGetTimelineOutput(feed = emptyList(), cursor = null),
-    )
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } returns blue.catbird.data.feed.FeedFetchResult(emptyList(), cursor = null)
+
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
       moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
-      feedSourceFactory = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
     )
 
     val emissions = repo.getTimeline().toList()
@@ -453,17 +454,18 @@ class FeedRepositoryTest {
 
     val client = mockk<ATProtoClient>(relaxed = true)
     io.mockk.every { client.getDid() } returns null
-    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } returns ATProtoResponse(
-      responseCode = 200,
-      data = AppBskyFeedGetTimelineOutput(feed = emptyList(), cursor = null),
-    )
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } returns blue.catbird.data.feed.FeedFetchResult(emptyList(), cursor = null)
+
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
       moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
-      feedSourceFactory = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
     )
 
     val emissions = repo.getTimeline().toList()
@@ -488,7 +490,10 @@ class FeedRepositoryTest {
 
     val client = mockk<ATProtoClient>(relaxed = true)
     io.mockk.every { client.getDid() } returns null
-    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } throws RuntimeException("Network offline")
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } throws RuntimeException("Network offline")
 
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
@@ -496,7 +501,7 @@ class FeedRepositoryTest {
       feedCursorDao = feedCursorDao,
       moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
-      feedSourceFactory = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
     )
 
     val emissions = repo.getTimeline().toList()
@@ -518,7 +523,10 @@ class FeedRepositoryTest {
 
     val client = mockk<ATProtoClient>(relaxed = true)
     io.mockk.every { client.getDid() } returns null
-    io.mockk.coEvery { client.app.bsky.feed.getTimeline(any<AppBskyFeedGetTimelineParameters>()) } throws RuntimeException("Network offline")
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } throws RuntimeException("Network offline")
 
     val repo = FeedRepositoryImpl(
       atProtoClient = client,
@@ -526,7 +534,7 @@ class FeedRepositoryTest {
       feedCursorDao = feedCursorDao,
       moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
-      feedSourceFactory = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
     )
 
     val emissions = repo.getTimeline().toList()

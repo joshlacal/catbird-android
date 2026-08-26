@@ -46,7 +46,7 @@ class BookmarksViewModel @Inject constructor(
     val uiState: StateFlow<BookmarksUiState> = combine(_uiState, _rawPosts, postShadowManager.revision) { state, rawPosts, _ ->
         val merged = rawPosts.mapNotNull { postShadowManager.mergeInto(it) }
         state.copy(posts = merged)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookmarksUiState(isLoading = true))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, BookmarksUiState(isLoading = true))
 
     init {
         viewModelScope.launch {

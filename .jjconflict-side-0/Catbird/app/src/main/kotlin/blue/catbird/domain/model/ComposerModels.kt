@@ -35,8 +35,8 @@ data class DraftPost(
   companion object {
     const val MAX_IMAGES = 10
     const val MAX_TEXT_GRAPHEMES = 300
-    const val MAX_VIDEO_DURATION_MS = 3 * 60_000L
-    const val MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024L
+    const val MAX_VIDEO_DURATION_MS = 60_000L // 60s ATProto limit
+    const val MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024L // 50MB ATProto limit
   }
 }
 

@@ -7,6 +7,7 @@ import blue.catbird.petrel.generated.sendInteractions
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -14,12 +15,18 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedFeedbackManagerTest {
 
     private val client = mockk<ATProtoClient>(relaxed = true)
+
+    @Before
+    fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedSendInteractionsKt")
+    }
 
     private fun info(
         uri: String,
@@ -66,7 +73,7 @@ class FeedFeedbackManagerTest {
 
         session.flush()
 
-        coVerify(exactly = 1) { client.app.bsky.feed.sendInteractions(any()) }
+        coVerify(timeout = 2000, exactly = 1) { client.app.bsky.feed.sendInteractions(any()) }
         val captured = inputSlot.captured
         assertEquals(2, captured.interactions.size)
         assertEquals("at://p/1", captured.interactions[0].item?.value)

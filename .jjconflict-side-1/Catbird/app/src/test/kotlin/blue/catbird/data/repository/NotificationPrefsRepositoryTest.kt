@@ -19,8 +19,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -43,12 +45,14 @@ class NotificationPrefsRepositoryTest {
     private val currentDidFlow = MutableStateFlow<String?>("did:plc:me")
 
     private val testDispatcher = StandardTestDispatcher()
-    private val testScope = TestScope(testDispatcher)
+    private val appScope = kotlinx.coroutines.CoroutineScope(testDispatcher + kotlinx.coroutines.SupervisorJob())
 
     private lateinit var repo: NotificationPrefsRepositoryImpl
 
     @Before
     fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationPutPreferencesV2Kt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationGetPreferencesKt")
         every { accountManager.currentDid } returns currentDidFlow
         every { context.getSharedPreferences(any(), any()) } returns sharedPrefs
         every { sharedPrefs.getString(any(), any()) } returns null
@@ -57,8 +61,13 @@ class NotificationPrefsRepositoryTest {
             context = context,
             atProtoClient = client,
             accountManager = accountManager,
-            scope = testScope,
+            scope = appScope,
         )
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        appScope.cancel()
     }
 
     private fun sampleDefs() = AppBskyNotificationDefsPreferences(
@@ -78,7 +87,7 @@ class NotificationPrefsRepositoryTest {
     )
 
     @Test
-    fun `everything else updates three fields in one call`() = testScope.runTest {
+    fun `everything else updates three fields in one call`() = runTest(testDispatcher) {
         val inputSlot = slot<AppBskyNotificationPutPreferencesV2Input>()
         coEvery {
             client.app.bsky.notification.putPreferencesV2(capture(inputSlot))
@@ -105,7 +114,7 @@ class NotificationPrefsRepositoryTest {
     }
 
     @Test
-    fun `like update sends single partial field in putPreferencesV2`() = testScope.runTest {
+    fun `like update sends single partial field in putPreferencesV2`() = runTest(testDispatcher) {
         val inputSlot = slot<AppBskyNotificationPutPreferencesV2Input>()
         coEvery {
             client.app.bsky.notification.putPreferencesV2(capture(inputSlot))
@@ -131,12 +140,16 @@ class NotificationPrefsRepositoryTest {
     }
 
     @Test
-    fun `isPushEnabled respects updated preference`() = testScope.runTest {
+    fun `isPushEnabled respects updated preference`() = runTest(testDispatcher) {
         coEvery {
             client.app.bsky.notification.putPreferencesV2(any())
         } returns ATProtoResponse(
             responseCode = 200,
-            data = AppBskyNotificationPutPreferencesV2Output(preferences = sampleDefs()),
+            data = AppBskyNotificationPutPreferencesV2Output(
+                preferences = sampleDefs().copy(
+                    like = sampleDefs().like.copy(push = false)
+                )
+            ),
         )
 
         repo.update(

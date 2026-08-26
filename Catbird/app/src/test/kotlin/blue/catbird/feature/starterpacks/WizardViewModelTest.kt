@@ -60,6 +60,7 @@ class WizardViewModelTest {
             email = "me@example.com",
             handle = "me.bsky.social"
         )
+        coEvery { profileRepository.getProfile(any()) } returns Result.failure(Exception("no profile"))
     }
 
     @After

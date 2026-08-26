@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +35,7 @@ fun VerifyEmailDialog(
     onSendCode: () -> Unit,
     onSubmitCode: (token: String) -> Unit,
 ) {
-    var codeInput by remember { mutableStateOf("") }
+    var codeInput by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -129,8 +130,8 @@ fun UpdateEmailDialog(
     onStartUpdate: () -> Unit,
     onSubmitUpdate: (newEmail: String, token: String?) -> Unit,
 ) {
-    var newEmail by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
+    var newEmail by rememberSaveable { mutableStateOf("") }
+    var token by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -29,7 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -73,7 +73,7 @@ fun PostShareMenu(
             flowOf(emptyList())
         }
     }
-    val conversations by conversationsFlow.collectAsState(initial = emptyList())
+    val conversations by conversationsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val recentChats = remember(conversations) { conversations.take(5) }
     val isNoUnauthenticated = labels.contains("!no-unauthenticated")
 

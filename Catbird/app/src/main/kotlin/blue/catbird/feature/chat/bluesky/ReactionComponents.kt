@@ -21,6 +21,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -72,12 +77,25 @@ fun ReactionChipsRow(
         MaterialTheme.colorScheme.outlineVariant
       }
 
+      val a11yDesc = buildString {
+        append("$emoji reaction, $count ")
+        append(if (count == 1) "reaction" else "reactions")
+        if (hasOwn) {
+          append(", including you")
+        }
+      }
+
       Box(
         modifier = Modifier
+          .minimumInteractiveComponentSize()
           .height(28.dp)
           .clip(RoundedCornerShape(14.dp))
           .background(bgColor)
           .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+          .semantics(mergeDescendants = true) {
+            role = Role.Button
+            contentDescription = a11yDesc
+          }
           .combinedClickable(
             onClick = { onToggle(emoji) },
             onLongClick = onShowDetail,

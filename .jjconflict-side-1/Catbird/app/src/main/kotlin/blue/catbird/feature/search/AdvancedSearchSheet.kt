@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +58,7 @@ fun AdvancedSearchSheet(
     typeahead: suspend (String) -> List<TypeaheadProfile> = { emptyList() },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var state by remember { mutableStateOf(AdvancedSearchState.parse(q, filters)) }
+    var state by rememberSaveable { mutableStateOf(AdvancedSearchState.parse(q, filters)) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -306,7 +307,7 @@ private fun FilterRowItem(
     onUpdate: (FilterRow) -> Unit,
     onRemove: () -> Unit,
 ) {
-    var fieldMenuOpen by remember { mutableStateOf(false) }
+    var fieldMenuOpen by rememberSaveable { mutableStateOf(false) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),

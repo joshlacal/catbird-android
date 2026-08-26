@@ -62,6 +62,17 @@ interface OutboxManager {
     ): String
 
     /**
+     * Optimistically enqueues a Bluesky direct chat message.
+     * Returns the generated action ID.
+     */
+    suspend fun enqueueBskyMessage(
+        conversationId: String,
+        text: String,
+        replyToId: String? = null,
+        ownerDid: String? = null
+    ): String
+
+    /**
      * Processes and replays queued actions in FIFO order with rate limiting
      * and exponential backoff retry.
      */

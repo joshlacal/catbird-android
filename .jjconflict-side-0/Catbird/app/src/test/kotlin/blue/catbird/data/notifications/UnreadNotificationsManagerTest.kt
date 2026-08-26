@@ -2,6 +2,7 @@ package blue.catbird.data.notifications
 
 import android.content.Context
 import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.NotificationAuthor
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -34,23 +36,28 @@ class UnreadNotificationsManagerTest {
 
     private val context = mockk<Context>(relaxed = true)
     private val repository = mockk<NotificationRepository>(relaxed = true)
+    private val notificationPrefsRepository = mockk<NotificationPrefsRepository>(relaxed = true)
     private val accountManager = mockk<AccountManager>(relaxed = true)
     private val currentDidFlow = MutableStateFlow<String?>("did:plc:me")
+    private val isPriorityEnabledFlow = MutableStateFlow(false)
 
     private val testDispatcher = StandardTestDispatcher()
-    private val testScope = TestScope(testDispatcher)
 
-    private lateinit var manager: UnreadNotificationsManager
+    private fun createManager(scope: CoroutineScope): UnreadNotificationsManager {
+        return UnreadNotificationsManager(
+            context = context,
+            repository = repository,
+            notificationPrefsRepository = notificationPrefsRepository,
+            accountManager = accountManager,
+            scope = scope,
+        )
+    }
 
     @Before
     fun setUp() {
         every { accountManager.currentDid } returns currentDidFlow
-        manager = UnreadNotificationsManager(
-            context = context,
-            repository = repository,
-            accountManager = accountManager,
-            scope = testScope,
-        )
+        every { notificationPrefsRepository.isPriorityEnabled } returns isPriorityEnabledFlow
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(samplePage(0))
     }
 
     private fun samplePage(unreadCount: Int): NotificationFeedPage {
@@ -81,53 +88,57 @@ class UnreadNotificationsManagerTest {
     }
 
     @Test
-    fun `badge caps at 30 plus`() = testScope.runTest {
-        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+    fun `badge caps at 30 plus`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns
             Result.success(samplePage(34))
 
         manager.checkUnread()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("30+", manager.badgeLabel.value)
         assertTrue(manager.hasUnread.value)
     }
 
     @Test
-    fun `badge shows exact count below 30`() = testScope.runTest {
-        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+    fun `badge shows exact count below 30`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns
             Result.success(samplePage(7))
 
         manager.checkUnread()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("7", manager.badgeLabel.value)
         assertTrue(manager.hasUnread.value)
     }
 
     @Test
-    fun `badge is empty when unread count is 0`() = testScope.runTest {
-        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+    fun `badge is empty when unread count is 0`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns
             Result.success(samplePage(0))
 
         manager.checkUnread()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("", manager.badgeLabel.value)
         assertEquals(false, manager.hasUnread.value)
     }
 
     @Test
-    fun `markAllRead clears badge and updates repository`() = testScope.runTest {
-        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+    fun `markAllRead clears badge and updates repository`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns
             Result.success(samplePage(5))
         coEvery { repository.markAllSeen(any()) } returns Result.success(Unit)
 
         manager.checkUnread()
-        advanceUntilIdle()
+        runCurrent()
         assertEquals("5", manager.badgeLabel.value)
 
         manager.markAllRead()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("", manager.badgeLabel.value)
         assertEquals(false, manager.hasUnread.value)
@@ -135,12 +146,13 @@ class UnreadNotificationsManagerTest {
     }
 
     @Test
-    fun `cached first page is consumed exactly once`() = testScope.runTest {
+    fun `cached first page is consumed exactly once`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
         val page = samplePage(3)
-        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(page)
 
         manager.checkUnread()
-        advanceUntilIdle()
+        runCurrent()
 
         val consumed = manager.consumeCachedFirstPage()
         assertNotNull(consumed)
@@ -151,19 +163,36 @@ class UnreadNotificationsManagerTest {
     }
 
     @Test
-    fun `account switch resets badge and cached page`() = testScope.runTest {
-        coEvery { repository.getFeedPage(any(), any(), any(), any()) } returns
+    fun `account switch resets badge and cached page`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns
             Result.success(samplePage(12))
 
         manager.checkUnread()
-        advanceUntilIdle()
+        runCurrent()
         assertEquals("12", manager.badgeLabel.value)
 
-        // Switch to null or another DID
-        currentDidFlow.value = "did:plc:other"
-        advanceUntilIdle()
+        // Switch to null
+        currentDidFlow.value = null
+        runCurrent()
 
         // Cache was cleared on switch
         assertNull(manager.consumeCachedFirstPage())
+        assertEquals("", manager.badgeLabel.value)
+    }
+
+    @Test
+    fun `checkUnread passes priority true when priority mode enabled`() = runTest(testDispatcher) {
+        isPriorityEnabledFlow.value = true
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), priority = true) } returns
+            Result.success(samplePage(4))
+
+        manager.checkUnread()
+        runCurrent()
+
+        assertEquals("4", manager.badgeLabel.value)
+        assertTrue(manager.hasUnread.value)
+        coVerify { repository.getFeedPage(any(), any(), any(), any(), priority = true) }
     }
 }

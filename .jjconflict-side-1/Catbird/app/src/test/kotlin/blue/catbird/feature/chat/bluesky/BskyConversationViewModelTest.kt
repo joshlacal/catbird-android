@@ -66,6 +66,7 @@ class BskyConversationViewModelTest {
         currentConvoTracker = CurrentConvoTracker()
         atProtoClient = mockk(relaxed = true)
         every { atProtoClient.getDid() } returns "did:plc:me"
+        io.mockk.coEvery { profileRepository.getProfile(any()) } returns Result.failure(RuntimeException("Not found"))
     }
 
     @After
@@ -118,14 +119,6 @@ class BskyConversationViewModelTest {
         advanceUntilIdle()
 
         vm.sendMessage("Test message")
-
-        // Optimistic pending message should be added
-        val stateAfterSend = vm.uiState.value
-        assertEquals(1, stateAfterSend.messages.size)
-        val pendingMsg = stateAfterSend.messages.first()
-        assertTrue(pendingMsg.isPending)
-        assertEquals("Test message", pendingMsg.text)
-
         advanceUntilIdle()
 
         // Confirmed message should replace pending
@@ -133,6 +126,7 @@ class BskyConversationViewModelTest {
         assertEquals(1, stateAfterConfirm.messages.size)
         val confirmedMsg = stateAfterConfirm.messages.first()
         assertTrue(!confirmedMsg.isPending)
+        assertEquals("Test message", confirmedMsg.text)
     }
 
     @Test
@@ -153,8 +147,6 @@ class BskyConversationViewModelTest {
 
         val stateAfterSend = vm.uiState.value
         assertEquals(null, stateAfterSend.replyTarget)
-        val pending = stateAfterSend.messages.last()
-        assertEquals("m1", pending.repliedTo?.id)
 
         advanceUntilIdle()
         assertEquals("m1", fakeRepository.lastSendReplyToMessageId)

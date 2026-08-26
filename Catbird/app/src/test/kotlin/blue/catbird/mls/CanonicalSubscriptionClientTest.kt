@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,7 +24,8 @@ import org.junit.Test
  * Task 5 Step 2 tests: the canonical subscription seam must be the ONLY path
  * to the socket (never a proxied upgrade, never a synthesized ticket), the
  * ticket must bind the inventory-session snapshot cursor, and the
- * delivery-service text frames must decode into canonical messages.
+ * delivery-service binary frames must decode into canonical messages.
+ * Binary frame rejection and interop fixtures are covered in the wire tests.
  */
 class CanonicalSubscriptionClientTest {
 
@@ -262,39 +261,6 @@ class CanonicalSubscriptionClientTest {
         assertTrue("direct delivery-service URL, not a proxied nest URL", url.startsWith("wss://ds.example/xrpc/blue.catbird.chat.subscribeEvents?"))
         assertTrue(url.contains("ticket=ticket"))
         assertTrue(url.contains("cursor=snapshot-cursor"))
-    }
-
-    @Test
-    fun `delivery-service text frames decode into canonical subscription messages`() {
-        val frame = """
-            {"${'$'}type":"blue.catbird.chat.defs#eventEnvelope",
-             "previousCursor":"snapshot-cursor",
-             "cursor":"cursor-2",
-             "createdAt":"2026-08-16T12:00:01.000Z",
-             "payload":{"${'$'}type":"blue.catbird.chat.defs#messageAvailableEvent",
-                        "conversationId":"convo-1","seq":7}}
-        """.trimIndent()
-        val decoded = decodeSubscriptionTextFrame(frame)
-        assertNotNull("a canonical eventEnvelope text frame must decode", decoded)
-        val envelope = (decoded as BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope).value
-        assertEquals("snapshot-cursor", envelope.previousCursor)
-        assertEquals("cursor-2", envelope.cursor)
-        val payload = envelope.payload as blue.catbird.petrel.generated.BlueCatbirdChatDefsProtocolEventPayload.MessageAvailableEvent
-        assertEquals("convo-1", payload.value.conversationId)
-        assertEquals(7, payload.value.seq)
-    }
-
-    @Test
-    fun `malformed delivery-service text frames decode to null`() {
-        assertNull(decodeSubscriptionTextFrame("not json"))
-        assertNull(decodeSubscriptionTextFrame("""{"${'$'}type":""""))
-    }
-
-    @Test
-    fun `unknown delivery-service type tags decode to Unexpected not null`() {
-        val decoded = decodeSubscriptionTextFrame("""{"${'$'}type":"unknown.type"}""")
-        assertNotNull(decoded)
-        assertTrue(decoded is BlueCatbirdChatDefsSubscriptionMessage.Unexpected)
     }
 
     private fun conversationsPageWithCursor(cursor: String) = ChatGatewayResponse(

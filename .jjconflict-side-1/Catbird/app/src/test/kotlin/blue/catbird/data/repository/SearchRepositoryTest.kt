@@ -7,6 +7,7 @@ import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.network.ATProtoResponse
+import blue.catbird.petrel.network.NetworkService
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.core.types.CID
@@ -19,6 +20,7 @@ import blue.catbird.petrel.generated.searchPostsV2
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -37,6 +39,7 @@ class SearchRepositoryTest {
 
     @Before
     fun setup() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedSearchPostsV2Kt")
         val prefsFlow = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
         every { preferencesRepository.preferences } returns prefsFlow
         every { settingsRepository.contentLanguages } returns listOf("en", "ja")
@@ -74,7 +77,9 @@ class SearchRepositoryTest {
             ),
             detectedQueryLanguages = listOf("ja"),
         )
-        coEvery { client.app.bsky.feed.searchPostsV2(any()) } returns ATProtoResponse(
+        coEvery {
+            client.app.bsky.feed.searchPostsV2(any())
+        } returns ATProtoResponse(
             responseCode = 200,
             data = output,
         )
@@ -90,7 +95,9 @@ class SearchRepositoryTest {
 
     @Test
     fun `searchPosts propagates failure on non-200 or null data`() = runTest {
-        coEvery { client.app.bsky.feed.searchPostsV2(any()) } returns ATProtoResponse(
+        coEvery {
+            client.app.bsky.feed.searchPostsV2(any())
+        } returns ATProtoResponse(
             responseCode = 500,
             data = null,
         )

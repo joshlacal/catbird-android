@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import android.os.Build
+import android.database.Cursor
 import androidx.room.Room
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.auth.SessionData
@@ -11,6 +12,9 @@ import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.dao.OwnCommitDao
 import blue.catbird.data.local.db.dao.RecoveryStateDao
 import blue.catbird.data.local.db.entity.ConversationEntity
+import blue.catbird.data.local.db.entity.ConversationAliasEntity
+import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.data.local.db.entity.EpochKeyEntity
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.mockk
@@ -22,6 +26,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,6 +63,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     private lateinit var recoveryStateDao: RecoveryStateDao
     private lateinit var layer: MLSPlatformLayer
     private lateinit var sessionManager: SessionManager
+    private var diskDatabaseName: String? = null
 
     @Before
     fun setUp() {
@@ -95,6 +101,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     @After
     fun tearDown() {
         db.close()
+        diskDatabaseName?.let { RuntimeEnvironment.getApplication().deleteDatabase(it) }
     }
 
     // Real Rust callbacks arrive on FFI background threads; the debug
@@ -1166,7 +1173,231 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         assertEquals(9, db.conversationDao().getConversation("convo-b")!!.resetPendingGeneration)
     }
 
+    private suspend fun insertExitConversation() {
+        insertConversation(id = STABLE_TEST_CONVERSATION)
+        val row = db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!
+        db.conversationDao().updateConversation(row.copy(groupId = ByteArray(32) { 1 }))
+    }
+
+    /** Full persisted rows, including blobs; entity equality omits recovery fields. */
+    private fun storedRows(table: String): List<List<String?>> =
+        db.openHelper.readableDatabase.query("SELECT * FROM $table ORDER BY rowid").use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add((0 until cursor.columnCount).map { column ->
+                        when (cursor.getType(column)) {
+                            Cursor.FIELD_TYPE_NULL -> null
+                            Cursor.FIELD_TYPE_BLOB -> cursor.getBlob(column).joinToString("") { "%02x".format(it) }
+                            else -> cursor.getString(column)
+                        }
+                    })
+                }
+            }
+        }
+
+    @Test
+    fun `accepted exit retires exact reset and survives database reopen with history keys and aliases`() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        diskDatabaseName = "account-exit-${java.util.UUID.randomUUID()}.db"
+        db.close()
+        db = Room.databaseBuilder(context, MLSDatabase::class.java, diskDatabaseName!!)
+            .allowMainThreadQueries().build()
+        recoveryStateDao = db.recoveryStateDao()
+        layer = newLayer()
+        insertExitConversation()
+        val before = db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!
+        db.conversationDao().updateConversation(before.copy(joinEpoch = 3, lastSyncedSeq = 71))
+        db.messageDao().insertMessage(MessageEntity(
+            messageID = "history-before-exit", currentUserDID = "did:plc:alice",
+            conversationID = STABLE_TEST_CONVERSATION, senderDID = "did:plc:bob",
+            sentAt = Date(12), epoch = 3, sequenceNumber = 71,
+            ciphertext = byteArrayOf(7, 6, 5), payloadEncrypted = byteArrayOf(4, 3, 2),
+            entryHmac = byteArrayOf(1, 8, 9), payloadKeyVersion = 1,
+            cryptoBindingConversationID = "old-storage-binding",
+        ))
+        db.epochKeyDao().insertEpochKey(EpochKeyEntity(
+            epochKeyID = "test-key", conversationID = STABLE_TEST_CONVERSATION,
+            currentUserDID = "did:plc:alice", epoch = 3,
+            keyMaterial = byteArrayOf(11, 12, 13), createdAt = Date(13),
+        ))
+        db.conversationAliasDao().insert(ConversationAliasEntity(
+            ownerUserDID = "did:plc:alice", aliasKind = "raw", aliasID = "old-storage-binding",
+            canonicalConversationID = STABLE_TEST_CONVERSATION, groupId = ByteArray(32) { 1 },
+            incarnationEpoch = 3, resetGeneration = 0,
+        ))
+        val history = storedRows("messages")
+        val keys = storedRows("epoch_keys")
+        val oldAlias = db.conversationAliasDao().findByAliasID("did:plc:alice", "old-storage-binding")
+        offMain {
+            layer.markResetPending(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 100L)
+            layer.markQuarantined(STABLE_TEST_CONVERSATION, "peer_bad_commit", 200L)
+        }
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 9uL, "closed") })
+        db.close()
+        db = Room.databaseBuilder(context, MLSDatabase::class.java, diskDatabaseName!!)
+            .allowMainThreadQueries().build()
+        recoveryStateDao = db.recoveryStateDao()
+        layer = newLayer()
+        val row = db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!
+        assertEquals("closed", offMain { layer.getConversationState(STABLE_TEST_CONVERSATION) }!!.state)
+        assertArrayEquals(ByteArray(32) { 0xaa.toByte() }, row.groupId)
+        assertEquals(9L, row.epoch)
+        assertEquals("exit does not invent a join epoch", 3L, row.joinEpoch)
+        assertEquals(71L, row.lastSyncedSeq)
+        assertEquals(4, row.resetGeneration)
+        assertFalse(row.resetPending)
+        assertFalse(row.needsRejoin)
+        assertFalse(row.isActive)
+        assertNull(row.resetPendingTargetGroupId)
+        assertNull(row.resetPendingGeneration)
+        assertNull(row.pendingResetNotifiedAtMs)
+        assertQuarantineResidueCleared(STABLE_TEST_CONVERSATION)
+        assertEquals(history, storedRows("messages"))
+        assertEquals(keys, storedRows("epoch_keys"))
+        assertEquals(oldAlias, db.conversationAliasDao().findByAliasID("did:plc:alice", "old-storage-binding"))
+        val predecessor = db.conversationAliasDao().findByAliasID("did:plc:alice", EXIT_PREDECESSOR).single()
+        assertEquals("historical", predecessor.aliasKind)
+        assertEquals(4, predecessor.resetGeneration)
+        assertEquals(7L, predecessor.incarnationEpoch)
+        val completed = storedRows("conversations")
+        val aliases = storedRows("conversation_aliases")
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 9uL, "closed") })
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, null, 9uL, "closed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 3, 9uL, "closed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 10uL, "closed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 9uL, "device_removed") })
+        offMain {
+            layer.setConversationState(STABLE_TEST_CONVERSATION, "active")
+            layer.setConversationState(STABLE_TEST_CONVERSATION, "needs_rejoin")
+            layer.setConversationState(STABLE_TEST_CONVERSATION, "failed")
+        }
+        assertEquals(completed, storedRows("conversations"))
+        assertEquals(aliases, storedRows("conversation_aliases"))
+    }
+
+    @Test
+    fun `account exit rejects stale generation different target unbound reset and wrong owner without writes`() = runTest {
+        insertExitConversation()
+        offMain { layer.markResetPending(STABLE_TEST_CONVERSATION, EXIT_TARGET, 8, 100L) }
+        val before = storedRows("conversations")
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 7, 9uL, "closed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_OTHER, 8, 9uL, "closed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 9uL, "closed") })
+        every { sessionManager.getSession() } returns session("did:plc:bob")
+        storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 8, 9uL, "closed") }
+        assertEquals(before, storedRows("conversations"))
+        assertTrue(storedRows("conversation_aliases").isEmpty())
+    }
+
+    @Test
+    fun `account exit rejects malformed projections and partial reset without writes`() = runTest {
+        insertExitConversation()
+        insertConversation(id = "convo-legacy")
+        val legacy = db.conversationDao().getConversation("convo-legacy")!!
+        db.conversationDao().updateConversation(legacy.copy(groupId = ByteArray(32) { 2 }))
+        val before = storedRows("conversations")
+        for (state in listOf("active", "reset_pending", "Closed", "unknown")) {
+            storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 9uL, state) }
+        }
+        storageFailure { layer.completeAccountExit("convo-legacy", "02".repeat(32), null, 9uL, "closed") }
+        storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, "aabbcc", null, 9uL, "closed") }
+        storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET.uppercase(), null, 9uL, "closed") }
+        storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 0, 9uL, "closed") }
+        storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, -1, 9uL, "closed") }
+        storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 9_007_199_254_740_992uL, "closed") }
+        assertEquals(before, storedRows("conversations"))
+        val row = db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!
+        db.conversationDao().updateConversation(row.copy(resetPending = true, resetPendingGeneration = 4))
+        val partial = storedRows("conversations")
+        storageFailure { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 9uL, "closed") }
+        assertEquals(partial, storedRows("conversations"))
+    }
+
+    @Test
+    fun `non-reset exit binds exact group and preserves completed reset high-water`() = runTest {
+        insertExitConversation()
+        offMain { layer.markResetPending(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 100L) }
+        assertTrue(offMain { layer.completeResetPending(STABLE_TEST_CONVERSATION, 4, EXIT_TARGET, 9uL) })
+        val before = storedRows("conversations")
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 10uL, "device_removed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 10uL, "device_removed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, null, 8uL, "device_removed") })
+        assertEquals(before, storedRows("conversations"))
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, null, 10uL, "device_removed") })
+        layer = newLayer()
+        assertEquals("device_removed", offMain { layer.getConversationState(STABLE_TEST_CONVERSATION) }!!.state)
+        assertEquals(4, db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!.resetGeneration)
+        val terminal = storedRows("conversations")
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 10uL, "device_removed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 11uL, "device_removed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 10uL, "closed") })
+        offMain { layer.setConversationState(STABLE_TEST_CONVERSATION, "active") }
+        assertEquals(terminal, storedRows("conversations"))
+    }
+
+    @Test
+    fun `account exit cannot consume a newer fence or conflicting predecessor alias`() = runTest {
+        insertExitConversation()
+        offMain { layer.markResetPending(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 100L) }
+        val row = db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!
+        db.conversationDao().updateConversation(row.copy(resetGeneration = 5))
+        val newer = storedRows("conversations")
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 9uL, "closed") })
+        assertEquals(newer, storedRows("conversations"))
+        db.conversationDao().updateConversation(row)
+        db.conversationAliasDao().insert(ConversationAliasEntity(
+            ownerUserDID = "did:plc:alice", aliasKind = "historical", aliasID = EXIT_PREDECESSOR,
+            canonicalConversationID = STABLE_TEST_CONVERSATION, groupId = ByteArray(32) { 1 },
+            incarnationEpoch = 7, resetGeneration = 1,
+        ))
+        val before = storedRows("conversations")
+        val aliases = storedRows("conversation_aliases")
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 9uL, "closed") })
+        assertEquals(before, storedRows("conversations"))
+        assertEquals(aliases, storedRows("conversation_aliases"))
+    }
+
+    @Test
+    fun `account exit rejects same-group epoch rollback but permits a new reset group epoch restart`() = runTest {
+        insertExitConversation()
+        offMain { layer.markResetPending(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, 4, 100L) }
+        val before = storedRows("conversations")
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, 4, 6uL, "closed") })
+        assertEquals(before, storedRows("conversations"))
+        assertTrue(offMain { layer.adoptResetPendingTarget(STABLE_TEST_CONVERSATION, 4, EXIT_PREDECESSOR, EXIT_TARGET) })
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 1uL, "closed") })
+        assertEquals(1L, db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!.epoch)
+    }
+
+    @Test
+    fun `fresh accepted exits advance device removal while closed remains permanent`() = runTest {
+        insertExitConversation()
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 8uL, "device_removed") })
+        val removed = storedRows("conversations")
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 8uL, "device_removed") })
+        assertEquals(removed, storedRows("conversations"))
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 7uL, "closed") })
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 9uL, "device_removed") })
+        assertEquals(9L, db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!.epoch)
+        assertTrue(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 10uL, "closed") })
+        val closed = storedRows("conversations")
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 11uL, "device_removed") })
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_PREDECESSOR, null, 11uL, "closed") })
+        assertEquals(closed, storedRows("conversations"))
+        // Even a legacy pending-reset overlay cannot turn Closed into a successor.
+        val row = db.conversationDao().getConversation(STABLE_TEST_CONVERSATION)!!
+        db.conversationDao().updateConversation(row.copy(resetPending = true,
+            resetPendingTargetGroupId = EXIT_TARGET, resetPendingGeneration = 4,
+            pendingResetNotifiedAtMs = 100L, resetGeneration = 4, needsRejoin = true))
+        val maskedClosed = storedRows("conversations")
+        assertFalse(offMain { layer.completeAccountExit(STABLE_TEST_CONVERSATION, EXIT_TARGET, 4, 1uL, "device_removed") })
+        assertEquals(maskedClosed, storedRows("conversations"))
+    }
+
     private companion object {
+        val EXIT_PREDECESSOR = "01".repeat(32)
+        val EXIT_TARGET = "aa".repeat(32)
+        val EXIT_OTHER = "bb".repeat(32)
         const val STABLE_TEST_CONVERSATION = "11111111-1111-4111-8111-111111111111"
         const val UNKNOWN_STABLE_CONVERSATION = "99999999-9999-4999-8999-999999999999"
     }

@@ -5,6 +5,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
@@ -19,10 +20,37 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.window.core.layout.WindowHeightSizeClass
+import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.WindowWidthSizeClass
 import blue.catbird.navigation.CatbirdNavHost
 import blue.catbird.navigation.Routes
 import blue.catbird.navigation.SCROLL_TO_TOP_KEY
 import blue.catbird.navigation.TopLevelDestination
+
+/**
+ * Calculates the adaptive navigation suite layout type based on window size class and device posture.
+ *
+ * - Compact width (< 600dp): [NavigationSuiteType.NavigationBar] (bottom navigation bar for phones in portrait)
+ * - Medium width (600dp..839dp) OR tabletop posture OR landscape phone: [NavigationSuiteType.NavigationRail] (side rail)
+ * - Expanded width (>= 840dp) on tablets (non-tabletop, non-landscape phone): [NavigationSuiteType.NavigationDrawer] (persistent navigation drawer)
+ */
+@Suppress("DEPRECATION")
+fun calculateAdaptiveNavigationSuiteType(adaptiveInfo: WindowAdaptiveInfo): NavigationSuiteType {
+    val windowSizeClass = adaptiveInfo.windowSizeClass
+    val windowPosture = adaptiveInfo.windowPosture
+    val isLandscapePhone = windowSizeClass.windowHeightSizeClass == WindowHeightSizeClass.COMPACT
+
+    return when {
+        windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED &&
+            !windowPosture.isTabletop &&
+            !isLandscapePhone -> NavigationSuiteType.NavigationDrawer
+        windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.MEDIUM ||
+            windowPosture.isTabletop ||
+            isLandscapePhone -> NavigationSuiteType.NavigationRail
+        else -> NavigationSuiteType.NavigationBar
+    }
+}
 
 @Composable
 fun CatbirdScaffold(
@@ -57,7 +85,7 @@ fun CatbirdScaffold(
         currentRoute?.startsWith("post_composer") == true
     val showNavigationSuite = isAuthenticated && !isFullScreenRoute
     val adaptiveInfo = currentWindowAdaptiveInfo()
-    val defaultLayoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo)
+    val defaultLayoutType = calculateAdaptiveNavigationSuiteType(adaptiveInfo)
     val layoutType = if (showNavigationSuite) defaultLayoutType else NavigationSuiteType.None
 
     LaunchedEffect(isAuthenticated, currentRoute) {

@@ -76,7 +76,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -119,12 +124,12 @@ fun PostComposerScreen(
     var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
     var showSelfLabelSheet by rememberSaveable { mutableStateOf(false) }
 
-    var editingAltImageId by remember { mutableStateOf<String?>(null) }
-    var editingAltText by remember { mutableStateOf("") }
-    var croppingImageId by remember { mutableStateOf<String?>(null) }
+    var editingAltImageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingAltText by rememberSaveable { mutableStateOf("") }
+    var croppingImageId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var showCancelPrompt by remember { mutableStateOf(false) }
-    var postToDeleteId by remember { mutableStateOf<String?>(null) }
+    var showCancelPrompt by rememberSaveable { mutableStateOf(false) }
+    var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val cropLauncher = rememberLauncherForActivityResult(
         contract = CropImageContract()
@@ -533,9 +538,25 @@ private fun ComposerPostCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        var textFieldValue by rememberSaveable(post.id, stateSaver = TextFieldValue.Saver) {
+            mutableStateOf(TextFieldValue(text = post.text, selection = TextRange(post.text.length)))
+        }
+
+        LaunchedEffect(post.text) {
+            if (post.text != textFieldValue.text) {
+                textFieldValue = textFieldValue.copy(
+                    text = post.text,
+                    selection = TextRange(post.text.length),
+                )
+            }
+        }
+
         TextField(
-            value = post.text,
-            onValueChange = { onTextChange(it, it.length) },
+            value = textFieldValue,
+            onValueChange = { newTfv ->
+                textFieldValue = newTfv
+                onTextChange(newTfv.text, newTfv.selection.end)
+            },
             placeholder = { Text("What's up?") },
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
@@ -544,7 +565,9 @@ private fun ComposerPostCard(
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("composer_input"),
         )
 
         // Images preview
@@ -575,8 +598,9 @@ private fun ComposerPostCard(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(24.dp)
-                                    .clickable { onCropImage(img.id, img.uri) },
+                                    .clickable(role = Role.Button, onClickLabel = "Crop image") { onCropImage(img.id, img.uri) },
                             ) {
                                 Icon(
                                     Icons.Default.Crop,
@@ -589,8 +613,9 @@ private fun ComposerPostCard(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(24.dp)
-                                    .clickable { onRemoveImage(img.id) },
+                                    .clickable(role = Role.Button, onClickLabel = "Remove image") { onRemoveImage(img.id) },
                             ) {
                                 Icon(
                                     Icons.Default.Close,
@@ -605,7 +630,8 @@ private fun ComposerPostCard(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(4.dp)
-                                .clickable { onEditAlt(img.id, img.altText) },
+                                .minimumInteractiveComponentSize()
+                                .clickable(role = Role.Button, onClickLabel = if (img.altText.isNotBlank()) "Edit alt text: ${img.altText}" else "Add alt text") { onEditAlt(img.id, img.altText) },
                         ) {
                             Text(
                                 text = "ALT",
@@ -639,6 +665,7 @@ private fun ComposerPostCard(
                             Text(
                                 text = when (vid) {
                                     is ComposerVideoState.Idle -> "Video attached"
+                                    is ComposerVideoState.Transcoding -> "Transcoding (${(vid.progress * 100).toInt()}%)"
                                     is ComposerVideoState.Uploading -> "Uploading (${(vid.progress * 100).toInt()}%)"
                                     is ComposerVideoState.Processing -> "Processing..."
                                     is ComposerVideoState.Done -> "Video ready"
