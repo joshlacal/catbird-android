@@ -32,6 +32,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -54,6 +55,9 @@ class NotificationRepositoryTest {
 
     @Before
     fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationListNotificationsKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationUpdateSeenKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetPostsKt")
         val safeDecision = ModerationDecision(causes = emptyList(), isMe = false)
         every { moderationEngine.moderateProfile(any()) } returns safeDecision
         every { moderationEngine.moderatePost(any()) } returns safeDecision

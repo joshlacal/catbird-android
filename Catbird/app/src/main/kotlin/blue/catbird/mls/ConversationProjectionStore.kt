@@ -35,9 +35,15 @@ internal sealed interface ConversationResolution {
  * server conversation UUID used by UI/API routes.
  */
 @Singleton
-class ConversationProjectionStore @Inject constructor(
-    private val database: MLSDatabase,
+class ConversationProjectionStore(
+    private val databaseProvider: () -> MLSDatabase,
 ) {
+    @Inject
+    constructor(currentDb: blue.catbird.di.CurrentMlsDatabase) : this({ currentDb.require() })
+
+    constructor(database: MLSDatabase) : this({ database })
+
+    private val database get() = databaseProvider()
     private val conversations get() = database.conversationDao()
     private val aliases get() = database.conversationAliasDao()
     private val members get() = database.memberDao()

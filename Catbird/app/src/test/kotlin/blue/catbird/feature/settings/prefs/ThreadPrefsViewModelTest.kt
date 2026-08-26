@@ -11,6 +11,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -64,6 +65,7 @@ class ThreadPrefsViewModelTest {
         coEvery { preferencesRepository.setThreadViewPrefs(sort = "oldest", treeViewEnabled = null) } returns Result.success(Unit)
 
         val vm = ThreadPrefsViewModel(preferencesRepository)
+        backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
         vm.setSort("oldest")
@@ -78,6 +80,7 @@ class ThreadPrefsViewModelTest {
         coEvery { preferencesRepository.setThreadViewPrefs(sort = null, treeViewEnabled = true) } returns Result.success(Unit)
 
         val vm = ThreadPrefsViewModel(preferencesRepository)
+        backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
         vm.setTreeView(true)

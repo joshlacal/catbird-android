@@ -16,12 +16,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import blue.catbird.util.MainDispatcherRule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedPageViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private val pagerFactory = mockk<FeedPagerFactory>()
     private val feedbackManager = mockk<FeedFeedbackManager>(relaxed = true)
@@ -54,5 +59,6 @@ class FeedPageViewModelTest {
         vm.onLoadLatest()
         assertFalse(vm.hasNew.value)
         coVerify { pager.refresh(truncate = true) }
+        vm.setPageFocused(false)
     }
 }

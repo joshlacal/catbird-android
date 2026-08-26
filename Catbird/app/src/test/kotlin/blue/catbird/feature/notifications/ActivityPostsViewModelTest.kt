@@ -34,6 +34,9 @@ import org.junit.Before
 import org.junit.Test
 import java.net.URLEncoder
 
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActivityPostsViewModelTest {
 
@@ -44,11 +47,13 @@ class ActivityPostsViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetPostsKt")
     }
 
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        unmockkAll()
     }
 
     private fun samplePost(uri: String): AppBskyFeedDefsPostView =

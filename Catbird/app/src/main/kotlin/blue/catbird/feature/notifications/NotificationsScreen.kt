@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -50,12 +53,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,11 +90,13 @@ fun NotificationsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    val listState = rememberLazyListState()
+    val allListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val mentionsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val listState = if (uiState.filter == NotificationFilter.ALL) allListState else mentionsListState
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
-    val isScrolledDown by remember {
+    val isScrolledDown by remember(listState) {
         derivedStateOf { listState.firstVisibleItemIndex > 2 || listState.firstVisibleItemScrollOffset > 300 }
     }
 
@@ -120,7 +127,11 @@ fun NotificationsScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+            Column(
+                modifier = Modifier
+                    .displayCutoutPadding()
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
                 TopAppBar(
                     title = {
                         Text(
@@ -138,13 +149,19 @@ fun NotificationsScreen(
                                     .size(20.dp),
                                 strokeWidth = 2.dp,
                             )
-                        } else {
-                            IconButton(onClick = onSettingsClick) {
-                                Icon(
-                                    imageVector = Icons.Filled.Settings,
-                                    contentDescription = "Notification settings",
-                                )
-                            }
+                        }
+                        IconButton(onClick = { viewModel.togglePriorityFilter() }) {
+                            Icon(
+                                imageVector = if (uiState.isPriorityOnly) Icons.Filled.Person else Icons.Filled.FilterList,
+                                contentDescription = if (uiState.isPriorityOnly) "Priority filter active (followed only)" else "Filter by followed users only",
+                                tint = if (uiState.isPriorityOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = onSettingsClick) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = "Notification settings",
+                            )
                         }
                     },
                     scrollBehavior = scrollBehavior,
@@ -200,6 +217,7 @@ fun NotificationsScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onComposeClick,
+                modifier = Modifier.displayCutoutPadding(),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {

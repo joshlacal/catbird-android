@@ -28,6 +28,7 @@ class NotificationActionHandler @Inject constructor(
     private val mlsMessageProcessor: MLSMessageProcessor,
     private val blueskyConversationRepository: BlueskyConversationRepository,
     private val currentConvoTracker: CurrentConvoTracker,
+    @blue.catbird.di.ApplicationScope private val applicationScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     var coroutineDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -61,8 +62,7 @@ class NotificationActionHandler @Inject constructor(
             return
         }
 
-        val scope = CoroutineScope(coroutineDispatcher + SupervisorJob())
-        scope.launch {
+        applicationScope.launch(coroutineDispatcher) {
             try {
                 val userDid = sessionManager.getGatewaySession()?.did ?: sessionManager.getSession()?.did
                 if (userDid.isNullOrBlank()) {

@@ -19,6 +19,7 @@ import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationSubjectPost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -98,124 +99,168 @@ class FeedPager(
     private val rawPosts = MutableStateFlow<List<FeedPost>>(emptyList())
     private val showLessUris = MutableStateFlow<Set<String>>(emptySet())
 
+    private data class InternalState(
+        val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
+        val isLoadingMore: Boolean = false,
+        val error: FeedError? = null,
+        val loadMoreError: Boolean = false,
+        val hasMore: Boolean = true,
+    )
+    private val internalState = MutableStateFlow(InternalState())
+    private var currentLangs: Set<String> = emptySet()
+
     private val _state = MutableStateFlow(FeedPageState(isLoading = true))
     val state: StateFlow<FeedPageState> = _state.asStateFlow()
 
+    private fun updateState() {
+        val (slices, rows) = recalculateRows(
+            posts = rawPosts.value,
+            feedViewPrefs = deps.preferencesRepository.preferences.value.feedViewPrefs,
+            langs = currentLangs,
+            hiddenDids = deps.profileShadowManager.filteredAuthorDids.value,
+            hiddenFromShowLess = showLessUris.value,
+            loadMoreError = internalState.value.loadMoreError,
+        )
+        val iState = internalState.value
+        _state.value = FeedPageState(
+            rows = rows,
+            slices = slices,
+            isLoading = iState.isLoading,
+            isRefreshing = iState.isRefreshing,
+            isLoadingMore = iState.isLoadingMore,
+            error = iState.error,
+            loadMoreError = iState.loadMoreError,
+            hasMore = iState.hasMore,
+            isEmpty = rows.isEmpty() && !iState.isLoading && !iState.isRefreshing,
+            endOfFeed = !iState.hasMore && rows.isNotEmpty(),
+        )
+    }
+
     init {
-        // Dynamic re-tuning and row generation whenever raw posts, prefs, shadows or langs change
-        combine(
-            rawPosts,
-            deps.preferencesRepository.preferences.map { it.feedViewPrefs }.distinctUntilChanged(),
-            deps.settingsRepository.observeContentLanguages().distinctUntilChanged(),
-            deps.postShadowManager.revision,
-            deps.profileShadowManager.filteredAuthorDids,
-            showLessUris,
-        ) { posts, feedViewPrefs, langs, _, hiddenDids, hiddenFromShowLess ->
-            recalculateRows(posts, feedViewPrefs, langs.toSet(), hiddenDids, hiddenFromShowLess)
-        }.onEach { (slices, rows) ->
-            val currentState = _state.value
-            _state.value = currentState.copy(
-                slices = slices,
-                rows = rows,
-                isEmpty = rows.isEmpty() && !currentState.isLoading && !currentState.isRefreshing,
-                endOfFeed = !currentState.hasMore && rows.isNotEmpty(),
-            )
-        }.launchIn(scope)
+        scope.launch {
+            deps.preferencesRepository.preferences.collect { updateState() }
+        }
+        scope.launch {
+            deps.settingsRepository.observeContentLanguages().collect {
+                currentLangs = it.toSet()
+                updateState()
+            }
+        }
+        scope.launch {
+            deps.postShadowManager.revision.collect { updateState() }
+        }
+        scope.launch {
+            deps.profileShadowManager.filteredAuthorDids.collect { updateState() }
+        }
+        scope.launch {
+            deps.profileShadowManager.revision.collect { updateState() }
+        }
 
         // Initial fetch
         refresh(truncate = true)
     }
 
-    fun refresh(truncate: Boolean = true) {
+    fun refresh(truncate: Boolean = true): Job = scope.launch {
+        doRefresh(truncate)
+    }
+
+    internal suspend fun doRefresh(truncate: Boolean = true) {
         val gen = generationCounter.incrementAndGet()
-        scope.launch {
-            _state.value = _state.value.copy(
-                isRefreshing = true,
-                isLoading = _state.value.rows.isEmpty(),
+        internalState.value = internalState.value.copy(
+            isRefreshing = true,
+            isLoading = state.value.rows.isEmpty(),
+            error = null,
+            loadMoreError = false,
+        )
+        if (truncate) {
+            currentTuner = FeedTuner()
+            nextCursor = null
+            rawPosts.value = emptyList()
+        }
+        updateState()
+
+        try {
+            val result = deps.feedSource.fetch(cursor = null, limit = 30)
+            if (gen != generationCounter.get()) return
+
+            nextCursor = result.cursor
+            rawPosts.value = result.posts
+
+            val hasMore = result.cursor != null
+            internalState.value = internalState.value.copy(
+                isRefreshing = false,
+                isLoading = false,
+                hasMore = hasMore,
                 error = null,
-                loadMoreError = false,
             )
+            updateState()
 
-            if (truncate) {
-                currentTuner = FeedTuner()
-                nextCursor = null
-                rawPosts.value = emptyList()
-            }
-
-            try {
-                val result = deps.feedSource.fetch(cursor = null, limit = 30)
-                if (gen != generationCounter.get()) return@launch
-
-                nextCursor = result.cursor
-                rawPosts.value = result.posts
-
-                val hasMore = result.cursor != null
-                _state.value = _state.value.copy(
+            // Auto-fill if visible slices < 30 and hasMore
+            autoFillIfNeeded(gen, attempt = 1)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Timber.e(e, "FeedPager refresh failed for ${descriptor.key}")
+            if (gen == generationCounter.get()) {
+                val error = classifyFeedError(descriptor, null, null, e.message)
+                internalState.value = internalState.value.copy(
                     isRefreshing = false,
                     isLoading = false,
-                    hasMore = hasMore,
-                    error = null,
+                    error = error,
                 )
-
-                // Auto-fill if visible slices < 30 and hasMore
-                autoFillIfNeeded(gen, attempt = 1)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Timber.e(e, "FeedPager refresh failed for ${descriptor.key}")
-                if (gen == generationCounter.get()) {
-                    val error = classifyFeedError(descriptor, null, null, e.message)
-                    _state.value = _state.value.copy(
-                        isRefreshing = false,
-                        isLoading = false,
-                        error = error,
-                    )
-                }
+                updateState()
             }
         }
     }
 
     fun loadMore() {
-        val currentState = _state.value
-        if (currentState.isLoadingMore || !currentState.hasMore || currentState.loadMoreError) {
+        val currentInternal = internalState.value
+        if (currentInternal.isLoadingMore || !currentInternal.hasMore || currentInternal.loadMoreError) {
             return
         }
 
         val gen = generationCounter.get()
         scope.launch {
-            _state.value = _state.value.copy(isLoadingMore = true, loadMoreError = false)
+            internalState.value = internalState.value.copy(isLoadingMore = true, loadMoreError = false)
+            updateState()
             try {
                 val result = deps.feedSource.fetch(cursor = nextCursor, limit = 30)
                 if (gen != generationCounter.get()) return@launch
 
                 nextCursor = result.cursor
-                rawPosts.value = rawPosts.value + result.posts
+                val updatedPosts = rawPosts.value + result.posts
+                rawPosts.value = updatedPosts
 
                 val hasMore = result.cursor != null
-                _state.value = _state.value.copy(
+                internalState.value = internalState.value.copy(
                     isLoadingMore = false,
                     hasMore = hasMore,
                     loadMoreError = false,
                 )
+                updateState()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Timber.w(e, "FeedPager loadMore failed for ${descriptor.key}")
                 if (gen == generationCounter.get()) {
-                    _state.value = _state.value.copy(
+                    internalState.value = internalState.value.copy(
                         isLoadingMore = false,
                         loadMoreError = true,
                     )
+                    updateState()
                 }
             }
         }
     }
 
     fun retryLoadMore() {
-        _state.value = _state.value.copy(loadMoreError = false)
+        internalState.value = internalState.value.copy(loadMoreError = false)
+        updateState()
         loadMore()
     }
 
     fun showLess(postUri: String) {
         showLessUris.value = showLessUris.value + postUri
+        updateState()
     }
 
     suspend fun hasNewPosts(): Boolean {
@@ -239,14 +284,16 @@ class FeedPager(
 
     private suspend fun autoFillIfNeeded(generation: Int, attempt: Int) {
         if (attempt > 50 || generation != generationCounter.get()) return
-        val currentSlices = _state.value.slices.size
-        if (currentSlices < 30 && nextCursor != null && _state.value.hasMore) {
+        val currentSlices = state.value.slices.size
+        if (currentSlices < 30 && nextCursor != null && internalState.value.hasMore) {
             try {
                 val result = deps.feedSource.fetch(cursor = nextCursor, limit = 30)
                 if (generation != generationCounter.get()) return
                 nextCursor = result.cursor
-                rawPosts.value = rawPosts.value + result.posts
-                _state.value = _state.value.copy(hasMore = result.cursor != null)
+                val updatedPosts = rawPosts.value + result.posts
+                rawPosts.value = updatedPosts
+                internalState.value = internalState.value.copy(hasMore = result.cursor != null)
+                updateState()
                 autoFillIfNeeded(generation, attempt + 1)
             } catch (e: Exception) {
                 // Auto-fill failure is non-fatal
@@ -254,12 +301,13 @@ class FeedPager(
         }
     }
 
-    private fun recalculateRows(
+    internal fun recalculateRows(
         posts: List<FeedPost>,
         feedViewPrefs: blue.catbird.data.prefs.model.FeedViewPrefs,
         langs: Set<String>,
         hiddenDids: Set<String>,
         hiddenFromShowLess: Set<String>,
+        loadMoreError: Boolean = false,
     ): Pair<List<FeedSlice>, List<FeedRow>> {
         val pipeline = FeedTuners.forDescriptor(
             descriptor = descriptor,
@@ -374,7 +422,7 @@ class FeedPager(
             }
         }
 
-        if (_state.value.loadMoreError) {
+        if (loadMoreError) {
             rows.add(FeedRow.LoadMoreError())
         }
 

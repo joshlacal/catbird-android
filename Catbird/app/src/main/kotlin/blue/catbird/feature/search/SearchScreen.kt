@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,8 +75,9 @@ fun SearchScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val exploreUiState by exploreViewModel.uiState.collectAsStateWithLifecycle()
-    var searchActive by remember { mutableStateOf(false) }
-    var showFilterSheet by remember { mutableStateOf(false) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    val saveableStateHolder = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -310,62 +313,64 @@ fun SearchScreen(
 
                     // Tab Content
                     val hasFilters = !uiState.filters.isEmpty()
-                    when (uiState.selectedTab) {
-                        SearchTab.TOP -> {
-                            PostResultsList(
-                                page = uiState.topPosts,
-                                query = uiState.query,
-                                hasFilters = hasFilters,
-                                onPostClick = onPostClick,
-                                onAuthorClick = onAuthorClick,
-                                onHashtagClick = onHashtagClick,
-                                onLoadMore = { viewModel.loadMore() },
-                                onRefresh = { viewModel.refresh() },
-                                isRefreshing = uiState.isRefreshing,
-                            )
-                        }
-                        SearchTab.LATEST -> {
-                            PostResultsList(
-                                page = uiState.latestPosts,
-                                query = uiState.query,
-                                hasFilters = hasFilters,
-                                onPostClick = onPostClick,
-                                onAuthorClick = onAuthorClick,
-                                onHashtagClick = onHashtagClick,
-                                onLoadMore = { viewModel.loadMore() },
-                                onRefresh = { viewModel.refresh() },
-                                isRefreshing = uiState.isRefreshing,
-                            )
-                        }
-                        SearchTab.PEOPLE -> {
-                            PeopleResultsList(
-                                page = uiState.people,
-                                query = uiState.query,
-                                onAuthorClick = onAuthorClick,
-                                onLoadMore = { viewModel.loadMore() },
-                                onRefresh = { viewModel.refresh() },
-                                isRefreshing = uiState.isRefreshing,
-                            )
-                        }
-                        SearchTab.FEEDS -> {
-                            FeedResultsList(
-                                page = uiState.feeds,
-                                query = uiState.query,
-                                onFeedClick = onFeedClick,
-                                onLoadMore = { viewModel.loadMore() },
-                                onRefresh = { viewModel.refresh() },
-                                isRefreshing = uiState.isRefreshing,
-                            )
-                        }
-                        SearchTab.STARTER_PACKS -> {
-                            StarterPackResultsList(
-                                page = uiState.starterPacks,
-                                query = uiState.query,
-                                onStarterPackClick = onStarterPackClick,
-                                onLoadMore = { viewModel.loadMore() },
-                                onRefresh = { viewModel.refresh() },
-                                isRefreshing = uiState.isRefreshing,
-                            )
+                    saveableStateHolder.SaveableStateProvider(key = uiState.selectedTab) {
+                        when (uiState.selectedTab) {
+                            SearchTab.TOP -> {
+                                PostResultsList(
+                                    page = uiState.topPosts,
+                                    query = uiState.query,
+                                    hasFilters = hasFilters,
+                                    onPostClick = onPostClick,
+                                    onAuthorClick = onAuthorClick,
+                                    onHashtagClick = onHashtagClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
+                            SearchTab.LATEST -> {
+                                PostResultsList(
+                                    page = uiState.latestPosts,
+                                    query = uiState.query,
+                                    hasFilters = hasFilters,
+                                    onPostClick = onPostClick,
+                                    onAuthorClick = onAuthorClick,
+                                    onHashtagClick = onHashtagClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
+                            SearchTab.PEOPLE -> {
+                                PeopleResultsList(
+                                    page = uiState.people,
+                                    query = uiState.query,
+                                    onAuthorClick = onAuthorClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
+                            SearchTab.FEEDS -> {
+                                FeedResultsList(
+                                    page = uiState.feeds,
+                                    query = uiState.query,
+                                    onFeedClick = onFeedClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
+                            SearchTab.STARTER_PACKS -> {
+                                StarterPackResultsList(
+                                    page = uiState.starterPacks,
+                                    query = uiState.query,
+                                    onStarterPackClick = onStarterPackClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
                         }
                     }
                 }

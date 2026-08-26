@@ -14,6 +14,7 @@ import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.CID
 import blue.catbird.services.posting.PostingService
 import blue.catbird.services.posting.ThreadPublishRequest
+import blue.catbird.services.posting.VideoUploadManager
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -33,8 +34,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class PostComposerViewModelVideoTest {
 
     private val testDispatcher = StandardTestDispatcher()
@@ -44,14 +48,26 @@ class PostComposerViewModelVideoTest {
     private val videoMetadataExtractor = mockk<VideoMetadataExtractor>()
     private val atProtoClient = mockk<ATProtoClient>(relaxed = true)
 
+    private val videoUploadManager = mockk<VideoUploadManager>(relaxed = true)
+
     private lateinit var viewModel: PostComposerViewModel
 
+    @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         coEvery { postingService.uploadVideo(any(), any()) } returns Blob(
             cid = "bafyblobcid",
             mimeType = "video/mp4",
             size = 1024
+        )
+        every { videoUploadManager.processAndUploadVideo(any(), any()) } returns kotlinx.coroutines.flow.flowOf(
+            ComposerVideoState.Done(
+                uri = "content://video/1",
+                jobId = "",
+                blobJson = "bafyblobcid",
+                width = 1920,
+                height = 1080
+            )
         )
         viewModel = PostComposerViewModel(
             savedStateHandle = SavedStateHandle(),
@@ -68,6 +84,7 @@ class PostComposerViewModelVideoTest {
             context = context,
             ioDispatcher = testDispatcher,
             videoMetadataExtractor = videoMetadataExtractor,
+            videoUploadManager = videoUploadManager,
         )
     }
 
@@ -78,10 +95,8 @@ class PostComposerViewModelVideoTest {
 
     @Test
     fun `addVideo successfully sets video state and clears images`() = runTest {
-        val videoUri = mockk<Uri> {
-            every { toString() } returns "content://video/1"
-        }
-        val thumbUri = mockk<Uri>()
+        val videoUri = Uri.parse("content://video/1")
+        val thumbUri = Uri.parse("content://video/1/thumb")
         val metadata = ExtractedVideoMetadata(
             durationMs = 45_000L,
             width = 1920,
@@ -119,12 +134,10 @@ class PostComposerViewModelVideoTest {
     }
 
     @Test
-    fun `addVideo rejects video exceeding 3 minutes duration limit`() = runTest {
-        val videoUri = mockk<Uri> {
-            every { toString() } returns "content://video/long"
-        }
+    fun `addVideo rejects video exceeding 60 seconds duration limit`() = runTest {
+        val videoUri = Uri.parse("content://video/long")
         val metadata = ExtractedVideoMetadata(
-            durationMs = 200_000L, // > 180s
+            durationMs = 70_000L, // > 60s
             width = 1280,
             height = 720,
             sizeBytes = 15 * 1024 * 1024L,
@@ -138,19 +151,17 @@ class PostComposerViewModelVideoTest {
 
         val activePost = viewModel.uiState.value.activePost
         assertNull(activePost.video)
-        assertEquals("Videos must be less than 3 minutes long.", viewModel.uiState.value.error)
+        assertEquals("Videos must be 60 seconds or less.", viewModel.uiState.value.error)
     }
 
     @Test
-    fun `addVideo rejects video exceeding 100MB file size`() = runTest {
-        val videoUri = mockk<Uri> {
-            every { toString() } returns "content://video/heavy"
-        }
+    fun `addVideo rejects video exceeding 50MB file size`() = runTest {
+        val videoUri = Uri.parse("content://video/heavy")
         val metadata = ExtractedVideoMetadata(
             durationMs = 30_000L,
             width = 1920,
             height = 1080,
-            sizeBytes = 105 * 1024 * 1024L, // 105 MB
+            sizeBytes = 55 * 1024 * 1024L, // 55 MB
             mimeType = "video/mp4",
             thumbnailUri = null,
         )
@@ -161,7 +172,7 @@ class PostComposerViewModelVideoTest {
 
         val activePost = viewModel.uiState.value.activePost
         assertNull(activePost.video)
-        assertEquals("Video size exceeds 100MB limit", viewModel.uiState.value.error)
+        assertEquals("Video size exceeds 50MB limit", viewModel.uiState.value.error)
     }
 
     @Test
@@ -177,9 +188,7 @@ class PostComposerViewModelVideoTest {
 
     @Test
     fun `publish with video passes ThreadPublishRequest containing video to PostingService`() = runTest {
-        val videoUri = mockk<Uri> {
-            every { toString() } returns "content://video/cat"
-        }
+        val videoUri = Uri.parse("content://video/cat")
         val activeId = viewModel.uiState.value.activePost.id
         val doneVideo = ComposerVideoState.Done(
             uri = "content://video/cat",

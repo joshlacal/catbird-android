@@ -64,6 +64,13 @@ class ListDetailViewModelTest {
             handle = "me.bsky.social"
         )
         every { preferencesRepository.preferences } returns preferencesFlow
+        every { moderationEngine.moderateUserList(any()) } returns ModerationDecision(
+            causes = emptyList(),
+            isMe = true
+        )
+        coEvery { listRepository.getListFeed(any(), any()) } returns Result.success(
+            blue.catbird.domain.model.FeedPage(emptyList(), null, false)
+        )
     }
 
     @After

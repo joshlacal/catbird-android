@@ -19,7 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -35,21 +39,34 @@ fun AltBadge(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color.Black.copy(alpha = 0.7f))
-            .clickable(role = Role.Button) { showDialog = true }
-            .padding(
-                horizontal = if (large) 6.dp else 4.dp,
-                vertical = if (large) 4.dp else 2.dp,
-            ),
+            .minimumInteractiveComponentSize()
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "View image description",
+            ) { showDialog = true }
+            .semantics {
+                role = Role.Button
+                contentDescription = "View image description"
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "ALT",
-            color = Color.White,
-            fontSize = if (large) 12.sp else 9.sp,
-            style = MaterialTheme.typography.labelSmall,
-        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black.copy(alpha = 0.7f))
+                .padding(
+                    horizontal = if (large) 6.dp else 4.dp,
+                    vertical = if (large) 4.dp else 2.dp,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "ALT",
+                color = Color.White,
+                fontSize = if (large) 12.sp else 9.sp,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 
     if (showDialog) {

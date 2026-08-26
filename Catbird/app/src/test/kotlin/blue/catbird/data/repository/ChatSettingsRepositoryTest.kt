@@ -23,10 +23,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.slot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,7 +47,15 @@ class ChatSettingsRepositoryTest {
 
   @Before
   fun setUp() {
-    every { sessionManager.getSession()?.did } returns "did:plc:me"
+    mockkStatic("blue.catbird.petrel.generated.ChatBskyNotificationGetPreferencesKt")
+    mockkStatic("blue.catbird.petrel.generated.ChatBskyNotificationPutPreferencesKt")
+    mockkStatic("blue.catbird.petrel.generated.ComAtprotoRepoGetRecordKt")
+    mockkStatic("blue.catbird.petrel.generated.ComAtprotoRepoPutRecordKt")
+    every { sessionManager.getSession() } returns blue.catbird.data.auth.SessionData(
+      did = "did:plc:me",
+      email = "me@example.com",
+      handle = "me.bsky.social"
+    )
     repo = ChatSettingsRepositoryImpl(
       atProtoClient = atProtoClient,
       sessionManager = sessionManager,
@@ -53,7 +65,9 @@ class ChatSettingsRepositoryTest {
 
   @Test
   fun `missing declaration record defaults to following`() = runTest(testDispatcher) {
-    coEvery { atProtoClient.com.atproto.repo.getRecord(any()) } returns ATProtoResponse(
+    coEvery {
+      atProtoClient.com.atproto.repo.getRecord(any())
+    } returns ATProtoResponse(
       responseCode = 400,
       data = null,
     )
@@ -68,7 +82,9 @@ class ChatSettingsRepositoryTest {
     val json = buildJsonObject {
       put("allowIncoming", "all")
     }
-    coEvery { atProtoClient.com.atproto.repo.getRecord(any()) } returns ATProtoResponse(
+    coEvery {
+      atProtoClient.com.atproto.repo.getRecord(any())
+    } returns ATProtoResponse(
       responseCode = 200,
       data = ComAtprotoRepoGetRecordOutput(
         uri = ATProtocolURI("at://did:plc:me/chat.bsky.actor.declaration/self"),
@@ -87,7 +103,9 @@ class ChatSettingsRepositoryTest {
       put("allowIncoming", "following")
       put("allowGroupInvites", "all")
     }
-    coEvery { atProtoClient.com.atproto.repo.getRecord(any()) } returns ATProtoResponse(
+    coEvery {
+      atProtoClient.com.atproto.repo.getRecord(any())
+    } returns ATProtoResponse(
       responseCode = 200,
       data = ComAtprotoRepoGetRecordOutput(
         uri = ATProtocolURI("at://did:plc:me/chat.bsky.actor.declaration/self"),
@@ -95,7 +113,10 @@ class ChatSettingsRepositoryTest {
       ),
     )
 
-    coEvery { atProtoClient.com.atproto.repo.putRecord(any()) } returns ATProtoResponse(
+    val inputSlot = slot<ComAtprotoRepoPutRecordInput>()
+    coEvery {
+      atProtoClient.com.atproto.repo.putRecord(capture(inputSlot))
+    } returns ATProtoResponse(
       responseCode = 200,
       data = ComAtprotoRepoPutRecordOutput(
         uri = ATProtocolURI("at://did:plc:me/chat.bsky.actor.declaration/self"),
@@ -106,18 +127,16 @@ class ChatSettingsRepositoryTest {
     val result = repo.setDeclaration(AllowIncoming.NONE)
     assertTrue(result.isSuccess)
 
-    coVerify {
-      atProtoClient.com.atproto.repo.putRecord(match { input ->
-        input.collection.toString() == "chat.bsky.actor.declaration" &&
-          input.record.toString().contains("\"none\"") &&
-          input.record.toString().contains("\"all\"")
-      })
-    }
+    val recordObj = inputSlot.captured.record.jsonObject
+    assertEquals("none", recordObj["allowIncoming"]?.jsonPrimitive?.content)
+    assertEquals("all", recordObj["allowGroupInvites"]?.jsonPrimitive?.content)
   }
 
   @Test
   fun `getNotificationPrefs maps preferences`() = runTest(testDispatcher) {
-    coEvery { atProtoClient.chat.bsky.notification.getPreferences() } returns ATProtoResponse(
+    coEvery {
+      atProtoClient.chat.bsky.notification.getPreferences()
+    } returns ATProtoResponse(
       responseCode = 200,
       data = ChatBskyNotificationGetPreferencesOutput(
         preferences = ChatBskyNotificationDefsPreferences(

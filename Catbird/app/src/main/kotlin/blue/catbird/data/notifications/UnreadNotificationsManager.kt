@@ -6,6 +6,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.domain.model.NotificationFeedPage
@@ -33,6 +34,7 @@ import kotlin.random.Random
 class UnreadNotificationsManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: NotificationRepository,
+    private val notificationPrefsRepository: NotificationPrefsRepository,
     private val accountManager: AccountManager,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
@@ -107,11 +109,13 @@ class UnreadNotificationsManager @Inject constructor(
     suspend fun checkUnread(invalidate: Boolean = false, isPoll: Boolean = false) {
         if (accountManager.currentDid.value == null) return
         mutex.withLock {
+            val isPriority = notificationPrefsRepository.isPriorityEnabled.value
             val result = repository.getFeedPage(
                 filter = NotificationFilter.ALL,
                 cursor = null,
                 limit = 40,
                 hydrateSubjects = invalidate,
+                priority = if (isPriority) true else null,
             )
             result.onSuccess { page ->
                 currentUnreadCount = page.unreadCountOnPage
