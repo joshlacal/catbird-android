@@ -13,6 +13,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -36,6 +37,8 @@ class BskyPushRegistrarTest {
 
     @Before
     fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationRegisterPushKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationUnregisterPushKt")
         every { accountManager.currentDid } returns currentDidFlow
         every { context.getSharedPreferences(any(), any()) } returns sharedPrefs
         every { sharedPrefs.edit() } returns editor
@@ -54,8 +57,9 @@ class BskyPushRegistrarTest {
 
     @Test
     fun `register is idempotent per token`() = runTest {
-        coEvery { client.app.bsky.notification.registerPush(any()) } returns
-            ATProtoResponse(responseCode = 200, data = Unit)
+        coEvery {
+            client.app.bsky.notification.registerPush(any())
+        } returns ATProtoResponse(responseCode = 200, data = Unit)
 
         val res1 = registrar.register("tok-1")
         assertTrue(res1.isSuccess)
@@ -63,7 +67,9 @@ class BskyPushRegistrarTest {
         val res2 = registrar.register("tok-1")
         assertTrue(res2.isSuccess)
 
-        coVerify(exactly = 1) { client.app.bsky.notification.registerPush(any()) }
+        coVerify(exactly = 1) {
+            client.app.bsky.notification.registerPush(any())
+        }
     }
 
     @Test
@@ -73,14 +79,17 @@ class BskyPushRegistrarTest {
         val res = registrar.register("tok-1")
         assertTrue(res.isSuccess)
 
-        coVerify(exactly = 0) { client.app.bsky.notification.registerPush(any()) }
+        coVerify(exactly = 0) {
+            client.app.bsky.notification.registerPush(any())
+        }
     }
 
     @Test
     fun `register sends android platform and blue catbird appId`() = runTest {
         val inputSlot = slot<AppBskyNotificationRegisterPushInput>()
-        coEvery { client.app.bsky.notification.registerPush(capture(inputSlot)) } returns
-            ATProtoResponse(responseCode = 200, data = Unit)
+        coEvery {
+            client.app.bsky.notification.registerPush(capture(inputSlot))
+        } returns ATProtoResponse(responseCode = 200, data = Unit)
 
         registrar.register("tok-xyz")
 
@@ -95,8 +104,9 @@ class BskyPushRegistrarTest {
     fun `unregister sends correct input and clears cache`() = runTest {
         storedToken = "tok-xyz"
         val inputSlot = slot<AppBskyNotificationUnregisterPushInput>()
-        coEvery { client.app.bsky.notification.unregisterPush(capture(inputSlot)) } returns
-            ATProtoResponse(responseCode = 200, data = Unit)
+        coEvery {
+            client.app.bsky.notification.unregisterPush(capture(inputSlot))
+        } returns ATProtoResponse(responseCode = 200, data = Unit)
 
         val res = registrar.unregister("tok-xyz", "did:plc:me")
         assertTrue(res.isSuccess)

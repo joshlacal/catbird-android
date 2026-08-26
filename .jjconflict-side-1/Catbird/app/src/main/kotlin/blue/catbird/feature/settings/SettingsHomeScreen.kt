@@ -75,6 +75,7 @@ import coil.compose.AsyncImage
 fun SettingsHomeScreen(
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
+    selectedRoute: String? = null,
     viewModel: SettingsHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -212,6 +213,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_ACCOUNT) },
+                        isSelected = selectedRoute == Routes.SETTINGS_ACCOUNT,
                     )
                     SettingsRow(
                         title = "Privacy and security",
@@ -219,6 +221,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_PRIVACY) },
+                        isSelected = selectedRoute == Routes.SETTINGS_PRIVACY || selectedRoute == Routes.SETTINGS_PRIVACY_ACTIVITY,
                     )
                     SettingsRow(
                         title = "Moderation",
@@ -226,6 +229,10 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_MODERATION) },
+                        isSelected = selectedRoute == Routes.SETTINGS_MODERATION || selectedRoute == Routes.MODERATION ||
+                            selectedRoute == Routes.MODERATION_MUTED || selectedRoute == Routes.MODERATION_BLOCKED ||
+                            selectedRoute == Routes.MODERATION_LISTS || selectedRoute == Routes.MODERATION_INTERACTION_SETTINGS ||
+                            selectedRoute == Routes.MODERATION_VERIFICATION_SETTINGS,
                     )
                     SettingsRow(
                         title = "Notifications",
@@ -233,6 +240,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_NOTIFICATIONS) },
+                        isSelected = selectedRoute == Routes.SETTINGS_NOTIFICATIONS || selectedRoute == Routes.SETTINGS_NOTIFICATIONS_ACTIVITY,
                     )
                 }
             }
@@ -249,6 +257,8 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_CONTENT) },
+                        isSelected = selectedRoute == Routes.SETTINGS_CONTENT || selectedRoute == Routes.SETTINGS_EXTERNAL_MEDIA ||
+                            selectedRoute == Routes.SETTINGS_FOLLOWING_FEED_PREFS || selectedRoute == Routes.SETTINGS_THREAD_PREFS,
                     )
                     SettingsRow(
                         title = "Appearance",
@@ -256,6 +266,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_APPEARANCE) },
+                        isSelected = selectedRoute == Routes.SETTINGS_APPEARANCE,
                     )
                     SettingsRow(
                         title = "Accessibility",
@@ -263,6 +274,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_ACCESSIBILITY) },
+                        isSelected = selectedRoute == Routes.SETTINGS_ACCESSIBILITY,
                     )
                     SettingsRow(
                         title = "Languages",
@@ -270,6 +282,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_LANGUAGES) },
+                        isSelected = selectedRoute == Routes.SETTINGS_LANGUAGES,
                     )
                     SettingsRow(
                         title = "App icon",
@@ -277,6 +290,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_APP_ICON) },
+                        isSelected = selectedRoute == Routes.SETTINGS_APP_ICON,
                     )
                     SettingsRow(
                         title = "Automation label",
@@ -284,6 +298,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_AUTOMATION_LABEL) },
+                        isSelected = selectedRoute == Routes.SETTINGS_AUTOMATION_LABEL,
                     )
                     if (uiState.betaFeaturesAvailable) {
                         SettingsRow(
@@ -292,6 +307,7 @@ fun SettingsHomeScreen(
                             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = { onNavigate(Routes.SETTINGS_BETA_FEATURES) },
+                            isSelected = selectedRoute == Routes.SETTINGS_BETA_FEATURES,
                         )
                     }
                 }
@@ -309,6 +325,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_CHAT) },
+                        isSelected = selectedRoute == Routes.SETTINGS_CHAT,
                     )
                     SettingsRow(
                         title = "Devices (MLS)",
@@ -316,6 +333,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         onClick = { onNavigate(Routes.DEVICE_MANAGEMENT) },
+                        isSelected = selectedRoute == Routes.DEVICE_MANAGEMENT,
                     )
                 }
             }
@@ -332,6 +350,7 @@ fun SettingsHomeScreen(
                         iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { onNavigate(Routes.SETTINGS_ABOUT) },
+                        isSelected = selectedRoute == Routes.SETTINGS_ABOUT,
                     )
                 }
             }
@@ -455,11 +474,16 @@ private fun SettingsRow(
     iconContainerColor: Color,
     iconContentColor: Color,
     onClick: () -> Unit,
+    isSelected: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
         shape = MaterialTheme.shapes.large,
     ) {
         Row(

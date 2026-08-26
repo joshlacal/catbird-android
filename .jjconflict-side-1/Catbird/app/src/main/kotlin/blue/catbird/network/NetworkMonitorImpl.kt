@@ -63,9 +63,13 @@ class NetworkMonitorImpl @Inject constructor(
                     network: Network,
                     capabilities: NetworkCapabilities
                 ) {
+                    val isNotSuspended = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+                    } else {
+                        true
+                    }
                     val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                            (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
-                                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED))
+                            (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) || isNotSuspended)
                     synchronized(lock) {
                         if (hasInternet) {
                             activeValidNetworks.add(network)

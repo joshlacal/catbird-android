@@ -16,20 +16,30 @@ import blue.catbird.petrel.generated.getList
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
 import blue.catbird.petrel.generated.AppBskyFeedGetFeedGeneratorsOutput
+import blue.catbird.petrel.generated.AppBskyFeedGetFeedGeneratorsParameters
 import blue.catbird.petrel.generated.AppBskyGraphDefsListPurpose
 import blue.catbird.petrel.generated.AppBskyGraphDefsListView
 import blue.catbird.petrel.generated.AppBskyGraphGetListOutput
+import blue.catbird.petrel.generated.AppBskyGraphGetListParameters
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class SavedFeedsHydratorTest {
 
     private val client = mockk<ATProtoClient>(relaxed = true)
     private val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
+
+    @Before
+    fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetFeedGeneratorsKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyGraphGetListKt")
+    }
 
     private fun mockGenView(uri: String, name: String) = AppBskyFeedDefsGeneratorView(
         uri = ATProtocolURI(uri),
@@ -67,7 +77,10 @@ class SavedFeedsHydratorTest {
         val feed2Uri = "at://did:plc:1/app.bsky.feed.generator/f2"
         val list1Uri = "at://did:plc:2/app.bsky.graph.list/l1"
 
-        coEvery { client.app.bsky.feed.getFeedGenerators(any()) } returns
+        val genParams = AppBskyFeedGetFeedGeneratorsParameters(
+            feeds = listOf(ATProtocolURI(feed1Uri), ATProtocolURI(feed2Uri)),
+        )
+        coEvery { client.app.bsky.feed.getFeedGenerators(genParams) } returns
             ATProtoResponse(
                 responseCode = 200,
                 data = AppBskyFeedGetFeedGeneratorsOutput(
@@ -75,7 +88,11 @@ class SavedFeedsHydratorTest {
                 ),
             )
 
-        coEvery { client.app.bsky.graph.getList(any()) } returns
+        val listParams = AppBskyGraphGetListParameters(
+            list = ATProtocolURI(list1Uri),
+            limit = 1,
+        )
+        coEvery { client.app.bsky.graph.getList(listParams) } returns
             ATProtoResponse(
                 responseCode = 200,
                 data = AppBskyGraphGetListOutput(
@@ -108,7 +125,11 @@ class SavedFeedsHydratorTest {
         val hydrator = SavedFeedsHydrator(client, prefsRepo)
 
         val listUri = "at://did:plc:2/app.bsky.graph.list/missing"
-        coEvery { client.app.bsky.graph.getList(any()) } throws RuntimeException("List not found")
+        val listMissingParams = AppBskyGraphGetListParameters(
+            list = ATProtocolURI(listUri),
+            limit = 1,
+        )
+        coEvery { client.app.bsky.graph.getList(listMissingParams) } throws RuntimeException("List not found")
 
         val saved = listOf(
             SavedFeed("t1", SavedFeedType.TIMELINE, "following", pinned = true),

@@ -97,12 +97,14 @@ class FeedRepositoryDelegationTest {
         )
 
         val listUri = "at://did:plc:1/app.bsky.graph.list/3l4"
-        repo.getCustomFeed(listUri).first()
+        val states1 = mutableListOf<FeedState>()
+        repo.getCustomFeed(listUri).collect { states1.add(it) }
         assertTrue(descriptorSlot.captured is FeedDescriptor.ListFeed)
         assertEquals(listUri, (descriptorSlot.captured as FeedDescriptor.ListFeed).uri)
 
         val genUri = "at://did:plc:1/app.bsky.feed.generator/whats-hot"
-        repo.getCustomFeed(genUri).first()
+        val states2 = mutableListOf<FeedState>()
+        repo.getCustomFeed(genUri).collect { states2.add(it) }
         assertTrue(descriptorSlot.captured is FeedDescriptor.Feedgen)
         assertEquals(genUri, (descriptorSlot.captured as FeedDescriptor.Feedgen).uri)
     }
@@ -124,7 +126,8 @@ class FeedRepositoryDelegationTest {
             feedSourceFactory = sourceFactory,
         )
 
-        repo.getAuthorFeed("did:plc:alice").first()
+        val states = mutableListOf<FeedState>()
+        repo.getAuthorFeed("did:plc:alice").collect { states.add(it) }
         assertTrue(descriptorSlot.captured is FeedDescriptor.Author)
         val authorDesc = descriptorSlot.captured as FeedDescriptor.Author
         assertEquals("did:plc:alice", authorDesc.did)

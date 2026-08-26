@@ -21,8 +21,9 @@ class FeedPlaybackCoordinatorTest {
 
     @Test
     fun mostCentralVisibleVideo_becomesActive() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
         settings.autoplayDisabled = false
-        val coordinator = FeedPlaybackCoordinator(context, settings)
+        val coordinator = FeedPlaybackCoordinator(context, settings, testDispatcher)
 
         coordinator.reportVisibility("a", 0.9f, 400f)
         coordinator.reportVisibility("b", 1.0f, 80f)
@@ -38,8 +39,9 @@ class FeedPlaybackCoordinatorTest {
 
     @Test
     fun autoplayDisabled_requiresExplicitActivation() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
         settings.autoplayDisabled = true
-        val coordinator = FeedPlaybackCoordinator(context, settings)
+        val coordinator = FeedPlaybackCoordinator(context, settings, testDispatcher)
 
         coordinator.reportVisibility("a", 1.0f, 0f)
         testScheduler.advanceTimeBy(150)

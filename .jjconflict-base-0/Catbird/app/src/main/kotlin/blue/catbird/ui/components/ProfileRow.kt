@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,7 +125,9 @@ fun ProfileRow(
             if (profile.isFollowing) {
                 OutlinedButton(
                     onClick = onToggleFollow,
-                    modifier = Modifier.height(32.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(32.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 ) {
                     Text("Following", style = MaterialTheme.typography.labelMedium)
@@ -132,7 +135,9 @@ fun ProfileRow(
             } else {
                 Button(
                     onClick = onToggleFollow,
-                    modifier = Modifier.height(32.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(32.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {

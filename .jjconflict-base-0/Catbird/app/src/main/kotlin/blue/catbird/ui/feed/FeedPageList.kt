@@ -45,8 +45,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.minimumInteractiveComponentSize
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.domain.feed.FeedDescriptor
+import androidx.compose.foundation.layout.PaddingValues
 import blue.catbird.domain.feed.FeedError
 import blue.catbird.domain.feed.FeedRow
 import blue.catbird.domain.feed.InterstitialKind
@@ -76,6 +82,7 @@ fun FeedPageList(
     onRemoveFeedClick: (String) -> Unit = {},
     onItemVisible: (FeedRow) -> Unit = {},
     interstitial: @Composable (InterstitialKind) -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(listState, state.rows) {
@@ -103,13 +110,12 @@ fun FeedPageList(
         modifier = modifier.fillMaxSize(),
     ) {
         when {
-            state.isLoading -> {
-                Box(
+            state.isLoading && state.rows.isEmpty() -> {
+                FeedCardSkeleton(
+                    count = 5,
+                    contentPadding = contentPadding,
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
+                )
             }
 
             state.error != null && state.rows.isEmpty() -> {
@@ -131,7 +137,10 @@ fun FeedPageList(
             else -> {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("feed_list"),
                 ) {
                     items(
                         items = state.rows,
@@ -185,6 +194,8 @@ fun FeedPageList(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .semantics { role = Role.Button }
                                         .clickable { onViewFullThread(row.uri) },
                                     color = MaterialTheme.colorScheme.surface,
                                 ) {
@@ -237,6 +248,8 @@ fun FeedPageList(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .semantics { role = Role.Button }
                                         .clickable { onRetryLoadMore() },
                                     color = MaterialTheme.colorScheme.errorContainer,
                                 ) {

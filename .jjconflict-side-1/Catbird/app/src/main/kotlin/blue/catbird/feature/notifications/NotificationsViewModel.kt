@@ -24,6 +24,7 @@ import javax.inject.Inject
 
 data class NotificationsUiState(
     val filter: NotificationFilter = NotificationFilter.ALL,
+    val isPriorityOnly: Boolean = false,
     val items: List<NotificationItem> = emptyList(),
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
@@ -72,14 +73,15 @@ class NotificationsViewModel @Inject constructor(
     private var loadMoreJob: Job? = null
 
     init {
-        // Combine tab state with unread indicator and mentions warning
+        // Combine tab state with unread indicator, mentions warning, and priority filter
         viewModelScope.launch {
             combine(
                 tabStates,
                 currentFilter,
                 unreadNotificationsManager.hasUnread,
                 notificationPrefsRepository.preferences,
-            ) { tabs, filter, hasUnread, prefs ->
+                notificationPrefsRepository.isPriorityEnabled,
+            ) { tabs, filter, hasUnread, prefs, isPriorityOnly ->
                 val tab = tabs[filter] ?: TabState()
                 val mentionsDisabled = if (prefs != null) {
                     val replyPref = prefs[PrefCategory.REPLY]?.list ?: true
@@ -90,6 +92,7 @@ class NotificationsViewModel @Inject constructor(
 
                 NotificationsUiState(
                     filter = filter,
+                    isPriorityOnly = isPriorityOnly,
                     items = tab.items,
                     isLoading = tab.isLoading,
                     isLoadingMore = tab.isLoadingMore,
@@ -154,6 +157,16 @@ class NotificationsViewModel @Inject constructor(
         }
     }
 
+    fun togglePriorityFilter() {
+        val newPriority = !_uiState.value.isPriorityOnly
+        viewModelScope.launch {
+            notificationPrefsRepository.setPriorityEnabled(newPriority)
+            unreadNotificationsManager.invalidateCache()
+            refreshTab(currentFilter.value, priority = if (newPriority) true else null)
+            unreadNotificationsManager.checkUnread(invalidate = true)
+        }
+    }
+
     fun refresh() {
         refreshTab(currentFilter.value)
     }
@@ -173,7 +186,10 @@ class NotificationsViewModel @Inject constructor(
         }
     }
 
-    private fun refreshTab(filter: NotificationFilter) {
+    private fun refreshTab(
+        filter: NotificationFilter,
+        priority: Boolean? = if (notificationPrefsRepository.isPriorityEnabled.value) true else null,
+    ) {
         viewModelScope.launch {
             tabStates.update { current ->
                 val tab = current[filter] ?: TabState()
@@ -185,6 +201,7 @@ class NotificationsViewModel @Inject constructor(
                 cursor = null,
                 limit = 30,
                 hydrateSubjects = true,
+                priority = priority,
             )
 
             result.onSuccess { page ->
@@ -198,7 +215,7 @@ class NotificationsViewModel @Inject constructor(
                         showLoadLatestPill = false,
                     ))
                 }
-                if (filter == NotificationFilter.ALL) {
+                if (filter == NotificationFilter.ALL && currentFilter.value == NotificationFilter.ALL) {
                     unreadNotificationsManager.markAllRead()
                 }
             }.onFailure { e ->
@@ -214,7 +231,10 @@ class NotificationsViewModel @Inject constructor(
         }
     }
 
-    private fun loadInitialPage(filter: NotificationFilter) {
+    private fun loadInitialPage(
+        filter: NotificationFilter,
+        priority: Boolean? = if (notificationPrefsRepository.isPriorityEnabled.value) true else null,
+    ) {
         viewModelScope.launch {
             tabStates.update { current ->
                 val tab = current[filter] ?: TabState()
@@ -226,6 +246,7 @@ class NotificationsViewModel @Inject constructor(
                 cursor = null,
                 limit = 30,
                 hydrateSubjects = true,
+                priority = priority,
             )
 
             result.onSuccess { page ->
@@ -238,7 +259,7 @@ class NotificationsViewModel @Inject constructor(
                         error = null,
                     ))
                 }
-                if (filter == NotificationFilter.ALL) {
+                if (filter == NotificationFilter.ALL && currentFilter.value == NotificationFilter.ALL) {
                     unreadNotificationsManager.markAllRead()
                 }
             }.onFailure { e ->
@@ -268,6 +289,7 @@ class NotificationsViewModel @Inject constructor(
                 current + (filter to tab.copy(isLoadingMore = true))
             }
 
+            val isPriority = notificationPrefsRepository.isPriorityEnabled.value
             var currentCursor = state.cursor
             var currentItems = state.items
             var hasMore = true
@@ -281,6 +303,7 @@ class NotificationsViewModel @Inject constructor(
                     cursor = currentCursor,
                     limit = 30,
                     hydrateSubjects = true,
+                    priority = if (isPriority) true else null,
                 )
 
                 if (result.isSuccess) {

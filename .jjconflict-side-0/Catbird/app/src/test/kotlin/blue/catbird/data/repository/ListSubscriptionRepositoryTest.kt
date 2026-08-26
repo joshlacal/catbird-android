@@ -15,6 +15,8 @@ import blue.catbird.petrel.generated.AppBskyGraphDefsListPurpose
 import blue.catbird.petrel.generated.AppBskyGraphDefsListView
 import blue.catbird.petrel.generated.AppBskyGraphGetListBlocksOutput
 import blue.catbird.petrel.generated.AppBskyGraphGetListMutesOutput
+import blue.catbird.petrel.generated.AppBskyGraphMuteActorListInput
+import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordInput
 import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordOutput
 import blue.catbird.petrel.generated.createRecord
 import blue.catbird.petrel.generated.deleteRecord
@@ -27,6 +29,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +46,10 @@ class ListSubscriptionRepositoryTest {
 
     @Before
     fun setup() {
+        mockkStatic("blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyGraphMuteActorListKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyGraphUnmuteActorListKt")
+        mockkStatic("blue.catbird.petrel.generated.ComAtprotoRepoDeleteRecordKt")
         every { sessionManager.getSession() } returns SessionData(
             did = "did:plc:me",
             accessToken = "access",
@@ -58,7 +66,10 @@ class ListSubscriptionRepositoryTest {
         val listUri = "at://did:plc:other/app.bsky.graph.list/123"
         val createdBlockUri = "at://did:plc:me/app.bsky.graph.listblock/3kabc"
 
-        coEvery { client.com.atproto.repo.createRecord(any()) } returns ATProtoResponse(
+        val inputSlot = slot<ComAtprotoRepoCreateRecordInput>()
+        coEvery {
+            client.com.atproto.repo.createRecord(capture(inputSlot))
+        } returns ATProtoResponse(
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI(createdBlockUri),
@@ -70,17 +81,16 @@ class ListSubscriptionRepositoryTest {
         val resultUri = repo.blockList(listUri).getOrThrow()
 
         assertEquals(createdBlockUri, resultUri)
-        coVerify {
-            client.com.atproto.repo.createRecord(match {
-                it.collection.toString() == "app.bsky.graph.listblock"
-            })
-        }
+        assertEquals("app.bsky.graph.listblock", inputSlot.captured.collection.toString())
     }
 
     @Test
     fun `muteList calls muteActorList on client`() = runTest {
         val listUri = "at://did:plc:other/app.bsky.graph.list/123"
-        coEvery { client.app.bsky.graph.muteActorList(any()) } returns ATProtoResponse(
+        val inputSlot = slot<AppBskyGraphMuteActorListInput>()
+        coEvery {
+            client.app.bsky.graph.muteActorList(capture(inputSlot))
+        } returns ATProtoResponse(
             responseCode = 200,
             data = Unit,
         )
@@ -88,6 +98,6 @@ class ListSubscriptionRepositoryTest {
 
         val result = repo.muteList(listUri)
         assertTrue(result.isSuccess)
-        coVerify { client.app.bsky.graph.muteActorList(match { it.list.value == listUri }) }
+        assertEquals(listUri, inputSlot.captured.list.toString())
     }
 }

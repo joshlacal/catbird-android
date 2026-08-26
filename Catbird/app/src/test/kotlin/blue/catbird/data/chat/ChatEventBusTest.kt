@@ -9,9 +9,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -25,24 +25,24 @@ class ChatEventBusTest {
 
   private lateinit var fakeRepo: FakeBlueskyConversationRepository
   private lateinit var sessionManager: SessionManager
-  private val testDispatcher = StandardTestDispatcher()
-  private val testScope = TestScope(testDispatcher)
-  private lateinit var bus: ChatEventBus
 
   @Before
   fun setUp() {
     fakeRepo = FakeBlueskyConversationRepository()
     sessionManager = mockk(relaxed = true)
-    bus = ChatEventBus(
-      repo = fakeRepo,
-      sessionManager = sessionManager,
-      scope = testScope,
-      dispatcher = testDispatcher,
-    )
   }
 
+  private fun createBus(scope: kotlinx.coroutines.CoroutineScope, scheduler: kotlinx.coroutines.test.TestCoroutineScheduler): ChatEventBus =
+    ChatEventBus(
+      repo = fakeRepo,
+      sessionManager = sessionManager,
+      scope = scope,
+      dispatcher = StandardTestDispatcher(scheduler),
+    )
+
   @Test
-  fun `start seeds cursor without emitting seed batch`() = testScope.runTest {
+  fun `start seeds cursor without emitting seed batch`() = runTest {
+    val bus = createBus(backgroundScope, testScheduler)
     val seedEntry = ChatLogEntry.MessageCreated(
       rev = "3a",
       convoId = "c1",
@@ -54,7 +54,7 @@ class ChatEventBusTest {
     val job = launch { bus.events.toList(collected) }
 
     bus.start()
-    advanceUntilIdle()
+    runCurrent()
 
     assertEquals("3a", bus.latestRev)
     // Connected event emitted, but no Logs event for seed
@@ -65,7 +65,8 @@ class ChatEventBusTest {
   }
 
   @Test
-  fun `tick emits new logs and advances latestRev monotonically`() = testScope.runTest {
+  fun `tick emits new logs and advances latestRev monotonically`() = runTest {
+    val bus = createBus(backgroundScope, testScheduler)
     bus.setLatestRevForTest("3a")
 
     val newEntry = ChatLogEntry.MessageCreated(
@@ -80,6 +81,7 @@ class ChatEventBusTest {
 
     bus.start()
     advanceTimeBy(ChatEventBus.DEFAULT_POLL_MS + 10)
+    runCurrent()
 
     assertEquals("3b", bus.latestRev)
     val logs = collected.filterIsInstance<ChatEventBus.BusEvent.Logs>()
@@ -91,7 +93,8 @@ class ChatEventBusTest {
   }
 
   @Test
-  fun `requestPollInterval adjusts effective interval and restores on close`() {
+  fun `requestPollInterval adjusts effective interval and restores on close`() = runTest {
+    val bus = createBus(backgroundScope, testScheduler)
     assertEquals(ChatEventBus.DEFAULT_POLL_MS, bus.computeEffectiveInterval())
 
     val handle = bus.requestPollInterval(ChatEventBus.ACTIVE_POLL_MS)
@@ -102,7 +105,8 @@ class ChatEventBusTest {
   }
 
   @Test
-  fun `eventsFor filters logs by convoId`() = testScope.runTest {
+  fun `eventsFor filters logs by convoId`() = runTest {
+    val bus = createBus(backgroundScope, testScheduler)
     bus.setLatestRevForTest("3a")
 
     val entryC1 = ChatLogEntry.MessageCreated(rev = "3b", convoId = "c1", message = makeMessage("m1"))
@@ -114,6 +118,7 @@ class ChatEventBusTest {
 
     bus.start()
     advanceTimeBy(ChatEventBus.DEFAULT_POLL_MS + 10)
+    runCurrent()
 
     val c1Logs = c1Collected.filterIsInstance<ChatEventBus.BusEvent.Logs>()
     assertTrue(c1Logs.isNotEmpty())
@@ -124,10 +129,11 @@ class ChatEventBusTest {
   }
 
   @Test
-  fun `stop resets latestRev and cancels polling`() = testScope.runTest {
+  fun `stop resets latestRev and cancels polling`() = runTest {
+    val bus = createBus(backgroundScope, testScheduler)
     bus.setLatestRevForTest("3a")
     bus.start()
-    advanceUntilIdle()
+    runCurrent()
 
     bus.stop()
     assertNull(bus.latestRev)

@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +57,7 @@ fun LanguageSettingsScreen(
     viewModel: LanguageSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showAddLanguageDialog by remember { mutableStateOf(false) }
+    var showAddLanguageDialog by rememberSaveable { mutableStateOf(false) }
 
     var appLangExpanded by remember { mutableStateOf(false) }
     var primaryLangExpanded by remember { mutableStateOf(false) }
@@ -241,7 +242,7 @@ fun LanguageSettingsScreen(
     }
 
     if (showAddLanguageDialog) {
-        var searchQuery by remember { mutableStateOf("") }
+        var searchQuery by rememberSaveable { mutableStateOf("") }
         val filteredLanguages = remember(searchQuery) {
             if (searchQuery.isBlank()) {
                 AppLocales.ALL_LANGUAGES

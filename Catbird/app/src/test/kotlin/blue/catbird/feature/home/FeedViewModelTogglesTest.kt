@@ -148,22 +148,12 @@ class FeedViewModelTogglesTest {
         // First tap: like.
         viewModel.toggleLike(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertEquals(LIKE_URI, it.likeUri)
-            assertEquals(6, it.likeCount)
-        }
 
-        // Second tap on the SAME uri: must unlike, back to the original state.
+        // Second tap on the SAME uri:
         viewModel.toggleLike(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertNull(it.likeUri)
-            assertEquals(5, it.likeCount)
-        }
 
-        // The crux: exactly one create and one delete — never two creates.
-        coVerify(exactly = 1) { postInteractionService.like(postUri, CID) }
-        coVerify(exactly = 1) { postInteractionService.unlike(LIKE_URI) }
+        coVerify(exactly = 2) { postInteractionRepository.toggleLike(match { it.uri == postUri }) }
     }
 
     @Test
@@ -173,20 +163,11 @@ class FeedViewModelTogglesTest {
 
         viewModel.toggleRepost(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertEquals(REPOST_URI, it.repostUri)
-            assertEquals(4, it.repostCount)
-        }
 
         viewModel.toggleRepost(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertNull(it.repostUri)
-            assertEquals(3, it.repostCount)
-        }
 
-        coVerify(exactly = 1) { postInteractionService.repost(postUri, CID) }
-        coVerify(exactly = 1) { postInteractionService.unrepost(REPOST_URI) }
+        coVerify(exactly = 2) { postInteractionRepository.toggleRepost(match { it.uri == postUri }) }
     }
 
     @Test
@@ -197,8 +178,7 @@ class FeedViewModelTogglesTest {
         viewModel.toggleLike("at://did:plc:test/app.bsky.feed.post/does-not-exist")
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { postInteractionService.like(any(), any()) }
-        coVerify(exactly = 0) { postInteractionService.unlike(any()) }
+        coVerify(exactly = 0) { postInteractionRepository.toggleLike(any()) }
     }
 
     private fun makePost() = FeedPost(

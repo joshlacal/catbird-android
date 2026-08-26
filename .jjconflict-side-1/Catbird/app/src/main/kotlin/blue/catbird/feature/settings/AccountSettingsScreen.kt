@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,15 +77,15 @@ fun AccountSettingsScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
 
-    var showSignOutDialog by remember { mutableStateOf(false) }
-    var showVerifyEmailDialog by remember { mutableStateOf(false) }
-    var showUpdateEmailDialog by remember { mutableStateOf(false) }
-    var showChangePasswordDialog by remember { mutableStateOf(false) }
-    var showChangeHandleDialog by remember { mutableStateOf(false) }
-    var showBirthDateDialog by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var showDeactivateDialog by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
+    var showVerifyEmailDialog by rememberSaveable { mutableStateOf(false) }
+    var showUpdateEmailDialog by rememberSaveable { mutableStateOf(false) }
+    var showChangePasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var showChangeHandleDialog by rememberSaveable { mutableStateOf(false) }
+    var showBirthDateDialog by rememberSaveable { mutableStateOf(false) }
+    var showExportDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeactivateDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.toastEvents.collect { message ->

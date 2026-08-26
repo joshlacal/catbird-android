@@ -17,10 +17,15 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import blue.catbird.util.MainDispatcherRule
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 
 class VideoFeedViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private val pagerFactory = mockk<FeedPagerFactory>()
     private val feedbackManager = mockk<FeedFeedbackManager>(relaxed = true)

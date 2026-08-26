@@ -25,11 +25,13 @@ import blue.catbird.petrel.generated.AppBskyFeedGetFeedOutput
 import blue.catbird.petrel.generated.AppBskyFeedGetTimelineOutput
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 class FeedSourcesTest {
@@ -37,6 +39,13 @@ class FeedSourcesTest {
     private val client = mockk<ATProtoClient>(relaxed = true)
     private val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
     private val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+
+    @Before
+    fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetFeedKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetAuthorFeedKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetActorLikesKt")
+    }
 
     private fun mockPostView(uri: String) = AppBskyFeedDefsPostView(
         uri = ATProtocolURI(uri),

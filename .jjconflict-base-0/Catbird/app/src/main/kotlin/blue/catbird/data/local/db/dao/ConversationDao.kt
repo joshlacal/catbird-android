@@ -2,6 +2,7 @@ package blue.catbird.data.local.db.dao
 
 import androidx.room.*
 import blue.catbird.data.local.db.entity.ConversationEntity
+import blue.catbird.data.local.db.entity.ConversationAliasEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -388,8 +389,9 @@ interface ConversationDao {
     // Recovery state queries (spec §8.1)
 
     /**
-     * Persist a payload-free orchestrator state WITHOUT letting it erase a
-     * committed reset or quarantine overlay (graft item 1).
+     * Persist a payload-free orchestrator state without erasing a committed
+     * reset, quarantine overlay, or durable terminal state. Terminal rows need
+     * an explicitly verified restore operation before they can become active.
      *
      * The Rust side is the reason this has to be defensive: `engine.rs`
      * `store_conversation_snapshot` writes `Active` straight through on an
@@ -410,23 +412,30 @@ interface ConversationDao {
         """
         UPDATE conversations
         SET orchestratorState = CASE
-                WHEN resetPending = 1 OR isQuarantined = 1 THEN orchestratorState
+                WHEN resetPending = 1 OR isQuarantined = 1 OR orchestratorState IN ('closed', 'device_removed') THEN orchestratorState
                 ELSE :state
             END,
-            needsRejoin = CASE WHEN resetPending = 1 THEN 1 ELSE :needsRejoin END,
+            isActive = CASE
+                WHEN resetPending = 0 AND isQuarantined = 0
+                    AND (orchestratorState IS NULL OR orchestratorState NOT IN ('closed', 'device_removed'))
+                    AND :state IN ('closed', 'device_removed') THEN 0
+                ELSE isActive
+            END,
+            needsRejoin = CASE WHEN orchestratorState IN ('closed', 'device_removed') THEN needsRejoin
+                WHEN resetPending = 1 THEN 1 ELSE :needsRejoin END,
             unrecoverableLocal = CASE
-                WHEN resetPending = 1 OR isQuarantined = 1 THEN unrecoverableLocal
+                WHEN resetPending = 1 OR isQuarantined = 1 OR orchestratorState IN ('closed', 'device_removed') THEN unrecoverableLocal
                 ELSE :failed
             END,
             rejoinAttempts = CASE
-                WHEN resetPending = 1 OR :needsRejoin THEN rejoinAttempts
+                WHEN resetPending = 1 OR orchestratorState IN ('closed', 'device_removed') OR :needsRejoin THEN rejoinAttempts
                 ELSE 0
             END,
             rejoinRequestedAt = CASE
-                WHEN resetPending = 1 OR :needsRejoin THEN rejoinRequestedAt
+                WHEN resetPending = 1 OR orchestratorState IN ('closed', 'device_removed') OR :needsRejoin THEN rejoinRequestedAt
                 ELSE NULL
             END,
-            updatedAt = :updatedAt
+            updatedAt = CASE WHEN orchestratorState IN ('closed', 'device_removed') THEN updatedAt ELSE :updatedAt END
         WHERE conversationID = :conversationID AND currentUserDID = :userDID
         """
     )
@@ -531,6 +540,138 @@ interface ConversationDao {
         landedEpoch: Long,
         updatedAt: java.util.Date = java.util.Date(),
     ): Int
+
+    /**
+     * The read, exact authority checks, predecessor alias, and terminal write
+     * share one Room transaction. No key or message table participates.
+     * Snapshot group/epoch fence a callback whose preliminary read raced a
+     * different local transition; reset target and generation fence authority.
+     */
+    @Transaction
+    suspend fun completeAccountExitForUser(
+        conversationID: String,
+        userDID: String,
+        expectedStoredGroupId: ByteArray,
+        expectedStoredEpoch: Long,
+        predecessorGroupId: ByteArray,
+        expectedGroupIdHex: String,
+        terminalGroupId: ByteArray,
+        expectedResetGeneration: Int?,
+        terminalEpoch: Long,
+        terminalState: String,
+        updatedAt: java.util.Date = java.util.Date(),
+    ): Boolean {
+        require(terminalState == "closed" || terminalState == "device_removed")
+        require(terminalEpoch in 0..9_007_199_254_740_991L)
+        require(expectedResetGeneration == null || expectedResetGeneration > 0)
+        require(expectedGroupIdHex.length == 64 && terminalGroupId.size == 32)
+        require(expectedGroupIdHex == terminalGroupId.joinToString("") { "%02x".format(it) })
+        val current = getConversationForUser(conversationID, userDID) ?: return false
+        if (!current.groupId.contentEquals(expectedStoredGroupId) ||
+            current.epoch != expectedStoredEpoch
+        ) return false
+        val hasNoRecoveryWork = !current.resetPending && !current.needsRejoin &&
+            !current.isQuarantined && !current.unrecoverableLocal &&
+            current.resetPendingTargetGroupId == null && current.resetPendingGeneration == null &&
+            current.pendingResetNotifiedAtMs == null && current.rejoinRequestedAt == null &&
+            current.rejoinAttempts == 0 && current.quarantineReasonTag == null &&
+            current.quarantineSinceMs == null && current.quarantineSuspectedDids == null
+        val matchesRetainedGeneration = expectedResetGeneration == null ||
+            current.resetGeneration == expectedResetGeneration
+        // Closed is permanent even if a legacy overlay masks its tag.
+        if (current.orchestratorState == "closed") {
+            return terminalState == "closed" && current.epoch == terminalEpoch &&
+                predecessorGroupId.contentEquals(terminalGroupId) && !current.isActive &&
+                hasNoRecoveryWork && matchesRetainedGeneration
+        }
+        if (current.resetPending) {
+            if (expectedResetGeneration == null ||
+                current.resetPendingGeneration != expectedResetGeneration ||
+                current.resetPendingTargetGroupId != expectedGroupIdHex ||
+                current.pendingResetNotifiedAtMs == null ||
+                current.pendingResetNotifiedAtMs < 0 ||
+                current.resetGeneration > expectedResetGeneration ||
+                (predecessorGroupId.contentEquals(terminalGroupId) && current.epoch > terminalEpoch)
+            ) return false
+        } else {
+            if (current.resetPendingTargetGroupId != null ||
+                current.resetPendingGeneration != null ||
+                current.pendingResetNotifiedAtMs != null ||
+                current.orchestratorState == "reset_pending" ||
+                !predecessorGroupId.contentEquals(terminalGroupId)
+            ) return false
+            if (current.orchestratorState == "device_removed") {
+                // This callback follows a freshly verified native acceptance.
+                // Local device removal does not imply that the account left:
+                // siblings may remain, or a later account close may be accepted.
+                if (!matchesRetainedGeneration || terminalEpoch < current.epoch) return false
+                if (expectedResetGeneration != null &&
+                    (terminalState != "device_removed" || current.epoch != terminalEpoch)
+                ) return false
+                if (terminalState == "device_removed" && current.epoch == terminalEpoch) {
+                    return !current.isActive && hasNoRecoveryWork
+                }
+            } else {
+                // Some(generation) must retire live reset authority. A completed
+                // Active reset by itself is not accepted-exit evidence.
+                if (expectedResetGeneration != null || terminalEpoch < current.epoch) return false
+            }
+        }
+        if (current.resetPending && !predecessorGroupId.contentEquals(terminalGroupId)) {
+            val alias = ConversationAliasEntity(
+                ownerUserDID = userDID,
+                aliasKind = ConversationAliasEntity.KIND_HISTORICAL,
+                aliasID = predecessorGroupId.joinToString("") { "%02x".format(it) },
+                canonicalConversationID = conversationID,
+                groupId = predecessorGroupId,
+                incarnationEpoch = current.epoch,
+                resetGeneration = expectedResetGeneration!!,
+                retiredAt = updatedAt.time,
+            )
+            val existing = getAccountExitHistoricalAlias(userDID, alias.aliasID)
+            if (existing == null) {
+                insertAccountExitHistoricalAlias(alias)
+            } else if (existing.canonicalConversationID != conversationID ||
+                !existing.groupId.contentEquals(alias.groupId) ||
+                existing.incarnationEpoch != alias.incarnationEpoch ||
+                existing.resetGeneration != alias.resetGeneration
+            ) {
+                // Return before updating the row; do not replace historical authority.
+                return false
+            }
+        }
+        updateConversation(current.copy(
+            groupId = terminalGroupId,
+            epoch = terminalEpoch,
+            isActive = false,
+            resetPending = false,
+            resetPendingTargetGroupId = null,
+            resetPendingGeneration = null,
+            pendingResetNotifiedAtMs = null,
+            resetGeneration = maxOf(current.resetGeneration, expectedResetGeneration ?: 0),
+            orchestratorState = terminalState,
+            needsRejoin = false,
+            rejoinRequestedAt = null,
+            rejoinAttempts = 0,
+            unrecoverableLocal = false,
+            isQuarantined = false,
+            quarantineReasonTag = null,
+            quarantineSinceMs = null,
+            quarantineSuspectedDids = null,
+            updatedAt = updatedAt,
+        ))
+        return true
+    }
+
+    @Query("""
+        SELECT * FROM conversation_aliases
+        WHERE ownerUserDID = :userDID AND aliasKind = 'historical' AND aliasID = :aliasID
+        LIMIT 1
+    """)
+    suspend fun getAccountExitHistoricalAlias(userDID: String, aliasID: String): ConversationAliasEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAccountExitHistoricalAlias(alias: ConversationAliasEntity)
 
     /**
      * CAS: clear an exact reset generation for local deletion WITHOUT

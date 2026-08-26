@@ -45,6 +45,14 @@ sealed interface ComposerVideoState {
     ) : ComposerVideoState
 
     @Serializable
+    data class Transcoding(
+        override val uri: String,
+        val progress: Float,
+        override val altText: String = "",
+        override val captions: List<VideoCaption> = emptyList(),
+    ) : ComposerVideoState
+
+    @Serializable
     data class Uploading(
         override val uri: String,
         val progress: Float,

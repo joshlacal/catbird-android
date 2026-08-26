@@ -47,6 +47,8 @@ data class BlueskyMessage(
   val isDeleted: Boolean = false,
   /** Optimistic send: message is not yet confirmed by server. */
   val isPending: Boolean = false,
+  val deliveryStatus: MessageDeliveryStatus = if (isPending) MessageDeliveryStatus.PENDING else MessageDeliveryStatus.DELIVERED,
+  val errorMessage: String? = null,
   /**
    * If this message is a reply, a lightweight view of the parent message so the
    * UI can render a quoted-parent chip. `null` when the message is not a reply.

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -133,6 +135,7 @@ fun ConversationListScreen(
             ExtendedFloatingActionButton(
                 onClick = onNewConversation,
                 expanded = isNewChatFabExpanded,
+                modifier = Modifier.displayCutoutPadding(),
                 icon = {
                     Icon(Icons.Default.Edit, contentDescription = null)
                 },
@@ -177,7 +180,9 @@ fun ConversationListScreen(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("conversation_list"),
                 ) {
                     // Requests Banner
                     if (uiState.requestCount > 0) {
@@ -420,6 +425,7 @@ private fun ConversationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("conversation_item")
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = rowDescription

@@ -1,8 +1,11 @@
 package blue.catbird.feature.home
 
+import blue.catbird.ui.adaptive.adaptiveContainerWidth
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,11 +42,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,9 +86,19 @@ fun FeedScreen(
     val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    var showAccountSheet by remember { mutableStateOf(false) }
-    var reportingPost by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val pinnedFeeds = uiState.pinnedFeeds
+    val pagerState = rememberPagerState(
+        initialPage = uiState.selectedIndex.coerceIn(0, (pinnedFeeds.size - 1).coerceAtLeast(0)),
+        pageCount = { pinnedFeeds.size },
+    )
+
+    LaunchedEffect(pagerState.currentPage) {
+        homeViewModel.onPageSelected(pagerState.currentPage)
+    }
 
     if (uiState.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -97,16 +113,6 @@ fun FeedScreen(
             onManageFeeds = { onNavigateToRoute(Routes.SAVED_FEEDS_EDITOR) },
         )
         return
-    }
-
-    val pinnedFeeds = uiState.pinnedFeeds
-    val pagerState = rememberPagerState(
-        initialPage = uiState.selectedIndex.coerceIn(0, (pinnedFeeds.size - 1).coerceAtLeast(0)),
-        pageCount = { pinnedFeeds.size },
-    )
-
-    LaunchedEffect(pagerState.currentPage) {
-        homeViewModel.onPageSelected(pagerState.currentPage)
     }
 
     ModalNavigationDrawer(
@@ -136,7 +142,7 @@ fun FeedScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                Column {
+                Column(modifier = Modifier.displayCutoutPadding()) {
                     TopAppBar(
                         title = {
                             val selectedName = pinnedFeeds.getOrNull(pagerState.currentPage)?.displayName ?: "Home"
@@ -174,7 +180,9 @@ fun FeedScreen(
                         ScrollableTabRow(
                             selectedTabIndex = pagerState.currentPage,
                             edgePadding = 16.dp,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .adaptiveContainerWidth(),
                         ) {
                             pinnedFeeds.forEachIndexed { index, feed ->
                                 val isSelected = pagerState.currentPage == index
@@ -203,6 +211,9 @@ fun FeedScreen(
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = onNewPost,
+                    modifier = Modifier
+                        .displayCutoutPadding()
+                        .testTag("fab_compose"),
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -216,6 +227,7 @@ fun FeedScreen(
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
+                key = { pageIndex -> pinnedFeeds.getOrNull(pageIndex)?.descriptor?.key ?: pageIndex },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
@@ -237,6 +249,7 @@ fun FeedScreen(
                     onViewFullThread = { onPostClick(it) },
                     onDiscoverClick = onDiscoverFeeds,
                     onNavigateToRoute = onNavigateToRoute,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 )
             }
         }
@@ -255,10 +268,10 @@ fun FeedScreen(
         )
     }
 
-    reportingPost?.let { (uri, cid) ->
+    reportingPostSubject?.let { subject ->
         ReportSheet(
-            subject = ReportSubject.Post(uri, cid),
-            onDismiss = { reportingPost = null },
+            subject = subject,
+            onDismiss = { reportingPostSubject = null },
         )
     }
 }
@@ -277,11 +290,12 @@ private fun FeedPageContainer(
     onViewFullThread: (String) -> Unit,
     onDiscoverClick: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
     pageViewModel: FeedPageViewModel = hiltViewModel(key = feedInfo.descriptor.key),
 ) {
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
+    val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(feedInfo.descriptor.key) {
@@ -330,10 +344,8 @@ private fun FeedPageContainer(
             onDiscoverClick = onDiscoverClick,
             onRemoveFeedClick = { pageViewModel.removeFeed(it) },
             onItemVisible = { pageViewModel.onItemVisible(it) },
-            modifier = Modifier
-                .fillMaxSize()
-                .wrapContentWidth(Alignment.CenterHorizontally)
-                .widthIn(max = 680.dp),
+            contentPadding = contentPadding,
+            modifier = Modifier.adaptiveContentWidth(),
         )
 
         LoadLatestPill(

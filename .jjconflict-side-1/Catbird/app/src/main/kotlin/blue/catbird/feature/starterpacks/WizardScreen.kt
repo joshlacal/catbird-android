@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +72,12 @@ fun WizardScreen(
     BackHandler {
         if (!viewModel.back()) {
             onBack()
+        }
+    }
+
+    LaunchedEffect(state.step) {
+        if (state.step == WizardStep.FEEDS) {
+            viewModel.loadSuggestedFeeds()
         }
     }
 
@@ -191,8 +198,15 @@ fun WizardScreen(
                     }
                     WizardStep.FEEDS -> {
                         StepFeeds(
-                            feeds = state.feeds,
-                            onRemoveFeed = { viewModel.removeFeed(it) }
+                            selectedFeeds = state.feeds,
+                            searchQuery = state.feedSearchQuery,
+                            searchResults = state.feedSearchResults,
+                            suggestedFeeds = state.suggestedFeeds,
+                            isSearching = state.isSearchingFeeds,
+                            isLoadingSuggested = state.isLoadingSuggestedFeeds,
+                            onQueryChange = { viewModel.updateFeedSearchQuery(it) },
+                            onAddFeed = { viewModel.addFeed(it) },
+                            onRemoveFeed = { viewModel.removeFeed(it) },
                         )
                     }
                 }
@@ -420,89 +434,203 @@ private fun StepProfiles(
 
 @Composable
 private fun StepFeeds(
-    feeds: List<StarterPackFeed>,
+    selectedFeeds: List<StarterPackFeed>,
+    searchQuery: String,
+    searchResults: List<StarterPackFeed>,
+    suggestedFeeds: List<StarterPackFeed>,
+    isSearching: Boolean,
+    isLoadingSuggested: Boolean,
+    onQueryChange: (String) -> Unit,
+    onAddFeed: (StarterPackFeed) -> Unit,
     onRemoveFeed: (String) -> Unit,
 ) {
+    val selectedUris = remember(selectedFeeds) { selectedFeeds.map { it.uri }.toSet() }
+    val canAddMore = selectedFeeds.size < WizardState.MAX_FEEDS
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Recommended Feeds (Up to 3)",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
+        // Search Input
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onQueryChange,
+            label = { Text("Search custom feeds") },
+            placeholder = { Text("e.g. Science, Art, News") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear")
+                    }
+                }
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
         )
 
+        // Selected Feeds Summary Chips
+        if (selectedFeeds.isNotEmpty()) {
+            Text(
+                text = "Selected Feeds (${selectedFeeds.size}/${WizardState.MAX_FEEDS})",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(selectedFeeds, key = { it.uri }) { feed ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onRemoveFeed(feed.uri) },
+                        label = { Text(feed.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = {
+                            Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                        },
+                        avatar = {
+                            if (!feed.avatarUrl.isNullOrBlank()) {
+                                AvatarImage(avatarUrl = feed.avatarUrl, contentDescription = null, size = 24.dp)
+                            } else {
+                                Icon(Icons.Default.RssFeed, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // List Header
         Text(
-            text = "You can attach up to 3 custom feeds to help new users discover content.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = if (searchQuery.isNotBlank()) "Search Results" else "Suggested Feeds",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        if (feeds.isEmpty()) {
+        // Feed List / Loading / Empty
+        val displayFeeds = if (searchQuery.isNotBlank()) searchResults else suggestedFeeds
+        val isLoading = if (searchQuery.isNotBlank()) isSearching else isLoadingSuggested
+
+        if (isLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp),
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else if (displayFeeds.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(displayFeeds, key = { it.uri }) { feed ->
+                    val isSelected = feed.uri in selectedUris
+                    FeedPickerCard(
+                        feed = feed,
+                        isSelected = isSelected,
+                        canAdd = canAddMore || isSelected,
+                        onToggle = {
+                            if (isSelected) onRemoveFeed(feed.uri) else onAddFeed(feed)
+                        }
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No feeds attached. You can skip this step.",
+                    text = if (searchQuery.isNotBlank()) "No feeds found for \"$searchQuery\"" else "No suggested feeds available.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(feeds, key = { it.uri }) { feed ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(40.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.RssFeed,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(10.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = feed.displayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "by @${feed.creatorHandle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { onRemoveFeed(feed.uri) }) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove feed")
-                            }
-                        }
-                    }
+        }
+    }
+}
+
+@Composable
+private fun FeedPickerCard(
+    feed: StarterPackFeed,
+    isSelected: Boolean,
+    canAdd: Boolean,
+    onToggle: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = canAdd) { onToggle() },
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!feed.avatarUrl.isNullOrBlank()) {
+                AvatarImage(
+                    avatarUrl = feed.avatarUrl,
+                    contentDescription = feed.displayName,
+                    size = 40.dp
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(40.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.RssFeed,
+                        contentDescription = null,
+                        modifier = Modifier.padding(10.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = feed.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "by @${feed.creatorHandle}${if (feed.likeCount > 0) " • \u2764\uFE0F ${feed.likeCount}" else ""}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { onToggle() },
+                enabled = canAdd,
+            )
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -265,7 +266,10 @@ fun ListDetailScreen(
         floatingActionButton = {
             val state = uiState as? ListDetailUiState.Success
             if (state?.list?.purpose == ListPurpose.CURATE_LIST && (state.hidden == null || state.overrideHidden)) {
-                FloatingActionButton(onClick = onNavigateToComposer) {
+                FloatingActionButton(
+                    onClick = onNavigateToComposer,
+                    modifier = Modifier.displayCutoutPadding(),
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "Create Post")
                 }
             }

@@ -8,9 +8,11 @@ import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.AppBskyNotificationDefsFilterablePreference
 import blue.catbird.petrel.generated.AppBskyNotificationDefsPreference
 import blue.catbird.petrel.generated.AppBskyNotificationDefsPreferences
+import blue.catbird.petrel.generated.AppBskyNotificationPutPreferencesInput
 import blue.catbird.petrel.generated.AppBskyNotificationPutPreferencesV2Input
 import blue.catbird.petrel.generated.AppBskyNotificationGetPreferencesParameters
 import blue.catbird.petrel.generated.getPreferences
+import blue.catbird.petrel.generated.putPreferences
 import blue.catbird.petrel.generated.putPreferencesV2
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -58,8 +60,10 @@ enum class PrefInclude(val wire: String) {
 
 interface NotificationPrefsRepository {
     val preferences: StateFlow<Map<PrefCategory, NotificationPref>?>
+    val isPriorityEnabled: StateFlow<Boolean>
     suspend fun refresh(): Result<Unit>
     suspend fun update(category: PrefCategory, pref: NotificationPref): Result<Unit>
+    suspend fun setPriorityEnabled(enabled: Boolean): Result<Unit>
     suspend fun isPushEnabled(reason: NotificationReason): Boolean
 }
 
@@ -75,17 +79,37 @@ class NotificationPrefsRepositoryImpl @Inject constructor(
     private val _preferences = MutableStateFlow<Map<PrefCategory, NotificationPref>?>(null)
     override val preferences: StateFlow<Map<PrefCategory, NotificationPref>?> = _preferences.asStateFlow()
 
+    private val _isPriorityEnabled = MutableStateFlow(false)
+    override val isPriorityEnabled: StateFlow<Boolean> = _isPriorityEnabled.asStateFlow()
+
     init {
         scope.launch {
             accountManager.currentDid.collect { did ->
                 if (did != null) {
                     loadFromDiskCache(did)
+                    _isPriorityEnabled.value = prefsForDid(did).getBoolean("priority_enabled", false)
                     refresh()
                 } else {
                     _preferences.value = null
+                    _isPriorityEnabled.value = false
                 }
             }
         }
+    }
+
+    override suspend fun setPriorityEnabled(enabled: Boolean): Result<Unit> {
+        _isPriorityEnabled.value = enabled
+        accountManager.currentDid.value?.let { did ->
+            prefsForDid(did).edit().putBoolean("priority_enabled", enabled).apply()
+        }
+
+        return runCatching {
+            val input = AppBskyNotificationPutPreferencesInput(priority = enabled)
+            val response = atProtoClient.app.bsky.notification.putPreferences(input)
+            if (response.responseCode !in 200..299) {
+                throw IllegalStateException("Failed to put priority notification preferences (HTTP ${response.responseCode})")
+            }
+        }.onFailure { Timber.e(it, "Failed to persist priority preference to server") }
     }
 
     override suspend fun refresh(): Result<Unit> = runCatching {

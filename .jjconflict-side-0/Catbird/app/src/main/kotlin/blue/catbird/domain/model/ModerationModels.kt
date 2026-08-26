@@ -1,11 +1,13 @@
 package blue.catbird.domain.model
 
+import android.os.Parcelable
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.CID
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.core.types.URI
 import blue.catbird.petrel.generated.ComAtprotoLabelDefsLabel
 import blue.catbird.services.moderation.ViewerRelation
+import kotlinx.parcelize.Parcelize
 
 /**
  * Domain model representing a rich ATProto label.
@@ -72,14 +74,14 @@ data class AuthorModerationState(
 /**
  * Subject for moderation reports and appeals.
  */
-sealed class ReportSubject {
-    data class Post(val uri: String, val cid: String) : ReportSubject()
-    data class Account(val did: String) : ReportSubject()
-    data class Record(val uri: String, val cid: String) : ReportSubject()
-    data class ConvoMessage(val convoId: String, val messageId: String, val senderDid: String) : ReportSubject()
+sealed class ReportSubject : Parcelable {
+    @Parcelize data class Post(val uri: String, val cid: String) : ReportSubject()
+    @Parcelize data class Account(val did: String) : ReportSubject()
+    @Parcelize data class Record(val uri: String, val cid: String) : ReportSubject()
+    @Parcelize data class ConvoMessage(val convoId: String, val messageId: String, val senderDid: String) : ReportSubject()
 
     // Backward compatibility alias for legacy chat reports
-    data class ChatMessage(val did: String, val convoId: String, val messageId: String) : ReportSubject()
+    @Parcelize data class ChatMessage(val did: String, val convoId: String, val messageId: String) : ReportSubject()
 }
 
 data class ReportModToolMeta(val videoTimestampSeconds: Int)

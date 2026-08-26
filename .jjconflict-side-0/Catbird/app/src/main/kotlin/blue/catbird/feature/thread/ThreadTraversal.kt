@@ -18,6 +18,82 @@ enum class ThreadViewOption { LINEAR, TREE }
 
 enum class TombstoneKind { BLOCKED, NOT_FOUND, DELETED, NO_UNAUTHENTICATED }
 
+/**
+ * Tree node representation for thread hierarchical operations.
+ */
+data class ThreadNode(
+    val item: ThreadItemV2,
+    val children: List<ThreadNode> = emptyList(),
+    val isCollapsed: Boolean = false,
+) {
+    val uri: String get() = item.uri
+    val depth: Int get() = item.depth
+
+    /**
+     * Recursively counts all descendants in this subtree.
+     */
+    fun totalDescendants(): Int = children.size + children.sumOf { it.totalDescendants() }
+}
+
+/**
+ * Utility algorithms for flat-list tree traversal and subtree slicing.
+ */
+object ThreadTreeAlgorithms {
+
+    /**
+     * Counts all descendants of the item at [startIndex] in a depth-first flattened list.
+     */
+    fun countDescendants(items: List<ThreadItemV2>, startIndex: Int): Int {
+        if (startIndex !in items.indices) return 0
+        val rootDepth = items[startIndex].depth
+        var count = 0
+        for (i in (startIndex + 1)..items.lastIndex) {
+            if (items[i].depth > rootDepth) {
+                count++
+            } else {
+                break
+            }
+        }
+        return count
+    }
+
+    /**
+     * Converts a flat depth-first list of thread items into a tree of [ThreadNode]s.
+     */
+    fun buildTree(items: List<ThreadItemV2>): List<ThreadNode> {
+        if (items.isEmpty()) return emptyList()
+
+        val rootNodes = mutableListOf<ThreadNode>()
+        val stack = ArrayDeque<Pair<ThreadItemV2, MutableList<ThreadNode>>>()
+
+        for (item in items) {
+            val childrenList = mutableListOf<ThreadNode>()
+            while (stack.isNotEmpty() && stack.last().first.depth >= item.depth) {
+                val (poppedItem, poppedChildren) = stack.removeLast()
+                val node = ThreadNode(item = poppedItem, children = poppedChildren)
+                if (stack.isNotEmpty()) {
+                    stack.last().second.add(node)
+                } else {
+                    rootNodes.add(node)
+                }
+            }
+            stack.addLast(item to childrenList)
+        }
+
+        while (stack.isNotEmpty()) {
+            val (poppedItem, poppedChildren) = stack.removeLast()
+            val node = ThreadNode(item = poppedItem, children = poppedChildren)
+            if (stack.isNotEmpty()) {
+                stack.last().second.add(node)
+            } else {
+                rootNodes.add(node)
+            }
+        }
+
+        return rootNodes
+    }
+}
+
 sealed interface ThreadDisplayItem {
     val key: String
 
@@ -27,6 +103,16 @@ sealed interface ThreadDisplayItem {
         val isAnchor: Boolean,
         val depth: Int,
         val showChildLine: Boolean,
+        val isBranchCollapsed: Boolean = false,
+        val collapsedRepliesCount: Int = 0,
+        val hasChildren: Boolean = false,
+    ) : ThreadDisplayItem
+
+    data class CollapsedBranchBadge(
+        override val key: String,
+        val rootUri: String,
+        val collapsedCount: Int,
+        val depth: Int,
     ) : ThreadDisplayItem
 
     data class Tombstone(
@@ -64,6 +150,7 @@ fun buildThreadDisplay(
     otherItemsVisible: Boolean = false,
     hasServerOtherReplies: Boolean = false,
     serverOtherItems: List<ThreadItemV2> = emptyList(),
+    collapsedBranchUris: Set<String> = emptySet(),
 ): List<ThreadDisplayItem> {
     if (items.isEmpty()) return emptyList()
 
@@ -155,10 +242,54 @@ fun buildThreadDisplay(
         }
     }
 
-    // Render main replies
-    if (view == ThreadViewOption.TREE) {
-        mainReplies.forEachIndexed { index, replyItem ->
-            val hasChild = index < mainReplies.lastIndex && mainReplies[index + 1].depth > replyItem.depth
+    // Render main replies with branch folding
+    var i = 0
+    while (i < mainReplies.size) {
+        val replyItem = mainReplies[i]
+        val descendantCount = ThreadTreeAlgorithms.countDescendants(mainReplies, i)
+        val hasChildren = descendantCount > 0
+        val isCollapsed = (view == ThreadViewOption.TREE) && (replyItem.uri in collapsedBranchUris) && hasChildren
+
+        if (isCollapsed) {
+            // Render the collapsed parent post
+            when {
+                replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
+                replyItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND))
+                replyItem.isNoUnauthenticated -> result.add(ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED))
+                else -> {
+                    result.add(
+                        ThreadDisplayItem.Post(
+                            key = replyItem.uri,
+                            item = replyItem,
+                            isAnchor = false,
+                            depth = replyItem.depth,
+                            showChildLine = false,
+                            isBranchCollapsed = true,
+                            collapsedRepliesCount = descendantCount,
+                            hasChildren = true
+                        )
+                    )
+                    // Render compact collapsed badge directly below
+                    result.add(
+                        ThreadDisplayItem.CollapsedBranchBadge(
+                            key = "collapsed_badge_${replyItem.uri}",
+                            rootUri = replyItem.uri,
+                            collapsedCount = descendantCount,
+                            depth = replyItem.depth
+                        )
+                    )
+                }
+            }
+            // Skip all folded descendants
+            i += (descendantCount + 1)
+        } else {
+            // Expanded / Normal node
+            val showLine = if (view == ThreadViewOption.TREE) {
+                hasChildren
+            } else {
+                i < mainReplies.lastIndex && mainReplies[i + 1].depth >= replyItem.depth
+            }
+
             when {
                 replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
                 replyItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND))
@@ -169,29 +300,14 @@ fun buildThreadDisplay(
                         item = replyItem,
                         isAnchor = false,
                         depth = replyItem.depth,
-                        showChildLine = hasChild
+                        showChildLine = showLine,
+                        isBranchCollapsed = false,
+                        collapsedRepliesCount = 0,
+                        hasChildren = hasChildren
                     )
                 )
             }
-        }
-    } else {
-        // LINEAR view
-        mainReplies.forEachIndexed { index, replyItem ->
-            val showLine = index < mainReplies.lastIndex && mainReplies[index + 1].depth >= replyItem.depth
-            when {
-                replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
-                replyItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND))
-                replyItem.isNoUnauthenticated -> result.add(ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED))
-                else -> result.add(
-                    ThreadDisplayItem.Post(
-                        key = replyItem.uri,
-                        item = replyItem,
-                        isAnchor = false,
-                        depth = replyItem.depth,
-                        showChildLine = showLine
-                    )
-                )
-            }
+            i++
         }
     }
 

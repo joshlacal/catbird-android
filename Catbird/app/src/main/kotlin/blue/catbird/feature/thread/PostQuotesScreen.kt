@@ -24,7 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -49,7 +49,7 @@ fun PostQuotesScreen(
     onQuotePost: (String) -> Unit = {},
     viewModel: PostEngagementViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.quotes.collectAsState()
+    val uiState by viewModel.quotes.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     LaunchedEffect(Unit) {

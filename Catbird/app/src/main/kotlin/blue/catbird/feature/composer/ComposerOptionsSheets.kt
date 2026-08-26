@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,8 +41,13 @@ fun LanguageSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedLanguages by remember(current) { mutableStateOf(current.toSet()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedLanguages by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(current.toSet()) }
 
     val allLanguages = remember {
         java.util.Locale.getISOLanguages().map { code ->
@@ -252,7 +259,12 @@ fun SelfLabelSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedLabels by remember(current) { mutableStateOf(current.toSet()) }
+    var selectedLabels by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(current.toSet()) }
 
     val adultGroup = setOf("porn", "sexual", "nudity")
 

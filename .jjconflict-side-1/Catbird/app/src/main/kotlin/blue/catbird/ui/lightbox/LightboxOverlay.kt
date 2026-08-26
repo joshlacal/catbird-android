@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -52,7 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +78,8 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
+import blue.catbird.ui.adaptive.TabletopContainer
+import blue.catbird.ui.adaptive.currentDevicePosture
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -100,8 +103,8 @@ fun LightboxHost(
     controller: LightboxController = LocalLightboxController.current,
     viewModel: LightboxViewModel = hiltViewModel(),
 ) {
-    val currentRequest by controller.current.collectAsState()
-    val snackbarMessage by viewModel.snackbarMessage.collectAsState()
+    val currentRequest by controller.current.collectAsStateWithLifecycle()
+    val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     if (currentRequest != null) {
         val request = currentRequest!!
@@ -201,6 +204,7 @@ fun LightboxOverlay(
         onClose()
     }
 
+    val posture = currentDevicePosture()
     val dismissDistancePx = with(density) { 120.dp.toPx() }
     val currentDragOffset = if (isDragging) currentDragOffsetY else offsetYAnim.value
     val scrimAlpha = (1f - (abs(currentDragOffset) / (dismissDistancePx * 2f))).coerceIn(0.2f, 1f)
@@ -210,7 +214,116 @@ fun LightboxOverlay(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = scrimAlpha)),
     ) {
-        HorizontalPager(
+        if (posture.isTabletop) {
+            val currentImage = request.images.getOrNull(pagerState.currentPage)
+            TabletopContainer(
+                posture = posture,
+                topContent = {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { pageIndex ->
+                            val image = request.images.getOrNull(pageIndex) ?: return@HorizontalPager
+                            val zoomableState = rememberZoomableImageState()
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ZoomableAsyncImage(
+                                    model = image.fullsizeUri,
+                                    contentDescription = image.alt ?: "Image viewer",
+                                    state = zoomableState,
+                                    onClick = { chromeVisible = !chromeVisible },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = chromeVisible,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding(),
+                        ) {
+                            LightboxHeader(
+                                pageCount = request.images.size,
+                                currentPage = pagerState.currentPage,
+                                onClose = onClose,
+                                onShare = {
+                                    request.images.getOrNull(pagerState.currentPage)?.let { onShare(it.fullsizeUri) }
+                                },
+                                onSave = {
+                                    request.images.getOrNull(pagerState.currentPage)?.let { handleSave(it.fullsizeUri) }
+                                },
+                            )
+                        }
+                    }
+                },
+                bottomContent = {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Image ${pagerState.currentPage + 1} of ${request.images.size}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                if (request.images.size > 1) {
+                                    PagerDots(
+                                        pageCount = request.images.size,
+                                        currentPage = pagerState.currentPage,
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            if (!currentImage?.alt.isNullOrBlank()) {
+                                Text(
+                                    text = "ALT TEXT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = currentImage!!.alt!!,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState()),
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "No description provided for this image.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        } else {
+            HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
@@ -351,6 +464,7 @@ fun LightboxOverlay(
                     }
                 }
             }
+        }
         }
 
         SnackbarHost(

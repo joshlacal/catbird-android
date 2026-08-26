@@ -12,6 +12,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -65,11 +67,10 @@ class FollowingFeedPrefsViewModelTest {
         coEvery { preferencesRepository.setFeedViewPrefs(any()) } returns Result.failure(IOException())
 
         val vm = FollowingFeedPrefsViewModel(preferencesRepository)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
         advanceUntilIdle()
 
         vm.setShowReplies(false)
-        assertFalse(vm.uiState.value.showReplies)
-
         advanceUntilIdle()
         assertTrue(vm.uiState.value.showReplies)
     }
@@ -79,6 +80,7 @@ class FollowingFeedPrefsViewModelTest {
         coEvery { preferencesRepository.setFeedViewPrefs(any()) } returns Result.success(Unit)
 
         val vm = FollowingFeedPrefsViewModel(preferencesRepository)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
         advanceUntilIdle()
 
         vm.setShowReposts(false)

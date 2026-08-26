@@ -100,115 +100,68 @@ object DatabaseModule {
      * @return Singleton MLSDatabase instance
      */
     @Provides
-    @Singleton
-    fun provideMLSDatabase(
-        @ApplicationContext context: Context,
-        sessionManager: SessionManager
-    ): MLSDatabase {
-        val userDID = sessionManager.getSession()?.did ?: "anonymous"
-        return MLSDatabase.create(context, userDID)
+    fun provideMLSDatabase(currentDb: CurrentMlsDatabase): MLSDatabase {
+        return currentDb.require()
     }
 
-    /**
-     * Provides ConversationDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).conversationDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return ConversationDao
-     */
     @Provides
-    @Singleton
     fun provideConversationDao(currentDb: CurrentMlsDatabase): ConversationDao {
-        return currentDb.require().conversationDao()
+        return createDaoProxy(currentDb) { conversationDao() }
     }
 
-    /**
-     * Provides MessageDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).messageDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return MessageDao
-     */
     @Provides
-    @Singleton
+    fun provideConversationAliasDao(currentDb: CurrentMlsDatabase): ConversationAliasDao {
+        return createDaoProxy(currentDb) { conversationAliasDao() }
+    }
+
+    @Provides
     fun provideMessageDao(currentDb: CurrentMlsDatabase): MessageDao {
-        return currentDb.require().messageDao()
+        return createDaoProxy(currentDb) { messageDao() }
     }
 
-    /**
-     * Provides MemberDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).memberDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return MemberDao
-     */
     @Provides
-    @Singleton
     fun provideMemberDao(currentDb: CurrentMlsDatabase): MemberDao {
-        return currentDb.require().memberDao()
+        return createDaoProxy(currentDb) { memberDao() }
     }
 
-    /**
-     * Provides EpochKeyDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).epochKeyDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return EpochKeyDao
-     */
     @Provides
-    @Singleton
     fun provideEpochKeyDao(currentDb: CurrentMlsDatabase): EpochKeyDao {
-        return currentDb.require().epochKeyDao()
+        return createDaoProxy(currentDb) { epochKeyDao() }
     }
 
     @Provides
-    @Singleton
     fun providePendingMessageDao(currentDb: CurrentMlsDatabase): PendingMessageDao {
-        return currentDb.require().pendingMessageDao()
+        return createDaoProxy(currentDb) { pendingMessageDao() }
     }
 
     @Provides
-    @Singleton
     fun provideReactionDao(currentDb: CurrentMlsDatabase): ReactionDao {
-        return currentDb.require().reactionDao()
+        return createDaoProxy(currentDb) { reactionDao() }
     }
 
     @Provides
-    @Singleton
     fun provideOwnCommitDao(currentDb: CurrentMlsDatabase): OwnCommitDao {
-        return currentDb.require().ownCommitDao()
+        return createDaoProxy(currentDb) { ownCommitDao() }
     }
 
     @Provides
-    @Singleton
     fun provideMembershipEventDao(currentDb: CurrentMlsDatabase): MembershipEventDao {
-        return currentDb.require().membershipEventDao()
+        return createDaoProxy(currentDb) { membershipEventDao() }
     }
 
     @Provides
-    @Singleton
     fun provideRecoveryStateDao(currentDb: CurrentMlsDatabase): RecoveryStateDao {
-        return currentDb.require().recoveryStateDao()
+        return createDaoProxy(currentDb) { recoveryStateDao() }
     }
 
     @Provides
-    @Singleton
     fun provideBlueskyConversationDao(currentDb: CurrentMlsDatabase): BlueskyConversationDao {
-        return currentDb.require().blueskyConversationDao()
+        return createDaoProxy(currentDb) { blueskyConversationDao() }
     }
 
     @Provides
-    @Singleton
     fun provideSequencerReceiptDao(currentDb: CurrentMlsDatabase): SequencerReceiptDao {
-        return currentDb.require().sequencerReceiptDao()
+        return createDaoProxy(currentDb) { sequencerReceiptDao() }
     }
 
     @Provides

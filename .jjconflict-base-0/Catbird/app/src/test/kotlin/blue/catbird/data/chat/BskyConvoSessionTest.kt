@@ -9,8 +9,8 @@ import blue.catbird.domain.model.ChatLogEntry
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,10 +24,6 @@ class BskyConvoSessionTest {
 
   private lateinit var fakeRepo: FakeBlueskyConversationRepository
   private lateinit var sessionManager: SessionManager
-  private val testDispatcher = StandardTestDispatcher()
-  private val testScope = TestScope(testDispatcher)
-  private lateinit var bus: ChatEventBus
-  private lateinit var session: BskyConvoSession
 
   private val myDid = "did:plc:me"
   private val convoId = "c1"
@@ -35,24 +31,39 @@ class BskyConvoSessionTest {
   @Before
   fun setUp() {
     fakeRepo = FakeBlueskyConversationRepository()
+    fakeRepo.conversations = listOf(
+      BlueskyConvo(
+        id = convoId,
+        rev = "1",
+        members = emptyList(),
+        lastMessage = null,
+        unreadCount = 0,
+        muted = false,
+        status = "accepted",
+      )
+    )
     sessionManager = mockk(relaxed = true)
-    bus = ChatEventBus(
+  }
+
+  private fun createSession(scope: kotlinx.coroutines.CoroutineScope, scheduler: kotlinx.coroutines.test.TestCoroutineScheduler): BskyConvoSession {
+    val bus = ChatEventBus(
       repo = fakeRepo,
       sessionManager = sessionManager,
-      scope = testScope,
-      dispatcher = testDispatcher,
+      scope = scope,
+      dispatcher = StandardTestDispatcher(scheduler),
     )
-    session = BskyConvoSession(
+    return BskyConvoSession(
       convoId = convoId,
       myDid = myDid,
       repo = fakeRepo,
       bus = bus,
-      scope = testScope,
+      scope = scope,
     )
   }
 
   @Test
-  fun `init loads conversation and messages into chronological items`() = testScope.runTest {
+  fun `init loads conversation and messages into chronological items`() = runTest {
+    val session = createSession(backgroundScope, testScheduler)
     fakeRepo.conversations = listOf(
       BlueskyConvo(
         id = convoId,
@@ -70,7 +81,7 @@ class BskyConvoSessionTest {
     )
 
     session.init()
-    advanceUntilIdle()
+    runCurrent()
 
     val state = session.state.value
     assertFalse(state.isLoading)
@@ -80,9 +91,10 @@ class BskyConvoSessionTest {
   }
 
   @Test
-  fun `send enqueues message and replaces with server result on success`() = testScope.runTest {
+  fun `send enqueues message and replaces with server result on success`() = runTest {
+    val session = createSession(backgroundScope, testScheduler)
     session.init()
-    advanceUntilIdle()
+    runCurrent()
 
     session.send("Hello world")
     // Optimistic pending item visible immediately
@@ -90,7 +102,7 @@ class BskyConvoSessionTest {
     assertEquals(1, optimisticItems.size)
     assertTrue(optimisticItems[0].isPending)
 
-    advanceUntilIdle()
+    runCurrent()
 
     val finalItems = session.state.value.items
     assertEquals(1, finalItems.size)
@@ -99,17 +111,18 @@ class BskyConvoSessionTest {
   }
 
   @Test
-  fun `delete message tombstones parent reply`() = testScope.runTest {
+  fun `delete message tombstones parent reply`() = runTest {
+    val session = createSession(backgroundScope, testScheduler)
     fakeRepo.messages = listOf(
       makeMessage("m2", "reply", repliedTo = BlueskyRepliedTo("m1", "did:plc:other", "parent text")),
       makeMessage("m1", "parent text"),
     )
 
     session.init()
-    advanceUntilIdle()
+    runCurrent()
 
     session.deleteForSelf("m1")
-    advanceUntilIdle()
+    runCurrent()
 
     val items = session.state.value.items
     assertEquals(1, items.size)

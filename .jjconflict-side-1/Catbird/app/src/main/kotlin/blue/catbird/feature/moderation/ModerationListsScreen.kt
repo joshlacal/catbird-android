@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,7 +89,10 @@ fun ModerationListsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showCreateSheet = true }) {
+            FloatingActionButton(
+                onClick = { showCreateSheet = true },
+                modifier = Modifier.displayCutoutPadding(),
+            ) {
                 Icon(Icons.Default.Add, contentDescription = "Create Moderation List")
             }
         }

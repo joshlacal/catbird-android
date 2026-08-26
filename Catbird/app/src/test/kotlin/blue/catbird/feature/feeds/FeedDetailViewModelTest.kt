@@ -16,6 +16,7 @@ import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorViewerState
+import blue.catbird.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -26,9 +27,13 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class FeedDetailViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private val client = mockk<ATProtoClient>(relaxed = true)
     private val feedRepo = mockk<FeedRepository>(relaxed = true)

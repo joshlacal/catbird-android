@@ -388,11 +388,12 @@ class MLSRecoveryManager @Inject constructor(
                 "$EXTERNAL_COMMIT_RETRY_CAP in ${delayMs}ms " +
                 "(retryAfterSeconds=$retryAfterSeconds jitter=${jitter}ms)",
         )
+        val schedulingDid = sessionManager.getSession()?.did
         applicationScope.launch {
             delay(delayMs)
-            if (!mlsClient.isInitialized) {
+            if (!mlsClient.isInitialized || sessionManager.getSession()?.did != schedulingDid) {
                 Timber.d(
-                    "scheduleExternalCommitRetry($convoId): MLS shut down " +
+                    "scheduleExternalCommitRetry($convoId): MLS shut down or account switched " +
                         "before retry fired, dropping",
                 )
                 return@launch

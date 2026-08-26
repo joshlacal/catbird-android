@@ -73,6 +73,9 @@ class ThreadViewModelActionsTest {
         Dispatchers.setMain(testDispatcher)
 
         threadRepository = mockk(relaxed = true)
+        coEvery { threadRepository.getThreadV2(any(), any(), any(), any(), any()) } returns Result.success(
+            ThreadV2(items = emptyList(), hasOtherReplies = false)
+        )
         postInteractionRepository = mockk(relaxed = true)
         postInteractionService = mockk(relaxed = true)
         postShadowManager = PostShadowManager()

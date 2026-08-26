@@ -62,6 +62,7 @@ class PostComposerViewModelReplyTest {
             sessionManager = mockk(relaxed = true),
             context = mockk(relaxed = true),
             ioDispatcher = testDispatcher,
+            videoUploadManager = mockk(relaxed = true),
         )
     }
 
@@ -69,7 +70,7 @@ class PostComposerViewModelReplyTest {
     fun `SavedStateHandle with replyToUri when target is loaded`() = runTest {
         val targetUri = "at://did:plc:123/app.bsky.feed.post/parent"
         val targetCid = "bafyreParent"
-        val authorHandle = "parentAuthor"
+        val authorHandle = "parentAuthor.bsky.social"
         val authorDisplayName = "Parent Author"
         val postText = "Original parent post"
 

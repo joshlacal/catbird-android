@@ -30,6 +30,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -80,6 +82,7 @@ class ProfileViewModelTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         every { preferencesRepository.preferences } returns MutableStateFlow(mockPreferences())
+        every { moderationEngine.moderateProfile(any()) } returns blue.catbird.services.moderation.ModerationDecision(emptyList(), false)
     }
 
     @After
@@ -151,6 +154,7 @@ class ProfileViewModelTest {
             liveStatusResolver = liveStatusResolver,
         )
 
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
         advanceUntilIdle()
         assertFalse(vm.uiState.value.profile?.isFollowing ?: true)
 

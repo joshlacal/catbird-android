@@ -27,7 +27,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+import blue.catbird.util.MainDispatcherRule
+import org.junit.Rule
+
 class PostInteractionDefaultsViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private val preferencesRepository = mockk<PreferencesRepository>(relaxed = true)
     private val atProtoClient = mockk<ATProtoClient>(relaxed = true)
