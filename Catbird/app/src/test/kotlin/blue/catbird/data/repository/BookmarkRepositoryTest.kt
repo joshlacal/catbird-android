@@ -13,6 +13,7 @@ import blue.catbird.petrel.generated.getBookmarks
 import blue.catbird.services.feed.PostShadowManager
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -57,6 +58,9 @@ class BookmarkRepositoryTest {
 
     @Before
     fun setUp() {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyBookmarkCreateBookmarkKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyBookmarkDeleteBookmarkKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyBookmarkGetBookmarksKt")
         context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("catbird_bookmarks", Context.MODE_PRIVATE).edit().clear().commit()
         repository = BookmarkRepositoryImpl(context, client, shadow, json)

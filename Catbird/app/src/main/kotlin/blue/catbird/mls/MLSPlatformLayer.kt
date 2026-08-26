@@ -34,11 +34,6 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationInventoryIte
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationState
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsParticipantView
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsMemberRole
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationEntry
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedApplicationSendBodyUnion
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedCommitTransitionBodyUnion
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedLeafRecoveryFulfillmentBodyUnion
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedLeaveCommitFulfillmentBodyUnion
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationStateParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesParameters
@@ -495,7 +490,7 @@ class MLSPlatformLayer @Inject constructor(
                 conversationId,
                 tenantDid,
             )
-            "initializing", "active", "fork_detected", "needs_rejoin", "failed" ->
+            "initializing", "active", "fork_detected", "needs_rejoin", "failed", "device_removed", "closed" ->
                 conversationDao.setSimpleOrchestratorStateForUser(
                     conversationID = conversationId,
                     userDID = tenantDid,
@@ -777,6 +772,54 @@ class MLSPlatformLayer @Inject constructor(
                 )
             }
             updated == 1
+        }
+    }
+
+    override fun completeAccountExit(
+        conversationId: String,
+        expectedGroupIdHex: String,
+        expectedResetGeneration: Int?,
+        terminalEpoch: ULong,
+        terminalState: String,
+    ): Boolean = runBlocking {
+        assertNotMain()
+        if (!ConversationIdentity.isCanonicalStableID(conversationId)) {
+            storageFailure("Account exit requires a canonical conversation UUIDv4")
+        }
+        if (expectedGroupIdHex.length != 64 ||
+            (expectedResetGeneration != null && expectedResetGeneration <= 0)
+        ) {
+            storageFailure("Account exit requires a 32-byte group and positive reset generation")
+        }
+        validateResetPayload(expectedGroupIdHex, expectedResetGeneration ?: 0, 0L)
+        if (terminalState != "closed" && terminalState != "device_removed") {
+            storageFailure("Account exit requires a terminal conversation state")
+        }
+        if (terminalEpoch > 9_007_199_254_740_991uL) {
+            storageFailure("Account exit epoch exceeds the canonical integer range")
+        }
+        val tenantDid = requireTenantConversation(conversationId).first
+        resetCommitLock(tenantDid, conversationId).withLock {
+            val (currentTenant, current) = requireTenantConversation(conversationId)
+            if (currentTenant != tenantDid) storageFailure("Account exit tenant changed")
+            validateStoredResetTuple(current)
+            if (current.orchestratorState != null && current.orchestratorState !in CONVERSATION_STATE_TAGS) {
+                storageFailure("Account exit found an unknown conversation state")
+            }
+            val predecessor = ConversationIdentity.canonicalizeStoredGroupID(current.groupId)
+                ?: storageFailure("Account exit found an invalid stored group id")
+            conversationDao.completeAccountExitForUser(
+                conversationID = conversationId,
+                userDID = tenantDid,
+                expectedStoredGroupId = current.groupId,
+                expectedStoredEpoch = current.epoch,
+                predecessorGroupId = predecessor,
+                expectedGroupIdHex = expectedGroupIdHex,
+                terminalGroupId = ConversationIdentity.decodeCanonicalGroupID(expectedGroupIdHex)!!,
+                expectedResetGeneration = expectedResetGeneration,
+                terminalEpoch = terminalEpoch.toLong(),
+                terminalState = terminalState,
+            )
         }
     }
 
@@ -1242,10 +1285,13 @@ class MLSPlatformLayer @Inject constructor(
             )
         )
         val output = response.data
-        if (output == null) {
-            Timber.e("getConversations failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiConversationListPage(conversations = emptyList(), cursor = null)
-        }
+            ?: run {
+                Timber.e("getConversations failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to fetch conversations",
+                )
+            }
 
         Timber.i(
             "getConversations: returned ${output.items.size} items (cursor=${output.nextPageCursor})"
@@ -1272,9 +1318,11 @@ class MLSPlatformLayer @Inject constructor(
             finalizeConversationDisplay(convo, myDid)
         }
 
-        val ffiConvos = activeStates.mapNotNull { convo ->
-            conversationDao.getConversation(convo.coordinates.conversationId)?.toFfiView(memberDao)
-                ?: convo.toBareFfiView()
+        val ffiConvos = activeStates.map { convo ->
+            val localDisplay = myDid?.let { did ->
+                conversationDao.getConversationForUser(convo.coordinates.conversationId, did)?.toFfiView(memberDao)
+            }
+            convo.toCanonicalFfiView(localDisplay)
         }
         FfiConversationListPage(conversations = ffiConvos, cursor = output.nextPageCursor)
     }
@@ -1299,66 +1347,15 @@ class MLSPlatformLayer @Inject constructor(
             )
         )
         val output = response.data
-        if (output == null) {
-            Timber.e("getEntries failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiMessagesPage(envelopes = emptyList(), cursor = null)
-        }
-        val envelopes = output.entries.mapNotNull { entry ->
-            when (entry) {
-                is BlueCatbirdChatDefsConversationEntry.ApplicationEntry -> {
-                    val appMsg = entry.value
-                    val sendBody = (appMsg.signedRequest.body as? BlueCatbirdChatDefsSignedApplicationSendBodyUnion.ApplicationSendBody)?.value
-                    if (sendBody != null) {
-                        FfiIncomingEnvelope(
-                            conversationId = appMsg.conversationId,
-                            senderDid = sendBody.actorDid.toString(),
-                            ciphertext = sendBody.applicationMessage.bytes.data,
-                            timestamp = appMsg.receivedAt.toString(),
-                            serverMessageId = appMsg.entryId,
-                        )
-                    } else null
-                }
-                is BlueCatbirdChatDefsConversationEntry.CommitEntry -> {
-                    val commit = entry.value
-                    val body = (commit.signedRequest.body as? BlueCatbirdChatDefsSignedCommitTransitionBodyUnion.CommitTransitionBody)?.value
-                    if (body != null) {
-                        FfiIncomingEnvelope(
-                            conversationId = commit.conversationId,
-                            senderDid = body.actorDid.toString(),
-                            ciphertext = body.commit.bytes.data,
-                            timestamp = commit.receivedAt.toString(),
-                            serverMessageId = commit.entryId,
-                        )
-                    } else null
-                }
-                is BlueCatbirdChatDefsConversationEntry.LeafRecoveryFulfillmentEntry -> {
-                    val fulfillment = entry.value
-                    val body = (fulfillment.signedRequest.body as? BlueCatbirdChatDefsSignedLeafRecoveryFulfillmentBodyUnion.LeafRecoveryFulfillmentBody)?.value
-                    if (body != null) {
-                        FfiIncomingEnvelope(
-                            conversationId = fulfillment.conversationId,
-                            senderDid = body.actorDid.toString(),
-                            ciphertext = body.commit.bytes.data,
-                            timestamp = fulfillment.receivedAt.toString(),
-                            serverMessageId = fulfillment.entryId,
-                        )
-                    } else null
-                }
-                is BlueCatbirdChatDefsConversationEntry.LeaveCommitFulfillmentEntry -> {
-                    val leaveFulfillment = entry.value
-                    val body = (leaveFulfillment.signedRequest.body as? BlueCatbirdChatDefsSignedLeaveCommitFulfillmentBodyUnion.LeaveCommitFulfillmentBody)?.value
-                    if (body != null) {
-                        FfiIncomingEnvelope(
-                            conversationId = leaveFulfillment.conversationId,
-                            senderDid = body.actorDid.toString(),
-                            ciphertext = body.commit.bytes.data,
-                            timestamp = leaveFulfillment.receivedAt.toString(),
-                            serverMessageId = leaveFulfillment.entryId,
-                        )
-                    } else null
-                }
-                else -> null
+            ?: run {
+                Timber.e("getEntries failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to fetch entries",
+                )
             }
+        val envelopes = output.entries.mapNotNull { entry ->
+            canonicalIncomingEnvelope(entry, convoId)
         }
         val returnedCursor = if (output.hasMore) output.nextAfterSeq.toString() else null
         FfiMessagesPage(envelopes = envelopes, cursor = returnedCursor)
@@ -1395,10 +1392,13 @@ class MLSPlatformLayer @Inject constructor(
             BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
         )
         val output = response.data
-        if (output == null) {
-            Timber.w("getOwnDevices failed: HTTP ${response.responseCode}")
-            return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
-        }
+            ?: run {
+                Timber.w("getOwnDevices failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to get key package stats",
+                )
+            }
         val currentDevice = output.items.firstOrNull { it.device.deviceId.toString() == currentDeviceUuidOrNull() }
         val count = currentDevice?.device?.availablePackageCount ?: 0
         FfiKeyPackageStats(
@@ -1420,10 +1420,13 @@ class MLSPlatformLayer @Inject constructor(
             BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
         )
         val output = response.data
-        if (output == null) {
-            Timber.e("getOwnDevices failed: HTTP ${response.responseCode}")
-            return@runBlocking emptyList()
-        }
+            ?: run {
+                Timber.e("getOwnDevices failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to list devices",
+                )
+            }
         val userDid = currentDid() ?: ""
         output.items.map { ownDevice ->
             val dev = ownDevice.device
@@ -1901,6 +1904,8 @@ class MLSPlatformLayer @Inject constructor(
             "reset_pending",
             "quarantined",
             "failed",
+            "device_removed",
+            "closed",
         )
         private const val DEFAULT_CIPHER_SUITE =
             "MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519"
@@ -1956,22 +1961,8 @@ private suspend fun ConversationEntity.toFfiView(memberDao: MemberDao) = FfiConv
     avatarUrl = avatarURL,
     createdAt = createdAt.time.toString(),
     updatedAt = updatedAt.time.toString(),
+    canonicalStateJson = null,
 )
-
-private fun BlueCatbirdChatDefsConversationState.toBareFfiView(): FfiConversationView =
-    FfiConversationView(
-        groupId = MLSBlobCrypto.bytesToHex(coordinates.groupId.data),
-        conversationId = coordinates.conversationId,
-        epoch = coordinates.epoch.toULong(),
-        members = participants.map {
-            FfiMemberView(did = it.userDid.toString(), role = it.role.name.lowercase())
-        },
-        name = null,
-        description = null,
-        avatarUrl = null,
-        createdAt = Date().time.toString(),
-        updatedAt = null,
-    )
 
 private fun MessageEntity.toFfiMessage(ctx: MlsContext? = null) = FfiMessage(
     id = messageID,

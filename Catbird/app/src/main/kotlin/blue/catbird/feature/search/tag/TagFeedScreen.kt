@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
@@ -22,10 +23,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +50,10 @@ fun TagFeedScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    val topListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val latestListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val listState = if (uiState.sort == TagSort.TOP) topListState else latestListState
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -96,8 +103,8 @@ fun TagFeedScreen(
     ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .adaptiveContentWidth(),
         ) {
             SecondaryTabRow(
                 selectedTabIndex = if (uiState.sort == TagSort.TOP) 0 else 1,
@@ -125,6 +132,7 @@ fun TagFeedScreen(
                 onLoadMore = { viewModel.loadMore() },
                 onRefresh = { viewModel.refresh() },
                 isRefreshing = uiState.isRefreshing,
+                listState = listState,
             )
         }
     }

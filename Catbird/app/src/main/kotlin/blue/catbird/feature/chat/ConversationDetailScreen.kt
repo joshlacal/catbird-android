@@ -6,19 +6,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.core.os.bundleOf
+import androidx.lifecycle.DEFAULT_ARGS_KEY
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,6 +40,8 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -37,7 +49,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -55,28 +69,36 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.chat.TypingIndicatorState
+import blue.catbird.domain.model.MessageDeliveryStatus
+import blue.catbird.feature.chat.bluesky.TypingIndicatorBubble
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material.icons.filled.Block
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.domain.model.ReportSubject
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,21 +142,38 @@ private val SenderColors = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationDetailScreen(
+    conversationId: String = "",
+    showBackButton: Boolean = true,
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
-    viewModel: ConversationDetailViewModel = hiltViewModel(),
+    viewModel: ConversationDetailViewModel = run {
+        val owner = checkNotNull(LocalViewModelStoreOwner.current)
+        val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
+        val extras = remember(conversationId) {
+            MutableCreationExtras(defaultExtras).apply {
+                if (conversationId.isNotBlank()) {
+                    set(DEFAULT_ARGS_KEY, bundleOf("conversationId" to conversationId))
+                }
+            }
+        }
+        viewModel(
+            viewModelStoreOwner = owner,
+            key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
+            extras = extras,
+        )
+    },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
-    var inputText by remember { mutableStateOf("") }
-    var showOverflow by remember { mutableStateOf(false) }
-    var showMuteSheet by remember { mutableStateOf(false) }
-    var showLeaveDialog by remember { mutableStateOf(false) }
-    var showLearnMoreDialog by remember { mutableStateOf(false) }
-    var showResetConfirmDialog by remember { mutableStateOf(false) }
+    val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
+    var inputText by rememberSaveable(conversationId) { mutableStateOf(viewModel.getDraft()) }
+    var showOverflow by rememberSaveable { mutableStateOf(false) }
+    var showMuteSheet by rememberSaveable { mutableStateOf(false) }
+    var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+    var showLearnMoreDialog by rememberSaveable { mutableStateOf(false) }
+    var showResetConfirmDialog by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
-    var showReportSheet by remember { mutableStateOf(false) }
-    var showBlockConfirmDialog by remember { mutableStateOf(false) }
+    var showReportSheet by rememberSaveable { mutableStateOf(false) }
+    var showBlockConfirmDialog by rememberSaveable { mutableStateOf(false) }
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     val context = LocalContext.current
@@ -184,6 +223,22 @@ fun ConversationDetailScreen(
         }
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.resume()
+            } else if (event == Lifecycle.Event.ON_PAUSE) {
+                viewModel.background(inputText)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.background(inputText)
+        }
+    }
+
     // QA-7: CatbirdScaffold already insets the nav host above the bottom tab bar via its
     // innerPadding, but Modifier.padding does not consume window insets — so a bare
     // imePadding() on this nested Scaffold lifted the composer by the full keyboard
@@ -195,7 +250,7 @@ fun ConversationDetailScreen(
 
     Scaffold(
         topBar = {
-            Column {
+            Column(modifier = Modifier.displayCutoutPadding()) {
                 TopAppBar(
                     title = {
                         Column(
@@ -225,8 +280,10 @@ fun ConversationDetailScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        if (showBackButton) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         }
                     },
                     actions = {
@@ -352,7 +409,9 @@ fun ConversationDetailScreen(
             }
         },
         bottomBar = {
-            Column {
+            Column(
+                modifier = Modifier.navigationBarsPadding()
+            ) {
                 uiState.replyTarget?.let { target ->
                     ReplyPreviewBar(
                         senderName = target.senderName,
@@ -360,9 +419,13 @@ fun ConversationDetailScreen(
                         onCancel = { viewModel.clearReplyTarget() },
                     )
                 }
+                TypingIndicatorBubble(typingState = uiState.typingState)
                 MessageInputBar(
                     text = inputText,
-                    onTextChange = { inputText = it },
+                    onTextChange = {
+                        inputText = it
+                        viewModel.onComposerTextChanged(it)
+                    },
                     onSend = {
                         viewModel.sendMessage(inputText)
                         inputText = ""
@@ -395,8 +458,13 @@ fun ConversationDetailScreen(
                 CircularProgressIndicator()
             }
         } else {
-            val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp * 0.80f).dp
-            val messages = remember(uiState.messages) { uiState.messages.asReversed() }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                val maxBubbleWidth = calculateChatBubbleMaxWidth(maxWidth)
+                val messages = remember(uiState.messages) { uiState.messages.asReversed() }
 
             // Load older messages when the user scrolls near the start of
             // history. `reverseLayout = true` puts the oldest message at the
@@ -418,7 +486,7 @@ fun ConversationDetailScreen(
                 reverseLayout = true,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .testTag("chat_message_list")
                     .padding(horizontal = 12.dp),
             ) {
                 itemsIndexed(
@@ -489,6 +557,7 @@ fun ConversationDetailScreen(
                             hasReplyRef = replyParentId != null,
                             replyParentName = replyParentName,
                             replyParentPreview = replyParentPreview,
+                            onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
                             onToggleReaction = { emoji ->
                                 viewModel.toggleReaction(message.id, emoji)
                             },
@@ -514,6 +583,7 @@ fun ConversationDetailScreen(
 
                     Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
                 }
+            }
             }
         }
 
@@ -669,6 +739,7 @@ private fun MessageBubble(
     hasReplyRef: Boolean,
     replyParentName: String?,
     replyParentPreview: String?,
+    onRetrySend: (String) -> Unit = {},
     onToggleReaction: (String) -> Unit,
     onReply: () -> Unit,
     onQuotedParentClick: () -> Unit,
@@ -676,6 +747,7 @@ private fun MessageBubble(
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
 ) {
     val isOwn = message.isOwn
+    val isFailed = message.deliveryStatus.isFailed
     val senderColor = remember(message.senderDid) {
         SenderColors[message.senderDid.hashCode().let { (it % SenderColors.size + SenderColors.size) % SenderColors.size }]
     }
@@ -721,85 +793,116 @@ private fun MessageBubble(
             Spacer(Modifier.height(2.dp))
         }
 
-        Box {
-            Box(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
-                    .background(
-                        if (isOwn) SentBubble
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        val normalBg = when {
+            isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+            isOwn -> SentBubble
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (isOwn && isFailed) {
+                IconButton(
+                    onClick = { onRetrySend?.invoke(message.id) },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Retry sending message",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp),
                     )
-                    .combinedClickable(
-                        onClick = {},
-                        onLongClick = { showReactionsPopup = true }
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                when (val parsed = message.parsedMessage) {
-                    is ParsedMlsMessage.ImageMessage -> {
-                        DecryptedImageBubble(
-                            embed = parsed.embed,
-                            caption = parsed.caption,
-                            isOwn = isOwn,
-                            onImageClick = onImageClick,
-                            loadImageBytes = loadImageBytes
-                        )
-                    }
-                    is ParsedMlsMessage.PlainText -> {
-                        Text(
-                            text = parsed.text,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (isOwn) androidx.compose.ui.graphics.Color.White
-                            else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
                 }
+                Spacer(modifier = Modifier.width(4.dp))
             }
 
-            DropdownMenu(
-                expanded = showReactionsPopup,
-                onDismissRequest = { showReactionsPopup = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Box {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = maxWidth)
+                        .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
+                        .background(normalBg)
+                        .combinedClickable(
+                            onClick = {
+                                if (isFailed) {
+                                    onRetrySend?.invoke(message.id)
+                                }
+                            },
+                            onLongClick = { showReactionsPopup = true }
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
-                    quickEmojis.forEach { emoji ->
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = "React with $emoji"
-                                }
-                                .clickable {
-                                    onToggleReaction(emoji)
-                                    showReactionsPopup = false
-                                }
-                                .padding(8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                    when (val parsed = message.parsedMessage) {
+                        is ParsedMlsMessage.ImageMessage -> {
+                            DecryptedImageBubble(
+                                embed = parsed.embed,
+                                caption = parsed.caption,
+                                isOwn = isOwn,
+                                onImageClick = onImageClick,
+                                loadImageBytes = loadImageBytes
+                            )
+                        }
+                        is ParsedMlsMessage.PlainText -> {
                             Text(
-                                text = emoji,
-                                style = MaterialTheme.typography.titleLarge,
+                                text = parsed.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = when {
+                                    isFailed -> MaterialTheme.colorScheme.onErrorContainer
+                                    isOwn -> androidx.compose.ui.graphics.Color.White
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
                             )
                         }
                     }
                 }
-                DropdownMenuItem(
-                    text = { Text("Reply") },
-                    leadingIcon = {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
-                    },
-                    onClick = {
-                        showReactionsPopup = false
-                        onReply()
-                    },
-                )
+
+                DropdownMenu(
+                    expanded = showReactionsPopup,
+                    onDismissRequest = { showReactionsPopup = false },
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
+                        quickEmojis.forEach { emoji ->
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = "React with $emoji"
+                                    }
+                                    .clickable {
+                                        onToggleReaction(emoji)
+                                        showReactionsPopup = false
+                                    }
+                                    .padding(8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = emoji,
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                            }
+                        }
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Reply") },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
+                        },
+                        onClick = {
+                            showReactionsPopup = false
+                            onReply()
+                        },
+                    )
+                }
             }
         }
 
@@ -819,6 +922,55 @@ private fun MessageBubble(
                         hasReacted = group.hasReacted,
                         onClick = { onToggleReaction(group.emoji) }
                     )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        ) {
+            Text(
+                text = formatMessageTimestamp(message.timestamp),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+
+            when (message.deliveryStatus) {
+                MessageDeliveryStatus.PENDING -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(10.dp),
+                        strokeWidth = 1.2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                MessageDeliveryStatus.FAILED_RETRYABLE,
+                MessageDeliveryStatus.FAILED_TERMINAL -> {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = "Failed to send",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = "Failed — Tap to retry",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.clickable { onRetrySend?.invoke(message.id) },
+                    )
+                }
+                MessageDeliveryStatus.DELIVERED -> {
+                    if (isOwn) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Delivered",
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
                 }
             }
         }

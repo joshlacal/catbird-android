@@ -22,6 +22,35 @@ enum class ThemeMode {
 }
 
 /**
+ * App lock timeout duration before requiring re-authentication.
+ */
+enum class AppLockTimeout(val label: String, val durationMs: Long) {
+  IMMEDIATELY("Immediately", 0L),
+  ONE_MINUTE("1 minute", 60_000L),
+  FIVE_MINUTES("5 minutes", 300_000L),
+  FIFTEEN_MINUTES("15 minutes", 900_000L),
+  ONE_HOUR("1 hour", 3_600_000L);
+
+  companion object {
+    fun fromOrdinal(ordinal: Int): AppLockTimeout =
+      entries.getOrElse(ordinal) { IMMEDIATELY }
+  }
+}
+
+/**
+ * Scope of biometric app locking.
+ */
+enum class LockScope(val label: String) {
+  ENTIRE_APP("Entire app"),
+  PRIVATE_CHATS_ONLY("Private chats only");
+
+  companion object {
+    fun fromOrdinal(ordinal: Int): LockScope =
+      entries.getOrElse(ordinal) { ENTIRE_APP }
+  }
+}
+
+/**
  * Text size scale for the app.
  */
 enum class TextSize(val label: String, val scale: Float) {
@@ -289,11 +318,46 @@ class SettingsRepository(context: Context) {
   fun observeFeedHideReposts(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_REPOSTS) { feedHideReposts }
   fun observeFeedHideQuotePosts(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_QUOTE_POSTS) { feedHideQuotePosts }
 
-  // -- Privacy --------------------------------------------------------------
+  // -- Privacy & Security --------------------------------------------------
 
   var hideReadReceipts: Boolean
     get() = prefs.getBoolean(KEY_HIDE_READ_RECEIPTS, false)
     set(value) = prefs.edit().putBoolean(KEY_HIDE_READ_RECEIPTS, value).apply()
+
+  var isAppLockEnabled: Boolean
+    get() = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, value).apply()
+
+  fun observeIsAppLockEnabled(): Flow<Boolean> =
+    observeKey(KEY_APP_LOCK_ENABLED) { isAppLockEnabled }
+
+  var appLockTimeout: AppLockTimeout
+    get() = AppLockTimeout.fromOrdinal(prefs.getInt(KEY_APP_LOCK_TIMEOUT, AppLockTimeout.IMMEDIATELY.ordinal))
+    set(value) = prefs.edit().putInt(KEY_APP_LOCK_TIMEOUT, value.ordinal).apply()
+
+  fun observeAppLockTimeout(): Flow<AppLockTimeout> =
+    observeKey(KEY_APP_LOCK_TIMEOUT) { appLockTimeout }
+
+  var lockScope: LockScope
+    get() = LockScope.fromOrdinal(prefs.getInt(KEY_LOCK_SCOPE, LockScope.ENTIRE_APP.ordinal))
+    set(value) = prefs.edit().putInt(KEY_LOCK_SCOPE, value.ordinal).apply()
+
+  fun observeLockScope(): Flow<LockScope> =
+    observeKey(KEY_LOCK_SCOPE) { lockScope }
+
+  var isMlsChatLockEnabled: Boolean
+    get() = prefs.getBoolean(KEY_MLS_CHAT_LOCK_ENABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_MLS_CHAT_LOCK_ENABLED, value).apply()
+
+  fun observeIsMlsChatLockEnabled(): Flow<Boolean> =
+    observeKey(KEY_MLS_CHAT_LOCK_ENABLED) { isMlsChatLockEnabled }
+
+  var lockedConversationIds: Set<String>
+    get() = prefs.getStringSet(KEY_LOCKED_CONVERSATIONS, emptySet()) ?: emptySet()
+    set(value) = prefs.edit().putStringSet(KEY_LOCKED_CONVERSATIONS, value).apply()
+
+  fun observeLockedConversationIds(): Flow<Set<String>> =
+    observeKey(KEY_LOCKED_CONVERSATIONS) { lockedConversationIds }
 
 
   // -- Media & External embeds -----------------------------------------------
@@ -560,6 +624,11 @@ class SettingsRepository(context: Context) {
     private const val KEY_FEED_HIDE_QUOTE_POSTS = "feed_hide_quote_posts"
 
     private const val KEY_HIDE_READ_RECEIPTS = "hide_read_receipts"
+    private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+    private const val KEY_APP_LOCK_TIMEOUT = "app_lock_timeout"
+    private const val KEY_LOCK_SCOPE = "lock_scope"
+    private const val KEY_MLS_CHAT_LOCK_ENABLED = "mls_chat_lock_enabled"
+    private const val KEY_LOCKED_CONVERSATIONS = "locked_conversations"
 
     private const val KEY_EXTERNAL_EMBED_PREFIX = "external_embed_"
     private const val KEY_AUTOPLAY_DISABLED = "autoplay_disabled"

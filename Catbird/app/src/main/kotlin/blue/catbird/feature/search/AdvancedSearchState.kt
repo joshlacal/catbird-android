@@ -1,7 +1,9 @@
 package blue.catbird.feature.search
 
+import android.os.Parcelable
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.domain.search.SearchQueryParser
+import kotlinx.parcelize.Parcelize
 
 enum class RepliesFilter { ALL, NONE, ONLY }
 enum class MediaFilter { ALL, MEDIA, VIDEO }
@@ -9,13 +11,15 @@ enum class FromFilter { ANYONE, FOLLOWING, ME }
 enum class FilterField { AUTHORS, MENTIONS, DOMAINS, URLS, TAGS }
 enum class FilterMode { INCLUDE, EXCLUDE }
 
+@Parcelize
 data class FilterRow(
     val id: Int,
     val field: FilterField,
     val mode: FilterMode,
     val value: String,
-)
+) : Parcelable
 
+@Parcelize
 data class AdvancedSearchState(
     val query: String = "",
     val exactPhrase: String = "",
@@ -27,7 +31,7 @@ data class AdvancedSearchState(
     val since: String? = null,
     val until: String? = null,
     val filterRows: List<FilterRow> = emptyList(),
-) {
+) : Parcelable {
     companion object {
         fun parse(q: String, filters: SearchFilters): AdvancedSearchState {
             val augmented = SearchQueryParser.augment(q)

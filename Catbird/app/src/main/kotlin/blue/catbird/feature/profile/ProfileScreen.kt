@@ -1,5 +1,6 @@
 package blue.catbird.feature.profile
 
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,12 +38,14 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,10 +92,12 @@ fun ProfileScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showAddToListsSheet by remember { mutableStateOf(false) }
-    var showModerationDetailsSheet by remember { mutableStateOf(false) }
-    var showReportSheet by remember { mutableStateOf(false) }
-    var showAddToStarterPacksSheet by remember { mutableStateOf(false) }
+    val listState = rememberSaveable(uiState.profile?.did, saver = LazyListState.Saver) { LazyListState() }
+
+    var showAddToListsSheet by rememberSaveable { mutableStateOf(false) }
+    var showModerationDetailsSheet by rememberSaveable { mutableStateOf(false) }
+    var showReportSheet by rememberSaveable { mutableStateOf(false) }
+    var showAddToStarterPacksSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -139,6 +145,7 @@ fun ProfileScreen(
                         } else null
                         onComposerClick(mention)
                     },
+                    modifier = Modifier.displayCutoutPadding(),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
@@ -149,8 +156,6 @@ fun ProfileScreen(
                 }
             },
         ) { padding ->
-            val listState = rememberLazyListState()
-
             val shouldLoadMore by remember {
                 derivedStateOf {
                     val total = listState.layoutInfo.totalItemsCount
@@ -169,10 +174,11 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.adaptiveContentWidth(),
                 ) {
                     // Header item
                     item(key = "header") {
@@ -405,7 +411,7 @@ fun ProfileScreen(
 private fun ProfileLoadingSkeleton(onBack: () -> Unit) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .adaptiveContentWidth()
             .background(MaterialTheme.colorScheme.surface),
     ) {
         Box(

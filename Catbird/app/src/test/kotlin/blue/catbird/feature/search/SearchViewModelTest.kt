@@ -77,6 +77,7 @@ class SearchViewModelTest {
         every { postShadowManager.revision } returns MutableStateFlow(0L)
         every { postShadowManager.mergeInto(any()) } answers { firstArg() }
         every { moderationEngine.moderatePost(any()) } returns ModerationDecision(emptyList(), isMe = false)
+        coEvery { searchRepository.getProfiles(any()) } returns Result.success(emptyList())
 
         coEvery { searchRepository.searchPosts(any(), any(), any(), any()) } returns Result.success(
             PostSearchPage(

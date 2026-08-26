@@ -33,7 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,9 +77,9 @@ fun FeedVideoEmbed(
     val windowHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
 
     val key = remember(postUri, video.playlist) { "$postUri/${video.playlist}" }
-    val activeKey by coordinator.activeKey.collectAsState()
+    val activeKey by coordinator.activeKey.collectAsStateWithLifecycle()
     val isActive = activeKey == key
-    val muted by coordinator.muted.collectAsState()
+    val muted by coordinator.muted.collectAsStateWithLifecycle()
 
     val rawRatio = (video.aspectRatio?.let { (w, h) -> w.toFloat() / h.toFloat() }) ?: (16f / 9f)
     val clampedRatio = rawRatio.coerceAtLeast(0.5f)
@@ -338,7 +339,7 @@ fun FeedVideoEmbed(
                             val totalSeconds = remainingTimeMs / 1000
                             val minutes = totalSeconds / 60
                             val seconds = totalSeconds % 60
-                            val timeStr = String.format("-%d:%02d", minutes, seconds)
+                            val timeStr = String.format(java.util.Locale.US, "-%d:%02d", minutes, seconds)
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color.Black.copy(alpha = 0.6f),

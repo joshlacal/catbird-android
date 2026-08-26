@@ -496,6 +496,7 @@ class FakeBlueskyConversationRepository : BlueskyConversationRepository {
   var unreadCounts: UnreadCounts = UnreadCounts(accepted = 0, requests = 0)
   var logEntries: List<ChatLogEntry> = emptyList()
   var shouldFail: Boolean = false
+  var sendError: Throwable? = null
 
   override suspend fun listConversations(
     cursor: String?,
@@ -584,6 +585,7 @@ class FakeBlueskyConversationRepository : BlueskyConversationRepository {
   ): Result<BlueskyMessage> {
     lastSendReplyToMessageId = replyToMessageId
     lastSendEmbed = embed
+    if (sendError != null) return Result.failure(sendError!!)
     return if (shouldFail) Result.failure(RuntimeException("Send failed"))
     else Result.success(
       BlueskyMessage(
