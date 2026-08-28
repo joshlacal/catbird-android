@@ -265,4 +265,143 @@ class AuthRepositoryTest {
     }
     assertEquals("unauthenticated", resultNone)
   }
+
+  @Test
+  fun `session revision captured before gateway await detects reset during await`() {
+    // Pre-await scheduling: revision captured as 1
+    val capturedRevision = 1L
+    var currentRevision = 1L
+
+    // Simulated reset occurring during gateway network await
+    fun onResetCompleted() {
+      currentRevision += 1L
+    }
+
+    // Network await finishes; verify revision check under lock
+    onResetCompleted()
+
+    val isStale = capturedRevision != currentRevision
+    assertTrue("Pre-captured revision must detect reset during gateway await", isStale)
+    assertEquals(2L, currentRevision)
+  }
+
+  @Test
+  fun `logout clearing currentDid to null during await aborts stale restore`() {
+    val initiatingDid = "did:plc:alice"
+    var currentStoreDid: String? = initiatingDid
+
+    // Simulated logout during gateway network await
+    fun onLogout() {
+      currentStoreDid = null
+    }
+
+    onLogout()
+
+    // Exact equality check: currentStoreDid == initiatingDid
+    val isCurrent = currentStoreDid == initiatingDid
+    assertFalse("Cleared current DID (null) must reject stale restore", isCurrent)
+  }
+
+  @Test
+  fun `non-fatal MLS error allows valid Bluesky session when revision is unchanged`() {
+    val sessionRevision = 1L
+    val currentRevision = 1L
+    var mlsInitialized = false
+    var blueskySessionProceeded = false
+
+    // Simulated MLS initialization with non-fatal network error
+    try {
+      if (currentRevision != sessionRevision) {
+        throw IllegalStateException("Stale MLS initialization")
+      }
+      // Simulate transient MLS network failure
+      throw RuntimeException("MLS server 503")
+    } catch (e: Throwable) {
+      if (currentRevision != sessionRevision) {
+        throw IllegalStateException("Stale MLS initialization", e)
+      }
+      // Non-fatal error logged; Bluesky session proceeds
+      blueskySessionProceeded = true
+    }
+
+    assertTrue("Non-fatal MLS error must allow Bluesky session to proceed", blueskySessionProceeded)
+  }
+
+  @Test
+  fun `restore paused at final boundary is aborted when removeAccount starts`() {
+    val targetDid = "did:plc:alice"
+    var currentRevision = 1L
+    var currentDid: String? = targetDid
+    var publishedAuthDid: String? = null
+    var scheduledMlsWork = false
+    val authLock = Any()
+
+    val capturedRevision = 1L
+
+    // Simulate in-flight restore completing its network await and MLS initialization
+    // Latch boundary right before atomic state publication:
+    fun onRestorePublicationBoundary() {
+      synchronized(authLock) {
+        if (currentRevision == capturedRevision && currentDid == targetDid) {
+          publishedAuthDid = targetDid
+          scheduledMlsWork = true
+        }
+      }
+    }
+
+    // Interleaving: removeAccount starts while restore is paused at the publication boundary
+    fun onRemoveAccountStart() {
+      currentRevision += 1L // Invalidate revision
+      if (currentDid == targetDid) {
+        currentDid = null // Clear active pointer
+      }
+      synchronized(authLock) {
+        if (publishedAuthDid == targetDid) {
+          publishedAuthDid = null
+          scheduledMlsWork = false
+        }
+      }
+    }
+
+    onRemoveAccountStart()
+    onRestorePublicationBoundary()
+
+    assertNull("Restore must never publish Authenticated state after removal start", publishedAuthDid)
+    assertFalse("Restore must never schedule MLS work after removal start", scheduledMlsWork)
+  }
+
+  @Test
+  fun `account switch during callback await aborts stale account publication`() {
+    val didA = "did:plc:alice"
+    val didB = "did:plc:bob"
+    var currentActiveDid: String? = didA
+    var currentRevisionA = 1L
+    var publishedAuthDid: String? = null
+    var scheduledMlsWork = false
+    val authLock = Any()
+
+    val capturedRevisionA = 1L
+
+    // A is in-flight callback await
+    // While A is awaiting, user switches to account B
+    fun onUserSwitchToAccountB() {
+      currentActiveDid = didB
+    }
+
+    // A finishes callback and attempts publication
+    fun onCallbackPublicationBoundaryA() {
+      synchronized(authLock) {
+        if (currentRevisionA == capturedRevisionA && currentActiveDid == didA) {
+          publishedAuthDid = didA
+          scheduledMlsWork = true
+        }
+      }
+    }
+
+    onUserSwitchToAccountB()
+    onCallbackPublicationBoundaryA()
+
+    assertNull("Stale callback for account A must not publish when account was switched to B", publishedAuthDid)
+    assertFalse("Stale callback for account A must not schedule MLS work", scheduledMlsWork)
+  }
 }

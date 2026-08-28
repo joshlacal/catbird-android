@@ -1,9 +1,11 @@
 package blue.catbird.di
 
 import android.content.Context
+import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.dao.*
+import blue.catbird.mls.MLSStorageCoordinator
 import blue.catbird.mls.MLSStorageGeneration
 import dagger.Module
 import dagger.Provides
@@ -230,7 +232,8 @@ object DatabaseModule {
  * ```
  */
 class DatabaseProvider(
-    private val context: Context
+    private val context: Context,
+    private val customKeyStoreManager: KeyStoreManager? = null,
 ) {
     private val databases = mutableMapOf<String, MLSDatabase>()
     private val lock = Any()
@@ -245,10 +248,29 @@ class DatabaseProvider(
      * @param userDID User's DID (decentralized identifier)
      * @return MLSDatabase instance for this user
      */
-    fun getDatabase(userDID: String): MLSDatabase {
-        return synchronized(lock) {
-            databases.getOrPut(key(userDID)) {
-                MLSDatabase.create(context, userDID)
+    fun getDatabase(userDID: String, sessionRevision: Long? = null): MLSDatabase {
+        val normalized = key(userDID)
+        val roomLock = MLSStorageCoordinator.resourceLock(MLSStorageGeneration.KIND_ROOM_DB, normalized)
+        return synchronized(roomLock) {
+            if (sessionRevision != null && sessionRevision != MLSStorageCoordinator.currentRevision(normalized)) {
+                throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                    "Stale database request for ${normalized.take(16)}: revision $sessionRevision is obsolete (current is ${MLSStorageCoordinator.currentRevision(normalized)})"
+                )
+            }
+            val permitted = sessionRevision != null && MLSStorageCoordinator.isPermitted(normalized, sessionRevision)
+            if (MLSStorageCoordinator.isTombstoned(normalized) && !permitted) {
+                throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                    "Account ${normalized.take(16)} is tombstoned/reset; cannot get database"
+                )
+            }
+            synchronized(lock) {
+                val cached = databases[normalized]
+                if (cached != null) {
+                    return@synchronized cached
+                }
+                val created = MLSDatabase.create(context, normalized, sessionRevision, customKeyStoreManager)
+                databases[normalized] = created
+                created
             }
         }
     }
@@ -263,12 +285,14 @@ class DatabaseProvider(
      */
     fun clearDatabase(userDID: String) {
         val normalized = key(userDID)
-        synchronized(lock) {
-            databases.remove(normalized)?.close()
-            MLSDatabase.close(normalized)
+        val roomLock = MLSStorageCoordinator.resourceLock(MLSStorageGeneration.KIND_ROOM_DB, normalized)
+        synchronized(roomLock) {
+            synchronized(lock) {
+                databases.remove(normalized)?.close()
+                MLSDatabase.close(normalized)
+            }
         }
     }
-
     /**
      * Clear all cached databases
      *

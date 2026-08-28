@@ -1,0 +1,242 @@
+package blue.catbird.feature.feeds
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
+import blue.catbird.petrel.generated.AppBskyFeedGetLikesParameters
+import blue.catbird.petrel.generated.getLikes
+import blue.catbird.ui.components.AvatarImage
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+data class FeedLikedByUiState(
+    val profiles: List<AppBskyActorDefsProfileView> = emptyList(),
+    val cursor: String? = null,
+    val isLoading: Boolean = true,
+    val isLoadingMore: Boolean = false,
+    val error: String? = null,
+)
+
+@HiltViewModel
+class FeedLikedByViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val client: ATProtoClient,
+) : ViewModel() {
+
+    val feedUri: String = savedStateHandle.get<String>("feedUri") ?: ""
+
+    private val _uiState = MutableStateFlow(FeedLikedByUiState())
+    val uiState: StateFlow<FeedLikedByUiState> = _uiState.asStateFlow()
+
+    init {
+        if (feedUri.isNotBlank()) {
+            loadLikes(initial = true)
+        } else {
+            _uiState.value = FeedLikedByUiState(isLoading = false, error = "No feed URI provided")
+        }
+    }
+
+    fun loadLikes(initial: Boolean) {
+        viewModelScope.launch {
+            val current = _uiState.value
+            if (initial) {
+                _uiState.value = current.copy(isLoading = true, error = null)
+            } else {
+                if (current.isLoadingMore || current.cursor == null) return@launch
+                _uiState.value = current.copy(isLoadingMore = true)
+            }
+
+            try {
+                val response = client.app.bsky.feed.getLikes(
+                    AppBskyFeedGetLikesParameters(
+                        uri = ATProtocolURI(feedUri),
+                        limit = 30,
+                        cursor = if (initial) null else current.cursor,
+                    )
+                )
+                val likes = response.data?.likes ?: emptyList()
+                val newProfiles = likes.map { it.actor }
+                val nextCursor = response.data?.cursor
+
+                _uiState.value = _uiState.value.copy(
+                    profiles = if (initial) newProfiles else _uiState.value.profiles + newProfiles,
+                    cursor = nextCursor,
+                    isLoading = false,
+                    isLoadingMore = false,
+                )
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to load feed likes")
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isLoadingMore = false,
+                    error = e.message ?: "Failed to load likes",
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedLikedByScreen(
+    feedUri: String,
+    onBack: () -> Unit,
+    onProfileClick: (String) -> Unit,
+    viewModel: FeedLikedByViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && last >= total - 3
+        }.collect { nearEnd ->
+            if (nearEnd && !uiState.isLoadingMore && uiState.cursor != null) {
+                viewModel.loadLikes(initial = false)
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Liked By") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = { viewModel.loadLikes(initial = true) },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (uiState.profiles.isEmpty() && !uiState.isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = uiState.error ?: "No likes yet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(uiState.profiles, key = { it.did.toString() }) { profile ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onProfileClick(profile.did.toString()) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AvatarImage(
+                                avatarUrl = profile.avatar?.toString(),
+                                contentDescription = profile.displayName,
+                                size = 44.dp,
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = profile.displayName ?: profile.handle.toString(),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "@${profile.handle}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                profile.description?.let { desc ->
+                                    if (desc.isNotBlank()) {
+                                        Text(
+                                            text = desc,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    }
+
+                    if (uiState.isLoadingMore) {
+                        item(key = "loading-more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Catbird Android — M3 Expressive Theme</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,75..125,100..900&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #111318; color: #e2e2e9; font-family: 'Roboto Flex', system-ui, sans-serif;
+  padding: 32px; line-height: 1.5;
+}
+
+h1 {
+  font-size: 28px; font-weight: 700; font-variation-settings: 'wdth' 120;
+  color: #fff; margin-bottom: 4px;
+}
+h2 {
+  font-size: 22px; font-weight: 600; font-variation-settings: 'wdth' 115;
+  color: #fff; margin: 40px 0 4px;
+}
+h3 {
+  font-size: 16px; font-weight: 600; font-variation-settings: 'wdth' 110;
+  color: #c3c6cf; margin: 28px 0 8px;
+}
+.subtitle { font-size: 14px; color: #8e9199; margin-bottom: 20px; }
+
+/* Type scale */
+.type-scale { display: flex; flex-direction: column; gap: 0; }
+.type-row {
+  display: flex; align-items: baseline; gap: 20px; padding: 14px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.type-row:last-child { border-bottom: none; }
+.type-meta { min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.type-meta .role { font-size: 13px; font-weight: 600; color: #c3c6cf; }
+.type-meta .specs { font-size: 10px; color: #6e7179; letter-spacing: 0.8px; text-transform: uppercase; font-weight: 500; }
+.type-sample { flex: 1; }
+.emp-tag {
+  display: inline-block; font-size: 8px; background: rgba(160,200,255,0.12); color: #a0c8ff;
+  padding: 2px 6px; border-radius: 4px; font-weight: 700;
+  letter-spacing: 0.6px; text-transform: uppercase; margin-left: 6px; vertical-align: middle;
+}
+
+/* Colors */
+.color-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin: 12px 0; }
+.color-swatch {
+  aspect-ratio: 1; border-radius: 20px; display: flex; align-items: flex-end;
+  justify-content: center; padding: 10px 4px; font-size: 11px; font-weight: 600;
+  cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;
+}
+.color-swatch:hover { transform: scale(1.08); box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+
+/* Shapes */
+.shape-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 12px 0; }
+.shape-demo {
+  background: #1d1f26; border: 1px solid #2e3038;
+  height: 100px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 6px; font-size: 11px; color: #6e7179;
+}
+.shape-demo .shape-label { font-weight: 600; color: #c3c6cf; font-size: 12px; }
+
+/* Chat bubbles */
+.chat-area { background: #1a1c22; border-radius: 20px; padding: 20px; max-width: 420px; margin: 12px 0; }
+.chat-bubbles { display: flex; flex-direction: column; gap: 8px; }
+.bubble {
+  padding: 10px 16px; font-size: 15px; max-width: 78%; line-height: 1.45;
+}
+.bubble.sent {
+  align-self: flex-end; background: #3b82f6; color: #fff;
+  border-radius: 20px 20px 6px 20px;
+}
+.bubble.received {
+  align-self: flex-start; background: #2a2d36; color: #e2e2e9;
+  border-radius: 20px 20px 20px 6px;
+}
+
+/* Nav bar */
+.nav-demo {
+  display: flex; justify-content: space-around; align-items: center;
+  background: #1d1f26; border-radius: 0;
+  padding: 6px 0 10px; margin: 12px 0; max-width: 420px;
+}
+.nav-item {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font-size: 12px; color: #6e7179; position: relative; padding: 4px 20px;
+}
+.nav-item.active { color: #a0c8ff; }
+.nav-item.active::before {
+  content: ''; position: absolute; top: 0;
+  width: 56px; height: 32px; background: rgba(160,200,255,0.12);
+  border-radius: 16px;
+}
+.nav-icon { font-size: 20px; z-index: 1; }
+.nav-label { z-index: 1; font-weight: 500; }
+.nav-item.active .nav-label { font-weight: 700; font-variation-settings: 'wdth' 105; }
+
+hr { border: none; border-top: 1px solid rgba(255,255,255,0.06); margin: 36px 0; }
+</style>
+</head>
+<body>
+
+<h1>Catbird Android — M3 Expressive Theme</h1>
+<p class="subtitle">Roboto Flex variable font with widened, bold navigation titles — dark theme</p>
+
+<h2>Typography Scale</h2>
+<p class="subtitle">Width axis expands for headlines, weight builds hierarchy</p>
+
+<div class="type-scale">
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Headline Large</span>
+      <span class="specs">32sp &bull; W700 &bull; Width 120</span>
+    </div>
+    <span class="type-sample" style="font-size:32px;font-weight:700;font-variation-settings:'wdth' 120;color:#fff">
+      Following
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Headline Medium</span>
+      <span class="specs">28sp &bull; W600 &bull; Width 115</span>
+    </div>
+    <span class="type-sample" style="font-size:28px;font-weight:600;font-variation-settings:'wdth' 115;color:#fff">
+      Discover Feeds
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Title Large</span>
+      <span class="specs">22sp &bull; W600 &bull; Width 110</span>
+    </div>
+    <span class="type-sample" style="font-size:22px;font-weight:600;font-variation-settings:'wdth' 110;color:#e2e2e9">
+      Hot Classic Feed
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Title Medium</span>
+      <span class="specs">16sp &bull; W500 &bull; Width 100</span>
+    </div>
+    <span class="type-sample" style="font-size:16px;font-weight:500;font-variation-settings:'wdth' 100;color:#e2e2e9">
+      Alice Johnson
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Title Medium<span class="emp-tag">Emphasized</span></span>
+      <span class="specs">16sp &bull; W700 &bull; Width 105</span>
+    </div>
+    <span class="type-sample" style="font-size:16px;font-weight:700;font-variation-settings:'wdth' 105;color:#a0c8ff">
+      3 unread messages
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Body Large</span>
+      <span class="specs">16sp &bull; W400 &bull; Width 100</span>
+    </div>
+    <span class="type-sample" style="font-size:16px;font-weight:400;font-variation-settings:'wdth' 100;color:#c3c6cf">
+      Just shipped the new compose UI with expressive components and it feels incredible on the Pixel 9.
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Body Medium</span>
+      <span class="specs">14sp &bull; W400 &bull; Width 100</span>
+    </div>
+    <span class="type-sample" style="font-size:14px;font-weight:400;font-variation-settings:'wdth' 100;color:#8e9199">
+      Replying to @josh.blue — this looks great, when is it shipping?
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Label Large<span class="emp-tag">Emphasized</span></span>
+      <span class="specs">14sp &bull; W600 &bull; Width 105</span>
+    </div>
+    <span class="type-sample" style="font-size:14px;font-weight:600;font-variation-settings:'wdth' 105;color:#a0c8ff;letter-spacing:0.5px">
+      FOLLOW &nbsp;&nbsp; REPLY &nbsp;&nbsp; REPOST
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Label Medium</span>
+      <span class="specs">12sp &bull; W500 &bull; Width 100</span>
+    </div>
+    <span class="type-sample" style="font-size:12px;font-weight:500;font-variation-settings:'wdth' 100;color:#6e7179">
+      2 min ago &bull; 14 likes &bull; 3 reposts
+    </span>
+  </div>
+
+  <div class="type-row">
+    <div class="type-meta">
+      <span class="role">Label Small</span>
+      <span class="specs">11sp &bull; W500 &bull; Width 100</span>
+    </div>
+    <span class="type-sample" style="font-size:11px;font-weight:500;font-variation-settings:'wdth' 100;color:#50535b">
+      Epoch 247 &bull; E2E Encrypted
+    </span>
+  </div>
+</div>
+
+<hr>
+
+<h2>Accent Colors</h2>
+<p class="subtitle">Dynamic color from wallpaper by default, with manual overrides</p>
+
+<div class="color-grid">
+  <div class="color-swatch" style="background:#3b82f6"><span style="color:#fff">Bluesky</span></div>
+  <div class="color-swatch" style="background:#6366f1"><span style="color:#fff">Twilight</span></div>
+  <div class="color-swatch" style="background:#a78bfa"><span style="color:#fff">Lavender</span></div>
+  <div class="color-swatch" style="background:#f97316"><span style="color:#fff">Sunrise</span></div>
+  <div class="color-swatch" style="background:#14b8a6"><span style="color:#fff">Aurora</span></div>
+  <div class="color-swatch" style="background:#ec4899"><span style="color:#fff">Dusk</span></div>
+  <div class="color-swatch" style="background:#1e3a5f;border:1px solid #2e4a6f"><span style="color:#c3c6cf">Midnight</span></div>
+</div>
+
+<hr>
+
+<h2>Expressive Shapes</h2>
+<p class="subtitle">Bold rounded corners, graduated by component importance</p>
+
+<div class="shape-grid">
+  <div class="shape-demo" style="border-radius:16px">
+    <span class="shape-label">Post Card</span>
+    16dp
+  </div>
+  <div class="shape-demo" style="border-radius:24px">
+    <span class="shape-label">Feed Grid Item</span>
+    24dp
+  </div>
+  <div class="shape-demo" style="border-radius:50px">
+    <span class="shape-label">FAB / Pill</span>
+    Stadium
+  </div>
+  <div class="shape-demo" style="border-radius:28px 28px 0 0">
+    <span class="shape-label">Bottom Sheet</span>
+    28dp top
+  </div>
+</div>
+
+<hr>
+
+<h2>Chat Bubbles — Asymmetric</h2>
+<p class="subtitle">Tail corner gets a smaller radius, like a speech direction indicator</p>
+
+<div class="chat-area">
+  <div class="chat-bubbles">
+    <div class="bubble received">Hey, did you see the new feed?</div>
+    <div class="bubble sent">Yes! The expressive components look incredible</div>
+    <div class="bubble received">Right? The shape morph on the nav bar is so smooth</div>
+    <div class="bubble sent">Shipping it this week &#x1F680;</div>
+  </div>
+</div>
+
+<hr>
+
+<h2>Bottom Navigation</h2>
+<p class="subtitle">M3 Expressive active indicator with pill shape, emphasized label weight on selection</p>
+
+<div class="nav-demo">
+  <div class="nav-item active">
+    <span class="nav-icon">&#x1F3E0;</span>
+    <span class="nav-label" style="font-family:'Roboto Flex',sans-serif;font-variation-settings:'wdth' 105">Home</span>
+  </div>
+  <div class="nav-item">
+    <span class="nav-icon">&#x1F50D;</span>
+    <span class="nav-label">Search</span>
+  </div>
+  <div class="nav-item">
+    <span class="nav-icon">&#x1F514;</span>
+    <span class="nav-label">Alerts</span>
+  </div>
+  <div class="nav-item">
+    <span class="nav-icon">&#x1F4AC;</span>
+    <span class="nav-label">Chats</span>
+  </div>
+</div>
+
+<hr>
+
+<h2>Dark Theme Modes</h2>
+<p class="subtitle">Matching iOS — dim (default) and true black for OLED</p>
+
+<div style="display:flex;gap:14px;margin:12px 0">
+  <div style="flex:1;background:#1d1f26;border-radius:16px;padding:20px;border:1px solid #2e3038">
+    <div style="font-weight:600;color:#e2e2e9;margin-bottom:8px;font-variation-settings:'wdth' 110">Dim</div>
+    <div style="font-size:13px;color:#8e9199">Surface: #1d1f26<br>Background: #111318<br>Easier on the eyes</div>
+  </div>
+  <div style="flex:1;background:#000;border-radius:16px;padding:20px;border:1px solid #1a1a1a">
+    <div style="font-weight:600;color:#e2e2e9;margin-bottom:8px;font-variation-settings:'wdth' 110">True Black</div>
+    <div style="font-size:13px;color:#8e9199">Surface: #0a0a0a<br>Background: #000000<br>OLED battery saver</div>
+  </div>
+</div>
+
+</body>
+</html>
