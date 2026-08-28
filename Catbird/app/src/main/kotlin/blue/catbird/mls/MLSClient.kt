@@ -3,6 +3,7 @@ package blue.catbird.mls
 import android.app.Application
 import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.data.local.db.MLSDatabase
+import blue.catbird.di.DatabaseProvider
 import dagger.Lazy
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -74,6 +75,8 @@ class MLSClient @Inject constructor(
     private val appContext: Application,
     private val keyStoreManager: KeyStoreManager,
     private val platformLayer: MLSPlatformLayer,
+    private val credentialStore: MLSCredentialStore,
+    private val databaseProvider: DatabaseProvider,
     // Lazy-injected to avoid a dependency cycle: MLSBlockCoordinator's
     // MLSGroupEnumerator adapter depends on MLSClient.
     private val blockCoordinator: Lazy<MLSBlockCoordinator>,
@@ -121,7 +124,7 @@ class MLSClient @Inject constructor(
             keyStoreManager = keyStoreManager,
         ) { attemptUuid, isFirstCreation ->
             val encryptionKey = MLSBlobCrypto.bytesToHex(
-                keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
+                keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
             )
 
             val keychainImpl = AndroidKeychainAccess(appContext, normalizedDid)
@@ -163,80 +166,89 @@ class MLSClient @Inject constructor(
 
         val capabilities = declaredSecurityStorageCapabilities()
 
-        val bridge = CatbirdClientBridge(
-            userDid = normalizedDid,
-            mlsContext = context,
-            storage = platformLayer,
-            apiClient = platformLayer,
-            credentials = platformLayer,
-            capabilities = capabilities,
-            config = config,
-        )
-
-        val orchestrator = OrchestratorBridge(
-            mlsContext = context,
-            storage = platformLayer,
-            apiClient = platformLayer,
-            credentials = platformLayer,
-            capabilities = capabilities,
-            config = config,
-        )
-        orchestrator.initialize(normalizedDid)
-
-        // Layer 3: register the quarantine event observer. UniFFI Optional
-        // wrapper — passing null detaches. Survives the OrchestratorBridge
-        // lifetime; cleared on shutdown() below.
+        var bridge: CatbirdClientBridge? = null
+        var orchestrator: OrchestratorBridge? = null
         try {
-            orchestrator.setEventCallback(quarantineObserver)
-        } catch (e: Throwable) {
-            Timber.w(e, "Failed to register quarantine observer on OrchestratorBridge")
-        }
+            bridge = CatbirdClientBridge(
+                userDid = normalizedDid,
+                mlsContext = context,
+                storage = platformLayer,
+                apiClient = platformLayer,
+                credentials = platformLayer,
+                capabilities = capabilities,
+                config = config,
+            )
 
-        clientBridge = bridge
-        orchestratorBridge = orchestrator
-        mlsContext = context
-        currentUserDid = normalizedDid
+            orchestrator = OrchestratorBridge(
+                mlsContext = context,
+                storage = platformLayer,
+                apiClient = platformLayer,
+                credentials = platformLayer,
+                capabilities = capabilities,
+                config = config,
+            )
+            orchestrator.initialize(normalizedDid)
 
-        // Wire the circular dependency: MLSBlockCoordinator needs a way to
-        // enumerate groups (backed by MLSClient.getContext().listGroups())
-        // and process Welcome payloads, while MLSClient needs to invoke
-        // MLSBlockCoordinator's handler on group events.
-        if (reconciledForDid != normalizedDid) {
-            reconciledForDid = normalizedDid
-            reconcileScope.launch {
-                try {
-                    blockCoordinator.get().reconcile()
-                } catch (e: Throwable) {
-                    Timber.w(e, "MLS block reconciliation failed")
+            // Layer 3: register the quarantine event observer. UniFFI Optional
+            // wrapper — passing null detaches. Survives the OrchestratorBridge
+            // lifetime; cleared on shutdown() below.
+            try {
+                orchestrator.setEventCallback(quarantineObserver)
+            } catch (e: Throwable) {
+                Timber.w(e, "Failed to register quarantine observer on OrchestratorBridge")
+            }
+
+            clientBridge = bridge
+            orchestratorBridge = orchestrator
+            mlsContext = context
+            currentUserDid = normalizedDid
+
+            // Wire the circular dependency: MLSBlockCoordinator needs a way to
+            // enumerate groups (backed by MLSClient.getContext().listGroups())
+            // and process Welcome payloads, while MLSClient needs to invoke
+            // MLSBlockCoordinator's handler on group events.
+            if (reconciledForDid != normalizedDid) {
+                reconciledForDid = normalizedDid
+                reconcileScope.launch {
+                    try {
+                        blockCoordinator.get().reconcile()
+                    } catch (e: Throwable) {
+                        Timber.w(e, "MLS block reconciliation failed")
+                    }
                 }
             }
+
+            // Reconcile orphaned key packages in the background on cold start (#68).
+            // A prior session might have crashed between generateKeyPackage and
+            // uploadKeyPackages, leaving local keypairs that the server never saw.
+            // listKeyPackageHashes reads from SQLite; syncKeyPackages calls
+            // the server to check which hashes exist and deletes the rest locally.
+            reconcileScope.launch {
+                runCatching {
+                    val hashes = context.debugListKeyPackageHashes()
+                    if (hashes.isEmpty()) return@launch
+
+                    val deviceId = platformLayer.getDeviceUuid(normalizedDid).orEmpty()
+                    if (deviceId.isBlank()) return@launch
+
+                    val result = platformLayer.syncKeyPackages(
+                        localHashes = hashes,
+                        deviceId = deviceId,
+                    )
+                    Timber.i(
+                        "MLS cold-start KP sync: ${result.orphanedCount} orphaned, " +
+                            "${result.deletedCount} deleted (local=${hashes.size})",
+                    )
+                }.onFailure { Timber.w(it, "MLS cold-start KP sync failed") }
+            }
+
+            return bridge
+        } catch (e: Throwable) {
+            runCatching { orchestrator?.close() }
+            runCatching { bridge?.close() }
+            runCatching { context.close() }
+            throw e
         }
-
-        // Reconcile orphaned key packages in the background on cold start (#68).
-        // A prior session might have crashed between generateKeyPackage and
-        // uploadKeyPackages, leaving local keypairs that the server never saw.
-        // listKeyPackageHashes reads from SQLite; syncKeyPackages calls
-        // the server to check which hashes exist and deletes the rest locally.
-        reconcileScope.launch {
-            runCatching {
-                val hashes = context.debugListKeyPackageHashes()
-                if (hashes.isEmpty()) return@launch
-
-                val deviceId = platformLayer.getDeviceUuid(normalizedDid).orEmpty()
-                if (deviceId.isBlank()) return@launch
-
-                val result = platformLayer.syncKeyPackages(
-                    localHashes = hashes,
-                    deviceId = deviceId,
-                )
-                Timber.i(
-                    "MLS cold-start KP sync: ${result.orphanedCount} orphaned, " +
-                        "${result.deletedCount} deleted (local=${hashes.size})",
-                )
-            }.onFailure { Timber.w(it, "MLS cold-start KP sync failed") }
-        }
-
-        return bridge
     }
 
     fun getClientBridge(): CatbirdClientBridge =
@@ -338,7 +350,7 @@ class MLSClient @Inject constructor(
         if (currentUserDid == normalized) {
             shutdown()
         }
-        MLSDatabase.close(normalized)
+        databaseProvider.clearDatabase(normalized)
         MLSStorageCoordinator.coordinateReset(
             context = appContext,
             userDid = normalized,

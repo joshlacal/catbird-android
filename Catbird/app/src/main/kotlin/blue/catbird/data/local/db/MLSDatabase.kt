@@ -1,7 +1,7 @@
 package blue.catbird.data.local.db
 
 import android.content.Context
-import android.util.Base64
+import java.io.File
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -567,7 +567,7 @@ abstract class MLSDatabase : RoomDatabase() {
                 userDid = normalized,
                 keyStoreManager = keyStoreManager,
             ) { attemptUuid, isFirstCreation ->
-                val passphrase = keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalized)
+                val passphrase = keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalized)
                 val factory = SupportOpenHelperFactory(passphrase)
                 val dbName = MLSStorageGeneration.roomDatabaseName(normalized)
 
@@ -613,12 +613,6 @@ abstract class MLSDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * Get or create database encryption key bytes.
-         */
-        private fun getOrCreateDatabaseKey(context: Context, userDID: String? = null): ByteArray {
-            return KeyStoreManager(context.applicationContext).getOrCreateDatabaseKey(userDID)
-        }
 
         /**
          * Close and remove the per-DID database instance for [userDID].
@@ -636,42 +630,9 @@ abstract class MLSDatabase : RoomDatabase() {
             val normalized = MLSStorageGeneration.normalizeDid(userDID)
             instances.remove(normalized)?.close()
             val keyStoreManager = KeyStoreManager(context.applicationContext)
-            val roomDbName = MLSStorageGeneration.roomDatabaseName(normalized)
-            context.deleteDatabase(roomDbName)
-            val roomDbFile = context.getDatabasePath(roomDbName)
-            val sidecarExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
-            for (ext in sidecarExtensions) {
-                val f = File(roomDbFile.path + ext)
-                if (f.exists()) {
-                    f.delete()
-                }
-            }
-            keyStoreManager.deleteDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalized)
-            val roomMarker = MLSStorageGeneration.markerFile(context.applicationContext, MLSStorageGeneration.KIND_ROOM_DB, normalized)
-            if (roomMarker.exists()) {
-                roomMarker.delete()
-            }
+            MLSStorageCoordinator.coordinateRoomDelete(context.applicationContext, normalized, keyStoreManager)
         }
 
-        /**
-         * Delete all clean MLS account state across Room, Rust, keys, and credentials,
-         * ensuring active MLS client sessions are shut down first.
-         */
-        fun resetAccount(context: Context, userDID: String, mlsClient: blue.catbird.mls.MLSClient? = null) {
-            val normalized = MLSStorageGeneration.normalizeDid(userDID)
-            instances.remove(normalized)?.close()
-            mlsClient?.let { client ->
-                if (client.currentUserDid == normalized) {
-                    client.shutdown()
-                }
-            }
-            val keyStoreManager = KeyStoreManager(context.applicationContext)
-            MLSStorageCoordinator.coordinateReset(
-                context = context.applicationContext,
-                userDid = normalized,
-                keyStoreManager = keyStoreManager,
-            )
-        }
         /**
          * Delete the clean encryption master keys from Android Keystore.
          */

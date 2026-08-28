@@ -1,7 +1,6 @@
 package blue.catbird.mls
 
 import android.content.Context
-import android.util.Base64
 import blue.catbird.crypto.KeyStoreManager
 import org.json.JSONObject
 import timber.log.Timber
@@ -39,13 +38,6 @@ internal object MLSStorageGeneration {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    fun userHash(userDid: String): String {
-        val normalized = normalizeDid(userDid)
-        return Base64.encodeToString(
-            normalized.toByteArray(StandardCharsets.UTF_8),
-            Base64.URL_SAFE or Base64.NO_WRAP,
-        ).replace("/", "_").replace("+", "-").replace("=", "").take(64)
-    }
 
     fun rustDatabaseDirectory(context: Context): File =
         File(context.filesDir, RUST_STORAGE_DIR)
@@ -56,8 +48,7 @@ internal object MLSStorageGeneration {
     }
 
     fun roomDatabaseName(userDid: String): String =
-        "${ROOM_DB_PREFIX}_${userHash(userDid)}.db"
-
+        "${ROOM_DB_PREFIX}_${sha256Hex(normalizeDid(userDid))}.db"
     fun roomDatabaseFile(context: Context, userDid: String): File =
         context.getDatabasePath(roomDatabaseName(userDid))
 
@@ -69,9 +60,6 @@ internal object MLSStorageGeneration {
             "db_key_${kind}_$KEY_SUFFIX"
         }
     }
-
-    fun databaseKeyName(userDid: String?): String =
-        databaseKeyName(KIND_RUST_STATE, userDid)
 
     fun contentRootPrefsName(userDid: String): String {
         val normalized = normalizeDid(userDid)
@@ -213,11 +201,11 @@ internal object MLSStorageCoordinator {
             // 2. Check required keys per kind
             val keyExists = when (kind) {
                 MLSStorageGeneration.KIND_RUST_STATE -> {
-                    keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid) &&
+                    keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid) &&
                         keyStoreManager.hasContentRootKey(normalizedDid)
                 }
                 MLSStorageGeneration.KIND_ROOM_DB -> {
-                    keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+                    keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
                 }
                 else -> false
             }
@@ -336,6 +324,55 @@ internal object MLSStorageCoordinator {
             )
         }
     }
+    fun coordinateRoomDelete(
+        context: Context,
+        userDid: String,
+        keyStoreManager: KeyStoreManager,
+    ) {
+        val normalizedDid = MLSStorageGeneration.normalizeDid(userDid)
+        val roomLock = resourceLock(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+
+        synchronized(roomLock) {
+            val failedDeletions = mutableListOf<String>()
+
+            // 1. Delete Room DB and sidecars
+            val roomDbName = MLSStorageGeneration.roomDatabaseName(normalizedDid)
+            val roomDbFile = context.getDatabasePath(roomDbName)
+            val sidecarExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
+            for (ext in sidecarExtensions) {
+                val f = File(roomDbFile.path + ext)
+                if (f.exists() && !f.delete()) {
+                    failedDeletions.add(f.absolutePath)
+                }
+            }
+            if (roomDbFile.exists() && !context.deleteDatabase(roomDbName)) {
+                failedDeletions.add(roomDbFile.absolutePath)
+            }
+
+            // 2. Delete clean Room DB key
+            try {
+                keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+            } catch (e: Throwable) {
+                failedDeletions.add("roomDbKey:${e.message}")
+            }
+
+            // Propagate failure if anything failed to delete BEFORE deleting marker
+            if (failedDeletions.isNotEmpty()) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to cleanly delete Room database resources: ${failedDeletions.joinToString(", ")}"
+                )
+            }
+
+            // 3. Remove Room marker file LAST
+            val roomMarker = MLSStorageGeneration.markerFile(context, MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+            if (roomMarker.exists() && !roomMarker.delete()) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to delete Room marker file: ${roomMarker.absolutePath}"
+                )
+            }
+        }
+    }
+
 
     fun coordinateReset(
         context: Context,
@@ -377,8 +414,8 @@ internal object MLSStorageCoordinator {
 
                 // 3. Delete clean Keys (both Rust and Room DB keys + content root key)
                 try {
-                    keyStoreManager.deleteDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
-                    keyStoreManager.deleteDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+                    keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
+                    keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
                     keyStoreManager.deleteContentRootKey(normalizedDid)
                 } catch (e: Throwable) {
                     failedDeletions.add("keys:${e.message}")

@@ -87,6 +87,6 @@ class MLSStorageCutoverInstrumentedTest {
         assertFalse("WAL sidecar should be deleted after reset", File("${dbFile.path}-wal").exists())
         assertFalse("SHM sidecar should be deleted after reset", File("${dbFile.path}-shm").exists())
         assertFalse("Marker file should be deleted after reset", markerFile.exists())
-        assertFalse("Database key should be deleted after reset", keyStoreManager.hasDatabaseKey(normalizedDid))
+        assertFalse("Database key should be deleted after reset", keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid))
     }
 }

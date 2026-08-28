@@ -48,20 +48,20 @@ open class KeyStoreManager(private val context: Context) {
     /**
      * Checks if a database encryption key is present for the given kind and user DID.
      */
-    fun hasDatabaseKey(kind: String, userDid: String? = null): Boolean {
+    fun hasDatabaseKeyFor(kind: String, userDid: String? = null): Boolean {
         val prefs = getSecurePreferences()
         val keyName = MLSStorageGeneration.databaseKeyName(kind, userDid)
         return prefs.contains(keyName)
     }
 
     fun hasDatabaseKey(userDid: String? = null): Boolean =
-        hasDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, userDid)
+        hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, userDid)
 
     /**
      * Retrieves the raw bytes of the encryption key for SQLCipher if present, or null.
      * Fails closed if the key material is invalid length or unreadable.
      */
-    fun getDatabaseKey(kind: String, userDid: String? = null): ByteArray? {
+    fun getDatabaseKeyFor(kind: String, userDid: String? = null): ByteArray? {
         val prefs = getSecurePreferences()
         val keyName = MLSStorageGeneration.databaseKeyName(kind, userDid)
         val keyHex = prefs.getString(keyName, null) ?: return null
@@ -75,15 +75,15 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     fun getDatabaseKey(userDid: String? = null): ByteArray? =
-        getDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, userDid)
+        getDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, userDid)
 
     /**
      * Retrieves or atomically creates the encryption key for SQLCipher.
      * Supports per-user DID and resource kind scoping for strict cryptographic tenant isolation.
      */
     @Synchronized
-    fun getOrCreateDatabaseKey(kind: String, userDid: String? = null): ByteArray {
-        val existing = getDatabaseKey(kind, userDid)
+    fun getOrCreateDatabaseKeyFor(kind: String, userDid: String? = null): ByteArray {
+        val existing = getDatabaseKeyFor(kind, userDid)
         if (existing != null) return existing
 
         val prefs = getSecurePreferences()
@@ -108,23 +108,20 @@ open class KeyStoreManager(private val context: Context) {
 
     @Synchronized
     fun getOrCreateDatabaseKey(userDid: String? = null): ByteArray =
-        getOrCreateDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, userDid)
+        getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, userDid)
 
     /**
      * Deletes the database encryption key for a specific resource kind and user DID.
      */
-    fun deleteDatabaseKey(kind: String, userDid: String? = null) {
+    fun deleteDatabaseKeyFor(kind: String, userDid: String? = null) {
         val prefs = getSecurePreferences()
         val keyName = MLSStorageGeneration.databaseKeyName(kind, userDid)
         prefs.edit().remove(keyName).commit()
     }
 
-    /**
-     * Deletes both Rust and Room database encryption keys for the given user DID.
-     */
     fun deleteDatabaseKey(userDid: String? = null) {
-        deleteDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, userDid)
-        deleteDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, userDid)
+        deleteDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, userDid)
+        deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, userDid)
     }
     /**
      * Permanently deletes the clean generation Keystore Master Keys and secure preferences.

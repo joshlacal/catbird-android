@@ -100,12 +100,6 @@ class AuthRepository(
         MLSAuthenticatedWorkScheduler.cancel(context)
     }
 
-    private fun clearMLSData(userDid: String) {
-        runCatching { mlsCredentialStore.clearAll(userDid) }
-            .onFailure { Log.w(TAG, "MLS credential cleanup failed: ${it.message}") }
-        runCatching { databaseProvider.deleteDatabase(userDid) }
-            .onFailure { Log.w(TAG, "MLS database cleanup failed: ${it.message}") }
-    }
 
     private fun resetMLSAccount(userDid: String) {
         runCatching {
@@ -116,6 +110,7 @@ class AuthRepository(
             mlsClient.resetAccount(userDid)
         }.onFailure { e ->
             Log.w(TAG, "MLSClient resetAccount failed: ${e.message}, falling back to coordinateReset directly")
+            databaseProvider.clearDatabase(userDid)
             val keyStoreManager = KeyStoreManager(context.applicationContext)
             MLSStorageCoordinator.coordinateReset(
                 context = context.applicationContext,
@@ -503,9 +498,15 @@ class AuthRepository(
                     Log.w(TAG, "Gateway logout request failed: ${error.message}")
                 }
 
-            // Clear local data
-            currentDid?.let {
-                clearMLSData(it)
+            // Release cached database and active MLS client resources on routine logout without deleting clean DB/keys/credentials
+            currentDid?.let { did ->
+                runCatching { databaseProvider.clearDatabase(did) }
+                runCatching {
+                    EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        MLSClientEntryPoint::class.java,
+                    ).mlsClient().shutdown()
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Logout error: ${e.message}")
