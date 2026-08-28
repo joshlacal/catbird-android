@@ -129,24 +129,22 @@ class MLSClient @Inject constructor(
 
             val keychainImpl = AndroidKeychainAccess(appContext, normalizedDid)
             val mlsCtx = MlsContext(dbPath, encryptionKey, keychainImpl)
-            // Route Rust-side log output (info_log!/warn_log!/error_log! macros in
-            // catbird-mls) to Timber so Rust-layer diagnostics appear in logcat
-            // under the MLSRust tag.
-            mlsCtx.setLogger(AndroidMLSLogger())
-
-            // Field-level encryption (Stage 3, Task 14): load the per-user content
-            // root key and install it into the Rust context BEFORE any encrypt or
-            // decrypt is attempted. The key lives in a separate
-            // EncryptedSharedPreferences file from the SQLCipher DB key (different
-            // MasterKey alias) for defense-in-depth. See KeyStoreManager.
             try {
+                // Route Rust-side log output (info_log!/warn_log!/error_log! macros in
+                // catbird-mls) to Timber so Rust-layer diagnostics appear in logcat
+                // under the MLSRust tag.
+                mlsCtx.setLogger(AndroidMLSLogger())
+
+                // Field-level encryption (Stage 3, Task 14): load the per-user content
+                // root key and install it into the Rust context BEFORE any encrypt or
+                // decrypt is attempted. The key lives in a separate
+                // EncryptedSharedPreferences file from the SQLCipher DB key (different
+                // MasterKey alias) for defense-in-depth. See KeyStoreManager.
                 val rootKey = keyStoreManager.getOrCreateContentRootKey(normalizedDid)
                 mlsCtx.setContentRootKey(rootKey)
             } catch (e: Throwable) {
-                // Hard-failure: without a root key we cannot encrypt or decrypt
-                // payloads. Log + rethrow so the caller surfaces a setup error
-                // instead of silently degrading to legacy plaintext writes.
-                Timber.e(e, "Failed to install content root key for MLS context")
+                runCatching { mlsCtx.close() }
+                Timber.e(e, "Failed to initialize MLS context")
                 throw e
             }
 

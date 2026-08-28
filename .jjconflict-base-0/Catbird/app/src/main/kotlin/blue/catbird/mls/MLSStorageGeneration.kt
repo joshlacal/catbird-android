@@ -291,7 +291,9 @@ internal object MLSStorageCoordinator {
                 tempCompleteFile.writeText(completeRecord.toJson(), StandardCharsets.UTF_8)
                 if (!tempCompleteFile.renameTo(markerFile)) {
                     tempCompleteFile.delete()
-                    markerFile.writeText(completeRecord.toJson(), StandardCharsets.UTF_8)
+                    throw MLSStorageInitializationException.UnreadableState(
+                        "Failed to atomically publish complete marker for $kind",
+                    )
                 }
 
                 return@synchronized result
@@ -351,7 +353,9 @@ internal object MLSStorageCoordinator {
 
             // 2. Delete clean Room DB key
             try {
-                keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+                if (!keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)) {
+                    failedDeletions.add("roomDbKey:$normalizedDid")
+                }
             } catch (e: Throwable) {
                 failedDeletions.add("roomDbKey:${e.message}")
             }
@@ -415,9 +419,15 @@ internal object MLSStorageCoordinator {
 
                 // 3. Delete clean Keys (both Rust and Room DB keys + content root key)
                 try {
-                    keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
-                    keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
-                    keyStoreManager.deleteContentRootKey(normalizedDid)
+                    if (!keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)) {
+                        failedDeletions.add("rustDbKey:$normalizedDid")
+                    }
+                    if (!keyStoreManager.deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)) {
+                        failedDeletions.add("roomDbKey:$normalizedDid")
+                    }
+                    if (!keyStoreManager.deleteContentRootKey(normalizedDid)) {
+                        failedDeletions.add("contentRootKey:$normalizedDid")
+                    }
                 } catch (e: Throwable) {
                     failedDeletions.add("keys:${e.message}")
                 }
@@ -425,7 +435,9 @@ internal object MLSStorageCoordinator {
                 // 4. Delete Keychain prefs for userDid
                 try {
                     val keychainPrefsName = MLSStorageGeneration.keychainPrefsName(normalizedDid)
-                    context.deleteSharedPreferences(keychainPrefsName)
+                    if (!context.deleteSharedPreferences(keychainPrefsName)) {
+                        failedDeletions.add("keychainPrefs:$keychainPrefsName")
+                    }
                 } catch (e: Throwable) {
                     failedDeletions.add("keychainPrefs:${e.message}")
                 }
