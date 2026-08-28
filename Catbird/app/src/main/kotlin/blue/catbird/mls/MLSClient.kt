@@ -75,8 +75,6 @@ class MLSClient @Inject constructor(
     private val appContext: Application,
     private val keyStoreManager: KeyStoreManager,
     private val platformLayer: MLSPlatformLayer,
-    private val credentialStore: MLSCredentialStore,
-    private val databaseProvider: DatabaseProvider,
     // Lazy-injected to avoid a dependency cycle: MLSBlockCoordinator's
     // MLSGroupEnumerator adapter depends on MLSClient.
     private val blockCoordinator: Lazy<MLSBlockCoordinator>,
@@ -84,6 +82,8 @@ class MLSClient @Inject constructor(
     // after `initialize` so the Rust orchestrator can fire
     // on_conversation_quarantined / on_conversation_quarantine_cleared.
     private val quarantineObserver: MLSQuarantineObserver,
+    private val credentialStore: MLSCredentialStore = MLSCredentialStore(appContext),
+    private val databaseProvider: DatabaseProvider = DatabaseProvider(appContext),
 ) {
     private var currentUserDid: String? = null
     private var mlsContext: MlsContext? = null
