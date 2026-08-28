@@ -2,6 +2,7 @@ package blue.catbird.mls
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import blue.catbird.crypto.KeyStoreManager
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -14,9 +15,14 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.charset.StandardCharsets
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class MLSStorageGenerationTest {
 
     @get:Rule
@@ -50,10 +56,15 @@ class MLSStorageGenerationTest {
         val scopedKey = MLSStorageGeneration.scoped("base_key")
         assertEquals("base_key_clean-v2-openmls-v09", scopedKey)
 
-        val dbKeyName = MLSStorageGeneration.databaseKeyName(testDid)
-        assertTrue(dbKeyName.endsWith("_clean-v2-openmls-v09"))
-        assertTrue(dbKeyName.contains(MLSStorageGeneration.sha256Hex(testDid)))
+        val rustDbKeyName = MLSStorageGeneration.databaseKeyName(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        assertTrue(rustDbKeyName.endsWith("_clean-v2-openmls-v09"))
+        assertTrue(rustDbKeyName.contains("rust_mls_db"))
+        assertTrue(rustDbKeyName.contains(MLSStorageGeneration.sha256Hex(testDid)))
 
+        val roomDbKeyName = MLSStorageGeneration.databaseKeyName(MLSStorageGeneration.KIND_ROOM_DB, testDid)
+        assertTrue(roomDbKeyName.endsWith("_clean-v2-openmls-v09"))
+        assertTrue(roomDbKeyName.contains("room_mls_db"))
+        assertTrue(roomDbKeyName.contains(MLSStorageGeneration.sha256Hex(testDid)))
         val contentPrefs = MLSStorageGeneration.contentRootPrefsName(testDid)
         assertTrue(contentPrefs.startsWith("catbird_content_root_prefs_"))
         assertTrue(contentPrefs.endsWith("_clean-v2-openmls-v09"))
@@ -396,6 +407,110 @@ class MLSStorageGenerationTest {
         assertEquals("legacy_key", legacyCredentials.getString("signing_key", null))
     }
 
+    @Test
+    fun `testSequentialCreationBothKindsSameUserDidSucceedsWithoutMixedState`() {
+        val rustDbFile = MLSStorageGeneration.rustDatabaseFile(mockContext, testDid)
+        val roomDbFile = mockContext.getDatabasePath(MLSStorageGeneration.roomDatabaseName(testDid))
+        val rustMarker = MLSStorageGeneration.markerFile(mockContext, MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        val roomMarker = MLSStorageGeneration.markerFile(mockContext, MLSStorageGeneration.KIND_ROOM_DB, testDid)
+
+        // 1. First initialize Rust state DB
+        val rustResult = MLSStorageCoordinator.coordinateOpen(
+            context = mockContext,
+            kind = MLSStorageGeneration.KIND_RUST_STATE,
+            userDid = testDid,
+            keyStoreManager = keyStoreManager,
+        ) { _, isFirst ->
+            assertTrue(isFirst)
+            keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+            keyStoreManager.getOrCreateContentRootKey(testDid)
+            rustDbFile.parentFile?.mkdirs()
+            rustDbFile.writeText("rust_db_valid", StandardCharsets.UTF_8)
+            "rust_opened"
+        }
+        assertEquals("rust_opened", rustResult)
+        assertTrue(rustDbFile.exists())
+        assertTrue(rustMarker.exists())
+        assertTrue(keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, testDid))
+        assertFalse(keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, testDid))
+        assertFalse(roomDbFile.exists())
+        assertFalse(roomMarker.exists())
+
+        // 2. Next initialize Room DB for the same user DID — MUST NOT throw MixedState!
+        val roomResult = MLSStorageCoordinator.coordinateOpen(
+            context = mockContext,
+            kind = MLSStorageGeneration.KIND_ROOM_DB,
+            userDid = testDid,
+            keyStoreManager = keyStoreManager,
+        ) { _, isFirst ->
+            assertTrue(isFirst)
+            keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, testDid)
+            roomDbFile.parentFile?.mkdirs()
+            roomDbFile.writeText("room_db_valid", StandardCharsets.UTF_8)
+            "room_opened"
+        }
+        assertEquals("room_opened", roomResult)
+        assertTrue(roomDbFile.exists())
+        assertTrue(roomMarker.exists())
+        assertTrue(keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, testDid))
+
+        // 3. Reopen both independently in reverse order
+        val roomReopen = MLSStorageCoordinator.coordinateOpen(
+            context = mockContext,
+            kind = MLSStorageGeneration.KIND_ROOM_DB,
+            userDid = testDid,
+            keyStoreManager = keyStoreManager,
+        ) { _, isFirst ->
+            assertFalse(isFirst)
+            "room_reopened"
+        }
+        assertEquals("room_reopened", roomReopen)
+
+        val rustReopen = MLSStorageCoordinator.coordinateOpen(
+            context = mockContext,
+            kind = MLSStorageGeneration.KIND_RUST_STATE,
+            userDid = testDid,
+            keyStoreManager = keyStoreManager,
+        ) { _, isFirst ->
+            assertFalse(isFirst)
+            "rust_reopened"
+        }
+        assertEquals("rust_reopened", rustReopen)
+    }
+
+    @Test
+    fun `testResetPropagatesFailureAndPreservesMarkersWhenDeletionFails`() {
+        val rustDbFile = MLSStorageGeneration.rustDatabaseFile(mockContext, testDid)
+        rustDbFile.parentFile?.mkdirs()
+        rustDbFile.writeText("rust_db_locked", StandardCharsets.UTF_8)
+        keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        keyStoreManager.getOrCreateContentRootKey(testDid)
+
+        val rustMarker = MLSStorageGeneration.markerFile(mockContext, MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        rustMarker.parentFile?.mkdirs()
+        rustMarker.writeText("{}", StandardCharsets.UTF_8)
+
+        // Set failing delete context
+        val unremovableContext = object : TestContext(mockContext.getFilesDir().parentFile!!) {
+            override fun deleteDatabase(name: String): Boolean = false
+        }
+
+        // Lock rustDbFile so delete fails if possible, or simulate in customCleanup
+        assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            MLSStorageCoordinator.coordinateReset(
+                context = unremovableContext,
+                userDid = testDid,
+                keyStoreManager = keyStoreManager,
+                customCleanup = {
+                    throw RuntimeException("Cleanup failure")
+                },
+            )
+        }
+
+        // Marker MUST be preserved because deletion failed before marker deletion!
+        assertTrue(rustMarker.exists())
+    }
+
     // Mock Context for testing filesystem and SharedPreferences
     private class TestContext(private val rootDir: File) : android.content.ContextWrapper(null) {
         private val prefsMap = mutableMapOf<String, SharedPreferences>()
@@ -430,12 +545,12 @@ class MLSStorageGenerationTest {
         override fun getApplicationContext(): Context = this
     }
 
-    private class TestKeyStoreManager(context: Context) : KeyStoreManager(context) {
+    private class TestKeyStoreManager(private val ctx: Context) : KeyStoreManager(ctx) {
         override fun getSecurePreferences(): SharedPreferences =
-            context.getSharedPreferences(MLSStorageGeneration.SECURE_PREFS_FILE, Context.MODE_PRIVATE)
+            ctx.getSharedPreferences(MLSStorageGeneration.SECURE_PREFS_FILE, Context.MODE_PRIVATE)
 
         override fun openContentRootPrefs(userDid: String): SharedPreferences =
-            context.getSharedPreferences(MLSStorageGeneration.contentRootPrefsName(userDid), Context.MODE_PRIVATE)
+            ctx.getSharedPreferences(MLSStorageGeneration.contentRootPrefsName(userDid), Context.MODE_PRIVATE)
     }
 
     private class TestSharedPreferences : SharedPreferences {

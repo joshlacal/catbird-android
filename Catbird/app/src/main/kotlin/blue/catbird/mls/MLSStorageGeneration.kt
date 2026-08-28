@@ -61,13 +61,17 @@ internal object MLSStorageGeneration {
     fun roomDatabaseFile(context: Context, userDid: String): File =
         context.getDatabasePath(roomDatabaseName(userDid))
 
-    fun databaseKeyName(userDid: String?): String {
-        return if (userDid != null) {
-            "db_key_${sha256Hex(normalizeDid(userDid))}_$KEY_SUFFIX"
+    fun databaseKeyName(kind: String, userDid: String?): String {
+        val normalized = userDid?.let { normalizeDid(it) }
+        return if (normalized != null) {
+            "db_key_${kind}_${sha256Hex(normalized)}_$KEY_SUFFIX"
         } else {
-            "db_key_$KEY_SUFFIX"
+            "db_key_${kind}_$KEY_SUFFIX"
         }
     }
+
+    fun databaseKeyName(userDid: String?): String =
+        databaseKeyName(KIND_RUST_STATE, userDid)
 
     fun contentRootPrefsName(userDid: String): String {
         val normalized = normalizeDid(userDid)
@@ -154,7 +158,7 @@ internal data class MLSInitializationRecord(
 /**
  * Fail-closed errors for clean MLS storage initialization.
  */
-sealed class MLSStorageInitializationException(
+internal sealed class MLSStorageInitializationException(
     message: String,
     cause: Throwable? = null,
 ) : IllegalStateException(message, cause) {
@@ -170,7 +174,10 @@ sealed class MLSStorageInitializationException(
  * and clean account reset across Rust and Room MLS resources.
  */
 internal object MLSStorageCoordinator {
-    private val lock = Any()
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private fun resourceLock(kind: String, normalizedDid: String): Any =
+        locks.computeIfAbsent("$kind:$normalizedDid") { Any() }
 
     fun <T> coordinateOpen(
         context: Context,
@@ -178,151 +185,156 @@ internal object MLSStorageCoordinator {
         userDid: String,
         keyStoreManager: KeyStoreManager,
         createOrOpen: (attemptUuid: String, isFirstCreation: Boolean) -> T,
-    ): T = synchronized(lock) {
+    ): T {
         val normalizedDid = MLSStorageGeneration.normalizeDid(userDid)
-        val dbFile = when (kind) {
-            MLSStorageGeneration.KIND_RUST_STATE -> MLSStorageGeneration.rustDatabaseFile(context, normalizedDid)
-            MLSStorageGeneration.KIND_ROOM_DB -> MLSStorageGeneration.roomDatabaseFile(context, normalizedDid)
-            else -> throw IllegalArgumentException("Unknown database kind: $kind")
-        }
-        val expectedPathHash = MLSStorageGeneration.databasePathHash(dbFile)
-        val markerFile = MLSStorageGeneration.markerFile(context, kind, normalizedDid)
+        val lock = resourceLock(kind, normalizedDid)
 
-        // 1. Strict orphan sidecar detection: sidecar present without main DB is mixed state
-        val sidecarExtensions = listOf("-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
-        val hasSidecars = sidecarExtensions.any { ext ->
-            File(dbFile.path + ext).exists()
-        }
-        val dbExists = dbFile.exists()
-        if (!dbExists && hasSidecars) {
-            throw MLSStorageInitializationException.MixedState(
-                "Orphan database sidecars present without main database for $kind (${normalizedDid.take(16)})",
-            )
-        }
-
-        // 2. Check required keys
-        val keyExists = when (kind) {
-            MLSStorageGeneration.KIND_RUST_STATE -> {
-                keyStoreManager.hasDatabaseKey(normalizedDid) && keyStoreManager.hasContentRootKey(normalizedDid)
+        return synchronized(lock) {
+            val dbFile = when (kind) {
+                MLSStorageGeneration.KIND_RUST_STATE -> MLSStorageGeneration.rustDatabaseFile(context, normalizedDid)
+                MLSStorageGeneration.KIND_ROOM_DB -> MLSStorageGeneration.roomDatabaseFile(context, normalizedDid)
+                else -> throw IllegalArgumentException("Unknown database kind: $kind")
             }
-            MLSStorageGeneration.KIND_ROOM_DB -> {
-                keyStoreManager.hasDatabaseKey(normalizedDid)
-            }
-            else -> false
-        }
+            val expectedPathHash = MLSStorageGeneration.databasePathHash(dbFile)
+            val markerFile = MLSStorageGeneration.markerFile(context, kind, normalizedDid)
 
-        // 3. Read and validate marker if present
-        val marker: MLSInitializationRecord? = if (markerFile.exists()) {
-            try {
-                val content = markerFile.readText(StandardCharsets.UTF_8)
-                val record = MLSInitializationRecord.fromJson(content)
-                if (record.generationToken != MLSStorageGeneration.TOKEN ||
-                    record.userDid != normalizedDid ||
-                    record.databaseKind != kind ||
-                    record.databasePathHash != expectedPathHash
-                ) {
-                    throw MLSStorageInitializationException.InvalidMarker(
-                        "Marker binding mismatch for $kind (${normalizedDid.take(16)})",
+            // 1. Strict orphan sidecar detection: sidecar present without main DB is mixed state
+            val sidecarExtensions = listOf("-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
+            val hasSidecars = sidecarExtensions.any { ext ->
+                File(dbFile.path + ext).exists()
+            }
+            val dbExists = dbFile.exists()
+            if (!dbExists && hasSidecars) {
+                throw MLSStorageInitializationException.MixedState(
+                    "Orphan database sidecars present without main database for $kind (${normalizedDid.take(16)})",
+                )
+            }
+
+            // 2. Check required keys per kind
+            val keyExists = when (kind) {
+                MLSStorageGeneration.KIND_RUST_STATE -> {
+                    keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid) &&
+                        keyStoreManager.hasContentRootKey(normalizedDid)
+                }
+                MLSStorageGeneration.KIND_ROOM_DB -> {
+                    keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+                }
+                else -> false
+            }
+
+            // 3. Read and validate marker if present
+            val marker: MLSInitializationRecord? = if (markerFile.exists()) {
+                try {
+                    val content = markerFile.readText(StandardCharsets.UTF_8)
+                    val record = MLSInitializationRecord.fromJson(content)
+                    if (record.generationToken != MLSStorageGeneration.TOKEN ||
+                        record.userDid != normalizedDid ||
+                        record.databaseKind != kind ||
+                        record.databasePathHash != expectedPathHash
+                    ) {
+                        throw MLSStorageInitializationException.InvalidMarker(
+                            "Marker binding mismatch for $kind (${normalizedDid.take(16)})",
+                        )
+                    }
+                    record
+                } catch (e: MLSStorageInitializationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw MLSStorageInitializationException.UnreadableState(
+                        "Failed to read or parse marker file for $kind: ${e.message}",
+                        e,
                     )
                 }
-                record
-            } catch (e: MLSStorageInitializationException) {
-                throw e
-            } catch (e: Exception) {
-                throw MLSStorageInitializationException.UnreadableState(
-                    "Failed to read or parse marker file for $kind: ${e.message}",
-                    e,
-                )
+            } else {
+                null
             }
-        } else {
-            null
-        }
 
-        // 4. Evaluate state table
-        if (dbExists && keyExists && marker != null && marker.state == "complete") {
-            // Complete state -> open and validate
-            return createOrOpen(marker.attemptUuid, false)
-        }
+            // 4. Evaluate state table
+            if (dbExists && keyExists && marker != null && marker.state == "complete") {
+                // Complete state -> open and validate
+                return@synchronized createOrOpen(marker.attemptUuid, false)
+            }
 
-        if (marker != null && marker.state == "creating") {
-            // Incomplete attempt from prior crash / restart -> fail closed
-            throw MLSStorageInitializationException.IncompleteAttempt(
-                "Restarted during creating attempt ${marker.attemptUuid} for $kind (${normalizedDid.take(16)})",
-            )
-        }
-
-        if (!dbExists && !keyExists && marker == null) {
-            // All absent -> atomic first-winner creation!
-            val attemptUuid = UUID.randomUUID().toString()
-            val creatingRecord = MLSInitializationRecord(
-                generationToken = MLSStorageGeneration.TOKEN,
-                attemptUuid = attemptUuid,
-                userDid = normalizedDid,
-                databaseKind = kind,
-                databasePathHash = expectedPathHash,
-                state = "creating",
-                createdAtMs = System.currentTimeMillis(),
-            )
-
-            markerFile.parentFile?.mkdirs()
-            val tempMarkerFile = File(markerFile.parentFile, "tmp_${attemptUuid}_${System.currentTimeMillis()}.json")
-            tempMarkerFile.writeText(creatingRecord.toJson(), StandardCharsets.UTF_8)
-            if (!tempMarkerFile.renameTo(markerFile)) {
-                // If rename failed, check if marker already exists
-                tempMarkerFile.delete()
-                throw MLSStorageInitializationException.UnreadableState(
-                    "Failed to atomically publish creating marker for $kind",
+            if (marker != null && marker.state == "creating") {
+                // Incomplete attempt from prior crash / restart -> fail closed
+                throw MLSStorageInitializationException.IncompleteAttempt(
+                    "Restarted during creating attempt ${marker.attemptUuid} for $kind (${normalizedDid.take(16)})",
                 )
             }
 
-            // Create and validate database under creating marker
-            val result = try {
-                createOrOpen(attemptUuid, true)
-            } catch (e: Throwable) {
-                Timber.e(e, "Failed to create and validate $kind under attempt $attemptUuid")
-                throw e
+            if (!dbExists && !keyExists && marker == null) {
+                // All absent -> atomic first-winner creation!
+                val attemptUuid = UUID.randomUUID().toString()
+                val creatingRecord = MLSInitializationRecord(
+                    generationToken = MLSStorageGeneration.TOKEN,
+                    attemptUuid = attemptUuid,
+                    userDid = normalizedDid,
+                    databaseKind = kind,
+                    databasePathHash = expectedPathHash,
+                    state = "creating",
+                    createdAtMs = System.currentTimeMillis(),
+                )
+
+                markerFile.parentFile?.mkdirs()
+                val tempMarkerFile = File(markerFile.parentFile, "tmp_${attemptUuid}_${System.currentTimeMillis()}.json")
+                tempMarkerFile.writeText(creatingRecord.toJson(), StandardCharsets.UTF_8)
+                if (!tempMarkerFile.renameTo(markerFile)) {
+                    // If rename failed, check if marker already exists
+                    tempMarkerFile.delete()
+                    throw MLSStorageInitializationException.UnreadableState(
+                        "Failed to atomically publish creating marker for $kind",
+                    )
+                }
+
+                // Create and validate database under creating marker
+                val result = try {
+                    createOrOpen(attemptUuid, true)
+                } catch (e: Throwable) {
+                    Timber.e(e, "Failed to create and validate $kind under attempt $attemptUuid")
+                    throw e
+                }
+
+                // Publish complete marker
+                val completeRecord = creatingRecord.copy(
+                    state = "complete",
+                    completedAtMs = System.currentTimeMillis(),
+                )
+                val tempCompleteFile = File(markerFile.parentFile, "tmp_${attemptUuid}_complete.json")
+                tempCompleteFile.writeText(completeRecord.toJson(), StandardCharsets.UTF_8)
+                if (!tempCompleteFile.renameTo(markerFile)) {
+                    tempCompleteFile.delete()
+                    markerFile.writeText(completeRecord.toJson(), StandardCharsets.UTF_8)
+                }
+
+                return@synchronized result
             }
 
-            // Publish complete marker
-            val completeRecord = creatingRecord.copy(
-                state = "complete",
-                completedAtMs = System.currentTimeMillis(),
-            )
-            val tempCompleteFile = File(markerFile.parentFile, "tmp_${attemptUuid}_complete.json")
-            tempCompleteFile.writeText(completeRecord.toJson(), StandardCharsets.UTF_8)
-            if (!tempCompleteFile.renameTo(markerFile)) {
-                tempCompleteFile.delete()
-                markerFile.writeText(completeRecord.toJson(), StandardCharsets.UTF_8)
+            // Mixed states -> fail closed without mutation
+            if (!dbExists && keyExists) {
+                throw MLSStorageInitializationException.MixedState(
+                    "Key material exists but database is missing for $kind (${normalizedDid.take(16)})",
+                )
+            }
+            if (dbExists && !keyExists) {
+                throw MLSStorageInitializationException.MixedState(
+                    "Database exists but key material is missing for $kind (${normalizedDid.take(16)})",
+                )
+            }
+            if ((dbExists || keyExists) && marker == null) {
+                throw MLSStorageInitializationException.MixedState(
+                    "Database or key material exists without initialization marker for $kind (${normalizedDid.take(16)})",
+                )
+            }
+            if (marker != null && marker.state == "complete" && (!dbExists || !keyExists)) {
+                throw MLSStorageInitializationException.MixedState(
+                    "Complete marker present but database or key material is missing for $kind (${normalizedDid.take(16)})",
+                )
             }
 
-            return result
-        }
-
-        // Mixed states -> fail closed without mutation
-        if (!dbExists && keyExists) {
             throw MLSStorageInitializationException.MixedState(
-                "Key material exists but database is missing for $kind (${normalizedDid.take(16)})",
+                "Unrecognized storage state for $kind (${normalizedDid.take(16)})",
             )
         }
-        if (dbExists && !keyExists) {
-            throw MLSStorageInitializationException.MixedState(
-                "Database exists but key material is missing for $kind (${normalizedDid.take(16)})",
-            )
-        }
-        if ((dbExists || keyExists) && marker == null) {
-            throw MLSStorageInitializationException.MixedState(
-                "Database or key material exists without initialization marker for $kind (${normalizedDid.take(16)})",
-            )
-        }
-        if (marker != null && marker.state == "complete" && (!dbExists || !keyExists)) {
-            throw MLSStorageInitializationException.MixedState(
-                "Complete marker present but database or key material is missing for $kind (${normalizedDid.take(16)})",
-            )
-        }
-
-        throw MLSStorageInitializationException.MixedState(
-            "Unrecognized storage state for $kind (${normalizedDid.take(16)})",
-        )
     }
 
     fun coordinateReset(
@@ -331,54 +343,92 @@ internal object MLSStorageCoordinator {
         keyStoreManager: KeyStoreManager,
         credentialStore: MLSCredentialStore? = null,
         customCleanup: (() -> Unit)? = null,
-    ) = synchronized(lock) {
+    ) {
         val normalizedDid = MLSStorageGeneration.normalizeDid(userDid)
+        val rustLock = resourceLock(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
+        val roomLock = resourceLock(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
 
-        // 1. Delete Rust DB and sidecars
-        val rustDbFile = MLSStorageGeneration.rustDatabaseFile(context, normalizedDid)
-        val sidecarExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
-        for (ext in sidecarExtensions) {
-            val f = File(rustDbFile.path + ext)
-            if (f.exists()) {
-                f.delete()
+        synchronized(rustLock) {
+            synchronized(roomLock) {
+                val failedDeletions = mutableListOf<String>()
+
+                // 1. Delete Rust DB and sidecars
+                val rustDbFile = MLSStorageGeneration.rustDatabaseFile(context, normalizedDid)
+                val sidecarExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
+                for (ext in sidecarExtensions) {
+                    val f = File(rustDbFile.path + ext)
+                    if (f.exists() && !f.delete()) {
+                        failedDeletions.add(f.absolutePath)
+                    }
+                }
+
+                // 2. Delete Room DB and sidecars
+                val roomDbName = MLSStorageGeneration.roomDatabaseName(normalizedDid)
+                val roomDbFile = context.getDatabasePath(roomDbName)
+                for (ext in sidecarExtensions) {
+                    val f = File(roomDbFile.path + ext)
+                    if (f.exists() && !f.delete()) {
+                        failedDeletions.add(f.absolutePath)
+                    }
+                }
+                if (roomDbFile.exists() && !context.deleteDatabase(roomDbName)) {
+                    failedDeletions.add(roomDbFile.absolutePath)
+                }
+
+                // 3. Delete clean Keys (both Rust and Room DB keys + content root key)
+                try {
+                    keyStoreManager.deleteDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
+                    keyStoreManager.deleteDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+                    keyStoreManager.deleteContentRootKey(normalizedDid)
+                } catch (e: Throwable) {
+                    failedDeletions.add("keys:${e.message}")
+                }
+
+                // 4. Delete Keychain prefs for userDid
+                try {
+                    val keychainPrefsName = MLSStorageGeneration.keychainPrefsName(normalizedDid)
+                    context.deleteSharedPreferences(keychainPrefsName)
+                } catch (e: Throwable) {
+                    failedDeletions.add("keychainPrefs:${e.message}")
+                }
+
+                // 5. Delete Credential Store entries for userDid
+                try {
+                    credentialStore?.clearAll(normalizedDid)
+                } catch (e: Throwable) {
+                    failedDeletions.add("credentialStore:${e.message}")
+                }
+
+                // 6. Run custom cleanup callback if provided
+                try {
+                    customCleanup?.invoke()
+                } catch (e: Throwable) {
+                    failedDeletions.add("customCleanup:${e.message}")
+                }
+
+                // Propagate failure if anything failed to delete BEFORE deleting markers
+                if (failedDeletions.isNotEmpty()) {
+                    throw MLSStorageInitializationException.UnreadableState(
+                        "Failed to cleanly delete resources during coordinated reset: ${failedDeletions.joinToString(", ")}"
+                    )
+                }
+
+                // 7. Remove marker files LAST
+                val rustMarker = MLSStorageGeneration.markerFile(context, MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
+                if (rustMarker.exists() && !rustMarker.delete()) {
+                    throw MLSStorageInitializationException.UnreadableState(
+                        "Failed to delete Rust marker file: ${rustMarker.absolutePath}"
+                    )
+                }
+                val roomMarker = MLSStorageGeneration.markerFile(context, MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
+                if (roomMarker.exists() && !roomMarker.delete()) {
+                    throw MLSStorageInitializationException.UnreadableState(
+                        "Failed to delete Room marker file: ${roomMarker.absolutePath}"
+                    )
+                }
+
+                Timber.i("Coordinated clean reset finished for ${normalizedDid.take(16)}...")
             }
         }
-
-        // 2. Delete Room DB and sidecars
-        val roomDbName = MLSStorageGeneration.roomDatabaseName(normalizedDid)
-        context.deleteDatabase(roomDbName)
-        val roomDbFile = context.getDatabasePath(roomDbName)
-        for (ext in sidecarExtensions) {
-            val f = File(roomDbFile.path + ext)
-            if (f.exists()) {
-                f.delete()
-            }
-        }
-
-        // 3. Delete clean Keys
-        keyStoreManager.deleteDatabaseKey(normalizedDid)
-        keyStoreManager.deleteContentRootKey(normalizedDid)
-
-        // 4. Delete Keychain prefs for userDid
-        val keychainPrefsName = MLSStorageGeneration.keychainPrefsName(normalizedDid)
-        context.deleteSharedPreferences(keychainPrefsName)
-
-        // 5. Delete Credential Store entries for userDid
-        credentialStore?.clearAll(normalizedDid)
-
-        // 6. Run custom cleanup callback if provided
-        customCleanup?.invoke()
-
-        // 7. Remove marker files LAST
-        val rustMarker = MLSStorageGeneration.markerFile(context, MLSStorageGeneration.KIND_RUST_STATE, normalizedDid)
-        if (rustMarker.exists()) {
-            rustMarker.delete()
-        }
-        val roomMarker = MLSStorageGeneration.markerFile(context, MLSStorageGeneration.KIND_ROOM_DB, normalizedDid)
-        if (roomMarker.exists()) {
-            roomMarker.delete()
-        }
-
-        Timber.i("Coordinated clean reset finished for ${normalizedDid.take(16)}...")
     }
 }

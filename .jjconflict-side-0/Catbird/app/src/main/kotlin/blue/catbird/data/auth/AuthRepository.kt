@@ -4,9 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
+import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.mls.MLSCredentialStore
+import blue.catbird.mls.MLSClientEntryPoint
 import blue.catbird.mls.MLSSessionLifecycleEntryPoint
-import blue.catbird.petrel.auth.OAuthConfig
+import blue.catbird.mls.MLSStorageCoordinator
 import blue.catbird.petrel.auth.oauth.SessionState
 import blue.catbird.petrel.auth.token.TokenRefreshResult
 import blue.catbird.petrel.client.AuthMode
@@ -103,6 +105,25 @@ class AuthRepository(
             .onFailure { Log.w(TAG, "MLS credential cleanup failed: ${it.message}") }
         runCatching { databaseProvider.deleteDatabase(userDid) }
             .onFailure { Log.w(TAG, "MLS database cleanup failed: ${it.message}") }
+    }
+
+    private fun resetMLSAccount(userDid: String) {
+        runCatching {
+            val mlsClient = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                MLSClientEntryPoint::class.java,
+            ).mlsClient()
+            mlsClient.resetAccount(userDid)
+        }.onFailure { e ->
+            Log.w(TAG, "MLSClient resetAccount failed: ${e.message}, falling back to coordinateReset directly")
+            val keyStoreManager = KeyStoreManager(context.applicationContext)
+            MLSStorageCoordinator.coordinateReset(
+                context = context.applicationContext,
+                userDid = userDid,
+                keyStoreManager = keyStoreManager,
+                credentialStore = mlsCredentialStore,
+            )
+        }
     }
 
     /**
@@ -210,7 +231,7 @@ class AuthRepository(
             cancelMLSWork()
             _authState.value = AuthState.Unauthenticated
         }
-        clearMLSData(did)
+        resetMLSAccount(did)
         accountManager.removeAccount(did)
         resetGatewayClient()
     }
@@ -219,7 +240,7 @@ class AuthRepository(
      */
     suspend fun purgeLocalAccountData(did: String) = withContext(Dispatchers.IO) {
         Log.i(TAG, "Purging local data for account: $did")
-        clearMLSData(did)
+        resetMLSAccount(did)
         accountManager.removeAccount(did)
         if ((_authState.value as? AuthState.Authenticated)?.did == did) {
             _authState.value = AuthState.Unauthenticated
