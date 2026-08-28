@@ -1,0 +1,534 @@
+--------- beginning of main
+03-25 19:44:11.656 D/ConversationListViewModel$loadConversations:208(31580): Updated UI state with 4 conversation UI models
+03-25 19:44:11.656 D/ConversationListViewModel$loadConversations:137(31580): Received 4 conversations from repository
+03-25 19:44:11.708 D/ConversationListViewModel$loadConversations:208(31580): Updated UI state with 4 conversation UI models
+03-25 19:44:11.775 W/libprocessgroup(32006): A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+03-25 19:44:11.775 W/libprocessgroup(32006): SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+03-25 19:44:11.775 W/libprocessgroup(32006): SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+03-25 19:44:11.775 E/libprocessgroup(32006): set_timerslack_ns write failed: Operation not permitted
+03-25 19:44:11.818 D/BoundBrokerSvc(27652): onUnbind: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+03-25 19:44:11.841 D/AndroidRuntime(32005): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+03-25 19:44:11.848 I/AndroidRuntime(32005): Using default boot image
+03-25 19:44:11.850 I/AndroidRuntime(32005): Leaving lock profiling enabled
+03-25 19:44:11.852 I/app_process(32005): Using CollectorTypeCMC GC.
+03-25 19:44:11.920 D/MLSAPIClient(31580): Fetched 19 messages, lastSeq: 26
+03-25 19:44:11.921 D/nativeloader(32005): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+03-25 19:44:11.923 D/MLS:MLSFFI(31580): [MLS-FFI] get_epoch: Starting
+03-25 19:44:11.924 D/MLS:MLSFFI(31580): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 19:44:11.924 I/MLSSyncEngine(31580): 📨 [Sync] Found 19 new messages for 7c3453057bfe309e477e922c945a76f2 since seq 26
+03-25 19:44:11.925 D/MLS:MLSFFI(31580): [MLS-FFI] Current epoch: 20
+03-25 19:44:11.929 D/nativeloader(32005): Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 19:44:11.930 D/app_process(32005): u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/9/icu") succeeded. 
+03-25 19:44:11.930 D/app_process(32005): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt76l.dat
+03-25 19:44:11.931 D/nativeloader(32005): Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 19:44:11.931 D/MLS:MLSFFI(31580): [MLS-FFI] get_epoch: Starting
+03-25 19:44:11.932 D/nativeloader(32005): Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 19:44:11.932 I/app_process(32005): Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+03-25 19:44:11.933 D/MLS:MLSFFI(31580): [MLS-FFI] get_epoch: Starting
+03-25 19:44:11.939 D/MLS:MLSFFI(31580): [MLS-FFI] get_epoch: Starting
+03-25 19:44:11.940 D/MLS:MLSFFI(31580): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 19:44:11.940 D/MLS:MLSFFI(31580): [MLS-FFI] Current epoch: 20
+03-25 19:44:11.940 D/MLS:MLSFFI(31580): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 19:44:11.940 D/MLS:MLSFFI(31580): [MLS-FFI] Current epoch: 20
+03-25 19:44:11.941 D/MLS:MLSFFI(31580): [MLS-FFI] Current epoch: 20
+03-25 19:44:11.941 I/MLSSyncEngine(31580): ⏭️ [Sync] Skipping b8d41e6d1184050ea5501b766f1c2cfe because it is marked needsRejoin
+03-25 19:44:11.941 D/MLS:MLSFFI(31580): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 19:44:11.950 D/nativeloader(32005): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+03-25 19:44:11.950 D/AndroidRuntime(32005): Calling main entry com.android.commands.am.Am
+03-25 19:44:11.951 I/AconfigPackage(32005): android.media.swcodec.flags is mapped to com.android.media.swcodec
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.permission.flags is mapped to com.android.permission
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.permissioncontroller.flags is mapped to com.android.permission
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.icu is mapped to com.android.i18n
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.appsearch.flags is mapped to com.android.appsearch
+03-25 19:44:11.951 I/AconfigPackage(32005): android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+03-25 19:44:11.951 I/AconfigPackage(32005): android.provider.flags is mapped to com.android.configinfrastructure
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.art.flags is mapped to com.android.art
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.art.rw.flags is mapped to com.android.art
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.libcore is mapped to com.android.art
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.telephony.flags is mapped to com.android.telephonycore
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.media.extractor.flags is mapped to com.android.media
+03-25 19:44:11.951 I/AconfigPackage(32005): com.android.media.mainline.flags is mapped to com.android.media
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.wifi.flags is mapped to com.android.wifi
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.healthfitness.flags is mapped to com.android.healthfitness
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.ipsec.flags is mapped to com.android.ipsec
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.nfc.module.flags is mapped to com.android.nfcservices
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.adbd.flags is mapped to com.android.adbd
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.bluetooth.flags is mapped to com.android.bt
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.devicelock.flags is mapped to com.android.devicelock
+03-25 19:44:11.952 I/AconfigPackage(32005): android.os.profiling is mapped to com.android.profiling
+03-25 19:44:11.952 I/AconfigPackage(32005): android.os.profiling.anomaly.flags is mapped to com.android.profiling
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.os.statsd.flags is mapped to com.android.os.statsd
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.rkpd.flags is mapped to com.android.rkpd
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.adservices.flags is mapped to com.android.adservices
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.sdksandbox.flags is mapped to com.android.adservices
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.uwb.flags is mapped to com.android.uwb
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.ranging.flags is mapped to com.android.uwb
+03-25 19:44:11.952 I/AconfigPackage(32005): android.graphics.pdf.flags is mapped to com.android.mediaprovider
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.providers.media.flags is mapped to com.android.mediaprovider
+03-25 19:44:11.952 I/AconfigPackage(32005): android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.tethering.mainline.beta is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): android.net.http is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.tethering.readonly.flags is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): android.net.vcn is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.net.flags is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.tethering.beta.test is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.nearby.flags is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.net.ct.flags is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.net.thread.flags is mapped to com.android.tethering
+03-25 19:44:11.952 I/AconfigPackage(32005): com.android.system.virtualmachine.flags is mapped to com.android.virt
+03-25 19:44:11.952 E/FeatureFlagsImplExport(32005): android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+03-25 19:44:11.953 D/UiAutomationConnection(32005): Created on user UserHandle{0}
+--------- beginning of system
+03-25 19:44:11.954 I/ActivityManager(  662): Force stopping blue.catbird.debug appid=10238 user=0: start instr
+03-25 19:44:11.954 I/ActivityManager(  662): Killing 31580:blue.catbird.debug/u0a238 (adj 0): stop blue.catbird.debug due to start instr
+03-25 19:44:11.954 D/CompatChangeReporter(  662): Compat change id reported: 151861875; UID 10238; state: ENABLED
+03-25 19:44:11.956 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:44:11.956 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:44:11.956 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10238} in 0ms
+03-25 19:44:11.956 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:44:11.956 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:44:11.956 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={20238} in 0ms
+03-25 19:44:11.956 W/ActivityTaskManager(  662): Force removing ActivityRecord{75715060 u0 blue.catbird.debug/blue.catbird.MainActivity t85 f}}: app died, no saved state
+03-25 19:44:11.957 V/WindowManagerShell(  907): Transition requested (#164): android.os.BinderProxy@ccd9182 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=85 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=0 lastActiveTime=33095016 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@268c093} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 164 }
+03-25 19:44:11.959 V/ShellDesktopMode(  907): DesktopTasksController: handleRequest request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=85 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=0 lastActiveTime=33095016 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@268c093} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 164 }
+03-25 19:44:11.959 V/ShellDesktopMode(  907): DesktopTasksController: skipping handleRequest reason=triggerTask's display doesn't support desktop mode
+03-25 19:44:11.961 W/libbinder.IPCThreadState(  534): Sending oneway calls to frozen process.
+03-25 19:44:11.964 I/libbinder.BpBinder(  534): onLastStrongRef automatically unlinking death recipients for descriptor: '(not cached)'
+03-25 19:44:11.965 D/ActivityManager(  662): quick sync unfreeze 22270 for 1
+03-25 19:44:11.974 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.974 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.977 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.977 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 19:44:11.980 D/ActivityManager(  662): sync unfroze 22270 com.android.chrome for 12
+03-25 19:44:11.980 D/ActivityManager(  662): sync unfroze 28811 com.android.chrome:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:10 for 12
+03-25 19:44:11.980 D/ActivityManager(  662): sync unfroze 31705 com.android.vending for 12
+03-25 19:44:11.981 W/ProcessStats(  662): Tracking association SourceState{9e4c2ac com.android.vending/10153 BTop #19363} whose proc state 2 is better than process ProcessState{9d2d5a com.google.android.gms/10155 pkg=com.google.android.gms} proc state 14 (3 skipped)
+03-25 19:44:11.981 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.982 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.982 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.982 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.983 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.983 V/GrammaticalInflectionUtils(  662): AttributionSource: android.content.AttributionSource@da931ad8 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+03-25 19:44:11.988 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:11.989 D/ActivityThread(28811): Package [blue.catbird.debug.test] reported as REPLACED, but missing application info. Assuming REMOVED.
+03-25 19:44:11.996 D/Zygote  (  466): Forked child process 32018
+03-25 19:44:11.996 D/ActivityThread(28811): Package [blue.catbird.debug.test] reported as REPLACED, but missing application info. Assuming REMOVED.
+03-25 19:44:12.001 I/Zygote  (32018): Process 32018 created for blue.catbird.debug
+03-25 19:44:12.003 I/adbd    (  536): Remote process closed the socket (on MSG_PEEK)
+03-25 19:44:12.004 I/ImeTracker(  662): blue.catbird.debug:1adb1901: onRequestHide at ORIGIN_SERVER reason HIDE_REMOVE_CLIENT fromUser false
+03-25 19:44:12.004 I/ImeTracker(  662): blue.catbird.debug:1adb1901: onCancelled at PHASE_SERVER_SHOULD_HIDE
+03-25 19:44:12.006 I/WindowManager(  662): WIN DEATH: Window{e259236 u0 blue.catbird.debug/blue.catbird.MainActivity}
+03-25 19:44:12.007 I/Zygote  (  466): Process 31580 exited due to signal 9 (Killed)
+03-25 19:44:12.010 I/e.catbird.debug(32018): Late-enabling -Xcheck:jni
+03-25 19:44:12.017 D/ActivityThread(22270): Package [blue.catbird.debug.test] reported as REPLACED, but missing application info. Assuming REMOVED.
+03-25 19:44:12.025 D/ActivityThread(22270): Package [blue.catbird.debug.test] reported as REPLACED, but missing application info. Assuming REMOVED.
+03-25 19:44:12.036 I/e.catbird.debug(32018): Using CollectorTypeCMC GC.
+03-25 19:44:12.038 I/ActivityManager(  662): Start proc 32018:blue.catbird.debug/u0a238 for added application blue.catbird.debug
+03-25 19:44:12.038 I/adbd    (  536): jdwp connection from 32018
+03-25 19:44:12.038 W/ActivityManager(  662): Slow operation: 54ms so far, now at startProcess: starting to update pids map
+03-25 19:44:12.039 W/ActivityManager(  662): Slow operation: 55ms so far, now at startProcess: done updating pids map
+03-25 19:44:12.039 V/WindowManager(  662): Unknown focus tokens, dropping reportFocusChanged
+03-25 19:44:12.039 V/ActivityManager(  662): Got obituary of 31580:blue.catbird.debug
+03-25 19:44:12.039 W/ActivityManager(  662): setHasOverlayUi called on unknown pid: 31580
+03-25 19:44:12.048 D/ConnectivityService(  662): requestNetwork for uid/pid:10162/22270 activeRequest: null callbackRequest: 979 [NetworkRequest [ REQUEST id=980, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|LP
+03-25 19:44:12.048 D/CompatChangeReporter(  662): Compat change id reported: 319212206; UID 10162; state: ENABLED
+03-25 19:44:12.049 I/cr_OfflineDetector(22270): Running updateState mConnectivityDetectorInitialized: true, mTimeWhenLastForegrounded: 33197057, getElapsedTime: 33197057, mTimeWhenLastOfflineNotificationReceived: 0, mTimeWhenLastOnline: 30009143, mTimeWhenAirplaneModeToggledOff: 0 mApplicationState: 1, mIsOfflineLastReportedByConnectivityDetector: false, mInAirplaneMode: false mIsEffectivelyOffline: false
+03-25 19:44:12.049 I/cr_OfflineDetector(22270): updateState(): timeSinceLastForeground: 0, timeSinceOfflineNotificationReceived: 33197057, timeSinceLastOnline: 3187914, timeNeededForForeground: 2000, timeNeededForOffline: -33195057 timeSinceAirplaneModeToggledOff: 33197057 timeNeededAfterConnectionChangeFromOnlineToOffline: -3177914 timeNeededAfterConnectionChangeFromAirplaneToOffline: 0
+03-25 19:44:12.056 I/Finsky  (31705): [2] SCH: job service start with id 9983.
+03-25 19:44:12.059 D/nativeloader(32018): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+03-25 19:44:12.060 W/cr_ActivityDispatcher(22270): CustomTabsIntent#shouldAlwaysUseBrowserUI() = false
+03-25 19:44:12.068 W/cr_PartnerCustomize(22270): Partner homepage must be HTTP(S) or NewTabPage. Got invalid URL ""
+03-25 19:44:12.069 D/WindowOnBackDispatcher(22270): setTopOnBackInvokedCallback (unwrapped): hA3@5aa5c96
+03-25 19:44:12.070 D/CoreBackPreview(  662): Window{3f74f64 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@5eba4a9, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+03-25 19:44:12.071 D/BoundBrokerSvc(27652): onUnbind: Intent { act=com.google.android.gms.safetynet.service.START xflg=0x4 pkg=com.google.android.gms }
+03-25 19:44:12.072 I/cr_A11yState(22270): Enabled accessibility services list updated. []
+03-25 19:44:12.072 I/cr_A11yState(22270): Informing listeners of changes.
+03-25 19:44:12.072 I/cr_A11yState(22270): New AccessibilityState: State{isScreenReaderEnabled=false, isTouchExplorationEnabled=false, isPerformGesturesEnabled=false, isAnyAccessibilityServiceEnabled=false, isAccessibilityToolPresent=false, isSpokenFeedbackServicePresent=false, isTextShowPasswordEnabled=true, isOnlyPasswordManagersEnabled=false}
+03-25 19:44:12.073 I/libprocessgroup(  662): Removed cgroup /sys/fs/cgroup/apps/uid_10238/pid_31580
+03-25 19:44:12.075 D/ConnectivityService(  662): NetReassign [980 : null → 103] [c 0] [a 24] [i 0]
+03-25 19:44:12.086 D/ConnectivityService(  662): NetReassign [no changes] [c 0] [a 1] [i 0]
+03-25 19:44:12.089 I/cr_InactivityTracker(22270): Last background time read from the SharedPreference is:1774482148280.
+03-25 19:44:12.089 I/cr_ChromeActivity(22270): onResumeWithNative: exiting picture in picture if needed
+03-25 19:44:12.089 I/cr_VideoPersist(22270): Dismiss activity with reason 0
+03-25 19:44:12.090 I/cr_InactivityTracker(22270): Last visible time read from the SharedPreference is:1774482147895.
+03-25 19:44:12.095 D/WifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=980, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:44:12.095 D/UntrustedWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=980, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:44:12.095 D/OemPaidWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=980, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:44:12.095 D/MultiInternetWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=980, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 19:44:12.120 V/GrammaticalInflectionUtils(  662): AttributionSource: android.content.AttributionSource@58e2cba4 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+03-25 19:44:12.120 D/CompatChangeReporter(  662): Compat change id reported: 151861875; UID 10162; state: ENABLED
+03-25 19:44:12.129 D/Zygote  (  466): Forked child process 32030
+03-25 19:44:12.134 I/GFXSTREAM(22270): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+03-25 19:44:12.134 I/GFXSTREAM(22270): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+03-25 19:44:12.137 I/Zygote  (32030): Process 32030 created for com.android.chrome:privileged_process6
+03-25 19:44:12.137 I/cr_CompositorSurfaceMgr(22270): surfaceCreated format: 0
+03-25 19:44:12.137 I/ileged_process6(32030): Using CollectorTypeCMC GC.
+03-25 19:44:12.141 W/HWUI    (22270): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+03-25 19:44:12.141 W/ActivityThread(32018): Package uses different ABI(s) than its instrumentation: package[blue.catbird.debug]: arm64-v8a, null instrumentation[blue.catbird.debug.test]: null, null
+03-25 19:44:12.142 D/nativeloader(32030): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+03-25 19:44:12.143 W/HWUI    (22270): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+03-25 19:44:12.146 W/e.catbird.debug(32018): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]} | PCL[])
+03-25 19:44:12.153 I/ActivityManager(  662): Start proc 32030:com.android.chrome:privileged_process6/u0a162 for service {com.android.chrome/org.chromium.content.app.PrivilegedProcessService6}
+03-25 19:44:12.158 W/e.catbird.debug(32018): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*3527284906])
+03-25 19:44:12.163 W/e.catbird.debug(32018): ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*3527284906:/system/framework/android.test.mock.jar*3673435773])
+03-25 19:44:12.166 W/ileged_process6(32030): Failed to find entry 'classes.dex': Entry not found
+03-25 19:44:12.168 D/nativeloader(32030): Configuring clns-9 for other apk /data/app/~~eCU5qfpiSsAmx90nqxbTHw==/com.google.android.trichromelibrary_699813532-3Y4zNI1oFPw9A1LP4_2EbA==/TrichromeLibrary.apk. target_sdk_version=35, uses_libraries=ALL, library_path=/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/lib/arm64:/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk!/lib/arm64-v8a:/data/app/~~eCU5qfpiSsAmx90nqxbTHw==/com.google.android.trichromelibrary_699813532-3Y4zNI1oFPw9A1LP4_2EbA==/TrichromeLibrary.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/com.android.chrome
+03-25 19:44:12.184 D/nativeloader(32030): Configuring clns-10 for other apk /data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/lib/arm64:/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk!/lib/arm64-v8a:/data/app/~~eCU5qfpiSsAmx90nqxbTHw==/com.google.android.trichromelibrary_699813532-3Y4zNI1oFPw9A1LP4_2EbA==/TrichromeLibrary.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/com.android.chrome
+03-25 19:44:12.184 D/CompatChangeReporter(32030): Compat change id reported: 202956589; UID 10162; state: ENABLED
+03-25 19:44:12.196 I/Finsky  (31705): [180] SCH: Satisfied jobs for 9983 are: 12-1
+03-25 19:44:12.206 V/GraphicsEnvironment(32030): Currently set values for:
+03-25 19:44:12.206 V/GraphicsEnvironment(32030):   angle_gl_driver_selection_pkgs=[]
+03-25 19:44:12.206 V/GraphicsEnvironment(32030):   angle_gl_driver_selection_values=[]
+03-25 19:44:12.206 V/GraphicsEnvironment(32030): com.android.chrome is not listed in per-application setting
+03-25 19:44:12.206 V/GraphicsEnvironment(32030): ANGLE allowlist from config: com.dreamgames.royalmatch com.dts.freefiremax com.dxx.firenow com.gramgames.mergedragons com.ludo.king com.mojang.minecraftpe com.my.defense com.nintendo.zaka com.os.airforce com.playrix.fishdomdd.gplay io.teslatech.callbreak jp.konami.prospia net.peakgames.toonblast
+03-25 19:44:12.206 V/GraphicsEnvironment(32030): No special selections for ANGLE, returning default driver choice
+03-25 19:44:12.206 V/GraphicsEnvironment(32030): Neither updatable production driver nor prerelease driver is supported.
+03-25 19:44:12.212 I/LoadedApk(32030): No resource references to update in package com.google.android.trichromelibrary
+03-25 19:44:12.217 I/cr_SplitCompatApp(32030): version=134.0.6998.135 (699813532) minSdkVersion=29 isBundle=false processName=com.android.chrome:privileged_process6 isIsolatedProcess=false
+03-25 19:44:12.220 I/Finsky  (31705): [188] SCH: Job 12-1 starting
+03-25 19:44:12.229 W/AiAiVC  ( 1464): Unexpected capture event type: 11
+03-25 19:44:12.230 I/Finsky  (31705): [2] WM::SCH: Logging work start for 12-1
+03-25 19:44:12.232 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:44:12.233 I/cr_ChildProcessService(32030): Creating new ChildProcessService pid=32030
+03-25 19:44:12.234 I/Finsky  (31705): [2] [ContentSync] job started
+03-25 19:44:12.240 D/nativeloader(32030): Load /data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk!/lib/arm64-v8a/libchromium_android_linker.so using class loader ns clns-10 (caller=/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk): ok
+03-25 19:44:12.240 I/cr_LibraryLoader(32030): Loading monochrome_64 from within /data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk
+03-25 19:44:12.241 I/cr_Linker(32030): loadLibraryImplLocked: monochrome_64, relroMode=2
+03-25 19:44:12.253 D/nativeloader(32030): Load /data/app/~~eCU5qfpiSsAmx90nqxbTHw==/com.google.android.trichromelibrary_699813532-3Y4zNI1oFPw9A1LP4_2EbA==/TrichromeLibrary.apk!/lib/arm64-v8a/libmonochrome_64.so using class loader ns clns-10 (caller=/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk): ok
+03-25 19:44:12.256 I/cr_LibraryLoader(32030): Successfully loaded native library
+03-25 19:44:12.257 I/cr_CachingUmaRecorder(32030): Flushed 4 samples from 4 histograms, 0 samples were dropped.
+03-25 19:44:12.273 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 19:44:12.299 W/libc    (32030): Access denied finding property "vendor.mesa.log"
+03-25 19:44:12.299 W/libc    (32030): Access denied finding property "vendor.mesa.log.file"
+03-25 19:44:12.299 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.299 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.303 D/vulkan  (32030): searching for layers in '/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/lib/arm64'
+03-25 19:44:12.303 D/vulkan  (32030): searching for layers in '/data/app/~~WRWZ7uRmCUq_l60JqjlrZw==/com.android.chrome-LqWQaDknJi9tl16whTDvPw==/Chrome.apk!/lib/arm64-v8a'
+03-25 19:44:12.304 D/vulkan  (32030): searching for layers in '/data/app/~~eCU5qfpiSsAmx90nqxbTHw==/com.google.android.trichromelibrary_699813532-3Y4zNI1oFPw9A1LP4_2EbA==/TrichromeLibrary.apk!/lib/arm64-v8a'
+03-25 19:44:12.304 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.304 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.304 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.304 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.304 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.304 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.304 W/libc    (32030): Access denied finding property "vendor.mesa.vk.trace.per.submit"
+03-25 19:44:12.304 W/libc    (32030): Access denied finding property "vendor.mesa.gallium.print.optio"
+03-25 19:44:12.304 W/libc    (32030): Access denied finding property "vendor.mesa.vk.trace.frame"
+03-25 19:44:12.306 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.306 W/libc    (32030): Access denied finding property "vendor.mesa.vk.wsi.headless.swa"
+03-25 19:44:12.306 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.306 E/MESA    (32030): Failed to open rendernode: No such file or directory
+03-25 19:44:12.307 I/GFXSTREAM(32030): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+03-25 19:44:12.307 I/GFXSTREAM(32030): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+03-25 19:44:12.323 W/chromium(32030): [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+03-25 19:44:12.326 W/chromium(22270): [WARNING:gpu_process_host.cc(975)] Reinitialized the GPU process after a crash. The reported initialization time was 64 ms
+03-25 19:44:12.328 I/system_server(  662): Background young concurrent mark compact GC freed 20MB AllocSpace bytes, 16(704KB) LOS objects, 39% free, 35MB/59MB, paused 594us,846us total 274.196ms
+03-25 19:44:12.346 W/System  (  662): A resource failed to call close. 
+03-25 19:44:12.347 W/libbinder.BackendUnifiedServiceManager(32056): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: package
+03-25 19:44:12.348 E/ashmem  (28811): readlink(/proc/self/fd/99) failed: Operation not permitted
+03-25 19:44:12.350 E/ashmem  (28811): readlink(/proc/self/fd/102) failed: Operation not permitted
+03-25 19:44:12.350 E/ashmem  (28811): readlink(/proc/self/fd/124) failed: Operation not permitted
+03-25 19:44:12.351 E/ashmem  (28811): readlink(/proc/self/fd/126) failed: Operation not permitted
+03-25 19:44:12.351 E/ashmem  (28811): readlink(/proc/self/fd/103) failed: Operation not permitted
+03-25 19:44:12.357 E/ashmem  (28811): readlink(/proc/self/fd/107) failed: Operation not permitted
+03-25 19:44:12.357 E/ashmem  (28811): readlink(/proc/self/fd/126) failed: Operation not permitted
+03-25 19:44:12.405 I/DisplayManager(32030): Choreographer implicitly registered for the refresh rate.
+03-25 19:44:12.417 E/ashmem  (28811): readlink(/proc/self/fd/101) failed: Operation not permitted
+03-25 19:44:12.418 E/ashmem  (28811): readlink(/proc/self/fd/127) failed: Operation not permitted
+03-25 19:44:12.439 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/base.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 19:44:12.444 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_CronetDynamite_installtime.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 19:44:12.445 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteLoader_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:44:12.448 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesA_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:44:12.459 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesC_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:44:12.460 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_GoogleCertificates_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:44:12.465 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MapsDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:44:12.466 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MeasurementDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:44:12.467 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_all_locale_splits.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:44:12.471 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000d/dl-PlayCloudSearch.optional_253434100000.apk has no usable artifacts
+03-25 19:44:12.471 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000013/dl-VisionOcr.optional_260834100000.apk has no usable artifacts
+03-25 19:44:12.472 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000c/dl-Appsearch.optional_253434100400.apk has no usable artifacts
+03-25 19:44:12.472 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk has no usable artifacts
+03-25 19:44:12.472 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.apk has no usable artifacts
+03-25 19:44:12.473 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000011/dl-MlkitOcrCommon.optional_260834100400.apk has no usable artifacts
+03-25 19:44:12.474 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.apk has no usable artifacts
+03-25 19:44:12.474 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000009/dl-TfliteDynamiteDynamite.integ_252130102100400.apk has no usable artifacts
+03-25 19:44:12.475 I/artd    ( 2536): GetBestInfo: /data/user/0/com.google.android.gms/app_dg_cache/5F3BE511026BE02395273329794ABD31B995290B/the.apk has no usable artifacts
+03-25 19:44:12.476 I/artd    ( 2536): GetBestInfo: vdex next to the dex file (/data/user/0/com.google.android.gms/app_dg_cache/B6402974DF4684369D814F4D7E0A178D1E5CD2F5/oat/arm64/the.vdex) is kOatUpToDate with filter 'verify' executable 'false'
+03-25 19:44:12.481 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000e/dl-MlkitBarcodeUi.optional_253434100400.apk has no usable artifacts
+03-25 19:44:12.481 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000015/dl-Appsearch.optional_260834100400.apk has no usable artifacts
+03-25 19:44:12.482 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000012/dl-MlkitBarcodeUi.optional_260834100400.apk has no usable artifacts
+03-25 19:44:12.482 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000007/MeasurementDynamite.apk has no usable artifacts
+03-25 19:44:12.483 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000014/dl-PlayCloudSearch.optional_260834100000.apk has no usable artifacts
+03-25 19:44:12.489 V/WindowManagerShell(  907): onTransitionReady(transaction=2843268371372)
+03-25 19:44:12.490 V/WindowManager(  662): Sent Transition (#164) createdAt=03-25 19:44:11.956 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=85 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=0 lastActiveTime=33095016 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{2ba0bc8 Task{59a6d1d #85 type=standard A=10238:blue.catbird.debug}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 164 }
+03-25 19:44:12.490 V/WindowManager(  662):     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+03-25 19:44:12.490 V/WindowManager(  662):     info={id=164 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 19:44:12.490 V/WindowManager(  662):         {WCT{RemoteToken{c92d137 Task{20c21e3 #62 type=standard A=10162:com.android.chrome}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0xce5a56a sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 19:44:12.490 V/WindowManager(  662):         {WCT{RemoteToken{2ba0bc8 Task{59a6d1d #85 type=standard A=10238:blue.catbird.debug}}} m=CLOSE f=NONE leash=Surface(name=Task=85#2609)/@0x34deddc sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 19:44:12.490 V/WindowManager(  662):     ]}
+03-25 19:44:12.492 V/WindowManagerShell(  907): onTransitionReady (#164) android.os.BinderProxy@ccd9182: {id=164 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 19:44:12.492 V/WindowManagerShell(  907):         {m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0x5f8f8d0 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 19:44:12.492 V/WindowManagerShell(  907):         {m=CLOSE f=NONE leash=Surface(name=Task=85#2609)/@0x4743ce sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 19:44:12.492 V/WindowManagerShell(  907):     ]}
+03-25 19:44:12.499 V/WindowManagerShell(  907): Playing animation for (#164) android.os.BinderProxy@ccd9182@0
+03-25 19:44:12.500 V/ShellRecents(  907): RecentsTransitionHandler.startAnimation: no controller found
+03-25 19:44:12.500 V/ShellDesktopMode(  907): DesktopMixedTransitionHandler: No pending desktop transition
+03-25 19:44:12.500 V/WindowManagerShell(  907): Transition doesn't have explicit remote, search filters for match for {id=164 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0x5f8f8d0 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=CLOSE f=NONE leash=Surface(name=Task=85#2609)/@0x4743ce sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 19:44:12.500 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=undefined independent=true modes=[CLOSE,TO_BACK] flags=IN_TASK_WITH_EMBEDDED_ACTIVITY mustBeTask=false order=ANY topActivity=null launchCookie=null taskFragmentToken=android.os.BinderProxy@6fac699 windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@49f5d5e, appThread = android.app.IApplicationThread$Stub$Proxy@b01953f, debugName = overlayBackTransition }}
+03-25 19:44:12.500 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=dream independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=home independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@8dfee0c, appThread = android.app.IApplicationThread$Stub$Proxy@b283355, debugName = LauncherToDream }}
+03-25 19:44:12.500 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity} launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{NOT atype=undefined independent=true modes=[] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null customAnim=true windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@87ff16a, appThread = android.app.IApplicationThread$Stub$Proxy@c04465b, debugName = QuickstepLaunchHome }}
+03-25 19:44:12.500 V/WindowManagerShell(  907):  Checking filter Pair{{types=[OPEN,TO_FRONT] flags=0x0] notFlags=0x0 checks=[{atype=standard independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null windowingMode=freeform isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@c0e615a, appThread = null, debugName = DesktopWindowLimitUnminimize }}
+03-25 19:44:12.500 V/WindowManagerShell(  907):  Delegate animation for (#164) to null
+03-25 19:44:12.500 V/WindowManagerShell(  907): start default transition animation, info = {id=164 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0x5f8f8d0 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=CLOSE f=NONE leash=Surface(name=Task=85#2609)/@0x4743ce sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 19:44:12.500 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@97ceda animAttr=0xb type=CLOSE isEntrance=false
+03-25 19:44:12.501 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@845af0b animAttr=0xa type=CLOSE isEntrance=true
+03-25 19:44:12.502 V/WindowManagerShell(  907):  animated by com.android.wm.shell.transition.DefaultTransitionHandler@cf29e45
+03-25 19:44:12.521 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onFinishInput():2057 
+03-25 19:44:12.523 I/ImeTracker(  662): system_server:795682c: onRequestHide at ORIGIN_SERVER reason IME_REQUESTED_CHANGED_LISTENER fromUser false
+03-25 19:44:12.523 I/ImeTracker(  662): system_server:795682c: onCancelled at PHASE_SERVER_SHOULD_HIDE
+03-25 19:44:12.524 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 0, locked = false
+03-25 19:44:12.524 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onStartInput():1318 onStartInput(EditorInfo{EditorInfo{packageName=com.android.chrome, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+03-25 19:44:12.533 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 1, locked = false
+03-25 19:44:12.539 W/PackageConfigPersister(  662): App-specific configuration not found for packageName: com.android.chrome and userId: 0
+03-25 19:44:12.600 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.613 W/android.vending(31705): Suspending all threads took: 9.089ms
+03-25 19:44:12.617 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.618 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.618 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.618 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.618 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.618 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.618 W/android.vending(31705): Missing inline cache for java.lang.Object nyu.apply(java.lang.Object)
+03-25 19:44:12.681 I/Finsky  (31705): [189] App states replicator found 6 unowned apps
+03-25 19:44:12.716 I/Finsky  (31705): [128] Completed 0 account content syncs with 0 successful.
+03-25 19:44:12.716 I/Finsky  (31705): [2] [ContentSync] Installation state replication succeeded.
+03-25 19:44:12.716 I/Finsky  (31705): [2] SCH: jobFinished: 12-1. TimeElapsed: 486ms.
+03-25 19:44:12.716 I/Finsky  (31705): [2] WM::SCH: Logging work end for 12-1
+03-25 19:44:12.732 I/Finsky  (31705): [128] SCH: Scheduling phonesky job Id: 1-1337, CT: 1774480980980, Constraints: [{ L: 43154479, D: 86354479, C: CHARGING_NONE, I: IDLE_NONE, N: NET_ANY, B: BATTERY_ANY }]
+03-25 19:44:12.736 I/Finsky  (31705): [126] SCH: Scheduling 1 system job(s)
+03-25 19:44:12.736 I/Finsky  (31705): [126] SCH: Scheduling system job Id: 9986, L: 41882723, D: 85082723, C: false, I: false, N: 1
+03-25 19:44:12.742 I/Finsky  (31705): [188] SCH: job service finished with id 9983.
+03-25 19:44:12.764 D/SatelliteController( 1045): iisInCarrierRoamingNbIotNtn: satellite is disabled
+03-25 19:44:12.764 D/SatelliteController( 1045): getCarrierRoamingNtnConnectType: Falling back to global carrier config connect type: 0
+03-25 19:44:13.019 D/nativeloader(32018): Configuring clns-9 for other apk /system/framework/android.test.runner.jar:/system/framework/android.test.mock.jar:/system/framework/android.test.base.jar:/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/base.apk:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/lib/arm64:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/lib/arm64:/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/base.apk!/lib/arm64-v8a:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/base.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/blue.catbird.debug
+03-25 19:44:13.020 D/CompatChangeReporter(32018): Compat change id reported: 202956589; UID 10238; state: ENABLED
+03-25 19:44:13.028 V/WindowManagerShell(  907): Transition animation finished (aborted=false), notifying core (#164) android.os.BinderProxy@ccd9182@0
+03-25 19:44:13.029 V/GraphicsEnvironment(32018): Currently set values for:
+03-25 19:44:13.029 V/GraphicsEnvironment(32018):   angle_gl_driver_selection_pkgs=[]
+03-25 19:44:13.029 V/GraphicsEnvironment(32018):   angle_gl_driver_selection_values=[]
+03-25 19:44:13.029 V/GraphicsEnvironment(32018): blue.catbird.debug is not listed in per-application setting
+03-25 19:44:13.029 V/GraphicsEnvironment(32018): ANGLE allowlist from config: com.dreamgames.royalmatch com.dts.freefiremax com.dxx.firenow com.gramgames.mergedragons com.ludo.king com.mojang.minecraftpe com.my.defense com.nintendo.zaka com.os.airforce com.playrix.fishdomdd.gplay io.teslatech.callbreak jp.konami.prospia net.peakgames.toonblast
+03-25 19:44:13.029 V/GraphicsEnvironment(32018): No special selections for ANGLE, returning default driver choice
+03-25 19:44:13.029 V/GraphicsEnvironment(32018): Neither updatable production driver nor prerelease driver is supported.
+03-25 19:44:13.029 E/libbinder.IPCThreadState(  662): Binder transaction failure. id: 5301593, cmd: BR_DEAD_REPLY (29189), error: -22 (Invalid argument)
+03-25 19:44:13.029 W/ActivityManager(  662): pid 662 system sent binder code 7 with flags 1 and got error -32
+03-25 19:44:13.029 V/WindowManager(  662): Finish Transition (#164): created at 03-25 19:44:11.956 collect-started=0.011ms request-sent=0.045ms started=19.235ms ready=19.229ms sent=528.954ms commit=31.56ms finished=1072.594ms
+03-25 19:44:13.030 W/WindowManager(  662): Exception thrown during dispatchAppVisibility Window{e259236 u0 blue.catbird.debug/blue.catbird.MainActivity EXITING}
+03-25 19:44:13.030 W/WindowManager(  662): android.os.DeadObjectException
+03-25 19:44:13.030 W/WindowManager(  662): 	at android.os.BinderProxy.transactNative(Native Method)
+03-25 19:44:13.030 W/WindowManager(  662): 	at android.os.BinderProxy.transact(BinderProxy.java:599)
+03-25 19:44:13.030 W/WindowManager(  662): 	at android.view.IWindow$Stub$Proxy.dispatchAppVisibility(IWindow.java:535)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.WindowState.sendAppVisibilityToClients(WindowState.java:3266)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.WindowContainer.sendAppVisibilityToClients(WindowContainer.java:1218)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.WindowToken.setClientVisible(WindowToken.java:394)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.ActivityRecord.commitVisibility(ActivityRecord.java:5626)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.Transition.finishTransition(Transition.java:1500)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.TransitionController.finishTransition(TransitionController.java:1096)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.WindowOrganizerController.finishTransition(WindowOrganizerController.java:518)
+03-25 19:44:13.030 W/WindowManager(  662): 	at android.window.IWindowOrganizerController$Stub.onTransact(IWindowOrganizerController.java:270)
+03-25 19:44:13.030 W/WindowManager(  662): 	at com.android.server.wm.WindowOrganizerController.onTransact(WindowOrganizerController.java:233)
+03-25 19:44:13.030 W/WindowManager(  662): 	at android.os.Binder.execTransactInternal(Binder.java:1473)
+03-25 19:44:13.030 W/WindowManager(  662): 	at android.os.Binder.execTransact(Binder.java:1418)
+03-25 19:44:13.030 W/Process (  662): Unable to open /proc/31580/status
+03-25 19:44:13.033 D/RecentsView( 1049): onTaskRemoved: 85, not handling task stack changes
+03-25 19:44:13.033 D/RecentsView( 1049): onTaskRemoved: 85, not handling task stack changes
+03-25 19:44:13.034 D/ApplicationLoaders(32018): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+03-25 19:44:13.034 V/WindowManagerShell(  907): Track 0 became idle
+03-25 19:44:13.034 V/WindowManagerShell(  907): All active transition animations finished
+03-25 19:44:13.035 D/nativeloader(32018): Configuring clns-10 for other apk /system/framework/android.test.mock.jar. target_sdk_version=35, uses_libraries=ALL, library_path=/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/lib/arm64:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/lib/arm64, permitted_path=/data:/mnt/expand
+03-25 19:44:13.035 D/ApplicationLoaders(32018): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+03-25 19:44:13.035 D/nativeloader(32018): Configuring clns-11 for other apk /system/framework/android.test.runner.jar. target_sdk_version=35, uses_libraries=ALL, library_path=/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/lib/arm64:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/lib/arm64, permitted_path=/data:/mnt/expand
+03-25 19:44:13.036 W/e.catbird.debug(32018): ClassLoaderContext shared library size mismatch. Expected=2, found=3 (PCL[]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]} | PCL[]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]#PCL[/system/framework/android.test.runner.jar*3527284906]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]}};PCL[/system/framework/android.test.runner.jar*3527284906:/system/framework/android.test.mock.jar*3673435773:/system/framework/android.test.base.jar*1947731759:/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/base.apk*589448711:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/base.apk*534073595])
+03-25 19:44:13.036 W/e.catbird.debug(32018): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*3527284906]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]#PCL[/system/framework/android.test.runner.jar*3527284906]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]}};PCL[/system/framework/android.test.runner.jar*3527284906:/system/framework/android.test.mock.jar*3673435773:/system/framework/android.test.base.jar*1947731759:/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/base.apk*589448711:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/base.apk*534073595])
+03-25 19:44:13.037 W/ImageReader_JNI(  662): Unable to acquire a buffer item, very likely client tried to acquire more than maxImages buffers
+03-25 19:44:13.037 W/e.catbird.debug(32018): ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*3527284906:/system/framework/android.test.mock.jar*3673435773]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]#PCL[/system/framework/android.test.runner.jar*3527284906]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]}};PCL[/system/framework/android.test.runner.jar*3527284906:/system/framework/android.test.mock.jar*3673435773:/system/framework/android.test.base.jar*1947731759:/data/app/~~oky0RHGV0MNMSSsOXNKOIQ==/blue.catbird.debug.test-91XzXx6LkDCk1-gFXT_t5A==/base.apk*589448711:/data/app/~~Q_KcNsGWMQIqL4jf5b8bAg==/blue.catbird.debug-I5eJ_s411UgjoafILOAJnA==/base.apk*534073595])
+03-25 19:44:13.045 V/ShellTaskOrganizer(  907): Task vanished taskId=85
+03-25 19:44:13.045 V/ShellTaskOrganizer(  907): Fullscreen Task Vanished: #85
+03-25 19:44:13.045 V/ShellDesktopMode(  907): Task Vanished: #85 closed=true
+03-25 19:44:13.045 D/ShellDesktopMode(  907): AppToWebRepository: Task 85 is vanishing. Removing task data from repository
+03-25 19:44:13.045 V/AppCompat(  907): SingleSurfaceLetterboxController: []
+03-25 19:44:13.045 V/AppCompat(  907): MultiSurfaceLetterboxController: []
+03-25 19:44:13.045 V/AppCompat(  907): LetterboxInputController: []
+03-25 19:44:13.045 V/AppCompat(  907): RoundedCornersLetterboxController: {}
+03-25 19:44:13.045 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 19:44:13.076 E/BpTransactionCompletedListener(  534): Failed to transact (-32)
+03-25 19:44:13.472 I/AndroidJUnitRunner(32018): newApplication blue.catbird.CatbirdApplication
+03-25 19:44:13.475 W/FirebaseApp(32018): Default FirebaseApp failed to initialize because no default options were found. This usually means that com.google.gms:google-services was not applied to your gradle project.
+03-25 19:44:13.475 I/FirebaseInitProvider(32018): FirebaseApp initialization unsuccessful
+03-25 19:44:13.475 I/AndroidJUnitRunner(32018): onCreate Bundle[mParcelledData.dataSize=232]
+03-25 19:44:13.476 D/AndroidJUnitRunner(32018): Use the raw file system for managing file I/O.
+03-25 19:44:13.494 V/TestEventClient(32018): No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
+03-25 19:44:13.496 D/AndroidJUnitRunner(32018): onStart is called.
+03-25 19:44:13.499 W/System.err(32018): SLF4J(W): No SLF4J providers were found.
+03-25 19:44:13.499 W/System.err(32018): SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+03-25 19:44:13.499 W/System.err(32018): SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+03-25 19:44:13.522 D/MLSAPIClient(32018): Configured MLS service DID: did:web:mls.catbird.blue#atproto_mls for namespace blue.catbird.mlsChat
+03-25 19:44:13.522 I/MLSAPIClient(32018): MLSAPIClient initialized with environment: Production (mls.catbird.blue)
+03-25 19:44:13.522 D/MLSAPIClient(32018): MLS Service DID: did:web:mls.catbird.blue#atproto_mls
+03-25 19:44:13.522 I/MLSClient(32018): MLSClient initialized with per-user context isolation
+03-25 19:44:13.560 D/CatbirdApplication:110(32018): Timber logging initialized (DEBUG)
+03-25 19:44:13.560 D/CatbirdApplication:148(32018): StrictMode enabled for debug build
+03-25 19:44:13.562 I/CatbirdApplication:45(32018): Catbird application initialized (version 1.0.0)
+03-25 19:44:13.563 I/AuthRepository(32018): Restoring gateway session for user: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:44:13.577 D/StrictMode(32018): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 19:44:13.577 D/StrictMode(32018): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 19:44:13.577 D/StrictMode(32018): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 19:44:13.577 D/StrictMode(32018): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 19:44:13.577 D/StrictMode(32018): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 19:44:13.577 D/StrictMode(32018): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 19:44:13.577 D/StrictMode(32018): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 19:44:13.577 D/StrictMode(32018): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 19:44:13.577 D/StrictMode(32018): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 19:44:13.577 D/StrictMode(32018): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 19:44:13.577 D/StrictMode(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 19:44:13.579 E/AuthRepository(32018): Failed to restore gateway session: Gateway session lookup failed (status=0)
+03-25 19:44:13.579 E/AuthRepository(32018): blue.catbird.data.auth.GatewaySessionLookupFailed: Gateway session lookup failed (status=0)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at blue.catbird.data.auth.AuthRepository.lookupGatewaySession(AuthRepository.kt:78)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at blue.catbird.data.auth.AuthRepository.access$lookupGatewaySession(AuthRepository.kt:34)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at blue.catbird.data.auth.AuthRepository$lookupGatewaySession$1.invokeSuspend(Unknown Source:15)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 19:44:13.579 E/AuthRepository(32018): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 19:44:13.580 D/WM-PackageManagerHelper(32018): Skipping component enablement for androidx.work.impl.background.systemjob.SystemJobService
+03-25 19:44:13.580 D/WM-Schedulers(32018): Created SystemJobScheduler and enabled SystemJobService
+03-25 19:44:13.581 I/CatbirdApplication:88(32018): Scheduled background sync work
+03-25 19:44:13.587 I/InstrConnection(32018): Could not send broadcast or register receiver (isolatedProcess?)
+03-25 19:44:13.591 E/ashmem  (32018): Pinning is deprecated since Android Q. Please use trim or other methods.
+03-25 19:44:13.596 I/TestRunner(32018): run started: 1 tests
+03-25 19:44:13.597 I/TestRunner(32018): started: healthyConversationCanSendMessage_andReplyActionIsUnavailable(blue.catbird.LiveComposeValidationTest)
+03-25 19:44:13.607 W/FileTestStorage(32018): Output properties is not supported.
+03-25 19:44:13.607 I/Tracing (32018): Tracer added: class androidx.test.platform.tracing.AndroidXTracer
+03-25 19:44:13.609 D/EventInjectionStrategy(32018): Creating injection strategy with input manager.
+03-25 19:44:13.610 E/TestRunner(32018): failed: healthyConversationCanSendMessage_andReplyActionIsUnavailable(blue.catbird.LiveComposeValidationTest)
+03-25 19:44:13.610 E/TestRunner(32018): ----- begin exception -----
+03-25 19:44:13.610 E/TestRunner(32018): java.lang.RuntimeException: java.util.concurrent.ExecutionException: java.lang.RuntimeException: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.Espresso.onIdle(Espresso.java:357)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.Espresso.onIdle(Espresso.java:378)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.compose.ui.test.EspressoLink_androidKt.runEspressoOnIdle(EspressoLink.android.kt:92)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.compose.ui.test.EspressoLink.runUntilIdle(EspressoLink.android.kt:79)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.runTest(ComposeUiTest.android.kt:326)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1.evaluate(AndroidComposeTestRule.android.kt:271)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.Suite.runChild(Suite.java:128)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.Suite.runChild(Suite.java:27)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+03-25 19:44:13.610 E/TestRunner(32018): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:463)
+03-25 19:44:13.610 E/TestRunner(32018): 	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2627)
+03-25 19:44:13.610 E/TestRunner(32018): Caused by: java.util.concurrent.ExecutionException: java.lang.RuntimeException: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []
+03-25 19:44:13.610 E/TestRunner(32018): 	at java.util.concurrent.FutureTask.report(FutureTask.java:122)
+03-25 19:44:13.610 E/TestRunner(32018): 	at java.util.concurrent.FutureTask.get(FutureTask.java:191)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.Espresso.onIdle(Espresso.java:349)
+03-25 19:44:13.610 E/TestRunner(32018): 	... 33 more
+03-25 19:44:13.610 E/TestRunner(32018): Caused by: java.lang.RuntimeException: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.base.InputManagerEventInjectionStrategy.initialize(InputManagerEventInjectionStrategy.java:99)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.base.BaseLayerModule.provideEventInjector(BaseLayerModule.java:128)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.base.BaseLayerModule_ProvideEventInjectorFactory.provideEventInjector(BaseLayerModule_ProvideEventInjectorFactory.java:36)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.base.BaseLayerModule_ProvideEventInjectorFactory.get(BaseLayerModule_ProvideEventInjectorFactory.java:28)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.base.BaseLayerModule_ProvideEventInjectorFactory.get(BaseLayerModule_ProvideEventInjectorFactory.java:10)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.core.internal.deps.dagger.internal.DoubleCheck.get(DoubleCheck.java:47)
+03-25 19:44:13.610 E/TestRunner(32018): 	at androidx.test.espresso.base.UiControllerImpl_Factory.get(UiControllerImpl_Factory.java:52)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.base.UiControllerImpl_Factory.get(UiControllerImpl_Factory.java:11)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.core.internal.deps.dagger.internal.DoubleCheck.get(DoubleCheck.java:47)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.base.UiControllerModule_ProvideUiControllerFactory.get(UiControllerModule_ProvideUiControllerFactory.java:34)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.base.UiControllerModule_ProvideUiControllerFactory.get(UiControllerModule_ProvideUiControllerFactory.java:12)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.core.internal.deps.dagger.internal.DoubleCheck.get(DoubleCheck.java:47)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.DaggerBaseLayerComponent$BaseLayerComponentImpl.uiController(DaggerBaseLayerComponent.java:280)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.Espresso.lambda$onIdle$2(Espresso.java:340)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.Espresso$$ExternalSyntheticLambda1.call(D8$$SyntheticClass:0)
+03-25 19:44:13.612 E/TestRunner(32018): 	at java.util.concurrent.FutureTask.run(FutureTask.java:317)
+03-25 19:44:13.612 E/TestRunner(32018): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 19:44:13.612 E/TestRunner(32018): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 19:44:13.612 E/TestRunner(32018): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 19:44:13.612 E/TestRunner(32018): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 19:44:13.612 E/TestRunner(32018): 	at android.os.Looper.loop(Looper.java:367)
+03-25 19:44:13.612 E/TestRunner(32018): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 19:44:13.612 E/TestRunner(32018): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 19:44:13.612 E/TestRunner(32018): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 19:44:13.612 E/TestRunner(32018): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 19:44:13.612 E/TestRunner(32018): Caused by: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []
+03-25 19:44:13.612 E/TestRunner(32018): 	at java.lang.Class.getMethod(Class.java:2934)
+03-25 19:44:13.612 E/TestRunner(32018): 	at java.lang.Class.getDeclaredMethod(Class.java:2913)
+03-25 19:44:13.612 E/TestRunner(32018): 	at androidx.test.espresso.base.InputManagerEventInjectionStrategy.initialize(InputManagerEventInjectionStrategy.java:60)
+03-25 19:44:13.612 E/TestRunner(32018): 	... 24 more
+03-25 19:44:13.612 E/TestRunner(32018): ----- end exception -----
+03-25 19:44:13.613 I/TestRunner(32018): finished: healthyConversationCanSendMessage_andReplyActionIsUnavailable(blue.catbird.LiveComposeValidationTest)
+03-25 19:44:13.615 I/TestRunner(32018): run finished: 1 tests, 1 failed, 0 ignored
+03-25 19:44:13.620 I/ActivityManager(  662): Force stopping blue.catbird.debug appid=10238 user=0: finished inst
+03-25 19:44:13.620 E/ActivityManager(  662): Unable to freeze binder for 32018: -11
+03-25 19:44:13.621 I/ActivityManager(  662): Killing 32018:blue.catbird.debug/u0a238 (adj 0): stop blue.catbird.debug due to finished inst
+03-25 19:44:13.622 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:44:13.622 I/app_process(32005): System.exit called, status: 0
+03-25 19:44:13.622 I/AndroidRuntime(32005): VM exiting with result code 0.
+03-25 19:44:13.625 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:44:13.626 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10238} in 4ms
+03-25 19:44:13.626 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:44:13.626 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:44:13.626 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={20238} in 0ms
+03-25 19:44:13.635 V/ActivityManager(  662): Got obituary of 32018:blue.catbird.debug
+03-25 19:44:13.635 I/adbd    (  536): Remote process closed the socket (on MSG_PEEK)
+03-25 19:44:13.636 I/libprocessgroup(  662): Removed cgroup /sys/fs/cgroup/apps/uid_10238/pid_32018
+03-25 19:44:13.636 I/Zygote  (  466): Process 32018 exited due to signal 9 (Killed)

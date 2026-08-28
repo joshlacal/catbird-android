@@ -82,10 +82,11 @@ class MLSInitializer @Inject constructor(
     }
 
     private fun initializeMLS(userDid: String, scope: CoroutineScope) {
+        val sessionRevision = MLSStorageCoordinator.currentRevision(userDid)
         scope.launch {
             try {
                 if (!mlsClient.isInitialized) {
-                    val ready = sessionLifecycle.initializeForAuthenticatedUser(userDid)
+                    val ready = sessionLifecycle.initializeForAuthenticatedUser(userDid, sessionRevision)
                     if (!ready) {
                         Timber.e("MLS init aborted: login-time MLS session did not become ready")
                         return@launch

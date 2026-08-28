@@ -81,41 +81,33 @@ class MLSCredentialStoreDeviceAuthTest {
     }
 
     @Test
-    fun `orchestrator callback routes the server minted id without touching the local uuid`() {
+    fun `orchestrator callback routes authoritative device id to device uuid and server slots`() {
         val store = testStore()
-        store.storeDeviceUuid(USER_DID, LOCAL_DEVICE_ID)
 
-        // The Rust orchestrator's store_device_uuid callback delivers the
-        // server-minted id (the delivery service mints its own id and ignores
-        // the client-supplied UUID). It must land in the server slot even when
-        // that slot is not yet populated; the local UUID is what listDevices
-        // records are matched against and must survive.
+        // The Rust orchestrator's store_device_uuid callback delivers the authoritative
+        // device id and persists it to both KEY_DEVICE_UUID and KEY_SERVER_DEVICE_ID.
         store.storeOrchestratorDeviceId(USER_DID, DEVICE_ID)
 
-        assertEquals(LOCAL_DEVICE_ID, store.getDeviceUuid(USER_DID))
+        assertEquals(DEVICE_ID, store.getDeviceUuid(USER_DID))
         assertEquals(DEVICE_ID, store.getServerDeviceId(USER_DID))
     }
 
     @Test
     fun `registration callback then listDevices resolution feeds signed preparation`() {
         val store = testStore()
-        val localUuid = LOCAL_DEVICE_ID
         val serverDeviceId = DEVICE_ID
-        store.storeDeviceUuid(USER_DID, localUuid)
-        store.storeServerDeviceId(USER_DID, serverDeviceId)
 
-        // This is the Rust callback after registerDevice: the server-minted ID
-        // must not overwrite the local UUID used to match listDevices records.
+        // This is the Rust callback after registerDevice: authoritative device ID
+        // is stored in both slots.
         store.storeOrchestratorDeviceId(USER_DID, serverDeviceId)
-        assertEquals(localUuid, store.getDeviceUuid(USER_DID))
+        assertEquals(serverDeviceId, store.getDeviceUuid(USER_DID))
         assertEquals(serverDeviceId, store.getServerDeviceId(USER_DID))
 
         val resolved = resolveServerDeviceId(
-            localUuid,
-            listOf(ServerDeviceRecord(serverDeviceId, localUuid)),
+            serverDeviceId,
+            listOf(ServerDeviceRecord(serverDeviceId, serverDeviceId)),
         )
         assertEquals(serverDeviceId, resolved)
-
         val session = ChatDeviceSession(
             identityStore = object : ChatDeviceIdentityStore {
                 override fun deviceIdFor(did: String): String? = store.getDeviceUuid(did)
@@ -143,9 +135,11 @@ class MLSCredentialStoreDeviceAuthTest {
         assertEquals(serverDeviceId, session.signingContext(USER_DID).deviceId)
     }
 
-    private fun testStore(): MLSCredentialStore = MLSCredentialStore {
-        RuntimeEnvironment.getApplication().getSharedPreferences("test_mls_binding", 0)
-    }
+    private fun testStore(): MLSCredentialStore = MLSCredentialStore(
+        prefsProvider = { _: String ->
+            RuntimeEnvironment.getApplication().getSharedPreferences("test_mls_binding", 0)
+        }
+    )
 
     private companion object {
         const val USER_DID = "did:plc:alice"

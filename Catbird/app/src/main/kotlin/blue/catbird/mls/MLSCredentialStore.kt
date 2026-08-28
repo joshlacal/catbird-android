@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import android.app.Application
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -13,15 +14,29 @@ import javax.inject.Singleton
  * device UUIDs) in the OpenMLS 0.9 clean storage generation.
  * Backs [OrchestratorCredentialCallback] via [MLSPlatformLayer].
  *
- * All values are scoped per user-DID so that switching accounts doesn't leak
- * credentials between identities.
+ * All values are scoped per user-DID in account-scoped containers so that
+ * switching accounts doesn't leak credentials between identities.
  */
 @Singleton
-class MLSCredentialStore internal constructor(
-    private val prefsProvider: () -> SharedPreferences,
+class MLSCredentialStore @Inject constructor(
+    private val appContext: Application,
 ) : DeviceAuthBindingStatusStore {
-    @Inject
-    constructor(appContext: Application) : this({ encryptedPreferences(appContext) })
+    private var customContextProvider: (() -> Context?)? = null
+    private var customPrefsProvider: ((userDid: String) -> SharedPreferences)? = null
+    private var customAliasChecker: ((alias: String) -> Boolean)? = null
+    private var customFileExistsChecker: ((fileName: String) -> Boolean)? = null
+
+    internal constructor(
+        prefsProvider: (userDid: String) -> SharedPreferences,
+        aliasChecker: ((alias: String) -> Boolean)? = null,
+        fileExistsChecker: ((fileName: String) -> Boolean)? = null,
+        contextProvider: (() -> Context?)? = null,
+    ) : this(appContext = Application()) {
+        this.customPrefsProvider = prefsProvider
+        this.customAliasChecker = aliasChecker
+        this.customFileExistsChecker = fileExistsChecker
+        this.customContextProvider = contextProvider ?: { null }
+    }
 
     companion object {
         private const val KEY_SIGNING = "signing_key"
@@ -35,14 +50,16 @@ class MLSCredentialStore internal constructor(
         private const val KEY_DEVICE_AUTH_GENERATION = "device_auth_generation"
         private const val KEY_DEVICE_AUTH_JKT = "device_auth_jkt"
         private const val KEY_EVENT_STREAM_CURSOR = "event_stream_cursor"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
 
-        private fun encryptedPreferences(appContext: Application): SharedPreferences {
+        private fun encryptedPreferences(appContext: Context, userDid: String): SharedPreferences {
             val masterKey = MasterKey.Builder(appContext, MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
+            val fileName = MLSStorageGeneration.credentialsPrefsName(userDid)
             return EncryptedSharedPreferences.create(
                 appContext,
-                MLSStorageGeneration.CREDENTIALS_PREFS_FILE,
+                fileName,
                 masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
@@ -50,170 +67,479 @@ class MLSCredentialStore internal constructor(
         }
     }
 
-    private val prefs by lazy(prefsProvider)
-
-    fun storeSigningKey(userDid: String, keyData: ByteArray) {
-        prefs.edit().putString(userKey(userDid, KEY_SIGNING), keyData.toHex()).apply()
-        Timber.d("MLS signing key stored for ${userDid.take(16)}...")
+    enum class ContainerState {
+        ABSENT,
+        COMPLETE,
+        PARTIAL,
     }
 
-    fun getSigningKey(userDid: String): ByteArray? =
-        prefs.getString(userKey(userDid, KEY_SIGNING), null)?.hexToBytes()
+    fun containerLock(userDid: String): Any =
+        MLSStorageCoordinator.resourceLock(MLSStorageGeneration.KIND_CREDENTIALS, MLSStorageGeneration.normalizeDid(userDid))
 
+    private fun hasKeystoreAlias(alias: String): Boolean {
+        return try {
+            val keyStore = java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            keyStore.containsAlias(alias)
+        } catch (e: Throwable) {
+            if (e is MLSStorageInitializationException) throw e
+            throw MLSStorageInitializationException.UnreadableState(
+                "Failed to query KeyStore for alias $alias",
+                e,
+            )
+        }
+    }
+
+    private fun sharedPrefsFileExists(fileName: String): Boolean {
+        val ctx = context() ?: return false
+        val dataDir = ctx.applicationInfo?.dataDir?.let { java.io.File(it) } ?: ctx.filesDir?.parentFile
+        val prefsFile = if (dataDir != null) java.io.File(java.io.File(dataDir, "shared_prefs"), "$fileName.xml") else null
+        return prefsFile?.exists() == true
+    }
+
+    private fun context(): Context? =
+        if (customPrefsProvider != null) customContextProvider?.invoke() else appContext
+
+    private fun aliasExists(alias: String): Boolean =
+        customAliasChecker?.invoke(alias)
+            ?: (if (customPrefsProvider == null) hasKeystoreAlias(alias) else true)
+
+    private fun fileExists(fileName: String): Boolean =
+        customFileExistsChecker?.invoke(fileName)
+            ?: (if (customPrefsProvider == null) sharedPrefsFileExists(fileName) else true)
+
+    fun classifyContainer(userDid: String): ContainerState {
+        val normalized = MLSStorageGeneration.normalizeDid(userDid)
+        val fileName = MLSStorageGeneration.credentialsPrefsName(normalized)
+        val hasUserXml = fileExists(fileName)
+        val hasSharedAlias = aliasExists(MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS)
+
+        return when {
+            hasSharedAlias && hasUserXml -> ContainerState.COMPLETE
+            !hasUserXml -> ContainerState.ABSENT
+            else -> ContainerState.PARTIAL
+        }
+    }
+
+    fun hasCredentialContainer(userDid: String, sessionRevision: Long? = null): Boolean {
+        val normalized = MLSStorageGeneration.normalizeDid(userDid)
+        if (sessionRevision != null && sessionRevision != MLSStorageCoordinator.currentRevision(normalized)) {
+            return false
+        }
+        val permitted = sessionRevision != null && MLSStorageCoordinator.isPermitted(normalized, sessionRevision)
+        if (MLSStorageCoordinator.isTombstoned(normalized) && !permitted) return false
+        return when (classifyContainer(userDid)) {
+            ContainerState.COMPLETE -> true
+            ContainerState.ABSENT -> false
+            ContainerState.PARTIAL -> {
+                val fileName = MLSStorageGeneration.credentialsPrefsName(normalized)
+                throw MLSStorageInitializationException.MixedState(
+                    "Partial credentials secure store state for ${userDid.take(16)}: XML exists but MasterKey alias is missing (file=$fileName)"
+                )
+            }
+        }
+    }
+    private fun checkWriteAllowed(userDid: String, sessionRevision: Long? = null) {
+        val normalized = MLSStorageGeneration.normalizeDid(userDid)
+        if (sessionRevision != null && sessionRevision != MLSStorageCoordinator.currentRevision(normalized)) {
+            throw MLSStorageInitializationException.UnreadableState(
+                "Stale credentials write for ${normalized.take(16)}: revision $sessionRevision is obsolete"
+            )
+        }
+        val permitted = sessionRevision != null && MLSStorageCoordinator.isPermitted(normalized, sessionRevision)
+        if (MLSStorageCoordinator.isTombstoned(normalized) && !permitted) {
+            throw MLSStorageInitializationException.UnreadableState(
+                "Account ${normalized.take(16)} is tombstoned/reset; cannot write credentials"
+            )
+        }
+        if (classifyContainer(userDid) == ContainerState.PARTIAL) {
+            val fileName = MLSStorageGeneration.credentialsPrefsName(normalized)
+            throw MLSStorageInitializationException.MixedState(
+                "Cannot write to partial credentials secure store state for ${userDid.take(16)}: XML exists but MasterKey alias is missing (file=$fileName)"
+            )
+        }
+    }
+
+    private fun prefs(userDid: String): SharedPreferences {
+        val normalized = MLSStorageGeneration.normalizeDid(userDid)
+        return customPrefsProvider?.invoke(normalized)
+            ?: encryptedPreferences(appContext, normalized)
+    }
+
+    fun storeSigningKey(userDid: String, keyData: ByteArray, sessionRevision: Long? = null) {
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            val p = prefs(userDid)
+            val committed = p.edit().putString(userKey(userDid, KEY_SIGNING), keyData.toHex()).commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit signing key for ${userDid.take(16)}"
+                )
+            }
+            Timber.d("MLS signing key stored for ${userDid.take(16)}...")
+        }
+    }
+
+    fun getSigningKey(userDid: String, sessionRevision: Long? = null): ByteArray? {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return null
+            return prefs(userDid).getString(userKey(userDid, KEY_SIGNING), null)?.hexToBytes()
+        }
+    }
     /** The immutable Ed25519 public key paired with the Rust-owned signer. */
-    fun storeSigningPublicKey(userDid: String, publicKey: ByteArray) {
+    fun storeSigningPublicKey(userDid: String, publicKey: ByteArray, sessionRevision: Long? = null) {
         require(publicKey.size == 32) { "Ed25519 public key must be 32 bytes" }
-        prefs.edit().putString(userKey(userDid, KEY_SIGNING_PUBLIC), publicKey.toHex()).apply()
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            val committed = prefs(userDid).edit().putString(userKey(userDid, KEY_SIGNING_PUBLIC), publicKey.toHex()).commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit signing public key for ${userDid.take(16)}"
+                )
+            }
+        }
     }
 
-    fun getSigningPublicKey(userDid: String): ByteArray? =
-        prefs.getString(userKey(userDid, KEY_SIGNING_PUBLIC), null)?.hexToBytes()
-
-    fun deleteSigningKey(userDid: String) {
-        prefs.edit()
-            .remove(userKey(userDid, KEY_SIGNING))
-            .remove(userKey(userDid, KEY_SIGNING_PUBLIC))
-            .apply()
+    fun getSigningPublicKey(userDid: String, sessionRevision: Long? = null): ByteArray? {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return null
+            return prefs(userDid).getString(userKey(userDid, KEY_SIGNING_PUBLIC), null)?.hexToBytes()
+        }
     }
 
-    fun storeMlsDid(userDid: String, mlsDid: String) {
-        prefs.edit().putString(userKey(userDid, KEY_MLS_DID), mlsDid).apply()
-        Timber.d("MLS DID stored for ${userDid.take(16)}... -> ${mlsDid.take(32)}")
+    fun deleteSigningKey(userDid: String, sessionRevision: Long? = null) {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return
+            val committed = prefs(userDid).edit()
+                .remove(userKey(userDid, KEY_SIGNING))
+                .remove(userKey(userDid, KEY_SIGNING_PUBLIC))
+                .commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit signing key deletion for ${userDid.take(16)}"
+                )
+            }
+        }
     }
 
-    fun getMlsDid(userDid: String): String? =
-        prefs.getString(userKey(userDid, KEY_MLS_DID), null)
-
-    fun storeDeviceUuid(userDid: String, uuid: String) {
-        prefs.edit().putString(userKey(userDid, KEY_DEVICE_UUID), uuid).apply()
+    fun storeMlsDid(userDid: String, mlsDid: String, sessionRevision: Long? = null) {
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            val committed = prefs(userDid).edit().putString(userKey(userDid, KEY_MLS_DID), mlsDid).commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit MLS DID for ${userDid.take(16)}"
+                )
+            }
+            Timber.d("MLS DID stored for ${userDid.take(16)}... -> ${mlsDid.take(32)}")
+        }
     }
 
-    fun getDeviceUuid(userDid: String): String? =
-        prefs.getString(userKey(userDid, KEY_DEVICE_UUID), null)
+    fun getMlsDid(userDid: String, sessionRevision: Long? = null): String? {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return null
+            return prefs(userDid).getString(userKey(userDid, KEY_MLS_DID), null)
+        }
+    }
+
+    fun storeDeviceUuid(userDid: String, uuid: String, sessionRevision: Long? = null) {
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            val committed = prefs(userDid).edit().putString(userKey(userDid, KEY_DEVICE_UUID), uuid).commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit device UUID for ${userDid.take(16)}"
+                )
+            }
+        }
+    }
+
+    fun getDeviceUuid(userDid: String, sessionRevision: Long? = null): String? {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return null
+            return prefs(userDid).getString(userKey(userDid, KEY_DEVICE_UUID), null)
+        }
+    }
 
     /** The server-issued device id is distinct from the locally minted UUID. */
-    fun storeServerDeviceId(userDid: String, deviceId: String) {
+    fun storeServerDeviceId(userDid: String, deviceId: String, sessionRevision: Long? = null) {
         require(deviceId.isNotBlank())
-        prefs.edit().putString(userKey(userDid, KEY_SERVER_DEVICE_ID), deviceId).apply()
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            val committed = prefs(userDid).edit().putString(userKey(userDid, KEY_SERVER_DEVICE_ID), deviceId).commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit server device ID for ${userDid.take(16)}"
+                )
+            }
+        }
     }
 
-    fun getServerDeviceId(userDid: String): String? =
-        prefs.getString(userKey(userDid, KEY_SERVER_DEVICE_ID), null)
+    fun getServerDeviceId(userDid: String, sessionRevision: Long? = null): String? {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return null
+            return prefs(userDid).getString(userKey(userDid, KEY_SERVER_DEVICE_ID), null)
+        }
+    }
 
     /**
-     * Adapt the legacy Rust callback without guessing: registration persists the
-     * server-issued ID into the server slot. The local UUID slot is what listDevices
-     * records are matched against and must never be overwritten here.
+     * Adapt the orchestrator callback: persist the callback value into the tuple's
+     * local UUID slot (and the server ID slot if non-blank).
      */
-    fun storeOrchestratorDeviceId(userDid: String, deviceId: String) {
-        storeServerDeviceId(userDid, deviceId)
+    fun storeOrchestratorDeviceId(userDid: String, deviceId: String, sessionRevision: Long? = null) {
+        storeDeviceUuid(userDid, deviceId, sessionRevision)
+        if (deviceId.isNotBlank()) {
+            storeServerDeviceId(userDid, deviceId, sessionRevision)
+        }
     }
 
-    fun hasCredentials(userDid: String): Boolean =
-        prefs.contains(userKey(userDid, KEY_SIGNING)) &&
-            prefs.contains(userKey(userDid, KEY_MLS_DID)) &&
-            prefs.contains(userKey(userDid, KEY_DEVICE_UUID))
+    enum class CredentialTupleState {
+        ABSENT,
+        COMPLETE,
+        PARTIAL,
+        CORRUPT,
+    }
 
-    @Synchronized
+    fun checkCredentialTupleState(userDid: String, sessionRevision: Long? = null): CredentialTupleState {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) {
+                return CredentialTupleState.ABSENT
+            }
+            val p = prefs(userDid)
+            val hasSigning = p.contains(userKey(userDid, KEY_SIGNING))
+            val hasDid = p.contains(userKey(userDid, KEY_MLS_DID))
+            val hasDeviceUuid = p.contains(userKey(userDid, KEY_DEVICE_UUID))
+
+            val count = listOf(hasSigning, hasDid, hasDeviceUuid).count { it }
+            return when (count) {
+                0 -> CredentialTupleState.ABSENT
+                3 -> CredentialTupleState.COMPLETE
+                else -> CredentialTupleState.PARTIAL
+            }
+        }
+    }
+
+    fun hasCredentials(userDid: String, sessionRevision: Long? = null): Boolean {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) {
+                return false
+            }
+            return when (val state = checkCredentialTupleState(userDid, sessionRevision)) {
+                CredentialTupleState.ABSENT -> false
+                CredentialTupleState.COMPLETE -> true
+                CredentialTupleState.PARTIAL, CredentialTupleState.CORRUPT -> {
+                    throw MLSStorageInitializationException.MixedState(
+                        "Partial or corrupt credential tuple for ${userDid.take(16)} (state=$state)"
+                    )
+                }
+            }
+        }
+    }
+
+    fun storeCredentialTuple(
+        userDid: String,
+        signingKey: ByteArray,
+        mlsDid: String,
+        deviceUuid: String,
+        signingPublicKey: ByteArray? = null,
+        serverDeviceId: String? = null,
+        sessionRevision: Long? = null,
+    ) {
+        require(signingKey.isNotEmpty())
+        require(mlsDid.isNotBlank())
+        require(deviceUuid.isNotBlank())
+        if (signingPublicKey != null) {
+            require(signingPublicKey.size == 32)
+        }
+
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            val editor = prefs(userDid).edit()
+                .putString(userKey(userDid, KEY_SIGNING), signingKey.toHex())
+                .putString(userKey(userDid, KEY_MLS_DID), mlsDid)
+                .putString(userKey(userDid, KEY_DEVICE_UUID), deviceUuid)
+
+            if (signingPublicKey != null) {
+                editor.putString(userKey(userDid, KEY_SIGNING_PUBLIC), signingPublicKey.toHex())
+            }
+            if (serverDeviceId != null) {
+                editor.putString(userKey(userDid, KEY_SERVER_DEVICE_ID), serverDeviceId)
+            }
+
+            val committed = editor.commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit credential tuple for ${userDid.take(16)}"
+                )
+            }
+        }
+    }
+
     override fun begin(userDid: String): Long {
-        val generation = nextDeviceAuthGeneration(userDid)
-        prefs.edit()
-            .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
-            .apply()
-        return generation
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid)
+            val generation = nextDeviceAuthGeneration(userDid)
+            prefs(userDid).edit()
+                .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
+                .apply()
+            return generation
+        }
     }
 
-    @Synchronized
     override fun saveIfCurrent(
         userDid: String,
         generation: Long,
         status: DeviceAuthBindingStatus,
     ): Boolean {
-        if (deviceAuthGeneration(userDid) != generation) return false
-        prefs.edit()
-            .putString(userKey(userDid, KEY_DEVICE_AUTH_ID), status.deviceId)
-            .putInt(userKey(userDid, KEY_DEVICE_AUTH_VERSION), status.bindingVersion)
-            .putString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), status.boundAt)
-            .apply {
-                if (status.dpopJkt.isNullOrBlank()) {
-                    remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
-                } else {
-                    putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), status.dpopJkt)
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid)) return false
+            if (deviceAuthGeneration(userDid) != generation) return false
+            prefs(userDid).edit()
+                .putString(userKey(userDid, KEY_DEVICE_AUTH_ID), status.deviceId)
+                .putInt(userKey(userDid, KEY_DEVICE_AUTH_VERSION), status.bindingVersion)
+                .putString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), status.boundAt)
+                .apply {
+                    if (status.dpopJkt.isNullOrBlank()) {
+                        remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
+                    } else {
+                        putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), status.dpopJkt)
+                    }
                 }
-            }
-            .apply()
-        return true
+                .apply()
+            return true
+        }
     }
 
     fun getDeviceAuthBinding(userDid: String): DeviceAuthBindingStatus? {
-        val deviceId = prefs.getString(userKey(userDid, KEY_DEVICE_AUTH_ID), null) ?: return null
-        val versionKey = userKey(userDid, KEY_DEVICE_AUTH_VERSION)
-        if (!prefs.contains(versionKey)) return null
-        val boundAt = prefs.getString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), null) ?: return null
-        val jkt = prefs.getString(userKey(userDid, KEY_DEVICE_AUTH_JKT), null)
-        return DeviceAuthBindingStatus(deviceId, prefs.getInt(versionKey, 0), boundAt, jkt)
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid)) return null
+            val p = prefs(userDid)
+            val deviceId = p.getString(userKey(userDid, KEY_DEVICE_AUTH_ID), null) ?: return null
+            val versionKey = userKey(userDid, KEY_DEVICE_AUTH_VERSION)
+            if (!p.contains(versionKey)) return null
+            val boundAt = p.getString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), null) ?: return null
+            val jkt = p.getString(userKey(userDid, KEY_DEVICE_AUTH_JKT), null)
+            return DeviceAuthBindingStatus(deviceId, p.getInt(versionKey, 0), boundAt, jkt)
+        }
     }
 
     /** Capture the gateway's DPoP thumbprint only while a server binding exists. */
-    @Synchronized
     fun saveObservedDeviceAuthJkt(userDid: String, jkt: String) {
-        if (jkt.isBlank() || !prefs.contains(userKey(userDid, KEY_DEVICE_AUTH_ID))) return
-        prefs.edit().putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), jkt).apply()
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid)) return
+            val p = prefs(userDid)
+            if (jkt.isBlank() || !p.contains(userKey(userDid, KEY_DEVICE_AUTH_ID))) return
+            p.edit().putString(userKey(userDid, KEY_DEVICE_AUTH_JKT), jkt).apply()
+        }
     }
 
-    fun deviceAuthGeneration(userDid: String): Long =
-        prefs.getLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), 0L)
+    fun deviceAuthGeneration(userDid: String): Long {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid)) return 0L
+            return prefs(userDid).getLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), 0L)
+        }
+    }
 
-    @Synchronized
     private fun invalidateDeviceAuthBinding(userDid: String) {
-        prefs.edit()
-            .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), nextDeviceAuthGeneration(userDid))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
-            .apply()
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid)) return
+            prefs(userDid).edit()
+                .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), nextDeviceAuthGeneration(userDid))
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
+                .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
+                .apply()
+        }
     }
 
     fun clearDeviceAuthBinding(userDid: String, deviceId: String) {
         require(deviceId.isNotBlank())
-        // Any same-account revocation invalidates an in-flight enrollment. This is
-        // deliberately conservative because the server owns final device authority.
         invalidateDeviceAuthBinding(userDid)
     }
 
-    fun getEventStreamCursor(userDid: String): String? =
-        prefs.getString(userKey(userDid, KEY_EVENT_STREAM_CURSOR), null)
+    fun getEventStreamCursor(userDid: String): String? {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid)) return null
+            return prefs(userDid).getString(userKey(userDid, KEY_EVENT_STREAM_CURSOR), null)
+        }
+    }
 
     fun saveEventStreamCursor(userDid: String, cursor: String) {
-        prefs.edit().putString(userKey(userDid, KEY_EVENT_STREAM_CURSOR), cursor).apply()
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid)
+            prefs(userDid).edit().putString(userKey(userDid, KEY_EVENT_STREAM_CURSOR), cursor).apply()
+        }
     }
 
     fun clearEventStreamCursor(userDid: String) {
-        prefs.edit().remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR)).apply()
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid)) return
+            prefs(userDid).edit().remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR)).apply()
+        }
     }
 
-    @Synchronized
+    fun deleteCredentialContainer(userDid: String): Boolean {
+        val normalized = MLSStorageGeneration.normalizeDid(userDid)
+        return synchronized(containerLock(normalized)) {
+            val fileName = MLSStorageGeneration.credentialsPrefsName(normalized)
+            val ctx = context()
+            val deleted = ctx?.deleteSharedPreferences(fileName) ?: true
+            if (hasCredentialContainer(normalized)) {
+                val editor = prefs(normalized).edit()
+                editor.remove(userKey(normalized, KEY_SIGNING))
+                editor.remove(userKey(normalized, KEY_SIGNING_PUBLIC))
+                editor.remove(userKey(normalized, KEY_MLS_DID))
+                editor.remove(userKey(normalized, KEY_DEVICE_UUID))
+                editor.remove(userKey(normalized, KEY_SERVER_DEVICE_ID))
+                editor.remove(userKey(normalized, KEY_DEVICE_AUTH_ID))
+                editor.remove(userKey(normalized, KEY_DEVICE_AUTH_VERSION))
+                editor.remove(userKey(normalized, KEY_DEVICE_AUTH_BOUND_AT))
+                editor.remove(userKey(normalized, KEY_DEVICE_AUTH_GENERATION))
+                editor.remove(userKey(normalized, KEY_DEVICE_AUTH_JKT))
+                editor.remove(userKey(normalized, KEY_EVENT_STREAM_CURSOR))
+                editor.commit()
+            }
+            deleted
+        }
+    }
+
+    fun resetCredentials(userDid: String) {
+        deleteCredentialContainer(userDid)
+        Timber.i("Reset all clean MLS credentials for ${userDid.take(16)}...")
+    }
+
     fun clearAll(userDid: String) {
-        val generation = nextDeviceAuthGeneration(userDid)
-        prefs.edit()
-            .remove(userKey(userDid, KEY_SIGNING))
-            .remove(userKey(userDid, KEY_SIGNING_PUBLIC))
-            .remove(userKey(userDid, KEY_MLS_DID))
-            .remove(userKey(userDid, KEY_DEVICE_UUID))
-            .remove(userKey(userDid, KEY_SERVER_DEVICE_ID))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
-            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
-            .remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR))
-            .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
-            .commit()
-        Timber.i("Cleared all clean MLS credentials for ${userDid.take(16)}...")
+        val normalized = MLSStorageGeneration.normalizeDid(userDid)
+        synchronized(containerLock(normalized)) {
+            if (!hasCredentialContainer(normalized)) return
+            val nextGen = nextDeviceAuthGeneration(normalized)
+            val editor = prefs(normalized).edit()
+            editor.remove(userKey(normalized, KEY_SIGNING))
+            editor.remove(userKey(normalized, KEY_SIGNING_PUBLIC))
+            editor.remove(userKey(normalized, KEY_MLS_DID))
+            editor.remove(userKey(normalized, KEY_DEVICE_UUID))
+            editor.remove(userKey(normalized, KEY_SERVER_DEVICE_ID))
+            editor.remove(userKey(normalized, KEY_DEVICE_AUTH_ID))
+            editor.remove(userKey(normalized, KEY_DEVICE_AUTH_VERSION))
+            editor.remove(userKey(normalized, KEY_DEVICE_AUTH_BOUND_AT))
+            editor.remove(userKey(normalized, KEY_DEVICE_AUTH_JKT))
+            editor.remove(userKey(normalized, KEY_EVENT_STREAM_CURSOR))
+
+            // Advance and persist monotonic auth generation to invalidate in-flight network requests
+            editor.putLong(userKey(normalized, KEY_DEVICE_AUTH_GENERATION), nextGen)
+
+            val committed = editor.commit()
+            if (!committed) {
+                throw MLSStorageInitializationException.UnreadableState(
+                    "Failed to commit credential clearAll for ${normalized.take(16)}"
+                )
+            }
+            Timber.i("Cleared clean MLS credentials with advanced generation ($nextGen) for ${normalized.take(16)}...")
+        }
     }
 
     private fun userKey(userDid: String, key: String): String =

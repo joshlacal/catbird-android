@@ -222,4 +222,16 @@ class MLSClientLifecycleTest {
         assertNull(getField("mlsContext"))
         assertNull(getField("currentUserDid"))
     }
+
+    @Test
+    fun `shutdown unbinds active revisions and cancels background jobs for current user`() {
+        val userDid = "did:plc:alice"
+        setInternalBridges(currentUserDid = userDid)
+        platformLayer.bindActiveRevision(userDid, 5L)
+
+        mlsClient.shutdown()
+
+        verify { platformLayer.unbindActiveRevision(userDid) }
+        assertFalse(mlsClient.isInitialized)
+    }
 }

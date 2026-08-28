@@ -26,15 +26,15 @@ class MLSSessionLifecycleTest {
     @Test
     fun `initializeForAuthenticatedUser registers replenishes verifies and full syncs`() = runTest {
         val subject = subject(StandardTestDispatcher(testScheduler))
-        coEvery { deviceManager.ensureDeviceRegistered(USER_DID) } returns USER_DID
+        coEvery { deviceManager.ensureDeviceRegistered(USER_DID, any()) } returns USER_DID
         coEvery { keyPackageManager.replenishIfNeeded() } just Runs
         every { mlsClient.getServerKeyPackageCount() } returns 2u
         coEvery { syncEngine.syncWithServer(fullSync = true) } just Runs
 
-        val result = subject.initializeForAuthenticatedUser(USER_DID)
+        val result = subject.initializeForAuthenticatedUser(USER_DID, 1L)
 
         assertTrue(result)
-        coVerify(exactly = 1) { deviceManager.ensureDeviceRegistered(USER_DID) }
+        coVerify(exactly = 1) { deviceManager.ensureDeviceRegistered(USER_DID, any()) }
         coVerify(exactly = 1) { keyPackageManager.replenishIfNeeded() }
         verify(exactly = 1) { mlsClient.getServerKeyPackageCount() }
         coVerify(exactly = 1) { syncEngine.syncWithServer(fullSync = true) }
@@ -43,11 +43,11 @@ class MLSSessionLifecycleTest {
     @Test
     fun `initializeForAuthenticatedUser aborts full sync when key packages are absent`() = runTest {
         val subject = subject(StandardTestDispatcher(testScheduler))
-        coEvery { deviceManager.ensureDeviceRegistered(USER_DID) } returns USER_DID
+        coEvery { deviceManager.ensureDeviceRegistered(USER_DID, any()) } returns USER_DID
         coEvery { keyPackageManager.replenishIfNeeded() } just Runs
         every { mlsClient.getServerKeyPackageCount() } returns 0u
 
-        val result = subject.initializeForAuthenticatedUser(USER_DID)
+        val result = subject.initializeForAuthenticatedUser(USER_DID, 1L)
 
         assertFalse(result)
         verify(exactly = 3) { mlsClient.getServerKeyPackageCount() }
