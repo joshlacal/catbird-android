@@ -10,14 +10,18 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
- * Manages the Android Keystore-backed Master Key for database and content-root encryption.
+ * Manages the Android Keystore-backed Master Key for database and content-root encryption
+ * in the OpenMLS 0.9 clean storage generation.
  */
 open class KeyStoreManager(private val context: Context) {
 
     companion object {
-        const val MASTER_KEY_ALIAS = "_catbird_mls_master_key_"
-        const val PREFS_FILE = "catbird_secure_prefs"
-        private const val CONTENT_ROOT_MASTER_KEY_ALIAS = "_catbird_mls_content_root_master_key_"
+        const val KEY_SUFFIX = "clean-v2-openmls-v09"
+        const val MASTER_KEY_ALIAS = "_catbird_mls_master_key_clean-v2-openmls-v09"
+        const val PREFS_FILE = "catbird_secure_prefs_clean-v2-openmls-v09"
+        const val CONTENT_ROOT_MASTER_KEY_ALIAS = "_catbird_mls_content_root_master_key_clean-v2-openmls-v09"
+        const val KEYCHAIN_MASTER_KEY_ALIAS = "_catbird_mls_keychain_master_key_clean-v2-openmls-v09"
+        const val CREDENTIALS_MASTER_KEY_ALIAS = "_catbird_mls_credentials_master_key_clean-v2-openmls-v09"
         private const val CONTENT_ROOT_PREFS_FILE_PREFIX = "catbird_content_root_prefs_"
         private const val CONTENT_ROOT_ALIAS_PREFIX = "mls_content_root_"
         private const val KEY_LENGTH_BYTES = 32
@@ -34,40 +38,79 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     protected open fun getSecurePreferences(): SharedPreferences {
-        return try {
-            val masterKey = getOrCreateMasterKey()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS_FILE,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to open EncryptedSharedPreferences, resetting corrupted secure prefs")
-            context.deleteSharedPreferences(PREFS_FILE)
-            val masterKey = getOrCreateMasterKey()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS_FILE,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+        val masterKey = getOrCreateMasterKey()
+        return EncryptedSharedPreferences.create(
+            context,
+            PREFS_FILE,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private fun normalizeDid(userDid: String?): String? =
+        userDid?.trim()?.lowercase()
+
+    private fun databaseKeyName(userDid: String?): String {
+        val normalized = normalizeDid(userDid)
+        return if (normalized != null) {
+            "db_key_${normalized.sha256Hex()}_$KEY_SUFFIX"
+        } else {
+            "db_key_$KEY_SUFFIX"
         }
     }
 
+    private fun contentRootPrefsName(userDid: String): String {
+        val normalized = normalizeDid(userDid) ?: userDid
+        return "${CONTENT_ROOT_PREFS_FILE_PREFIX}${normalized.sha256Hex()}_$KEY_SUFFIX"
+    }
+
+    private fun contentRootKeyAlias(userDid: String): String {
+        val normalized = normalizeDid(userDid) ?: userDid
+        return "${CONTENT_ROOT_ALIAS_PREFIX}${normalized.sha256Hex()}_$KEY_SUFFIX"
+    }
+
     /**
-     * Retrieves the raw bytes of the encryption key for SQLCipher.
-     * Supports optional per-user DID scoping for strict cryptographic tenant isolation.
+     * Checks if a database encryption key is present for the given user DID.
      */
-    fun getOrCreateDatabaseKey(userDid: String? = null): ByteArray {
+    fun hasDatabaseKey(userDid: String? = null): Boolean {
         val prefs = getSecurePreferences()
-        val keyName = if (userDid != null) "db_key_${userDid.sha256Hex()}" else "db_key"
-        val keyHex = prefs.getString(keyName, null)
-        if (keyHex != null) {
-            val bytes = hexStringToByteArray(keyHex)
-            if (bytes.size == KEY_LENGTH_BYTES) return bytes
+        val keyName = databaseKeyName(userDid)
+        return prefs.contains(keyName)
+    }
+
+    /**
+     * Retrieves the raw bytes of the encryption key for SQLCipher if present, or null.
+     * Fails closed if the key material is invalid length or unreadable.
+     */
+    fun getDatabaseKey(userDid: String? = null): ByteArray? {
+        val prefs = getSecurePreferences()
+        val keyName = databaseKeyName(userDid)
+        val keyHex = prefs.getString(keyName, null) ?: return null
+        val bytes = hexStringToByteArray(keyHex)
+        if (bytes.size != KEY_LENGTH_BYTES) {
+            throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                "Invalid database key length: ${bytes.size}"
+            )
+        }
+        return bytes
+    }
+
+    /**
+     * Retrieves or atomically creates the encryption key for SQLCipher.
+     * Supports per-user DID scoping for strict cryptographic tenant isolation.
+     */
+    @Synchronized
+    fun getOrCreateDatabaseKey(userDid: String? = null): ByteArray {
+        val existing = getDatabaseKey(userDid)
+        if (existing != null) return existing
+
+        val prefs = getSecurePreferences()
+        val keyName = databaseKeyName(userDid)
+        if (prefs.contains(keyName)) {
+            throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                "Corrupt database key entry for $keyName"
+            )
         }
 
         // Generate a new random 32-byte key
@@ -77,7 +120,7 @@ open class KeyStoreManager(private val context: Context) {
 
         prefs.edit()
             .putString(keyName, newKeyHex)
-            .apply()
+            .commit()
 
         return newKey
     }
@@ -87,12 +130,13 @@ open class KeyStoreManager(private val context: Context) {
      */
     fun deleteDatabaseKey(userDid: String? = null) {
         val prefs = getSecurePreferences()
-        val keyName = if (userDid != null) "db_key_${userDid.sha256Hex()}" else "db_key"
-        prefs.edit().remove(keyName).apply()
+        val keyName = databaseKeyName(userDid)
+        prefs.edit().remove(keyName).commit()
     }
 
     /**
-     * Permanently deletes the Keystore Master Key and secure preferences.
+     * Permanently deletes the clean generation Keystore Master Keys and secure preferences.
+     * Never touches legacy keys or preferences.
      */
     fun deleteMasterKey() {
         try {
@@ -103,6 +147,12 @@ open class KeyStoreManager(private val context: Context) {
             if (keyStore.containsAlias(CONTENT_ROOT_MASTER_KEY_ALIAS)) {
                 keyStore.deleteEntry(CONTENT_ROOT_MASTER_KEY_ALIAS)
             }
+            if (keyStore.containsAlias(KEYCHAIN_MASTER_KEY_ALIAS)) {
+                keyStore.deleteEntry(KEYCHAIN_MASTER_KEY_ALIAS)
+            }
+            if (keyStore.containsAlias(CREDENTIALS_MASTER_KEY_ALIAS)) {
+                keyStore.deleteEntry(CREDENTIALS_MASTER_KEY_ALIAS)
+            }
             context.deleteSharedPreferences(PREFS_FILE)
         } catch (e: Exception) {
             Timber.e(e, "Error wiping Keystore Master Keys")
@@ -110,39 +160,64 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     /**
+     * Checks if a content root key is present for the given user DID.
+     */
+    fun hasContentRootKey(userDid: String): Boolean {
+        val prefs = openContentRootPrefs(userDid)
+        val alias = contentRootKeyAlias(userDid)
+        return prefs.contains(alias)
+    }
+
+    /**
+     * Retrieves the raw content root key bytes if present, or null.
+     * Fails closed if the key material is invalid length or unreadable.
+     */
+    fun getContentRootKey(userDid: String): ByteArray? {
+        val prefs = openContentRootPrefs(userDid)
+        val alias = contentRootKeyAlias(userDid)
+        val keyHex = prefs.getString(alias, null) ?: return null
+        val bytes = hexStringToByteArray(keyHex)
+        if (bytes.size != KEY_LENGTH_BYTES) {
+            throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                "Invalid content root key length: ${bytes.size}"
+            )
+        }
+        return bytes
+    }
+
+    /**
      * Get or create the content root key for field-level message encryption.
      *
      * This key is per-user (keyed by hashed DID) and lives in a separate
-     * EncryptedSharedPreferences file backed by a different MasterKey alias
-     * than the SQLCipher database key.
+     * EncryptedSharedPreferences file backed by a dedicated MasterKey alias.
      */
+    @Synchronized
     fun getOrCreateContentRootKey(userDid: String): ByteArray {
+        val existing = getContentRootKey(userDid)
+        if (existing != null) return existing
+
         val prefs = openContentRootPrefs(userDid)
-        val alias = CONTENT_ROOT_ALIAS_PREFIX + userDid.sha256Hex()
-        val existingHex = prefs.getString(alias, null)
-        if (existingHex != null) {
-            val existing = hexStringToByteArray(existingHex)
-            if (existing.size == KEY_LENGTH_BYTES) {
-                return existing
-            }
+        val alias = contentRootKeyAlias(userDid)
+        if (prefs.contains(alias)) {
+            throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                "Corrupt content root key entry for $alias"
+            )
         }
 
         val newKey = ByteArray(KEY_LENGTH_BYTES)
         SecureRandom().nextBytes(newKey)
         prefs.edit()
             .putString(alias, byteArrayToHexString(newKey))
-            .apply()
+            .commit()
         return newKey
     }
 
     /**
-     * Delete the content root key for the given user. Renders any
-     * field-encrypted messages owned by that user undecryptable.
+     * Delete the content root key for the given user.
      */
     fun deleteContentRootKey(userDid: String) {
-        val prefs = openContentRootPrefs(userDid)
-        val alias = CONTENT_ROOT_ALIAS_PREFIX + userDid.sha256Hex()
-        prefs.edit().remove(alias).apply()
+        val fileName = contentRootPrefsName(userDid)
+        context.deleteSharedPreferences(fileName)
     }
 
     private fun getOrCreateContentRootMasterKey(): MasterKey {
@@ -152,29 +227,15 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     protected open fun openContentRootPrefs(userDid: String): SharedPreferences {
-        return try {
-            val masterKey = getOrCreateContentRootMasterKey()
-            val fileName = CONTENT_ROOT_PREFS_FILE_PREFIX + userDid.sha256Hex()
-            EncryptedSharedPreferences.create(
-                context,
-                fileName,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            val fileName = CONTENT_ROOT_PREFS_FILE_PREFIX + userDid.sha256Hex()
-            Timber.e(e, "Failed to open content root prefs, resetting $fileName")
-            context.deleteSharedPreferences(fileName)
-            val masterKey = getOrCreateContentRootMasterKey()
-            EncryptedSharedPreferences.create(
-                context,
-                fileName,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        }
+        val masterKey = getOrCreateContentRootMasterKey()
+        val fileName = contentRootPrefsName(userDid)
+        return EncryptedSharedPreferences.create(
+            context,
+            fileName,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
     }
 
     private fun String.sha256Hex(): String {
