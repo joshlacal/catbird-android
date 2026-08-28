@@ -1,5 +1,7 @@
 package blue.catbird.mls
 
+import blue.catbird.di.DatabaseProvider
+import blue.catbird.data.local.db.MLSDatabase
 import android.os.Looper
 import blue.catbird.BuildConfig
 import blue.catbird.data.auth.SessionManager
@@ -224,14 +226,7 @@ internal fun <T : Any> requireMlsResponseData(
 @Singleton
 class MLSPlatformLayer @Inject constructor(
     private val sessionManager: SessionManager,
-    private val conversationDao: ConversationDao,
-    private val messageDao: MessageDao,
-    private val memberDao: MemberDao,
-    private val membershipEventDao: MembershipEventDao,
-    private val pendingMessageDao: PendingMessageDao,
-    private val ownCommitDao: OwnCommitDao,
-    private val recoveryStateDao: RecoveryStateDao,
-    private val sequencerReceiptDao: SequencerReceiptDao,
+    private val databaseProvider: DatabaseProvider,
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val authorizedDeviceKeyResolver: AuthorizedDeviceKeyResolver,
@@ -243,10 +238,146 @@ class MLSPlatformLayer @Inject constructor(
     // target, so we can only resolve back to MLSClient lazily at call time).
     private val mlsClientProvider: Provider<MLSClient>,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
+    private var fallbackConversationDao: ConversationDao? = null
+    private var fallbackMessageDao: MessageDao? = null
+    private var fallbackMemberDao: MemberDao? = null
+    private var fallbackMembershipEventDao: MembershipEventDao? = null
+    private var fallbackPendingMessageDao: PendingMessageDao? = null
+    private var fallbackOwnCommitDao: OwnCommitDao? = null
+    private var fallbackRecoveryStateDao: RecoveryStateDao? = null
+    private var fallbackSequencerReceiptDao: SequencerReceiptDao? = null
 
-    private fun securityTenantDid(): String = sessionManager.getSession()?.did
-        ?.takeIf { it.isNotBlank() }
-        ?: throw OrchestratorBridgeException.Storage("Authenticated MLS tenant is unavailable")
+    internal constructor(
+        sessionManager: SessionManager,
+        conversationDao: ConversationDao,
+        messageDao: MessageDao? = null,
+        memberDao: MemberDao? = null,
+        membershipEventDao: MembershipEventDao? = null,
+        pendingMessageDao: PendingMessageDao? = null,
+        ownCommitDao: OwnCommitDao? = null,
+        recoveryStateDao: RecoveryStateDao? = null,
+        sequencerReceiptDao: SequencerReceiptDao? = null,
+        atProtoClient: ATProtoClient? = null,
+        credentialStore: MLSCredentialStore? = null,
+        authorizedDeviceKeyResolver: AuthorizedDeviceKeyResolver? = null,
+        androidDeviceRecordPublisher: AndroidDeviceRecordPublisher? = null,
+        profileRepository: ProfileRepository? = null,
+        groupMetadataResolver: MLSGroupMetadataResolver? = null,
+        mlsClientProvider: Provider<MLSClient>? = null,
+        databaseProvider: DatabaseProvider = DatabaseProvider(android.app.Application()),
+    ) : this(
+        sessionManager = sessionManager,
+        databaseProvider = databaseProvider,
+        atProtoClient = atProtoClient ?: error("Stub atProtoClient"),
+        credentialStore = credentialStore ?: MLSCredentialStore(android.app.Application()),
+        authorizedDeviceKeyResolver = authorizedDeviceKeyResolver ?: object : AuthorizedDeviceKeyResolver {
+            override suspend fun resolve(rootDid: String): List<ByteArray> = emptyList()
+        },
+        androidDeviceRecordPublisher = androidDeviceRecordPublisher ?: error("Stub androidDeviceRecordPublisher"),
+        profileRepository = profileRepository ?: error("Stub profileRepository"),
+        groupMetadataResolver = groupMetadataResolver ?: error("Stub groupMetadataResolver"),
+        mlsClientProvider = mlsClientProvider ?: Provider { error("Stub mlsClientProvider") },
+    ) {
+        this.fallbackConversationDao = conversationDao
+        this.fallbackMessageDao = messageDao
+        this.fallbackMemberDao = memberDao
+        this.fallbackMembershipEventDao = membershipEventDao
+        this.fallbackPendingMessageDao = pendingMessageDao
+        this.fallbackOwnCommitDao = ownCommitDao
+        this.fallbackRecoveryStateDao = recoveryStateDao
+        this.fallbackSequencerReceiptDao = sequencerReceiptDao
+    }
+
+    private val activeRevisions = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun bindActiveRevision(userDid: String, revision: Long) {
+        activeRevisions[MLSStorageGeneration.normalizeDid(userDid)] = revision
+    }
+
+    fun unbindActiveRevision(userDid: String) {
+        activeRevisions.remove(MLSStorageGeneration.normalizeDid(userDid))
+    }
+
+    fun activeRevision(userDid: String): Long? =
+        activeRevisions[MLSStorageGeneration.normalizeDid(userDid)]
+
+    private fun conversationDao(userDid: String = securityTenantDid()): ConversationDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).conversationDao()
+        }
+        return fallbackConversationDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private fun messageDao(userDid: String = securityTenantDid()): MessageDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).messageDao()
+        }
+        return fallbackMessageDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private fun memberDao(userDid: String = securityTenantDid()): MemberDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).memberDao()
+        }
+        return fallbackMemberDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private fun membershipEventDao(userDid: String = securityTenantDid()): MembershipEventDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).membershipEventDao()
+        }
+        return fallbackMembershipEventDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private fun pendingMessageDao(userDid: String = securityTenantDid()): PendingMessageDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).pendingMessageDao()
+        }
+        return fallbackPendingMessageDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private fun ownCommitDao(userDid: String = securityTenantDid()): OwnCommitDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).ownCommitDao()
+        }
+        return fallbackOwnCommitDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private fun recoveryStateDao(userDid: String = securityTenantDid()): RecoveryStateDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).recoveryStateDao()
+        }
+        return fallbackRecoveryStateDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private fun sequencerReceiptDao(userDid: String = securityTenantDid()): SequencerReceiptDao {
+        val rev = activeRevision(userDid)
+        if (rev != null) {
+            return databaseProvider.getDatabase(userDid, sessionRevision = rev).sequencerReceiptDao()
+        }
+        return fallbackSequencerReceiptDao ?: throw OrchestratorBridgeException.Storage("No active MLS session revision bound for ${userDid.take(16)}")
+    }
+
+    private val conversationDao: ConversationDao get() = conversationDao()
+    private val messageDao: MessageDao get() = messageDao()
+    private val memberDao: MemberDao get() = memberDao()
+    private val membershipEventDao: MembershipEventDao get() = membershipEventDao()
+    private val pendingMessageDao: PendingMessageDao get() = pendingMessageDao()
+    private val ownCommitDao: OwnCommitDao get() = ownCommitDao()
+    private val recoveryStateDao: RecoveryStateDao get() = recoveryStateDao()
+    private val sequencerReceiptDao: SequencerReceiptDao get() = sequencerReceiptDao()
+
+    private fun securityTenantDid(): String =
+        activeRevisions.keys().toList().firstOrNull()
+            ?: sessionManager.getSession()?.did
+            ?: throw OrchestratorBridgeException.Storage("Authenticated MLS tenant is unavailable")
 
     private fun securityTenantKey(tenantDid: String = securityTenantDid()): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -258,7 +389,7 @@ class MLSPlatformLayer @Inject constructor(
 
     private suspend fun requireTenantConversation(conversationId: String): Pair<String, ConversationEntity> {
         val tenantDid = securityTenantDid()
-        val conversation = conversationDao.getConversationForUser(conversationId, tenantDid)
+        val conversation = conversationDao(tenantDid).getConversationForUser(conversationId, tenantDid)
             ?: throw OrchestratorBridgeException.Storage(
                 "Conversation is unavailable for the authenticated MLS tenant",
             )
@@ -267,7 +398,7 @@ class MLSPlatformLayer @Inject constructor(
 
     private suspend fun validateTenantConversationAccess(conversationId: String): String {
         val tenantDid = securityTenantDid()
-        val existing = conversationDao.getConversation(conversationId) ?: return tenantDid
+        val existing = conversationDao(tenantDid).getConversation(conversationId) ?: return tenantDid
         if (existing.currentUserDID != tenantDid) {
             throw OrchestratorBridgeException.Storage(
                 "Conversation is unavailable for the authenticated MLS tenant",
@@ -373,19 +504,6 @@ class MLSPlatformLayer @Inject constructor(
         val notifiedAt = conversation.pendingResetNotifiedAtMs
             ?: storageFailure("reset_pending is missing mandatory persisted metadata")
         validateResetPayload(newGroupId, generation, notifiedAt)
-
-        // Ruling 2a: `quarantined` is an accepted tag on a committed reset, and
-        // a null tag is a legacy row that predates the tag being written.
-        val tag = conversation.orchestratorState
-        if (tag != null &&
-            tag != "reset_pending" &&
-            !(conversation.isQuarantined && tag == "quarantined")
-        ) {
-            Timber.w(
-                "validateStoredResetTuple(${conversation.conversationID}): committed reset " +
-                    "gen=$generation is masked by state tag '$tag' — healing forward",
-            )
-        }
         if (!conversation.needsRejoin) {
             Timber.w(
                 "validateStoredResetTuple(${conversation.conversationID}): committed reset " +
@@ -451,17 +569,17 @@ class MLSPlatformLayer @Inject constructor(
     override fun getConversation(userDid: String, conversationId: String): FfiConversationView? =
         runBlocking {
             assertNotMain()
-            conversationDao.getConversation(conversationId)?.toFfiView(memberDao)
+            conversationDao(userDid).getConversation(conversationId)?.toFfiView(memberDao(userDid))
         }
 
     override fun listConversations(userDid: String): List<FfiConversationView> = runBlocking {
         assertNotMain()
-        conversationDao.getAllConversationsList(userDid).map { it.toFfiView(memberDao) }
+        conversationDao(userDid).getAllConversationsList(userDid).map { it.toFfiView(memberDao(userDid)) }
     }
 
     override fun deleteConversations(userDid: String, ids: List<String>) = runBlocking {
         assertNotMain()
-        ids.forEach { conversationDao.deleteConversationById(it) }
+        ids.forEach { conversationDao(userDid).deleteConversationById(it) }
     }
 
     override fun setConversationState(conversationId: String, state: String) = runBlocking {
@@ -1205,7 +1323,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun currentDid(): String? {
         assertNotMain()
-        return sessionManager.getSession()?.did
+        return activeRevisions.keys().toList().firstOrNull() ?: sessionManager.getSession()?.did
     }
 
     fun currentDeviceUuidOrNull(): String? {
@@ -1549,12 +1667,12 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storeSigningKey(userDid: String, keyData: ByteArray) {
         assertNotMain()
-        credentialStore.storeSigningKey(userDid, keyData)
+        credentialStore.storeSigningKey(userDid, keyData, sessionRevision = activeRevision(userDid))
     }
 
     override fun getSigningKey(userDid: String): ByteArray? {
         assertNotMain()
-        return credentialStore.getSigningKey(userDid)
+        return credentialStore.getSigningKey(userDid, sessionRevision = activeRevision(userDid))
     }
 
     /**
@@ -1584,32 +1702,35 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun deleteSigningKey(userDid: String) {
         assertNotMain()
-        credentialStore.deleteSigningKey(userDid)
+        credentialStore.deleteSigningKey(userDid, sessionRevision = activeRevision(userDid))
     }
 
     override fun storeMlsDid(userDid: String, mlsDid: String) {
         assertNotMain()
-        credentialStore.storeMlsDid(userDid, mlsDid)
+        credentialStore.storeMlsDid(userDid, mlsDid, sessionRevision = activeRevision(userDid))
     }
 
     override fun getMlsDid(userDid: String): String? {
         assertNotMain()
-        return credentialStore.getMlsDid(userDid)
+        return credentialStore.getMlsDid(userDid, sessionRevision = activeRevision(userDid))
     }
 
     override fun storeDeviceUuid(userDid: String, uuid: String) {
         assertNotMain()
-        credentialStore.storeOrchestratorDeviceId(userDid, uuid)
+        credentialStore.storeDeviceUuid(userDid, uuid, sessionRevision = activeRevision(userDid))
+        if (uuid.isNotBlank()) {
+            credentialStore.storeServerDeviceId(userDid, uuid, sessionRevision = activeRevision(userDid))
+        }
     }
 
     override fun getDeviceUuid(userDid: String): String? {
         assertNotMain()
-        return credentialStore.getDeviceUuid(userDid)
+        return credentialStore.getDeviceUuid(userDid, sessionRevision = activeRevision(userDid))
     }
 
     override fun hasCredentials(userDid: String): Boolean {
         assertNotMain()
-        return credentialStore.hasCredentials(userDid)
+        return credentialStore.hasCredentials(userDid, sessionRevision = activeRevision(userDid))
     }
 
     override fun clearAll(userDid: String) {

@@ -23,11 +23,11 @@ class MLSDeviceManager @Inject constructor(
      * including device registration via callbacks) and runs a full sync.
      * Returns the user DID on success. Throws on 429 (device limit).
      */
-    suspend fun ensureDeviceRegistered(userDid: String): String {
+    suspend fun ensureDeviceRegistered(userDid: String, sessionRevision: Long): String {
         val bridge = try {
-            mlsClient.ensureContext(userDid)
+            mlsClient.ensureContext(userDid, sessionRevision)
         } catch (e: Exception) {
-            if (e.message?.contains("429") == true || e.message?.contains("device limit") == true) {
+            if (e is OrchestratorBridgeException.ServerException && e.status.toInt() == 429) {
                 Timber.e(e, "Device limit reached for $userDid")
                 throw DeviceLimitReachedException("Too many devices. Remove one in settings.", e)
             }
@@ -37,7 +37,7 @@ class MLSDeviceManager @Inject constructor(
         try {
             bridge.sync(true)
         } catch (e: Exception) {
-            if (e.message?.contains("429") == true || e.message?.contains("device limit") == true) {
+            if (e is OrchestratorBridgeException.ServerException && e.status.toInt() == 429) {
                 Timber.e(e, "Device limit reached during sync for $userDid")
                 throw DeviceLimitReachedException("Too many devices. Remove one in settings.", e)
             }
