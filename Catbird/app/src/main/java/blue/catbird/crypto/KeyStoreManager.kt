@@ -6,7 +6,6 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import blue.catbird.mls.MLSStorageGeneration
 import timber.log.Timber
-import java.security.KeyStore
 import java.security.SecureRandom
 /**
  * Manages the Android Keystore-backed Master Key for database and content-root encryption
@@ -19,10 +18,7 @@ open class KeyStoreManager(private val context: Context) {
         const val MASTER_KEY_ALIAS = MLSStorageGeneration.MASTER_KEY_ALIAS
         const val PREFS_FILE = MLSStorageGeneration.SECURE_PREFS_FILE
         const val CONTENT_ROOT_MASTER_KEY_ALIAS = MLSStorageGeneration.CONTENT_ROOT_MASTER_KEY_ALIAS
-        const val KEYCHAIN_MASTER_KEY_ALIAS = MLSStorageGeneration.KEYCHAIN_MASTER_KEY_ALIAS
-        const val CREDENTIALS_MASTER_KEY_ALIAS = MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS
         private const val KEY_LENGTH_BYTES = 32
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     }
 
     /**
@@ -113,41 +109,17 @@ open class KeyStoreManager(private val context: Context) {
     /**
      * Deletes the database encryption key for a specific resource kind and user DID.
      */
-    fun deleteDatabaseKeyFor(kind: String, userDid: String? = null) {
+    fun deleteDatabaseKeyFor(kind: String, userDid: String? = null): Boolean {
         val prefs = getSecurePreferences()
         val keyName = MLSStorageGeneration.databaseKeyName(kind, userDid)
-        prefs.edit().remove(keyName).commit()
+        return prefs.edit().remove(keyName).commit()
     }
 
-    fun deleteDatabaseKey(userDid: String? = null) {
-        deleteDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, userDid)
-        deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, userDid)
+    fun deleteDatabaseKey(userDid: String? = null): Boolean {
+        val rustDeleted = deleteDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, userDid)
+        val roomDeleted = deleteDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, userDid)
+        return rustDeleted && roomDeleted
     }
-    /**
-     * Permanently deletes the clean generation Keystore Master Keys and secure preferences.
-     * Never touches legacy keys or preferences.
-     */
-    fun deleteMasterKey() {
-        try {
-            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            if (keyStore.containsAlias(MASTER_KEY_ALIAS)) {
-                keyStore.deleteEntry(MASTER_KEY_ALIAS)
-            }
-            if (keyStore.containsAlias(CONTENT_ROOT_MASTER_KEY_ALIAS)) {
-                keyStore.deleteEntry(CONTENT_ROOT_MASTER_KEY_ALIAS)
-            }
-            if (keyStore.containsAlias(KEYCHAIN_MASTER_KEY_ALIAS)) {
-                keyStore.deleteEntry(KEYCHAIN_MASTER_KEY_ALIAS)
-            }
-            if (keyStore.containsAlias(CREDENTIALS_MASTER_KEY_ALIAS)) {
-                keyStore.deleteEntry(CREDENTIALS_MASTER_KEY_ALIAS)
-            }
-            context.deleteSharedPreferences(PREFS_FILE)
-        } catch (e: Exception) {
-            Timber.e(e, "Error wiping Keystore Master Keys")
-        }
-    }
-
     /**
      * Checks if a content root key is present for the given user DID.
      */
@@ -204,9 +176,9 @@ open class KeyStoreManager(private val context: Context) {
     /**
      * Delete the content root key for the given user.
      */
-    fun deleteContentRootKey(userDid: String) {
+    fun deleteContentRootKey(userDid: String): Boolean {
         val fileName = MLSStorageGeneration.contentRootPrefsName(userDid)
-        context.deleteSharedPreferences(fileName)
+        return context.deleteSharedPreferences(fileName)
     }
 
     private fun getOrCreateContentRootMasterKey(): MasterKey {
@@ -231,6 +203,11 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     private fun hexStringToByteArray(s: String): ByteArray {
+        if (s.length % 2 != 0 || s.any { Character.digit(it, 16) < 0 }) {
+            throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                "Invalid hex key encoding (length=${s.length})"
+            )
+        }
         val len = s.length
         val data = ByteArray(len / 2)
         var i = 0
