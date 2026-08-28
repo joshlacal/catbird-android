@@ -422,7 +422,7 @@ class MLSStorageGenerationTest {
             keyStoreManager = keyStoreManager,
         ) { _, isFirst ->
             assertTrue(isFirst)
-            keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+            keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
             keyStoreManager.getOrCreateContentRootKey(testDid)
             rustDbFile.parentFile?.mkdirs()
             rustDbFile.writeText("rust_db_valid", StandardCharsets.UTF_8)
@@ -431,8 +431,8 @@ class MLSStorageGenerationTest {
         assertEquals("rust_opened", rustResult)
         assertTrue(rustDbFile.exists())
         assertTrue(rustMarker.exists())
-        assertTrue(keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, testDid))
-        assertFalse(keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, testDid))
+        assertTrue(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid))
+        assertFalse(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, testDid))
         assertFalse(roomDbFile.exists())
         assertFalse(roomMarker.exists())
 
@@ -444,7 +444,7 @@ class MLSStorageGenerationTest {
             keyStoreManager = keyStoreManager,
         ) { _, isFirst ->
             assertTrue(isFirst)
-            keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, testDid)
+            keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, testDid)
             roomDbFile.parentFile?.mkdirs()
             roomDbFile.writeText("room_db_valid", StandardCharsets.UTF_8)
             "room_opened"
@@ -452,7 +452,7 @@ class MLSStorageGenerationTest {
         assertEquals("room_opened", roomResult)
         assertTrue(roomDbFile.exists())
         assertTrue(roomMarker.exists())
-        assertTrue(keyStoreManager.hasDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, testDid))
+        assertTrue(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, testDid))
 
         // 3. Reopen both independently in reverse order
         val roomReopen = MLSStorageCoordinator.coordinateOpen(
