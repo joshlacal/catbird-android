@@ -4,6 +4,7 @@ import android.content.Context
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.dao.*
+import blue.catbird.mls.MLSStorageGeneration
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -233,6 +234,7 @@ class DatabaseProvider(
 ) {
     private val databases = mutableMapOf<String, MLSDatabase>()
     private val lock = Any()
+    private fun key(did: String): String = MLSStorageGeneration.normalizeDid(did)
 
     /**
      * Get or create database for a specific user
@@ -245,7 +247,7 @@ class DatabaseProvider(
      */
     fun getDatabase(userDID: String): MLSDatabase {
         return synchronized(lock) {
-            databases.getOrPut(userDID) {
+            databases.getOrPut(key(userDID)) {
                 MLSDatabase.create(context, userDID)
             }
         }
@@ -260,9 +262,10 @@ class DatabaseProvider(
      * @param userDID User's DID
      */
     fun clearDatabase(userDID: String) {
+        val normalized = key(userDID)
         synchronized(lock) {
-            databases.remove(userDID)?.close()
-            MLSDatabase.close(userDID)
+            databases.remove(normalized)?.close()
+            MLSDatabase.close(normalized)
         }
     }
 
@@ -275,21 +278,6 @@ class DatabaseProvider(
         synchronized(lock) {
             databases.values.forEach { it.close() }
             databases.clear()
-        }
-    }
-
-    /**
-     * Delete database file for a specific user
-     *
-     * WARNING: This permanently deletes all conversation data for this user.
-     * Use with caution.
-     *
-     * @param userDID User's DID
-     */
-    fun deleteDatabase(userDID: String) {
-        synchronized(lock) {
-            clearDatabase(userDID)
-            MLSDatabase.deleteDatabase(context, userDID)
         }
     }
 }

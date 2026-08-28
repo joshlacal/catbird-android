@@ -16,7 +16,6 @@ import blue.catbird.mls.MLSStorageCoordinator
 import blue.catbird.mls.MLSStorageGeneration
 import blue.catbird.mls.MLSStorageInitializationException
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
-import java.security.KeyStore
 
 /**
  * Room database for MLS storage with SQLCipher encryption
@@ -71,7 +70,6 @@ abstract class MLSDatabase : RoomDatabase() {
 
     companion object {
         private const val DATABASE_NAME = MLSStorageGeneration.ROOM_DB_PREFIX
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val QUARANTINED_LEGACY_OWNER = "__catbird_unowned_v16__"
 
         /**
@@ -633,32 +631,6 @@ abstract class MLSDatabase : RoomDatabase() {
             MLSStorageCoordinator.coordinateRoomDelete(context.applicationContext, normalized, keyStoreManager)
         }
 
-        /**
-         * Delete the clean encryption master keys from Android Keystore.
-         */
-        fun deleteEncryptionKey(context: Context? = null) {
-            if (context != null) {
-                KeyStoreManager(context.applicationContext).deleteMasterKey()
-            } else {
-                try {
-                    val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
-                        load(null)
-                    }
-                    if (keyStore.containsAlias(MLSStorageGeneration.MASTER_KEY_ALIAS)) {
-                        keyStore.deleteEntry(MLSStorageGeneration.MASTER_KEY_ALIAS)
-                    }
-                    if (keyStore.containsAlias(MLSStorageGeneration.CONTENT_ROOT_MASTER_KEY_ALIAS)) {
-                        keyStore.deleteEntry(MLSStorageGeneration.CONTENT_ROOT_MASTER_KEY_ALIAS)
-                    }
-                    if (keyStore.containsAlias(MLSStorageGeneration.KEYCHAIN_MASTER_KEY_ALIAS)) {
-                        keyStore.deleteEntry(MLSStorageGeneration.KEYCHAIN_MASTER_KEY_ALIAS)
-                    }
-                    if (keyStore.containsAlias(MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS)) {
-                        keyStore.deleteEntry(MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS)
-                    }
-                } catch (_: Exception) {}
-            }
-        }
     }
 }
 

@@ -302,6 +302,29 @@ class MLSStorageGenerationTest {
         // Verify preferences were NOT wiped or overwritten
         assertTrue(prefs.contains(keyName))
     }
+    @Test
+    fun `testCorruptHexKeysThrowUnreadableState`() {
+        val prefs = mockContext.getSharedPreferences(MLSStorageGeneration.SECURE_PREFS_FILE, Context.MODE_PRIVATE)
+        val keyName = MLSStorageGeneration.databaseKeyName(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+
+        // 1. Odd length hex (63 chars)
+        prefs.edit().putString(keyName, "a".repeat(63)).commit()
+        assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            keyStoreManager.getDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        }
+        assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        }
+
+        // 2. Non-hex characters (64 chars with non-hex chars)
+        prefs.edit().putString(keyName, "z".repeat(64)).commit()
+        assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            keyStoreManager.getDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        }
+        assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        }
+    }
 
     @Test
     fun `testExplicitAccountResetDeletesOnlyCleanPerAccountManifest`() {
@@ -517,6 +540,50 @@ class MLSStorageGenerationTest {
         assertTrue(
             "Exception message should contain Room DB path: ${exception.message}",
             exception.message!!.contains(roomDbFile.absolutePath)
+        )
+
+        // Markers MUST be preserved because deletion failed before marker deletion!
+        assertTrue(rustMarker.exists())
+        assertTrue(roomMarker.exists())
+    }
+    @Test
+    fun `testResetPropagatesFailureAndPreservesMarkersWhenSecurePreferencesDeletionFails`() {
+        val rustDbFile = MLSStorageGeneration.rustDatabaseFile(mockContext, testDid)
+        rustDbFile.parentFile?.mkdirs()
+        rustDbFile.writeText("rust_db", StandardCharsets.UTF_8)
+
+        val roomDbFile = mockContext.getDatabasePath(MLSStorageGeneration.roomDatabaseName(testDid))
+        roomDbFile.parentFile?.mkdirs()
+        roomDbFile.writeText("room_db", StandardCharsets.UTF_8)
+
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, testDid)
+        keyStoreManager.getOrCreateContentRootKey(testDid)
+
+        val rustMarker = MLSStorageGeneration.markerFile(mockContext, MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        rustMarker.parentFile?.mkdirs()
+        rustMarker.writeText("{}", StandardCharsets.UTF_8)
+
+        val roomMarker = MLSStorageGeneration.markerFile(mockContext, MLSStorageGeneration.KIND_ROOM_DB, testDid)
+        roomMarker.parentFile?.mkdirs()
+        roomMarker.writeText("{}", StandardCharsets.UTF_8)
+
+        // Context where deleteSharedPreferences returns false
+        val failingDeletePrefsContext = object : TestContext(mockContext.getFilesDir().parentFile!!) {
+            override fun deleteSharedPreferences(name: String): Boolean = false
+        }
+
+        val exception = assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            MLSStorageCoordinator.coordinateReset(
+                context = failingDeletePrefsContext,
+                userDid = testDid,
+                keyStoreManager = keyStoreManager,
+            )
+        }
+
+        assertTrue(
+            "Exception message should indicate failed deletion: ${exception.message}",
+            exception.message!!.contains("Failed to cleanly delete resources")
         )
 
         // Markers MUST be preserved because deletion failed before marker deletion!
