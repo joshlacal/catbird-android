@@ -12,6 +12,9 @@ import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.data.local.db.dao.*
 import blue.catbird.data.local.db.entity.*
 import blue.catbird.data.local.db.migration.MIGRATION_12_13
+import blue.catbird.mls.MLSStorageCoordinator
+import blue.catbird.mls.MLSStorageGeneration
+import blue.catbird.mls.MLSStorageInitializationException
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.security.KeyStore
 
@@ -67,8 +70,7 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun sequencerReceiptDao(): SequencerReceiptDao
 
     companion object {
-        private const val DATABASE_NAME = "mls_database"
-        private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
+        private const val DATABASE_NAME = MLSStorageGeneration.ROOM_DB_PREFIX
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val QUARANTINED_LEGACY_OWNER = "__catbird_unowned_v16__"
 
@@ -548,53 +550,70 @@ abstract class MLSDatabase : RoomDatabase() {
          * init.
          */
         fun create(context: Context, userDID: String): MLSDatabase {
-            return instances.computeIfAbsent(userDID) { buildDatabase(context, it) }
+            val normalized = MLSStorageGeneration.normalizeDid(userDID)
+            return instances.computeIfAbsent(normalized) { buildDatabase(context, it) }
         }
 
         /**
-         * Build the database with SQLCipher encryption.
+         * Build the database with SQLCipher encryption under the clean storage coordinator.
          */
         private fun buildDatabase(context: Context, userDID: String): MLSDatabase {
-            // Generate or retrieve encryption key from Android Keystore
-            val passphrase = getOrCreateDatabaseKey(context, userDID)
+            val normalized = MLSStorageGeneration.normalizeDid(userDID)
+            val keyStoreManager = KeyStoreManager(context.applicationContext)
 
-            // Create SupportOpenHelperFactory for SQLCipher
-            System.loadLibrary("sqlcipher")
-            val factory = SupportOpenHelperFactory(passphrase)
+            return MLSStorageCoordinator.coordinateOpen(
+                context = context.applicationContext,
+                kind = MLSStorageGeneration.KIND_ROOM_DB,
+                userDid = normalized,
+                keyStoreManager = keyStoreManager,
+            ) { attemptUuid, isFirstCreation ->
+                val passphrase = keyStoreManager.getOrCreateDatabaseKey(normalized)
+                System.loadLibrary("sqlcipher")
+                val factory = SupportOpenHelperFactory(passphrase)
+                val dbName = MLSStorageGeneration.roomDatabaseName(normalized)
 
-            // Hash userDID to create a safe database name
-            val userHash = Base64.encodeToString(
-                userDID.toByteArray(),
-                Base64.URL_SAFE or Base64.NO_WRAP
-            ).replace("/", "_").replace("+", "-").replace("=", "").take(64)
-
-            val dbName = "${DATABASE_NAME}_${userHash}.db"
-
-            return Room.databaseBuilder(
-                context.applicationContext,
-                MLSDatabase::class.java,
-                dbName
-            )
-                .openHelperFactory(factory)
-                .fallbackToDestructiveMigration()
-                .addMigrations(
-                    MIGRATION_2_3,
-                    MIGRATION_3_4,
-                    MIGRATION_4_5,
-                    MIGRATION_5_6,
-                    MIGRATION_6_7,
-                    MIGRATION_7_8,
-                    MIGRATION_8_9,
-                    MIGRATION_9_10,
-                    MIGRATION_10_11,
-                    MIGRATION_11_12,
-                    MIGRATION_12_13,
-                    MIGRATION_13_14,
-                    MIGRATION_14_15,
-                    MIGRATION_15_16,
-                    MIGRATION_16_17,
+                val db = Room.databaseBuilder(
+                    context.applicationContext,
+                    MLSDatabase::class.java,
+                    dbName,
                 )
-                .build()
+                    .openHelperFactory(factory)
+                    .addMigrations(
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9,
+                        MIGRATION_9_10,
+                        MIGRATION_10_11,
+                        MIGRATION_11_12,
+                        MIGRATION_12_13,
+                        MIGRATION_13_14,
+                        MIGRATION_14_15,
+                        MIGRATION_15_16,
+                        MIGRATION_16_17,
+                    )
+                    .build()
+
+                // Validate opening with encryption key without fallback
+                try {
+                    db.openHelper.writableDatabase.use { sdb ->
+                        sdb.query("SELECT count(*) FROM sqlite_master").use { cursor ->
+                            cursor.moveToFirst()
+                        }
+                    }
+                } catch (e: Throwable) {
+                    db.close()
+                    throw MLSStorageInitializationException.CorruptDatabase(
+                        "Failed to open/validate Room database for $normalized: ${e.message}",
+                        e,
+                    )
+                }
+
+                db
+            }
         }
 
         /**
@@ -608,28 +627,26 @@ abstract class MLSDatabase : RoomDatabase() {
          * Close and remove the per-DID database instance for [userDID].
          */
         fun close(userDID: String) {
-            instances.remove(userDID)?.close()
+            val normalized = MLSStorageGeneration.normalizeDid(userDID)
+            instances.remove(normalized)?.close()
         }
 
         /**
-         * Delete the database file for [userDID] and drop its cached instance.
+         * Delete the clean database files and sidecars for [userDID] and drop its cached instance.
          */
         fun deleteDatabase(context: Context, userDID: String) {
-            instances.remove(userDID)?.close()
-
-            val userHash = Base64.encodeToString(
-                userDID.toByteArray(),
-                Base64.URL_SAFE or Base64.NO_WRAP
-            ).replace("/", "_").replace("+", "-").replace("=", "").take(64)
-
-            val dbName = "${DATABASE_NAME}_${userHash}.db"
-            context.applicationContext.deleteDatabase(dbName)
-            KeyStoreManager(context.applicationContext).deleteDatabaseKey(userDID)
+            val normalized = MLSStorageGeneration.normalizeDid(userDID)
+            instances.remove(normalized)?.close()
+            val keyStoreManager = KeyStoreManager(context.applicationContext)
+            MLSStorageCoordinator.coordinateReset(
+                context = context.applicationContext,
+                userDid = normalized,
+                keyStoreManager = keyStoreManager,
+            )
         }
 
         /**
-         * Delete the encryption key from Android Keystore.
-         * WARNING: This will make all encrypted databases unreadable
+         * Delete the clean encryption master keys from Android Keystore.
          */
         fun deleteEncryptionKey(context: Context? = null) {
             if (context != null) {
@@ -639,11 +656,17 @@ abstract class MLSDatabase : RoomDatabase() {
                     val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
                         load(null)
                     }
-                    if (keyStore.containsAlias(KeyStoreManager.MASTER_KEY_ALIAS)) {
-                        keyStore.deleteEntry(KeyStoreManager.MASTER_KEY_ALIAS)
+                    if (keyStore.containsAlias(MLSStorageGeneration.MASTER_KEY_ALIAS)) {
+                        keyStore.deleteEntry(MLSStorageGeneration.MASTER_KEY_ALIAS)
                     }
-                    if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
-                        keyStore.deleteEntry(KEYSTORE_ALIAS)
+                    if (keyStore.containsAlias(MLSStorageGeneration.CONTENT_ROOT_MASTER_KEY_ALIAS)) {
+                        keyStore.deleteEntry(MLSStorageGeneration.CONTENT_ROOT_MASTER_KEY_ALIAS)
+                    }
+                    if (keyStore.containsAlias(MLSStorageGeneration.KEYCHAIN_MASTER_KEY_ALIAS)) {
+                        keyStore.deleteEntry(MLSStorageGeneration.KEYCHAIN_MASTER_KEY_ALIAS)
+                    }
+                    if (keyStore.containsAlias(MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS)) {
+                        keyStore.deleteEntry(MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS)
                     }
                 } catch (_: Exception) {}
             }

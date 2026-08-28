@@ -10,7 +10,8 @@ import javax.inject.Singleton
 
 /**
  * Encrypted persistent storage for MLS credentials (signing keys, MLS DIDs,
- * device UUIDs). Backs [OrchestratorCredentialCallback] via [MLSPlatformLayer].
+ * device UUIDs) in the OpenMLS 0.9 clean storage generation.
+ * Backs [OrchestratorCredentialCallback] via [MLSPlatformLayer].
  *
  * All values are scoped per user-DID so that switching accounts doesn't leak
  * credentials between identities.
@@ -23,7 +24,6 @@ class MLSCredentialStore internal constructor(
     constructor(appContext: Application) : this({ encryptedPreferences(appContext) })
 
     companion object {
-        private const val PREFS_NAME = "catbird_mls_credentials"
         private const val KEY_SIGNING = "signing_key"
         private const val KEY_SIGNING_PUBLIC = "signing_public_key"
         private const val KEY_MLS_DID = "mls_did"
@@ -37,12 +37,12 @@ class MLSCredentialStore internal constructor(
         private const val KEY_EVENT_STREAM_CURSOR = "event_stream_cursor"
 
         private fun encryptedPreferences(appContext: Application): SharedPreferences {
-            val masterKey = MasterKey.Builder(appContext)
+            val masterKey = MasterKey.Builder(appContext, MLSStorageGeneration.CREDENTIALS_MASTER_KEY_ALIAS)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
             return EncryptedSharedPreferences.create(
                 appContext,
-                PREFS_NAME,
+                MLSStorageGeneration.CREDENTIALS_PREFS_FILE,
                 masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
@@ -212,11 +212,12 @@ class MLSCredentialStore internal constructor(
             .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
             .remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR))
             .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
-            .apply()
-        Timber.i("Cleared all MLS credentials for ${userDid.take(16)}...")
+            .commit()
+        Timber.i("Cleared all clean MLS credentials for ${userDid.take(16)}...")
     }
 
-    private fun userKey(userDid: String, key: String): String = "${userDid}__$key"
+    private fun userKey(userDid: String, key: String): String =
+        MLSStorageGeneration.credentialsItemKey(userDid, key)
 
     private fun nextDeviceAuthGeneration(userDid: String): Long =
         deviceAuthGeneration(userDid).let { if (it == Long.MAX_VALUE) 1L else it + 1L }
