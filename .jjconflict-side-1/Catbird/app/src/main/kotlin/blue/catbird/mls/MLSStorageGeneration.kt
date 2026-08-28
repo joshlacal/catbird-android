@@ -338,7 +338,7 @@ internal object MLSStorageCoordinator {
             // 1. Delete Room DB and sidecars
             val roomDbName = MLSStorageGeneration.roomDatabaseName(normalizedDid)
             val roomDbFile = context.getDatabasePath(roomDbName)
-            val sidecarExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
+            val sidecarExtensions = listOf("-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
             for (ext in sidecarExtensions) {
                 val f = File(roomDbFile.path + ext)
                 if (f.exists() && !f.delete()) {
@@ -391,8 +391,8 @@ internal object MLSStorageCoordinator {
 
                 // 1. Delete Rust DB and sidecars
                 val rustDbFile = MLSStorageGeneration.rustDatabaseFile(context, normalizedDid)
-                val sidecarExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
-                for (ext in sidecarExtensions) {
+                val rustExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
+                for (ext in rustExtensions) {
                     val f = File(rustDbFile.path + ext)
                     if (f.exists() && !f.delete()) {
                         failedDeletions.add(f.absolutePath)
@@ -402,7 +402,8 @@ internal object MLSStorageCoordinator {
                 // 2. Delete Room DB and sidecars
                 val roomDbName = MLSStorageGeneration.roomDatabaseName(normalizedDid)
                 val roomDbFile = context.getDatabasePath(roomDbName)
-                for (ext in sidecarExtensions) {
+                val roomSidecarExtensions = listOf("-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
+                for (ext in roomSidecarExtensions) {
                     val f = File(roomDbFile.path + ext)
                     if (f.exists() && !f.delete()) {
                         failedDeletions.add(f.absolutePath)
