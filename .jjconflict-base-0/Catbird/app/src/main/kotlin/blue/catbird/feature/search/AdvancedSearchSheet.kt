@@ -1,0 +1,361 @@
+package blue.catbird.feature.search
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.search.SearchFilters
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdvancedSearchSheet(
+    q: String,
+    filters: SearchFilters,
+    onSubmit: (q: String, filters: SearchFilters) -> Unit,
+    onDismiss: () -> Unit,
+    typeahead: suspend (String) -> List<TypeaheadProfile> = { emptyList() },
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var state by rememberSaveable { mutableStateOf(AdvancedSearchState.parse(q, filters)) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Advanced Search",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Row {
+                    TextButton(onClick = { state = AdvancedSearchState() }) {
+                        Text("Reset")
+                    }
+                    Button(
+                        onClick = {
+                            val (serializedQ, serializedFilters) = state.serialize()
+                            onSubmit(serializedQ, serializedFilters)
+                        },
+                    ) {
+                        Text("Apply")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Words
+            Text("Words", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = { state = state.copy(query = it) },
+                label = { Text("All of these words") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = state.exactPhrase,
+                onValueChange = { state = state.copy(exactPhrase = it) },
+                label = { Text("This exact phrase") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = state.negatedWords,
+                onValueChange = { state = state.copy(negatedWords = it) },
+                label = { Text("None of these words") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Replies
+            Text("Replies", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = state.replies == RepliesFilter.ALL,
+                    onClick = { state = state.copy(replies = RepliesFilter.ALL) },
+                    label = { Text("All") },
+                )
+                FilterChip(
+                    selected = state.replies == RepliesFilter.NONE,
+                    onClick = { state = state.copy(replies = RepliesFilter.NONE) },
+                    label = { Text("No replies") },
+                )
+                FilterChip(
+                    selected = state.replies == RepliesFilter.ONLY,
+                    onClick = { state = state.copy(replies = RepliesFilter.ONLY) },
+                    label = { Text("Replies only") },
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Media
+            Text("Media", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = state.media == MediaFilter.ALL,
+                    onClick = { state = state.copy(media = MediaFilter.ALL) },
+                    label = { Text("All posts") },
+                )
+                FilterChip(
+                    selected = state.media == MediaFilter.MEDIA,
+                    onClick = { state = state.copy(media = MediaFilter.MEDIA) },
+                    label = { Text("Has media") },
+                )
+                FilterChip(
+                    selected = state.media == MediaFilter.VIDEO,
+                    onClick = { state = state.copy(media = MediaFilter.VIDEO) },
+                    label = { Text("Has video") },
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // From
+            Text("From", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = state.from == FromFilter.ANYONE,
+                    onClick = { state = state.copy(from = FromFilter.ANYONE) },
+                    label = { Text("Anyone") },
+                )
+                FilterChip(
+                    selected = state.from == FromFilter.FOLLOWING,
+                    onClick = { state = state.copy(from = FromFilter.FOLLOWING) },
+                    label = { Text("Following") },
+                )
+                FilterChip(
+                    selected = state.from == FromFilter.ME,
+                    onClick = { state = state.copy(from = FromFilter.ME) },
+                    label = { Text("Me") },
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Dates
+            Text("Dates", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DateInputField(
+                    label = "Since (YYYY-MM-DD)",
+                    value = state.since.orEmpty(),
+                    onValueChange = { state = state.copy(since = it.ifBlank { null }) },
+                    modifier = Modifier.weight(1f),
+                )
+                DateInputField(
+                    label = "Until (YYYY-MM-DD)",
+                    value = state.until.orEmpty(),
+                    onValueChange = { state = state.copy(until = it.ifBlank { null }) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Language
+            Text("Language code", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.language.orEmpty(),
+                onValueChange = { state = state.copy(language = it.trim().ifBlank { null }) },
+                label = { Text("e.g. en, ja, es") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Additional Filter Rows
+            Text("Additional Filters", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            state.filterRows.forEachIndexed { index, row ->
+                FilterRowItem(
+                    row = row,
+                    onUpdate = { updated ->
+                        val updatedList = state.filterRows.toMutableList()
+                        updatedList[index] = updated
+                        state = state.copy(filterRows = updatedList)
+                    },
+                    onRemove = {
+                        state = state.copy(filterRows = state.filterRows.filterNot { it.id == row.id })
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val nextId = (state.filterRows.maxOfOrNull { it.id } ?: 0) + 1
+                    state = state.copy(
+                        filterRows = state.filterRows + FilterRow(
+                            id = nextId,
+                            field = FilterField.AUTHORS,
+                            mode = FilterMode.INCLUDE,
+                            value = "",
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Add filter row")
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun DateInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(Icons.Default.Clear, contentDescription = "Clear")
+                }
+            }
+        },
+        singleLine = true,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterRowItem(
+    row: FilterRow,
+    onUpdate: (FilterRow) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var fieldMenuOpen by rememberSaveable { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Field selector
+        Box {
+            OutlinedButton(onClick = { fieldMenuOpen = true }) {
+                Text(row.field.name.lowercase().replaceFirstChar { it.uppercase() })
+            }
+            DropdownMenu(
+                expanded = fieldMenuOpen,
+                onDismissRequest = { fieldMenuOpen = false },
+            ) {
+                FilterField.entries.forEach { field ->
+                    DropdownMenuItem(
+                        text = { Text(field.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                        onClick = {
+                            onUpdate(row.copy(field = field))
+                            fieldMenuOpen = false
+                        },
+                    )
+                }
+            }
+        }
+
+        // Mode toggle
+        FilterChip(
+            selected = row.mode == FilterMode.INCLUDE,
+            onClick = {
+                val nextMode = if (row.mode == FilterMode.INCLUDE) FilterMode.EXCLUDE else FilterMode.INCLUDE
+                onUpdate(row.copy(mode = nextMode))
+            },
+            label = { Text(if (row.mode == FilterMode.INCLUDE) "Include" else "Exclude") },
+        )
+
+        // Value text field
+        OutlinedTextField(
+            value = row.value,
+            onValueChange = { onUpdate(row.copy(value = it)) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            placeholder = { Text("value") },
+        )
+
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Default.Close, contentDescription = "Remove row")
+        }
+    }
+}
