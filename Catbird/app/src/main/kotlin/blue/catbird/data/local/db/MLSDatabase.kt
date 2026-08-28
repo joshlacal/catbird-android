@@ -567,8 +567,7 @@ abstract class MLSDatabase : RoomDatabase() {
                 userDid = normalized,
                 keyStoreManager = keyStoreManager,
             ) { attemptUuid, isFirstCreation ->
-                val passphrase = keyStoreManager.getOrCreateDatabaseKey(normalized)
-                System.loadLibrary("sqlcipher")
+                val passphrase = keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalized)
                 val factory = SupportOpenHelperFactory(passphrase)
                 val dbName = MLSStorageGeneration.roomDatabaseName(normalized)
 
@@ -599,10 +598,9 @@ abstract class MLSDatabase : RoomDatabase() {
 
                 // Validate opening with encryption key without fallback
                 try {
-                    db.openHelper.writableDatabase.use { sdb ->
-                        sdb.query("SELECT count(*) FROM sqlite_master").use { cursor ->
-                            cursor.moveToFirst()
-                        }
+                    val sdb = db.openHelper.writableDatabase
+                    sdb.query("SELECT count(*) FROM sqlite_master").use { cursor ->
+                        cursor.moveToFirst()
                     }
                 } catch (e: Throwable) {
                     db.close()
@@ -611,7 +609,6 @@ abstract class MLSDatabase : RoomDatabase() {
                         e,
                     )
                 }
-
                 db
             }
         }
@@ -632,11 +629,42 @@ abstract class MLSDatabase : RoomDatabase() {
         }
 
         /**
-         * Delete the clean database files and sidecars for [userDID] and drop its cached instance.
+         * Delete the clean Room database files, sidecars, Room key, and Room marker for [userDID] and drop its cached instance.
+         * Room-scoped — does not touch Rust state, content-root key, or keychain preferences.
          */
         fun deleteDatabase(context: Context, userDID: String) {
             val normalized = MLSStorageGeneration.normalizeDid(userDID)
             instances.remove(normalized)?.close()
+            val keyStoreManager = KeyStoreManager(context.applicationContext)
+            val roomDbName = MLSStorageGeneration.roomDatabaseName(normalized)
+            context.deleteDatabase(roomDbName)
+            val roomDbFile = context.getDatabasePath(roomDbName)
+            val sidecarExtensions = listOf("", "-wal", "-shm", "-journal", ".wal", ".shm", ".journal")
+            for (ext in sidecarExtensions) {
+                val f = File(roomDbFile.path + ext)
+                if (f.exists()) {
+                    f.delete()
+                }
+            }
+            keyStoreManager.deleteDatabaseKey(MLSStorageGeneration.KIND_ROOM_DB, normalized)
+            val roomMarker = MLSStorageGeneration.markerFile(context.applicationContext, MLSStorageGeneration.KIND_ROOM_DB, normalized)
+            if (roomMarker.exists()) {
+                roomMarker.delete()
+            }
+        }
+
+        /**
+         * Delete all clean MLS account state across Room, Rust, keys, and credentials,
+         * ensuring active MLS client sessions are shut down first.
+         */
+        fun resetAccount(context: Context, userDID: String, mlsClient: blue.catbird.mls.MLSClient? = null) {
+            val normalized = MLSStorageGeneration.normalizeDid(userDID)
+            instances.remove(normalized)?.close()
+            mlsClient?.let { client ->
+                if (client.currentUserDid == normalized) {
+                    client.shutdown()
+                }
+            }
             val keyStoreManager = KeyStoreManager(context.applicationContext)
             MLSStorageCoordinator.coordinateReset(
                 context = context.applicationContext,
@@ -644,7 +672,6 @@ abstract class MLSDatabase : RoomDatabase() {
                 keyStoreManager = keyStoreManager,
             )
         }
-
         /**
          * Delete the clean encryption master keys from Android Keystore.
          */

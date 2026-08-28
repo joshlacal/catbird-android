@@ -76,10 +76,9 @@ class MLSStorageCutoverInstrumentedTest {
         MLSDatabase.close(testDid)
         val reopenedDb = MLSDatabase.create(context, testDid)
         assertNotNull(reopenedDb)
-        reopenedDb.openHelper.writableDatabase.use { reopenedSdb ->
-            reopenedSdb.query("SELECT count(*) FROM sqlite_master").use { cursor ->
-                assertTrue(cursor.moveToFirst())
-            }
+        val reopenedSdb = reopenedDb.openHelper.writableDatabase
+        reopenedSdb.query("SELECT count(*) FROM sqlite_master").use { cursor ->
+            assertTrue(cursor.moveToFirst())
         }
 
         // 6. Explicit reset: deletes clean database, sidecars, keys, and marker
