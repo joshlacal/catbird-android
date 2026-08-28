@@ -88,7 +88,7 @@ class MLSStorageGenerationTest {
 
         assertFalse(rustDbFile.exists())
         assertFalse(markerFile.exists())
-        assertFalse(keyStoreManager.hasDatabaseKey(testDid))
+        assertFalse(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid))
         assertFalse(keyStoreManager.hasContentRootKey(testDid))
 
         var openCalled = false
@@ -106,7 +106,7 @@ class MLSStorageGenerationTest {
             isFirst = isFirstCreation
 
             // Simulate creating key and DB file
-            keyStoreManager.getOrCreateDatabaseKey(testDid)
+            keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
             keyStoreManager.getOrCreateContentRootKey(testDid)
             rustDbFile.parentFile?.mkdirs()
             rustDbFile.writeText("SQLCipher SQLite format 3", StandardCharsets.UTF_8)
@@ -120,7 +120,7 @@ class MLSStorageGenerationTest {
 
         assertTrue(rustDbFile.exists())
         assertTrue(markerFile.exists())
-        assertTrue(keyStoreManager.hasDatabaseKey(testDid))
+        assertTrue(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid))
         assertTrue(keyStoreManager.hasContentRootKey(testDid))
 
         val marker = MLSInitializationRecord.fromJson(markerFile.readText(StandardCharsets.UTF_8))
@@ -135,7 +135,7 @@ class MLSStorageGenerationTest {
     @Test
     fun `testCompleteReopenSucceedsWithoutFirstCreation`() {
         val rustDbFile = MLSStorageGeneration.rustDatabaseFile(mockContext, testDid)
-        keyStoreManager.getOrCreateDatabaseKey(testDid)
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
         keyStoreManager.getOrCreateContentRootKey(testDid)
         rustDbFile.parentFile?.mkdirs()
         rustDbFile.writeText("valid_clean_db", StandardCharsets.UTF_8)
@@ -200,7 +200,7 @@ class MLSStorageGenerationTest {
     @Test
     fun `testMixedStateKeyWithoutDbFailsClosed`() {
         // Key exists, but DB file does not
-        keyStoreManager.getOrCreateDatabaseKey(testDid)
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
         keyStoreManager.getOrCreateContentRootKey(testDid)
 
         val rustDbFile = MLSStorageGeneration.rustDatabaseFile(mockContext, testDid)
@@ -223,7 +223,7 @@ class MLSStorageGenerationTest {
         rustDbFile.parentFile?.mkdirs()
         rustDbFile.writeText("orphan_db", StandardCharsets.UTF_8)
 
-        assertFalse(keyStoreManager.hasDatabaseKey(testDid))
+        assertFalse(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid))
 
         assertThrows(MLSStorageInitializationException.MixedState::class.java) {
             MLSStorageCoordinator.coordinateOpen(
@@ -287,16 +287,16 @@ class MLSStorageGenerationTest {
     @Test
     fun `testFailedSecureStoreReadFailsClosed`() {
         val prefs = mockContext.getSharedPreferences(MLSStorageGeneration.SECURE_PREFS_FILE, Context.MODE_PRIVATE)
-        val keyName = MLSStorageGeneration.databaseKeyName(testDid)
+        val keyName = MLSStorageGeneration.databaseKeyName(MLSStorageGeneration.KIND_RUST_STATE, testDid)
         // Store corrupt key (16 bytes instead of 32 bytes)
         prefs.edit().putString(keyName, "00112233445566778899aabbccddeeff").commit()
 
         assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
-            keyStoreManager.getDatabaseKey(testDid)
+            keyStoreManager.getDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
         }
 
         assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
-            keyStoreManager.getOrCreateDatabaseKey(testDid)
+            keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
         }
 
         // Verify preferences were NOT wiped or overwritten
@@ -315,7 +315,7 @@ class MLSStorageGenerationTest {
         aliceRoomDb.writeText("alice_room_db", StandardCharsets.UTF_8)
         File("${aliceRoomDb.path}-wal").writeText("alice_room_wal", StandardCharsets.UTF_8)
 
-        keyStoreManager.getOrCreateDatabaseKey(testDid)
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
         keyStoreManager.getOrCreateContentRootKey(testDid)
 
         val aliceKeychainPrefs = mockContext.getSharedPreferences(
@@ -332,7 +332,7 @@ class MLSStorageGenerationTest {
         val bobRustDb = MLSStorageGeneration.rustDatabaseFile(mockContext, otherDid)
         bobRustDb.parentFile?.mkdirs()
         bobRustDb.writeText("bob_rust_db", StandardCharsets.UTF_8)
-        keyStoreManager.getOrCreateDatabaseKey(otherDid)
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, otherDid)
 
         // 3. Reset Alice
         MLSStorageCoordinator.coordinateReset(
@@ -346,13 +346,13 @@ class MLSStorageGenerationTest {
         assertFalse(File("${aliceRustDb.path}-wal").exists())
         assertFalse(aliceRoomDb.exists())
         assertFalse(File("${aliceRoomDb.path}-wal").exists())
-        assertFalse(keyStoreManager.hasDatabaseKey(testDid))
+        assertFalse(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid))
         assertFalse(keyStoreManager.hasContentRootKey(testDid))
         assertFalse(aliceMarker.exists())
 
         // 5. Verify Bob is completely untouched
         assertTrue(bobRustDb.exists())
-        assertTrue(keyStoreManager.hasDatabaseKey(otherDid))
+        assertTrue(keyStoreManager.hasDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, otherDid))
     }
 
     @Test
@@ -382,7 +382,7 @@ class MLSStorageGenerationTest {
             userDid = testDid,
             keyStoreManager = keyStoreManager,
         ) { _, _ ->
-            keyStoreManager.getOrCreateDatabaseKey(testDid)
+            keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
             keyStoreManager.getOrCreateContentRootKey(testDid)
             val cleanDb = MLSStorageGeneration.rustDatabaseFile(mockContext, testDid)
             cleanDb.parentFile?.mkdirs()
@@ -483,36 +483,49 @@ class MLSStorageGenerationTest {
         val rustDbFile = MLSStorageGeneration.rustDatabaseFile(mockContext, testDid)
         rustDbFile.parentFile?.mkdirs()
         rustDbFile.writeText("rust_db_locked", StandardCharsets.UTF_8)
-        keyStoreManager.getOrCreateDatabaseKey(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+
+        val roomDbName = MLSStorageGeneration.roomDatabaseName(testDid)
+        val roomDbFile = mockContext.getDatabasePath(roomDbName)
+        roomDbFile.parentFile?.mkdirs()
+        roomDbFile.writeText("room_db_locked", StandardCharsets.UTF_8)
+
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_RUST_STATE, testDid)
+        keyStoreManager.getOrCreateDatabaseKeyFor(MLSStorageGeneration.KIND_ROOM_DB, testDid)
         keyStoreManager.getOrCreateContentRootKey(testDid)
 
         val rustMarker = MLSStorageGeneration.markerFile(mockContext, MLSStorageGeneration.KIND_RUST_STATE, testDid)
         rustMarker.parentFile?.mkdirs()
         rustMarker.writeText("{}", StandardCharsets.UTF_8)
 
+        val roomMarker = MLSStorageGeneration.markerFile(mockContext, MLSStorageGeneration.KIND_ROOM_DB, testDid)
+        roomMarker.parentFile?.mkdirs()
+        roomMarker.writeText("{}", StandardCharsets.UTF_8)
+
         // Set failing delete context
         val unremovableContext = object : TestContext(mockContext.getFilesDir().parentFile!!) {
             override fun deleteDatabase(name: String): Boolean = false
         }
 
-        // Lock rustDbFile so delete fails if possible, or simulate in customCleanup
-        assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+        val exception = assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
             MLSStorageCoordinator.coordinateReset(
                 context = unremovableContext,
                 userDid = testDid,
                 keyStoreManager = keyStoreManager,
-                customCleanup = {
-                    throw RuntimeException("Cleanup failure")
-                },
             )
         }
 
-        // Marker MUST be preserved because deletion failed before marker deletion!
+        assertTrue(
+            "Exception message should contain Room DB path: ${exception.message}",
+            exception.message!!.contains(roomDbFile.absolutePath)
+        )
+
+        // Markers MUST be preserved because deletion failed before marker deletion!
         assertTrue(rustMarker.exists())
+        assertTrue(roomMarker.exists())
     }
 
     // Mock Context for testing filesystem and SharedPreferences
-    private class TestContext(private val rootDir: File) : android.content.ContextWrapper(null) {
+    private open class TestContext(private val rootDir: File) : android.content.ContextWrapper(null) {
         private val prefsMap = mutableMapOf<String, SharedPreferences>()
 
         override fun getFilesDir(): File = File(rootDir, "files").apply { mkdirs() }
