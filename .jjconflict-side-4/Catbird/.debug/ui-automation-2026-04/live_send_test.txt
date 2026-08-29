@@ -1,0 +1,41 @@
+INSTRUMENTATION_STATUS: class=blue.catbird.LiveMessagingValidationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+blue.catbird.LiveMessagingValidationTest:
+INSTRUMENTATION_STATUS: test=healthyConversationCanSendMessage_andReplyActionIsUnavailable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=blue.catbird.LiveMessagingValidationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Conversation list did not appear within 20000ms
+	at blue.catbird.LiveMessagingValidationTest.waitForConversationList(LiveMessagingValidationTest.kt:174)
+	at blue.catbird.LiveMessagingValidationTest.waitForConversationList$default(LiveMessagingValidationTest.kt:162)
+	at blue.catbird.LiveMessagingValidationTest.setUp(LiveMessagingValidationTest.kt:49)
+
+INSTRUMENTATION_STATUS: stream=
+Error in healthyConversationCanSendMessage_andReplyActionIsUnavailable(blue.catbird.LiveMessagingValidationTest):
+java.lang.AssertionError: Conversation list did not appear within 20000ms
+	at blue.catbird.LiveMessagingValidationTest.waitForConversationList(LiveMessagingValidationTest.kt:174)
+	at blue.catbird.LiveMessagingValidationTest.waitForConversationList$default(LiveMessagingValidationTest.kt:162)
+	at blue.catbird.LiveMessagingValidationTest.setUp(LiveMessagingValidationTest.kt:49)
+
+INSTRUMENTATION_STATUS: test=healthyConversationCanSendMessage_andReplyActionIsUnavailable
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 22.897
+There was 1 failure:
+1) healthyConversationCanSendMessage_andReplyActionIsUnavailable(blue.catbird.LiveMessagingValidationTest)
+java.lang.AssertionError: Conversation list did not appear within 20000ms
+	at blue.catbird.LiveMessagingValidationTest.waitForConversationList(LiveMessagingValidationTest.kt:174)
+	at blue.catbird.LiveMessagingValidationTest.waitForConversationList$default(LiveMessagingValidationTest.kt:162)
+	at blue.catbird.LiveMessagingValidationTest.setUp(LiveMessagingValidationTest.kt:49)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

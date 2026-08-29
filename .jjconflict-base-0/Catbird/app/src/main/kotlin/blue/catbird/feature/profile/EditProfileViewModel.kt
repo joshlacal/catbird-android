@@ -8,10 +8,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.repository.badgeState
 import blue.catbird.petrel.core.types.Blob
+import blue.catbird.util.Graphemes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,11 +39,20 @@ data class EditProfileUiState(
     val bannerUri: Uri? = null,
     val avatarCleared: Boolean = false,
     val bannerCleared: Boolean = false,
+    val isVerified: Boolean = false,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val error: String? = null,
-    val saveSuccess: Boolean = false
+    val saveSuccess: Boolean = false,
 ) {
+    val displayNameGraphemes: Int get() = Graphemes.count(displayName)
+    val descriptionGraphemes: Int get() = Graphemes.count(description)
+    val isDisplayNameOverLimit: Boolean get() = displayNameGraphemes > 64
+    val isDescriptionOverLimit: Boolean get() = descriptionGraphemes > 256
+
+    val showVerificationLossWarning: Boolean
+        get() = isVerified && displayName != initialDisplayName
+
     val hasUnsavedChanges: Boolean
         get() = displayName != initialDisplayName ||
                 description != initialDescription ||
@@ -48,6 +60,9 @@ data class EditProfileUiState(
                 bannerUri != null ||
                 avatarCleared ||
                 bannerCleared
+
+    val canSave: Boolean
+        get() = hasUnsavedChanges && !isDisplayNameOverLimit && !isDescriptionOverLimit && !isSaving
 }
 
 @HiltViewModel
@@ -55,7 +70,7 @@ class EditProfileViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val sessionManager: SessionManager,
     private val json: Json,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(EditProfileUiState())
@@ -86,6 +101,10 @@ class EditProfileViewModel @Inject constructor(
                 existingCid = selfProfileRecord.cid
                 existingRecord = selfProfileRecord.record ?: JsonObject(emptyMap())
 
+                val isVerified = profileDetailed.verification?.let {
+                    badgeState(it, hideBadges = false).isVerified
+                } == true
+
                 _uiState.update {
                     it.copy(
                         initialDisplayName = profileDetailed.displayName ?: "",
@@ -94,7 +113,8 @@ class EditProfileViewModel @Inject constructor(
                         description = profileDetailed.description ?: "",
                         avatarUrl = profileDetailed.avatarUrl,
                         bannerUrl = profileDetailed.bannerUrl,
-                        isLoading = false
+                        isVerified = isVerified,
+                        isLoading = false,
                     )
                 }
             } else {
@@ -104,7 +124,7 @@ class EditProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = errorMsg
+                        error = errorMsg,
                     )
                 }
             }
@@ -112,11 +132,11 @@ class EditProfileViewModel @Inject constructor(
     }
 
     fun onDisplayNameChanged(name: String) {
-        _uiState.update { it.copy(displayName = name.take(64)) }
+        _uiState.update { it.copy(displayName = name) }
     }
 
     fun onDescriptionChanged(desc: String) {
-        _uiState.update { it.copy(description = desc.take(256)) }
+        _uiState.update { it.copy(description = desc) }
     }
 
     fun onAvatarSelected(uri: Uri) {
@@ -141,7 +161,9 @@ class EditProfileViewModel @Inject constructor(
 
     fun saveProfile() {
         val currentState = _uiState.value
-        if (currentState.isSaving) return
+        if (!currentState.canSave) return
+
+        val myDid = sessionManager.getSession()?.did ?: return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, error = null) }
@@ -185,108 +207,80 @@ class EditProfileViewModel @Inject constructor(
                 }
 
                 val updatedRecord = JsonObject(mutable)
-                profileRepository.updateProfileRecord(updatedRecord, existingCid)
-                    .onSuccess {
+                profileRepository.updateProfileRecord(updatedRecord, swapRecord = existingCid).getOrThrow()
+
+                // Poll profile up to 5 times (1s apart) to verify commit
+                repeat(5) {
+                    val p = profileRepository.getProfile(myDid).getOrNull()
+                    if (p != null && (p.displayName ?: "") == currentState.displayName && (p.description ?: "") == currentState.description) {
                         _uiState.update { it.copy(isSaving = false, saveSuccess = true) }
+                        return@launch
                     }
-                    .onFailure { e ->
-                        _uiState.update { it.copy(isSaving = false, error = e.message ?: "Failed to save profile") }
-                    }
+                    delay(1000)
+                }
+
+                _uiState.update { it.copy(isSaving = false, saveSuccess = true) }
             } catch (e: Exception) {
-                Timber.e(e, "Error saving profile")
-                _uiState.update { it.copy(isSaving = false, error = e.message ?: "Failed to save profile") }
+                Timber.e(e, "Failed to save profile")
+                _uiState.update {
+                    it.copy(
+                        isSaving = false,
+                        error = e.message ?: "Failed to save profile",
+                    )
+                }
             }
         }
     }
 
-    private suspend fun processImage(
-        uri: Uri,
-        isAvatar: Boolean
-    ): ByteArray? = withContext(Dispatchers.IO) {
+    private suspend fun processImage(uri: Uri, isAvatar: Boolean): ByteArray? = withContext(Dispatchers.IO) {
         try {
-            val contentResolver = context.contentResolver
-            val options = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, options)
-            }
+            val inputStream = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            val original = BitmapFactory.decodeStream(inputStream)
+            inputStream.close()
 
-            val srcWidth = options.outWidth
-            val srcHeight = options.outHeight
-            if (srcWidth <= 0 || srcHeight <= 0) return@withContext null
+            if (original == null) return@withContext null
 
-            val maxW = if (isAvatar) 1000 else 1500
-            val maxH = if (isAvatar) 1000 else 500
+            val maxDimension = if (isAvatar) 1000 else 2000
+            val maxBytes = 1_000_000 // 1MB
 
-            var sampleSize = 1
-            if (isAvatar) {
-                val longestEdge = maxOf(srcWidth, srcHeight)
-                while (longestEdge / sampleSize > maxW) {
-                    sampleSize *= 2
-                }
-            } else {
-                val scale = maxOf(srcWidth.toFloat() / maxW, srcHeight.toFloat() / maxH)
-                while (scale / sampleSize > 1f) {
-                    sampleSize *= 2
-                }
-            }
+            var width = original.width
+            var height = original.height
 
-            val decodeOptions = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-            }
-            val bitmap = contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, decodeOptions)
-            } ?: return@withContext null
-
-            val currentWidth = bitmap.width
-            val currentHeight = bitmap.height
-
-            val scaledBitmap = if (isAvatar) {
-                if (currentWidth > maxW || currentHeight > maxW) {
-                    val ratio = currentWidth.toFloat() / currentHeight.toFloat()
-                    val (targetWidth, targetHeight) = if (currentWidth > currentHeight) {
-                        maxW to (maxW / ratio).toInt().coerceAtLeast(1)
-                    } else {
-                        (maxW * ratio).toInt().coerceAtLeast(1) to maxW
-                    }
-                    Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true).also {
-                        if (it != bitmap) bitmap.recycle()
-                    }
+            if (width > maxDimension || height > maxDimension) {
+                val ratio = width.toFloat() / height.toFloat()
+                if (width > height) {
+                    width = maxDimension
+                    height = (maxDimension / ratio).toInt()
                 } else {
-                    bitmap
+                    height = maxDimension
+                    width = (maxDimension * ratio).toInt()
                 }
+            }
+
+            val scaled = if (width != original.width || height != original.height) {
+                Bitmap.createScaledBitmap(original, width, height, true)
             } else {
-                val widthRatio = currentWidth.toFloat() / maxW.toFloat()
-                val heightRatio = currentHeight.toFloat() / maxH.toFloat()
-                val maxRatio = maxOf(widthRatio, heightRatio)
-                if (maxRatio > 1.0f) {
-                    val targetWidth = (currentWidth / maxRatio).toInt().coerceAtLeast(1)
-                    val targetHeight = (currentHeight / maxRatio).toInt().coerceAtLeast(1)
-                    Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true).also {
-                        if (it != bitmap) bitmap.recycle()
-                    }
-                } else {
-                    bitmap
-                }
+                original
             }
 
             var quality = 90
-            var compressedBytes: ByteArray? = null
-            while (quality >= 0) {
-                val bos = ByteArrayOutputStream()
-                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, bos)
-                val bytes = bos.toByteArray()
-                if (bytes.size <= 1_000_000) {
-                    compressedBytes = bytes
-                    break
-                }
+            var output = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+
+            while (output.size() > maxBytes && quality > 10) {
                 quality -= 10
+                output = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
             }
-            scaledBitmap.recycle()
-            compressedBytes
+
+            if (scaled != original) {
+                scaled.recycle()
+            }
+            original.recycle()
+
+            output.toByteArray()
         } catch (e: Exception) {
-            Timber.e(e, "Failed to process image: $uri")
+            Timber.e(e, "Image processing failed")
             null
         }
     }

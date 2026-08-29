@@ -1,5 +1,15 @@
 package blue.catbird.feature.chat
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -24,13 +36,11 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -38,25 +48,67 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import blue.catbird.data.local.db.entity.MemberEntity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.model.Member
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.theme.accentTextColor
+import com.yalantis.ucrop.UCrop
+import java.io.File
+import java.util.UUID
+
+data class SquareCropInput(
+    val sourceUri: Uri,
+    val destinationUri: Uri,
+)
+
+class SquareCropContract : ActivityResultContract<SquareCropInput, Uri?>() {
+    override fun createIntent(context: Context, input: SquareCropInput): Intent {
+        val options = UCrop.Options().apply {
+            setCompressionFormat(android.graphics.Bitmap.CompressFormat.JPEG)
+            setCompressionQuality(90)
+            setCircleDimmedLayer(true)
+            setShowCropGrid(false)
+            setHideBottomControls(false)
+        }
+        return UCrop.of(input.sourceUri, input.destinationUri)
+            .withAspectRatio(1f, 1f)
+            .withMaxResultSize(1000, 1000)
+            .withOptions(options)
+            .getIntent(context)
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? {
+        if (resultCode == Activity.RESULT_OK && intent != null) {
+            return UCrop.getOutput(intent)
+        }
+        return null
+    }
+}
+
+fun createSquareCropDestinationUri(context: Context): Uri {
+    val file = File(context.cacheDir, "avatar_crop_${UUID.randomUUID()}.jpg")
+    return Uri.fromFile(file)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,15 +117,34 @@ fun GroupDetailScreen(
     onLeft: () -> Unit,
     onAddMember: () -> Unit,
     onViewHistory: () -> Unit,
+    onViewMembers: () -> Unit = {},
     viewModel: GroupDetailViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showMuteSheet by remember { mutableStateOf(false) }
-    var showRenameDialog by remember { mutableStateOf(false) }
+    var showEditInfoSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var blockTargetDid by remember { mutableStateOf<String?>(null) }
     val isMuted = isMutedNow(uiState.mutedUntil)
+
+    val cropLauncher = rememberLauncherForActivityResult(
+        contract = SquareCropContract()
+    ) { croppedUri ->
+        if (croppedUri != null) {
+            viewModel.updateGroupAvatar(croppedUri)
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { sourceUri ->
+        if (sourceUri != null) {
+            val destUri = createSquareCropDestinationUri(context)
+            cropLauncher.launch(SquareCropInput(sourceUri, destUri))
+        }
+    }
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) onLeft()
@@ -116,38 +187,105 @@ fun GroupDetailScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                // Conversation name header
+                // Header with Group Avatar, Title & Description
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        // Group Avatar with Edit Badge Overlay
+                        Box(
+                            contentAlignment = Alignment.BottomEnd,
+                            modifier = Modifier.size(88.dp),
+                        ) {
+                            AvatarImage(
+                                avatarUrl = uiState.avatarUrl,
+                                displayName = uiState.conversationName,
+                                size = 88.dp,
+                            )
+
+                            if (uiState.isUploadingAvatar) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .background(
+                                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f),
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            } else if (uiState.isCurrentUserAdmin) {
+                                IconButton(
+                                    onClick = {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                        .semantics { contentDescription = "Change group photo" },
+                                ) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // Title & Edit Button
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                uiState.conversationName,
+                                text = uiState.conversationName,
                                 style = MaterialTheme.typography.headlineMedium,
                             )
                             if (uiState.isCurrentUserAdmin) {
                                 IconButton(
-                                    onClick = { showRenameDialog = true },
+                                    onClick = { showEditInfoSheet = true },
+                                    modifier = Modifier.semantics { contentDescription = "Edit group info" },
                                 ) {
                                     Icon(
                                         Icons.Default.Edit,
-                                        contentDescription = "Rename group",
+                                        contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+
+                        // Description
+                        if (uiState.description.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = uiState.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        // Member count & encrypted label
                         Text(
-                            "${uiState.members.size} members",
+                            text = "${uiState.members.size} members",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -235,7 +373,7 @@ fun GroupDetailScreen(
                     }
                 }
 
-                // Members section header + history entry
+                // Members section header with "View all" and "View history"
                 item {
                     Row(
                         modifier = Modifier
@@ -244,12 +382,20 @@ fun GroupDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            "Members",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "Members",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                            TextButton(onClick = onViewMembers) {
+                                Text("View all (${uiState.members.size})")
+                            }
+                        }
                         TextButton(onClick = onViewHistory) {
                             Text("View history")
                         }
@@ -322,6 +468,19 @@ fun GroupDetailScreen(
         )
     }
 
+    if (showEditInfoSheet) {
+        EditGroupInfoSheet(
+            currentTitle = uiState.conversationName,
+            currentDescription = uiState.description,
+            isSaving = uiState.isSavingMetadata,
+            onDismiss = { showEditInfoSheet = false },
+            onSave = { newTitle, newDesc ->
+                viewModel.updateGroupInfo(newTitle, newDesc)
+                showEditInfoSheet = false
+            },
+        )
+    }
+
     if (showLeaveDialog) {
         AlertDialog(
             onDismissRequest = { showLeaveDialog = false },
@@ -341,52 +500,6 @@ fun GroupDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showLeaveDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-
-    if (showRenameDialog) {
-        var draft by remember { mutableStateOf(uiState.conversationName) }
-        AlertDialog(
-            onDismissRequest = {
-                if (!uiState.isRenaming) showRenameDialog = false
-            },
-            title = { Text("Rename group") },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    singleLine = true,
-                    enabled = !uiState.isRenaming,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !uiState.isRenaming &&
-                        draft.trim().isNotEmpty() &&
-                        draft.trim() != uiState.conversationName,
-                    onClick = {
-                        viewModel.renameGroup(draft)
-                        showRenameDialog = false
-                    },
-                ) {
-                    if (uiState.isRenaming) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text("Save")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !uiState.isRenaming,
-                    onClick = { showRenameDialog = false },
-                ) {
                     Text("Cancel")
                 }
             },
@@ -430,7 +543,7 @@ private fun MemberRow(
     onBlock: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    val isAdmin = member.role == MemberEntity.ROLE_ADMIN
+    val isAdmin = member.role == Member.ROLE_ADMIN || member.role == Member.ROLE_OWNER
 
     Row(
         modifier = Modifier
@@ -474,11 +587,28 @@ private fun MemberRow(
                     )
                 }
                 if (isAdmin) {
-                    Text(
-                        "Admin",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accentTextColor(),
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(4.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                modifier = Modifier.size(10.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = "Admin",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                 }
             }
         }

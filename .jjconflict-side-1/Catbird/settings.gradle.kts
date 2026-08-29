@@ -36,11 +36,13 @@ dependencyResolutionManagement {
 
         google()
         mavenCentral()
+        maven { url = uri("https://jitpack.io") }
     }
 }
 rootProject.name = "Catbird"
 include(":app")
 include(":mlsffi")
+include(":baselineprofile")
 include(":petrel-kotlin")
 project(":petrel-kotlin").projectDir = file("../../Petrel/kotlin")
 include(":petrel-catbird-kotlin")

@@ -24,6 +24,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 fun buildConfigString(value: String): String =
@@ -169,12 +170,25 @@ android {
 
     composeCompiler {
         stabilityConfigurationFile = project.layout.projectDirectory.file("compose-stability.conf")
+        reportsDestination = layout.buildDirectory.dir("compose_compiler")
+        metricsDestination = layout.buildDirectory.dir("compose_compiler")
     }
 
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all {
+                it.jvmArgs("-Xmx4096m", "-XX:+UseG1GC")
+                it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+                it.forkEvery = 40
+                it.systemProperty("robolectric.logging.enabled", "false")
+                it.testLogging {
+                    events("started", "passed", "skipped", "failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showStandardStreams = false
+                }
+            }
         }
     }
 
@@ -200,6 +214,12 @@ android {
     sourceSets["main"].kotlin.srcDirs(
         "build/generated/source/brand/main/kotlin"
     )
+}
+
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    baselineProfileOutputDir = "src/main/baselineProfiles"
 }
 
 // Catbird design-system tokens.
@@ -296,11 +316,16 @@ val postProcessBrandTokens by tasks.registering(Exec::class) {
         brandPkgDir.get().asFile.absolutePath,
         brandAssetDir.file("tokens.json").asFile.absolutePath,
     )
+    inputs.dir(brandOutputRoot)
     inputs.file(brandAssetDir.file("tokens.json"))
-    outputs.file(brandPkgDir.map { it.file("BrandConstants.kt") })
+    outputs.dir(brandOutputRoot)
 }
 
 tasks.named("preBuild") {
+    dependsOn(postProcessBrandTokens)
+}
+
+tasks.matching { it.name.startsWith("ksp") }.configureEach {
     dependsOn(postProcessBrandTokens)
 }
 
@@ -356,6 +381,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.process)
 
     // Navigation
     implementation(libs.androidx.navigation.compose)
@@ -378,6 +404,7 @@ dependencies {
     // Ktor (HTTP Client - used by Petrel)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.android)
+    implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.client.logging)
     implementation(libs.ktor.client.websockets)
@@ -407,9 +434,34 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+
+    // Approved parity dependencies (Wave 1+)
+    // Lightbox zoom (me.saket.telephoto)
+    implementation(libs.telephoto.zoomable)
+    implementation(libs.telephoto.subsampling)
+    // Image crop
+    implementation(libs.ucrop)
+    // QR encode (starter packs, invite)
+    implementation(libs.zxing.core)
+    // Drag reorder (saved feeds, lists)
+    implementation(libs.reorderable)
+    // ML Kit translate + barcode (post translate, invite scanner)
+    implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.barcode)
+    implementation(libs.mlkit.language.id)
+    // CameraX (invite QR scanner)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+    // hCaptcha (signup) — JitPack submodule notation (not valid in version catalog)
+    implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.0.1")
 
     // Security
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.biometric)
 
     // Browser (Chrome Custom Tabs for OAuth)
     implementation("androidx.browser:browser:1.8.0")
@@ -421,10 +473,15 @@ dependencies {
     // Google Fonts
     implementation("androidx.compose.ui:ui-text-google-fonts")
 
+    // ProfileInstaller for ART Ahead-Of-Time profile installation
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
+
     // Testing
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.uiautomator)

@@ -1,10 +1,22 @@
 package blue.catbird.data.repository
 
+import android.content.Context
 import android.os.Build
-import kotlinx.coroutines.flow.first
+import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.network.ATProtoResponse
+import blue.catbird.petrel.generated.AppBskyBookmarkGetBookmarksOutput
+import blue.catbird.petrel.generated.createBookmark
+import blue.catbird.petrel.generated.deleteBookmark
+import blue.catbird.petrel.generated.getBookmarks
+import blue.catbird.services.feed.PostShadowManager
+import io.mockk.coEvery
+import io.mockk.mockk
+import io.mockk.mockkStatic
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -17,61 +29,83 @@ import org.robolectric.annotation.Config
 @Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
 class BookmarkRepositoryTest {
 
-    private lateinit var repository: BookmarkRepository
+    private val client = mockk<ATProtoClient>(relaxed = true)
+    private val shadow = PostShadowManager()
+    private val json = Json { ignoreUnknownKeys = true }
+    private lateinit var repository: BookmarkRepositoryImpl
+    private lateinit var context: Context
+
+    private fun testPost(uri: String, cid: String = "cid1", isBookmarked: Boolean = false) = FeedPost(
+        uri = uri,
+        cid = cid,
+        author = FeedAuthor("did:plc:alice", "alice.bsky.social", "Alice", null),
+        text = "Hello",
+        indexedAt = "2026-08-24T00:00:00Z",
+        replyCount = 0,
+        repostCount = 0,
+        likeCount = 0,
+        quoteCount = 0,
+        isLiked = false,
+        isReposted = false,
+        isBookmarked = isBookmarked,
+        likeUri = null,
+        repostUri = null,
+        embed = null,
+        labels = emptyList(),
+        reason = null,
+        reply = null,
+    )
 
     @Before
     fun setUp() {
-        val context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("catbird_bookmarks", 0).edit().clear().commit()
-        repository = BookmarkRepository(context)
+        mockkStatic("blue.catbird.petrel.generated.AppBskyBookmarkCreateBookmarkKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyBookmarkDeleteBookmarkKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyBookmarkGetBookmarksKt")
+        context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("catbird_bookmarks", Context.MODE_PRIVATE).edit().clear().commit()
+        repository = BookmarkRepositoryImpl(context, client, shadow, json)
     }
 
     @Test
-    fun testAddRemoveRoundTrip() = runBlocking {
-        val initial = repository.bookmarks().first()
-        assertTrue(initial.isEmpty())
-        assertFalse(repository.isBookmarked("at://uri1").first())
+    fun testToggleCreateBookmark() = runBlocking {
+        coEvery { client.app.bsky.bookmark.createBookmark(any()) } returns ATProtoResponse(
+            responseCode = 200,
+            data = Unit,
+        )
 
-        repository.add("at://uri1", "cid1")
-        repository.add("at://uri2", "cid2")
-
-        val bookmarks = repository.bookmarks().first()
-        assertEquals(2, bookmarks.size)
-        assertTrue(repository.isBookmarked("at://uri1").first())
-        assertTrue(repository.isBookmarked("at://uri2").first())
-
-        repository.remove("at://uri1")
-
-        val postRemove = repository.bookmarks().first()
-        assertEquals(1, postRemove.size)
-        assertEquals("at://uri2", postRemove[0].postUri)
-        assertFalse(repository.isBookmarked("at://uri1").first())
-        assertTrue(repository.isBookmarked("at://uri2").first())
+        val post = testPost("at://uri1", isBookmarked = false)
+        val result = repository.toggle(post)
+        assertTrue(result.isSuccess)
+        assertEquals(BookmarkAction.CREATED, result.getOrThrow())
+        assertEquals(true, shadow.shadow("at://uri1")?.bookmarked)
     }
 
     @Test
-    fun testDuplicateAddIsIdempotent() = runBlocking {
-        repository.add("at://uri1", "cid1")
-        repository.add("at://uri1", "cid1")
-        repository.add("at://uri1", "cid2")
+    fun testToggleDeleteBookmark() = runBlocking {
+        coEvery { client.app.bsky.bookmark.deleteBookmark(any()) } returns ATProtoResponse(
+            responseCode = 200,
+            data = Unit,
+        )
 
-        val bookmarks = repository.bookmarks().first()
-        assertEquals(1, bookmarks.size)
-        assertEquals("at://uri1", bookmarks[0].postUri)
+        val post = testPost("at://uri1", isBookmarked = true)
+        val result = repository.toggle(post)
+        assertTrue(result.isSuccess)
+        assertEquals(BookmarkAction.DELETED, result.getOrThrow())
+        assertEquals(false, shadow.shadow("at://uri1")?.bookmarked)
     }
 
     @Test
-    fun testOrderByAddedAtDesc() = runBlocking {
-        repository.add("at://uri1", "cid1")
-        Thread.sleep(50)
-        repository.add("at://uri2", "cid2")
-        Thread.sleep(50)
-        repository.add("at://uri3", "cid3")
+    fun testGetBookmarks() = runBlocking {
+        coEvery { client.app.bsky.bookmark.getBookmarks(any()) } returns ATProtoResponse(
+            responseCode = 200,
+            data = AppBskyBookmarkGetBookmarksOutput(
+                bookmarks = emptyList(),
+                cursor = "cursor1"
+            ),
+        )
 
-        val bookmarks = repository.bookmarks().first()
-        assertEquals(3, bookmarks.size)
-        assertEquals("at://uri3", bookmarks[0].postUri)
-        assertEquals("at://uri2", bookmarks[1].postUri)
-        assertEquals("at://uri1", bookmarks[2].postUri)
+        val result = repository.getBookmarks()
+        assertTrue(result.isSuccess)
+        assertEquals("cursor1", result.getOrThrow().cursor)
     }
 }

@@ -202,7 +202,7 @@ class DeepLinkResolverTest {
   @Test
   fun `bsky app hashtag URL routes to search tab`() {
     val result = resolve("https://bsky.app/hashtag/kotlin")
-    assertEquals(Routes.SEARCH, result.route)
+    assertEquals(Routes.hashtag("kotlin"), result.route)
   }
 
   @Ignore("SearchQuery destination (with q= extraction) removed in M3 Expressive rebuild; search links now route to the bare search tab — 2026-06-10, N12")
@@ -219,7 +219,7 @@ class DeepLinkResolverTest {
   @Test
   fun `bsky app search URL routes to search tab`() {
     val result = resolve("https://bsky.app/search?q=hello+world")
-    assertEquals(Routes.SEARCH, result.route)
+    assertEquals(Routes.search(q = "hello world"), result.route)
   }
 
   @Test
@@ -345,5 +345,38 @@ class DeepLinkResolverTest {
     // routes any /hashtag path to the search tab regardless of tag.
     val result = resolve("https://bsky.app/hashtag")
     assertEquals(Routes.SEARCH, result.route)
+  }
+
+  // -----------------------------------------------------------------------
+  // Intent Extra Notification Routing
+  // -----------------------------------------------------------------------
+
+  @Test
+  fun `intent with MLS conversationId routes to conversation detail`() {
+    val intent = android.content.Intent().apply {
+      putExtra("conversationId", "mls-convo-123")
+      putExtra("is_bsky", false)
+    }
+    val result = DeepLinkHandler.parse(intent)
+    assertEquals(Routes.conversationDetail("mls-convo-123"), result.route)
+  }
+
+  @Test
+  fun `intent with Bluesky conversationId routes to bsky conversation detail`() {
+    val intent = android.content.Intent().apply {
+      putExtra("conversationId", "bsky-convo-456")
+      putExtra("is_bsky", true)
+    }
+    val result = DeepLinkHandler.parse(intent)
+    assertEquals(Routes.bskyConversation("bsky-convo-456"), result.route)
+  }
+
+  @Test
+  fun `intent with convo_id alias routes properly`() {
+    val intent = android.content.Intent().apply {
+      putExtra("convo_id", "mls-alias-789")
+    }
+    val result = DeepLinkHandler.parse(intent)
+    assertEquals(Routes.conversationDetail("mls-alias-789"), result.route)
   }
 }

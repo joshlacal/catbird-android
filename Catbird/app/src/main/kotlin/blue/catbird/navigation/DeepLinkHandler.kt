@@ -19,21 +19,46 @@ object DeepLinkHandler {
         val route: String? = null,
         val oauthCallbackUrl: String? = null,
         val shareText: String? = null,
+        val requiredDid: String? = null,
     )
-
     /**
      * Parse an intent into a navigation route or special action.
      */
     fun parse(intent: Intent?): DeepLinkResult {
         if (intent == null) return DeepLinkResult()
 
-        // Share intents
+        // Notification route via Intent extras
+        val notificationRoute = intent.getStringExtra("notification_route")
+        if (!notificationRoute.isNullOrBlank()) {
+            val recipientDid = intent.getStringExtra("notification_recipient_did")
+            return DeepLinkResult(route = notificationRoute, requiredDid = recipientDid)
+        }
+
+        // Notification / Direct conversation routing via Intent extras
+        val conversationId = intent.getStringExtra("conversationId")
+            ?: intent.getStringExtra("convo_id")
+        if (!conversationId.isNullOrBlank()) {
+            val isBsky = intent.getBooleanExtra("is_bsky", false) ||
+                intent.getBooleanExtra("isBsky", false)
+            val route = if (isBsky) {
+                Routes.bskyConversation(conversationId)
+            } else {
+                Routes.conversationDetail(conversationId)
+            }
+            return DeepLinkResult(route = route)
+        }
+
+        // Share intents (ACTION_SEND and ACTION_SEND_MULTIPLE)
         if (intent.action == Intent.ACTION_SEND) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-            if (text != null) {
-                return DeepLinkResult(route = Routes.POST_COMPOSER, shareText = text)
-            }
-            return DeepLinkResult()
+            val hasStream = intent.hasExtra(Intent.EXTRA_STREAM)
+            val route = Routes.composer(initialText = text, openGallery = hasStream)
+            return DeepLinkResult(route = route, shareText = text)
+        }
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            val route = Routes.composer(initialText = text, openGallery = true)
+            return DeepLinkResult(route = route, shareText = text)
         }
 
         val uri = intent.data ?: return DeepLinkResult()
@@ -41,8 +66,8 @@ object DeepLinkHandler {
     }
 
     fun parseUri(uri: Uri): DeepLinkResult {
-        val scheme = uri.scheme ?: return DeepLinkResult()
-        val host = uri.host ?: return DeepLinkResult()
+        val scheme = uri.scheme?.lowercase() ?: return DeepLinkResult()
+        val host = uri.host?.lowercase() ?: return DeepLinkResult()
 
         // Never log the full URI: OAuth query/fragment data is credential-like.
         Timber.d("DeepLink received (scheme=$scheme, host=$host)")
@@ -53,8 +78,9 @@ object DeepLinkHandler {
                 DeepLinkResult(oauthCallbackUrl = uri.toString())
             }
 
-            // bsky.app URLs
-            scheme == "https" && host == "bsky.app" -> parseBskyUrl(uri)
+            // bsky.app URLs or bsky:// / bluesky:// scheme
+            (scheme == "https" && (host == "bsky.app" || host == "catbird.blue")) ||
+                scheme == "bsky" || scheme == "bluesky" -> parseBskyUrl(uri)
 
             // AT URIs: at://did/collection/rkey
             scheme == "at" -> parseAtUri(uri)
@@ -96,9 +122,9 @@ object DeepLinkHandler {
 
     private fun parseBskyUrl(uri: Uri): DeepLinkResult {
         val pathSegments = uri.pathSegments
-        if (pathSegments.isEmpty()) return DeepLinkResult()
+        val firstSegment = if (pathSegments.isNotEmpty()) pathSegments[0] else uri.host
 
-        return when (pathSegments[0]) {
+        return when (firstSegment) {
             "profile" -> {
                 if (pathSegments.size < 2) return DeepLinkResult()
                 val handleOrDid = pathSegments[1]
@@ -108,28 +134,115 @@ object DeepLinkHandler {
                     val rkey = pathSegments[3]
                     val atUri = "at://$handleOrDid/app.bsky.feed.post/$rkey"
                     DeepLinkResult(route = Routes.thread(atUri))
+                } else if (pathSegments.size >= 4 && pathSegments[2] == "feed") {
+                    val rkey = pathSegments[3]
+                    val atUri = "at://$handleOrDid/app.bsky.feed.generator/$rkey"
+                    DeepLinkResult(route = Routes.feedDetail(atUri))
+                } else if (pathSegments.size >= 4 && pathSegments[2] == "lists") {
+                    val rkey = pathSegments[3]
+                    val atUri = "at://$handleOrDid/app.bsky.graph.list/$rkey"
+                    DeepLinkResult(route = Routes.listDetail(atUri))
+                } else if (pathSegments.size >= 3 && pathSegments[2] == "followers") {
+                    DeepLinkResult(route = Routes.profileFollowers(handleOrDid))
+                } else if (pathSegments.size >= 3 && pathSegments[2] == "following") {
+                    DeepLinkResult(route = Routes.profileFollowing(handleOrDid))
+                } else if (pathSegments.size >= 3 && pathSegments[2] == "known-followers") {
+                    DeepLinkResult(route = Routes.profileKnownFollowers(handleOrDid))
+                } else if (pathSegments.size >= 3 && pathSegments[2] == "search") {
+                    DeepLinkResult(route = Routes.profileSearch(handleOrDid))
                 } else {
                     // https://bsky.app/profile/{handle}
                     DeepLinkResult(route = Routes.profile(handleOrDid))
                 }
             }
-            "notifications" -> DeepLinkResult(route = Routes.NOTIFICATIONS)
-            "messages" -> DeepLinkResult(route = Routes.CHATS)
-            "search" -> DeepLinkResult(route = Routes.SEARCH)
-            "hashtag" -> DeepLinkResult(route = Routes.SEARCH)
+            "notifications" -> {
+                if (pathSegments.size >= 2 && pathSegments[1] == "activity") {
+                    DeepLinkResult(route = Routes.NOTIFICATIONS_ACTIVITY)
+                } else {
+                    DeepLinkResult(route = Routes.NOTIFICATIONS)
+                }
+            }
+            "messages" -> {
+                if (pathSegments.size >= 2) {
+                    DeepLinkResult(route = Routes.bskyConversation(pathSegments[1]))
+                } else {
+                    DeepLinkResult(route = Routes.CHATS)
+                }
+            }
+            "search" -> {
+                val q = uri.getQueryParameter("q")
+                val tab = uri.getQueryParameter("tab")
+                DeepLinkResult(route = Routes.search(q = q, tab = tab))
+            }
+            "hashtag" -> {
+                if (pathSegments.size >= 2) {
+                    val tag = pathSegments[1]
+                    val author = uri.getQueryParameter("author")
+                    DeepLinkResult(route = Routes.hashtag(tag = tag, author = author))
+                } else {
+                    DeepLinkResult(route = Routes.SEARCH)
+                }
+            }
+            "topic" -> {
+                if (pathSegments.size >= 2) {
+                    DeepLinkResult(route = Routes.topic(topic = pathSegments[1]))
+                } else {
+                    DeepLinkResult(route = Routes.SEARCH)
+                }
+            }
+            "starter-pack", "start", "starter-pack-short" -> {
+                if (pathSegments.size >= 3) {
+                    val handleOrDid = pathSegments[1]
+                    val rkey = pathSegments[2]
+                    val atUri = "at://$handleOrDid/app.bsky.graph.starterpack/$rkey"
+                    DeepLinkResult(route = Routes.starterPack(atUri))
+                } else {
+                    DeepLinkResult()
+                }
+            }
+            "feeds" -> {
+                DeepLinkResult(route = Routes.FEED_DISCOVERY)
+            }
+            "lists" -> {
+                DeepLinkResult(route = Routes.LISTS)
+            }
+            "bookmarks", "saved" -> {
+                DeepLinkResult(route = Routes.BOOKMARKS)
+            }
+            "video-feed" -> {
+                DeepLinkResult(route = Routes.videoFeed())
+            }
+            "settings" -> {
+                DeepLinkResult(route = Routes.SETTINGS)
+            }
+            "intent" -> {
+                val intentAction = if (pathSegments.size >= 2) pathSegments[1] else uri.lastPathSegment
+                when (intentAction) {
+                    "compose" -> {
+                        val text = uri.getQueryParameter("text") ?: uri.getQueryParameter("initialText")
+                        DeepLinkResult(route = Routes.composer(initialText = text))
+                    }
+                    "verify-email" -> {
+                        DeepLinkResult(route = Routes.SETTINGS_ACCOUNT)
+                    }
+                    else -> DeepLinkResult()
+                }
+            }
             else -> DeepLinkResult()
         }
     }
 
     private fun parseAtUri(uri: Uri): DeepLinkResult {
-        // at://did:plc:xxx/app.bsky.feed.post/rkey
         val atUri = uri.toString()
-        return if (atUri.contains("app.bsky.feed.post")) {
-            DeepLinkResult(route = Routes.thread(atUri))
-        } else {
-            // Could be a profile or other record — try as profile
-            val did = uri.host ?: return DeepLinkResult()
-            DeepLinkResult(route = Routes.profile(did))
+        return when {
+            atUri.contains("app.bsky.feed.post") -> DeepLinkResult(route = Routes.thread(atUri))
+            atUri.contains("app.bsky.feed.generator") -> DeepLinkResult(route = Routes.feedDetail(atUri))
+            atUri.contains("app.bsky.graph.list") -> DeepLinkResult(route = Routes.listDetail(atUri))
+            atUri.contains("app.bsky.graph.starterpack") -> DeepLinkResult(route = Routes.starterPack(atUri))
+            else -> {
+                val did = uri.host ?: return DeepLinkResult()
+                DeepLinkResult(route = Routes.profile(did))
+            }
         }
     }
 

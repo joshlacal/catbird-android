@@ -1,21 +1,24 @@
 package blue.catbird.feature.home
 
+import blue.catbird.ui.adaptive.adaptiveContainerWidth
+import blue.catbird.ui.adaptive.adaptiveContentWidth
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -24,40 +27,48 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.feed.FeedSourceInfo
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.profile.AccountSheet
-import blue.catbird.feature.profile.AccountSheetRow
 import blue.catbird.navigation.Routes
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.ui.components.PostCardData
-import blue.catbird.ui.components.ThreadSliceCard
+import blue.catbird.ui.feed.FeedPageList
+import blue.catbird.ui.feed.LoadLatestPill
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FeedScreen(
     onPostClick: (String) -> Unit,
@@ -70,57 +81,38 @@ fun FeedScreen(
     onDiscoverFeeds: () -> Unit = {},
     onNewPost: () -> Unit = {},
     scrollToTopSignal: Int = 0,
-    viewModel: FeedViewModel = hiltViewModel(),
+    homeViewModel: HomeViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    // enterAlways (not exitUntilCollapsed): the PullToRefreshBox below sits
-    // between the list and this behavior in the nested-scroll chain and
-    // consumes the post-scroll deltas exitUntilCollapsed needs to re-expand,
-    // leaving the bar permanently collapsed after the first scroll. enterAlways
-    // re-expands in the pre-scroll phase, which runs before pull-to-refresh.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    val listState = rememberLazyListState()
+    val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    var showAccountSheet by remember { mutableStateOf(false) }
-    var showFilterMenu by remember { mutableStateOf(false) }
+    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val isComposeFabExpanded by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48
-        }
+
+    val pinnedFeeds = uiState.pinnedFeeds
+    val pagerState = rememberPagerState(
+        initialPage = uiState.selectedIndex.coerceIn(0, (pinnedFeeds.size - 1).coerceAtLeast(0)),
+        pageCount = { pinnedFeeds.size },
+    )
+
+    LaunchedEffect(pagerState.currentPage) {
+        homeViewModel.onPageSelected(pagerState.currentPage)
     }
 
-    // Surface action failures (like/repost) as a transient snackbar when the feed
-    // already has content. The full-screen error path below handles the empty case.
-    LaunchedEffect(uiState.error) {
-        val error = uiState.error
-        if (error != null && uiState.posts.isNotEmpty()) {
-            snackbarHostState.showSnackbar(
-                message = error,
-                duration = SnackbarDuration.Short,
-            )
+    if (uiState.isLoading) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
         }
+        return
     }
 
-    // Home tab re-tap while already at the feed root: jump back to the top
-    // and restore the app bar.
-    LaunchedEffect(scrollToTopSignal) {
-        if (scrollToTopSignal > 0) {
-            scrollBehavior.state.heightOffset = 0f
-            listState.animateScrollToItem(0)
-        }
-    }
-
-    // Load more when near the end
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            lastVisible >= total - 5
-        }.collect { nearEnd ->
-            if (nearEnd) viewModel.loadMore()
-        }
+    if (uiState.noFeedsPinned) {
+        NoFeedsPinnedState(
+            onAddRecommendedFeeds = { homeViewModel.addRecommendedFeeds() },
+            onManageFeeds = { onNavigateToRoute(Routes.SAVED_FEEDS_EDITOR) },
+        )
+        return
     }
 
     ModalNavigationDrawer(
@@ -128,14 +120,15 @@ fun FeedScreen(
         drawerContent = {
             ModalDrawerSheet {
                 FeedPickerDrawerContent(
-                    savedFeeds = uiState.savedFeeds,
-                    currentFeedUri = uiState.feedUri,
+                    savedFeeds = pinnedFeeds.mapNotNull { it.savedFeed },
+                    currentFeedUri = pinnedFeeds.getOrNull(pagerState.currentPage)?.uri,
                     onFeedSelected = { feed ->
                         scope.launch { drawerState.close() }
-                        if (feed == null) {
-                            viewModel.loadFeed(null, "Following")
-                        } else {
-                            viewModel.loadFeed(feed.value, feed.displayName ?: feed.id)
+                        if (feed != null) {
+                            val target = pinnedFeeds.indexOfFirst { it.uri == feed.value }
+                            if (target >= 0) {
+                                scope.launch { pagerState.animateScrollToPage(target) }
+                            }
                         }
                     },
                     onDiscoverFeeds = {
@@ -149,95 +142,78 @@ fun FeedScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                // Compact single-row app bar (matches iOS's compact feed header).
-                // exitUntilCollapsed keeps the collapse-on-scroll behavior without
-                // the LargeTopAppBar's ~1/3-screen expanded state.
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = uiState.feedName,
-                            style = expressiveTopAppBarTitleStyle(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.List,
-                                contentDescription = "Open feeds",
+                Column(modifier = Modifier.displayCutoutPadding()) {
+                    TopAppBar(
+                        title = {
+                            val selectedName = pinnedFeeds.getOrNull(pagerState.currentPage)?.displayName ?: "Home"
+                            Text(
+                                text = selectedName,
+                                style = expressiveTopAppBarTitleStyle(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    },
-                    actions = {
-                        Box {
-                            IconButton(onClick = { showFilterMenu = true }) {
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Icon(
-                                    imageVector = Icons.Default.FilterList,
-                                    contentDescription = "Filter feed",
+                                    imageVector = Icons.AutoMirrored.Filled.List,
+                                    contentDescription = "Open feeds",
                                 )
                             }
-                            DropdownMenu(
-                                expanded = showFilterMenu,
-                                onDismissRequest = { showFilterMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Hide replies") },
+                        },
+                        actions = {
+                            AvatarImage(
+                                avatarUrl = uiState.userAvatarUrl,
+                                displayName = null,
+                                contentDescription = "Open account menu",
+                                size = 32.dp,
+                                modifier = Modifier.padding(end = 16.dp),
+                                onClick = { showAccountSheet = true },
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    )
+
+                    if (pinnedFeeds.size > 1) {
+                        ScrollableTabRow(
+                            selectedTabIndex = pagerState.currentPage,
+                            edgePadding = 16.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .adaptiveContainerWidth(),
+                        ) {
+                            pinnedFeeds.forEachIndexed { index, feed ->
+                                val isSelected = pagerState.currentPage == index
+                                Tab(
+                                    selected = isSelected,
                                     onClick = {
-                                        viewModel.setHideReplies(!uiState.filter.hideReplies)
+                                        if (isSelected) {
+                                            // Soft reset: already selected tab clicked
+                                            // Handled by signal
+                                        } else {
+                                            scope.launch { pagerState.animateScrollToPage(index) }
+                                        }
                                     },
-                                    trailingIcon = {
-                                        Checkbox(
-                                            checked = uiState.filter.hideReplies,
-                                            onCheckedChange = { viewModel.setHideReplies(it) },
-                                        )
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Hide reposts") },
-                                    onClick = {
-                                        viewModel.setHideReposts(!uiState.filter.hideReposts)
-                                    },
-                                    trailingIcon = {
-                                        Checkbox(
-                                            checked = uiState.filter.hideReposts,
-                                            onCheckedChange = { viewModel.setHideReposts(it) },
-                                        )
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Hide quote posts") },
-                                    onClick = {
-                                        viewModel.setHideQuotePosts(!uiState.filter.hideQuotePosts)
-                                    },
-                                    trailingIcon = {
-                                        Checkbox(
-                                            checked = uiState.filter.hideQuotePosts,
-                                            onCheckedChange = { viewModel.setHideQuotePosts(it) },
+                                    text = {
+                                        Text(
+                                            text = feed.displayName,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         )
                                     },
                                 )
                             }
                         }
-                        AvatarImage(
-                            avatarUrl = uiState.userAvatarUrl,
-                            displayName = null,
-                            size = 32.dp,
-                            modifier = Modifier.padding(end = 16.dp),
-                            onClick = { showAccountSheet = true },
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                    scrollBehavior = scrollBehavior,
-                )
+                    }
+                }
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = onNewPost,
-                    expanded = isComposeFabExpanded,
+                    modifier = Modifier
+                        .displayCutoutPadding()
+                        .testTag("fab_compose"),
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -247,91 +223,34 @@ fun FeedScreen(
                     text = { Text("New post") },
                 )
             },
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         ) { padding ->
-            PullToRefreshBox(
-                isRefreshing = uiState.isLoading,
-                onRefresh = { viewModel.refresh() },
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                key = { pageIndex -> pinnedFeeds.getOrNull(pageIndex)?.descriptor?.key ?: pageIndex },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-            ) {
-                if (uiState.error != null && uiState.posts.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(uiState.error ?: "Error", color = MaterialTheme.colorScheme.error)
-                    }
-                } else {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                        items(
-                            uiState.posts,
-                            key = { it.uri },
-                            contentType = { it.embed?.javaClass?.simpleName ?: "text" },
-                        ) { post ->
-                            val cardData = remember(
-                                post.uri,
-                                post.likeCount,
-                                post.repostCount,
-                                post.replyCount,
-                                post.embed,
-                                post.cid,
-                                post.likeUri,
-                                post.repostUri,
-                            ) {
-                                PostCardData(
-                                    authorName = post.author.displayName ?: post.author.handle,
-                                    authorHandle = post.author.handle,
-                                    authorAvatarUrl = post.author.avatarUrl,
-                                    authorDid = post.author.did,
-                                    text = post.text,
-                                    likeCount = post.likeCount,
-                                    repostCount = post.repostCount,
-                                    replyCount = post.replyCount,
-                                    timeAgo = post.indexedAt,
-                                    postUri = post.uri,
-                                    embed = post.embed,
-                                    cid = post.cid,
-                                    likeUri = post.likeUri,
-                                    repostUri = post.repostUri,
-                                )
-                            }
-                            // Stable lambdas — keyed by the identifiers the lambda closes over,
-                            // so they survive recomposition unless the post identity changes.
-                            // Like/repost dispatch by URI (not the FeedPost) so the ViewModel
-                            // always reads live state; closing over the whole `post` here would
-                            // let a memoized lambda act on a stale like/repost snapshot.
-                            val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
-                            val handleAuthor = remember(post.author.did) { { onAuthorClick(post.author.did) } }
-                            val handleLike = remember(post.uri) { { viewModel.toggleLike(post.uri) } }
-                            val handleRepost = remember(post.uri) { { viewModel.toggleRepost(post.uri) } }
-                            val handleReply = remember(post.uri) { { onReplyToPost(post.uri) } }
-                            val handleQuote = remember(post.uri) { { onQuotePost(post.uri) } }
-                            ThreadSliceCard(
-                                post = post,
-                                cardData = cardData,
-                                onPostClick = handlePostClick,
-                                onAuthorClick = handleAuthor,
-                                onLikeClick = handleLike,
-                                onRepostClick = handleRepost,
-                                onReplyClick = handleReply,
-                                onQuoteClick = handleQuote,
-                                onContextPostClick = onPostClick,
-                                onViewFullThread = onPostClick,
-                                onQuotePostClick = onPostClick,
-                            )
-                        }
+            ) { pageIndex ->
+                val feedInfo = pinnedFeeds.getOrNull(pageIndex) ?: return@HorizontalPager
+                val isFollowing = feedInfo.descriptor is FeedDescriptor.Following
+                val isIndex0 = pageIndex == 0
 
-                        if (uiState.isLoadingMore) {
-                            item {
-                                Box(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator()
-                                }
-                            }
-                        }
-                    }
-                }
+                FeedPageContainer(
+                    feedInfo = feedInfo,
+                    userDid = uiState.currentUserDid,
+                    followingFallbackToDiscover = isFollowing && isIndex0,
+                    isFocused = pagerState.currentPage == pageIndex,
+                    scrollToTopSignal = if (pagerState.currentPage == pageIndex) scrollToTopSignal else 0,
+                    onPostClick = { onPostClick(it.uri) },
+                    onAuthorClick = onAuthorClick,
+                    onReplyClick = { onReplyToPost(it.uri) },
+                    onQuoteClick = { onQuotePost(it.uri) },
+                    onViewFullThread = { onPostClick(it) },
+                    onDiscoverClick = onDiscoverFeeds,
+                    onNavigateToRoute = onNavigateToRoute,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                )
             }
         }
     }
@@ -344,28 +263,103 @@ fun FeedScreen(
                 onOpenOwnProfile(did)
             },
             onLoggedOut = {
-                // MainActivity observes authState — flipping to Unauthenticated
-                // will rebuild the NavHost with Routes.LOGIN as start destination.
+                showAccountSheet = false
             },
-            onRowSelected = { row ->
-                when (row) {
-                    AccountSheetRow.Settings -> onNavigateToRoute(Routes.SETTINGS)
-                    AccountSheetRow.Account -> onNavigateToRoute(Routes.SETTINGS_ACCOUNT)
-                    AccountSheetRow.PrivacySecurity -> {
-                        // Temporary mapping to MODERATION until separate privacy screen exists
-                        onNavigateToRoute(Routes.SETTINGS_MODERATION)
-                    }
-                    AccountSheetRow.Devices -> onNavigateToRoute(Routes.DEVICE_MANAGEMENT)
-                    AccountSheetRow.Moderation -> onNavigateToRoute(Routes.SETTINGS_MODERATION)
-                    AccountSheetRow.ContentMedia -> onNavigateToRoute(Routes.SETTINGS_CONTENT)
-                    AccountSheetRow.Appearance -> onNavigateToRoute(Routes.SETTINGS_APPEARANCE)
-                    AccountSheetRow.Notifications -> onNavigateToRoute(Routes.SETTINGS_NOTIFICATIONS)
-                    AccountSheetRow.Help -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
-                    AccountSheetRow.About -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
-                    AccountSheetRow.Lists -> onNavigateToRoute(Routes.LISTS)
-                    AccountSheetRow.Bookmarks -> onNavigateToRoute(Routes.BOOKMARKS)
+        )
+    }
+
+    reportingPostSubject?.let { subject ->
+        ReportSheet(
+            subject = subject,
+            onDismiss = { reportingPostSubject = null },
+        )
+    }
+}
+
+@Composable
+private fun FeedPageContainer(
+    feedInfo: FeedSourceInfo,
+    userDid: String,
+    followingFallbackToDiscover: Boolean,
+    isFocused: Boolean,
+    scrollToTopSignal: Int,
+    onPostClick: (FeedPost) -> Unit,
+    onAuthorClick: (String) -> Unit,
+    onReplyClick: (FeedPost) -> Unit,
+    onQuoteClick: (FeedPost) -> Unit,
+    onViewFullThread: (String) -> Unit,
+    onDiscoverClick: () -> Unit,
+    onNavigateToRoute: (String) -> Unit,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    pageViewModel: FeedPageViewModel = hiltViewModel(key = feedInfo.descriptor.key),
+) {
+    val pageState by pageViewModel.state.collectAsStateWithLifecycle()
+    val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
+    val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(feedInfo.descriptor.key) {
+        pageViewModel.initDescriptor(
+            descriptor = feedInfo.descriptor,
+            sourceInfo = feedInfo,
+            userDid = userDid,
+            followingFallbackToDiscover = followingFallbackToDiscover,
+        )
+    }
+
+    LaunchedEffect(isFocused) {
+        pageViewModel.setPageFocused(isFocused)
+    }
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            listState.animateScrollToItem(0)
+            pageViewModel.onLoadLatest()
+        }
+    }
+
+    val showPill by remember {
+        derivedStateOf {
+            hasNew || listState.firstVisibleItemIndex > 6
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        FeedPageList(
+            state = pageState,
+            descriptor = feedInfo.descriptor,
+            listState = listState,
+            onRefresh = { pageViewModel.refresh() },
+            onLoadMore = { pageViewModel.loadMore() },
+            onRetryLoadMore = { pageViewModel.retryLoadMore() },
+            onPostClick = onPostClick,
+            onAuthorClick = onAuthorClick,
+            onLikeClick = { pageViewModel.toggleLike(it) },
+            onRepostClick = { pageViewModel.toggleRepost(it) },
+            onQuoteClick = onQuoteClick,
+            onReplyClick = onReplyClick,
+            onViewFullThread = onViewFullThread,
+            onShowLess = { pageViewModel.showLess(it) },
+            onShowMore = { pageViewModel.showMore(it) },
+            onDiscoverClick = onDiscoverClick,
+            onRemoveFeedClick = { pageViewModel.removeFeed(it) },
+            onItemVisible = { pageViewModel.onItemVisible(it) },
+            contentPadding = contentPadding,
+            modifier = Modifier.adaptiveContentWidth(),
+        )
+
+        LoadLatestPill(
+            visible = showPill,
+            hasNewPosts = hasNew,
+            onClick = {
+                scope.launch {
+                    listState.animateScrollToItem(0)
                 }
+                pageViewModel.onLoadLatest()
             },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 16.dp),
         )
     }
 }

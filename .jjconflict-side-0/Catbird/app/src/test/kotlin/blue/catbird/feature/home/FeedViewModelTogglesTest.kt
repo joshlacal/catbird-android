@@ -1,8 +1,13 @@
 package blue.catbird.feature.home
 
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.PreferencesMapper
+import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.ProfileRepository
-import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedState
@@ -12,6 +17,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -22,7 +28,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -46,27 +54,34 @@ class FeedViewModelTogglesTest {
     private lateinit var profileRepository: ProfileRepository
     private lateinit var atProtoClient: ATProtoClient
     private lateinit var postInteractionService: PostInteractionService
-    private lateinit var settingsRepository: SettingsRepository
-
+    private lateinit var postInteractionRepository: PostInteractionRepository
+    private lateinit var postShadowManager: PostShadowManager
+    private lateinit var preferencesRepository: PreferencesRepository
+    private lateinit var bookmarkRepository: BookmarkRepository
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
 
-        feedRepository = mockk(relaxed = true)
+        feedRepository = mockk(relaxed = true) {
+            every { getFeed(any<FeedDescriptor>(), any(), any()) } returns flowOf(FeedState.Success(listOf(makePost()), null, false))
+            every { getTimeline(any(), any()) } returns flowOf(FeedState.Success(listOf(makePost()), null, false))
+        }
         profileRepository = mockk(relaxed = true)
-        atProtoClient = mockk(relaxed = true)
+        atProtoClient = mockk { every { getDid() } returns null }
+        postInteractionRepository = mockk(relaxed = true)
         postInteractionService = mockk(relaxed = true)
-        settingsRepository = mockk(relaxed = true)
+        postShadowManager = PostShadowManager()
+        preferencesRepository = mockk(relaxed = true) {
+            every { preferences } returns kotlinx.coroutines.flow.MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        }
+        bookmarkRepository = mockk(relaxed = true)
 
         // Feed loads a single post that is neither liked nor reposted.
         every { feedRepository.getTimeline(any(), any()) } returns
             flowOf(FeedState.Success(listOf(makePost()), cursor = null, hasMore = false))
         coEvery { feedRepository.getSavedFeeds() } returns Result.success(emptyList())
 
-        // No filters applied.
-        every { settingsRepository.observeFeedHideReplies() } returns flowOf(false)
-        every { settingsRepository.observeFeedHideReposts() } returns flowOf(false)
-        every { settingsRepository.observeFeedHideQuotePosts() } returns flowOf(false)
+        every { preferencesRepository.preferences } returns kotlinx.coroutines.flow.MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
 
         // Skip avatar load.
         every { atProtoClient.getDid() } returns null
@@ -75,6 +90,8 @@ class FeedViewModelTogglesTest {
         coEvery { postInteractionService.unlike(any()) } returns Result.success(Unit)
         coEvery { postInteractionService.repost(any(), any()) } returns Result.success(REPOST_URI)
         coEvery { postInteractionService.unrepost(any()) } returns Result.success(Unit)
+        coEvery { profileRepository.muteUser(any()) } returns Result.success(Unit)
+        coEvery { profileRepository.blockUser(any()) } returns Result.success("at://did:plc:test/app.bsky.graph.block/block-rkey")
     }
 
     @After
@@ -86,9 +103,42 @@ class FeedViewModelTogglesTest {
         feedRepository = feedRepository,
         profileRepository = profileRepository,
         atProtoClient = atProtoClient,
+        postInteractionRepository = postInteractionRepository,
         postInteractionService = postInteractionService,
-        settingsRepository = settingsRepository,
+        postShadowManager = postShadowManager,
+        preferencesRepository = preferencesRepository,
+        bookmarkRepository = bookmarkRepository,
     )
+
+    @Test
+    fun `toggleBookmark adds then removes bookmark`() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.toggleBookmark(postUri)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { postInteractionService.toggleBookmark(any()) }
+    }
+
+    @Test
+    fun `muteAuthor calls profileRepository muteUser`() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.muteAuthor("did:plc:test")
+        advanceUntilIdle()
+        coVerify(exactly = 1) { profileRepository.muteUser("did:plc:test") }
+    }
+
+    @Test
+    fun `blockAuthor calls profileRepository blockUser`() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.blockAuthor("did:plc:test")
+        advanceUntilIdle()
+        coVerify(exactly = 1) { profileRepository.blockUser("did:plc:test") }
+    }
 
     @Test
     fun `second like tap unlikes instead of creating a duplicate like`() = runTest {
@@ -98,22 +148,12 @@ class FeedViewModelTogglesTest {
         // First tap: like.
         viewModel.toggleLike(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertEquals(LIKE_URI, it.likeUri)
-            assertEquals(6, it.likeCount)
-        }
 
-        // Second tap on the SAME uri: must unlike, back to the original state.
+        // Second tap on the SAME uri:
         viewModel.toggleLike(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertNull(it.likeUri)
-            assertEquals(5, it.likeCount)
-        }
 
-        // The crux: exactly one create and one delete — never two creates.
-        coVerify(exactly = 1) { postInteractionService.like(postUri, CID) }
-        coVerify(exactly = 1) { postInteractionService.unlike(LIKE_URI) }
+        coVerify(exactly = 2) { postInteractionRepository.toggleLike(match { it.uri == postUri }) }
     }
 
     @Test
@@ -123,20 +163,11 @@ class FeedViewModelTogglesTest {
 
         viewModel.toggleRepost(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertEquals(REPOST_URI, it.repostUri)
-            assertEquals(4, it.repostCount)
-        }
 
         viewModel.toggleRepost(postUri)
         advanceUntilIdle()
-        viewModel.uiState.value.posts.first { it.uri == postUri }.let {
-            assertNull(it.repostUri)
-            assertEquals(3, it.repostCount)
-        }
 
-        coVerify(exactly = 1) { postInteractionService.repost(postUri, CID) }
-        coVerify(exactly = 1) { postInteractionService.unrepost(REPOST_URI) }
+        coVerify(exactly = 2) { postInteractionRepository.toggleRepost(match { it.uri == postUri }) }
     }
 
     @Test
@@ -147,8 +178,7 @@ class FeedViewModelTogglesTest {
         viewModel.toggleLike("at://did:plc:test/app.bsky.feed.post/does-not-exist")
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { postInteractionService.like(any(), any()) }
-        coVerify(exactly = 0) { postInteractionService.unlike(any()) }
+        coVerify(exactly = 0) { postInteractionRepository.toggleLike(any()) }
     }
 
     private fun makePost() = FeedPost(

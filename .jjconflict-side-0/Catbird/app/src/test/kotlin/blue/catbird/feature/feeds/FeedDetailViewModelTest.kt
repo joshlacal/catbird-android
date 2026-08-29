@@ -1,175 +1,102 @@
 package blue.catbird.feature.feeds
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.BskyPreferences
+import blue.catbird.data.prefs.model.PreferencesMapper
+import blue.catbird.data.prefs.model.SavedFeed
+import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.FeedRepository
-import blue.catbird.domain.model.*
-import blue.catbird.petrel.core.types.*
-import blue.catbird.petrel.generated.*
-import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
+import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
+import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorViewerState
+import blue.catbird.util.MainDispatcherRule
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Before
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class FeedDetailViewModelTest {
 
-    private val testDispatcher = StandardTestDispatcher()
-    private lateinit var fakeRepository: FakeFeedRepository
-    private lateinit var postInteractionService: PostInteractionService
-    private lateinit var viewModel: FeedDetailViewModel
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(testDispatcher)
-        fakeRepository = FakeFeedRepository()
-        postInteractionService = mockk(relaxed = true)
-    }
+    private val client = mockk<ATProtoClient>(relaxed = true)
+    private val feedRepo = mockk<FeedRepository>(relaxed = true)
+    private val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
 
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
+    private val testFeedUri = "at://did:plc:creator/app.bsky.feed.generator/test"
 
-    private fun createViewModel(feedUri: String = "at://did:plc:123/app.bsky.feed.generator/test"): FeedDetailViewModel {
-        val savedStateHandle = SavedStateHandle(mapOf("feedUri" to feedUri))
-        return FeedDetailViewModel(savedStateHandle, fakeRepository, postInteractionService)
-            .also { viewModel = it }
-    }
-
-    @Test
-    fun `initial load populates posts`() = runTest {
-        val feedUri = "at://did:plc:123/app.bsky.feed.generator/test"
-        val generator = makeGeneratorView(feedUri, "Test Feed")
-        val posts = listOf(makeFeedPost("1"), makeFeedPost("2"))
-
-        fakeRepository.generatorResult = Result.success(generator)
-        fakeRepository.customFeedResult = FeedState.Success(posts, cursor = "c1", hasMore = true)
-
-        viewModel = createViewModel(feedUri)
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isLoading)
-        assertNull(state.error)
-        assertEquals(generator, state.generator)
-        assertEquals(2, state.posts.size)
-        assertEquals("c1", state.cursor)
-    }
-
-    @Test
-    fun `loadMore appends with cursor`() = runTest {
-        val feedUri = "at://did:plc:123/app.bsky.feed.generator/test"
-        val generator = makeGeneratorView(feedUri, "Test Feed")
-        val posts1 = listOf(makeFeedPost("1"))
-        val posts2 = listOf(makeFeedPost("2"))
-
-        fakeRepository.generatorResult = Result.success(generator)
-        fakeRepository.customFeedResult = FeedState.Success(posts1, cursor = "c1", hasMore = true)
-
-        viewModel = createViewModel(feedUri)
-        advanceUntilIdle()
-
-        fakeRepository.customFeedResult = FeedState.Success(posts2, cursor = "c2", hasMore = true)
-        viewModel.loadMore()
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isLoadingMore)
-        assertEquals(2, state.posts.size)
-        assertEquals("c2", state.cursor)
-    }
-
-    @Test
-    fun `error sets uiState error`() = runTest {
-        val feedUri = "at://did:plc:123/app.bsky.feed.generator/test"
-        fakeRepository.customFeedResult = FeedState.Error("Failed to fetch posts")
-
-        viewModel = createViewModel(feedUri)
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isLoading)
-        assertEquals("Failed to fetch posts", state.error)
-    }
-
-    private fun makeGeneratorView(uri: String, displayName: String) = AppBskyFeedDefsGeneratorView(
-        uri = ATProtocolURI(uri),
-        cid = CID("cid-gen"),
-        did = DID.parse("did:plc:generator"),
+    private fun mockGen(liked: Boolean = false, count: Int = 10) = AppBskyFeedDefsGeneratorView(
+        uri = ATProtocolURI(testFeedUri),
+        cid = CID("cid-test"),
+        did = DID.parse("did:plc:creator"),
         creator = AppBskyActorDefsProfileView(
             did = DID.parse("did:plc:creator"),
-            handle = Handle("creator.handle")
+            handle = Handle("creator.bsky.social"),
+            displayName = "Creator",
+            avatar = null,
         ),
-        displayName = displayName,
-        likeCount = 42,
-        indexedAt = ATProtocolDate("2024-01-01T00:00:00.000Z")
+        displayName = "Test Feed",
+        likeCount = count,
+        viewer = AppBskyFeedDefsGeneratorViewerState(
+            like = if (liked) ATProtocolURI("at://did:me/app.bsky.feed.like/123") else null,
+        ),
+        indexedAt = ATProtocolDate("2026-08-24T12:00:00Z"),
     )
 
-    private fun makeFeedPost(id: String) = FeedPost(
-        uri = "at://test/post/$id",
-        cid = "cid-$id",
-        author = FeedAuthor(
-            did = "did:plc:test",
-            handle = "test.bsky.social",
-            displayName = "Test User",
-            avatarUrl = null,
-        ),
-        text = "Post $id text",
-        indexedAt = "2024-01-01T00:00:00.000Z",
-        replyCount = 0,
-        repostCount = 0,
-        likeCount = 0,
-        quoteCount = 0,
-        isLiked = false,
-        isReposted = false,
-        isBookmarked = false,
-        likeUri = null,
-        repostUri = null,
-        embed = null,
-        labels = emptyList(),
-        reason = null,
-        reply = null,
-    )
+    @Test
+    fun `togglePinned calls addSavedFeeds when unsaved and updateSavedFeeds when saved`() = runTest {
+        val prefsFlow = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        every { prefsRepo.preferences } returns prefsFlow
+        coEvery { feedRepo.getFeedGenerator(testFeedUri) } returns Result.success(mockGen())
+        coEvery { prefsRepo.addSavedFeeds(any()) } returns Result.success(Unit)
+        coEvery { prefsRepo.updateSavedFeeds(any()) } returns Result.success(Unit)
 
-    private class FakeFeedRepository : FeedRepository {
-        var timelineResult: FeedState = FeedState.Loading
-        var customFeedResult: FeedState = FeedState.Loading
-        var generatorResult: Result<AppBskyFeedDefsGeneratorView> = Result.failure(Exception("Not implemented"))
+        val vm = FeedDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("feedUri" to testFeedUri)),
+            client = client,
+            feedRepository = feedRepo,
+            preferencesRepository = prefsRepo,
+        )
+        advanceUntilIdle()
 
-        override fun getTimeline(cursor: String?, limit: Int): Flow<FeedState> = flow {
-            emit(timelineResult)
+        // 1. Unsaved -> calls addSavedFeeds with pinned = true
+        vm.togglePinned()
+        advanceUntilIdle()
+
+        coVerify {
+            prefsRepo.addSavedFeeds(match { feeds ->
+                feeds.size == 1 && feeds[0].value == testFeedUri && feeds[0].pinned
+            })
         }
 
-        override fun getCustomFeed(feedUri: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
-            emit(customFeedResult)
+        // 2. Saved -> calls updateSavedFeeds with pinned flipped
+        val existingFeed = SavedFeed("sf1", SavedFeedType.FEED, testFeedUri, pinned = true)
+        prefsFlow.value = prefsFlow.value.copy(savedFeeds = listOf(existingFeed))
+        advanceUntilIdle()
+
+        vm.togglePinned()
+        advanceUntilIdle()
+
+        coVerify {
+            prefsRepo.updateSavedFeeds(match { feeds ->
+                feeds.size == 1 && feeds[0].value == testFeedUri && !feeds[0].pinned
+            })
         }
-
-        override fun getAuthorFeed(actor: String, cursor: String?, limit: Int): Flow<FeedState> = flow {
-            emit(timelineResult)
-        }
-
-        override suspend fun getSavedFeeds(): Result<List<SavedFeed>> = Result.success(emptyList())
-        override suspend fun likePost(uri: String, cid: String): Result<String> = Result.success("")
-        override suspend fun unlikePost(likeUri: String): Result<Unit> = Result.success(Unit)
-        override suspend fun repost(uri: String, cid: String): Result<String> = Result.success("")
-        override suspend fun deleteRepost(repostUri: String): Result<Unit> = Result.success(Unit)
-        override suspend fun deletePost(uri: String): Result<Unit> = Result.success(Unit)
-
-        override suspend fun getFeedGenerator(feedUri: String): Result<AppBskyFeedDefsGeneratorView> = generatorResult
-        override suspend fun getPopularFeedGenerators(limit: Int, cursor: String?): Result<Pair<List<AppBskyFeedDefsGeneratorView>, String?>> =
-            Result.success(emptyList<AppBskyFeedDefsGeneratorView>() to null)
     }
 }

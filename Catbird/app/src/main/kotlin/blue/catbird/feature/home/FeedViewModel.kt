@@ -2,10 +2,11 @@ package blue.catbird.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.dedupeThreadSlices
-import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
@@ -46,8 +47,11 @@ class FeedViewModel @Inject constructor(
     private val feedRepository: FeedRepository,
     private val profileRepository: ProfileRepository,
     private val atProtoClient: ATProtoClient,
+    private val postInteractionRepository: blue.catbird.data.repository.PostInteractionRepository,
     private val postInteractionService: PostInteractionService,
-    private val settingsRepository: SettingsRepository,
+    private val postShadowManager: blue.catbird.services.feed.PostShadowManager,
+    private val preferencesRepository: blue.catbird.data.prefs.PreferencesRepository,
+    private val bookmarkRepository: BookmarkRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedUiState())
@@ -66,21 +70,28 @@ class FeedViewModel @Inject constructor(
 
     init {
         observeFilterSettings()
+        observeShadowRevisions()
         loadFeed(null)
         loadSavedFeeds()
         loadUserAvatar()
     }
 
+    private fun observeShadowRevisions() {
+        viewModelScope.launch {
+            postShadowManager.revision.collect {
+                republishPosts()
+            }
+        }
+    }
     private fun observeFilterSettings() {
         viewModelScope.launch {
-            combine(
-                settingsRepository.observeFeedHideReplies(),
-                settingsRepository.observeFeedHideReposts(),
-                settingsRepository.observeFeedHideQuotePosts(),
-            ) { hideReplies, hideReposts, hideQuotePosts ->
-                FeedFilterState(hideReplies, hideReposts, hideQuotePosts)
-            }.collect { filter ->
-                currentFilter = filter
+            preferencesRepository.preferences.collect { prefs ->
+                val feedPrefs = prefs.feedViewPrefs
+                currentFilter = FeedFilterState(
+                    hideReplies = feedPrefs.hideReplies,
+                    hideReposts = feedPrefs.hideReposts,
+                    hideQuotePosts = feedPrefs.hideQuotePosts
+                )
                 republishPosts()
             }
         }
@@ -93,8 +104,9 @@ class FeedViewModel @Inject constructor(
      * removes the host reply, instead of vanishing from the feed entirely.
      */
     private fun republishPosts() {
+        val merged = rawPosts.mapNotNull { postShadowManager.mergeInto(it) }
         _uiState.value = _uiState.value.copy(
-            posts = dedupeThreadSlices(applyFilter(rawPosts, currentFilter)),
+            posts = dedupeThreadSlices(applyFilter(merged, currentFilter)),
             filter = currentFilter,
         )
     }
@@ -169,10 +181,9 @@ class FeedViewModel @Inject constructor(
 
     private fun loadSavedFeeds() {
         viewModelScope.launch {
-            feedRepository.getSavedFeeds()
-                .onSuccess { feeds ->
-                    _uiState.value = _uiState.value.copy(savedFeeds = feeds)
-                }
+            feedRepository.observeSavedFeeds().collect { feeds ->
+                _uiState.value = _uiState.value.copy(savedFeeds = feeds)
+            }
         }
     }
 
@@ -189,15 +200,21 @@ class FeedViewModel @Inject constructor(
     // -- Feed filtering (QA-10) ----------------------------------------------
 
     fun setHideReplies(hide: Boolean) {
-        settingsRepository.feedHideReplies = hide
+        viewModelScope.launch {
+            preferencesRepository.setFeedViewPrefs { it.copy(hideReplies = hide) }
+        }
     }
 
     fun setHideReposts(hide: Boolean) {
-        settingsRepository.feedHideReposts = hide
+        viewModelScope.launch {
+            preferencesRepository.setFeedViewPrefs { it.copy(hideReposts = hide) }
+        }
     }
 
     fun setHideQuotePosts(hide: Boolean) {
-        settingsRepository.feedHideQuotePosts = hide
+        viewModelScope.launch {
+            preferencesRepository.setFeedViewPrefs { it.copy(hideQuotePosts = hide) }
+        }
     }
 
     /**
@@ -212,81 +229,45 @@ class FeedViewModel @Inject constructor(
      */
     fun toggleLike(postUri: String) {
         val post = rawPosts.firstOrNull { it.uri == postUri } ?: return
-
-        val wasLiked = post.likeUri != null
-        val newLikeUri = if (wasLiked) null else "optimistic_temp_uri"
-        val newLikeCount = if (wasLiked) (post.likeCount - 1).coerceAtLeast(0) else post.likeCount + 1
-
-        val updatedPost = post.copy(
-            likeUri = newLikeUri,
-            likeCount = newLikeCount
-        )
-
-        // Apply optimistic update to the canonical list, then re-filter.
-        rawPosts = rawPosts.map { if (it.uri == post.uri) updatedPost else it }
-        republishPosts()
-
         viewModelScope.launch {
-            val result = if (wasLiked) {
-                postInteractionService.unlike(post.likeUri!!).map { "" }
-            } else {
-                postInteractionService.like(post.uri, post.cid)
-            }
-
-            result.onSuccess { uriString ->
-                if (!wasLiked) {
-                    rawPosts = rawPosts.map {
-                        if (it.uri == post.uri) it.copy(likeUri = uriString) else it
-                    }
-                    republishPosts()
-                }
-            }.onFailure { error ->
-                rawPosts = rawPosts.map { if (it.uri == post.uri) post else it }
-                _uiState.value = _uiState.value.copy(
-                    error = error.message ?: "Failed to update like status"
-                )
-                republishPosts()
-            }
+            postInteractionRepository.toggleLike(post)
         }
     }
 
     /** Toggles repost state for [postUri]; resolves the live post — see [toggleLike]. */
     fun toggleRepost(postUri: String) {
         val post = rawPosts.firstOrNull { it.uri == postUri } ?: return
-
-        val wasReposted = post.repostUri != null
-        val newRepostUri = if (wasReposted) null else "optimistic_temp_uri"
-        val newRepostCount = if (wasReposted) (post.repostCount - 1).coerceAtLeast(0) else post.repostCount + 1
-
-        val updatedPost = post.copy(
-            repostUri = newRepostUri,
-            repostCount = newRepostCount
-        )
-
-        // Apply optimistic update to the canonical list, then re-filter.
-        rawPosts = rawPosts.map { if (it.uri == post.uri) updatedPost else it }
-        republishPosts()
-
         viewModelScope.launch {
-            val result = if (wasReposted) {
-                postInteractionService.unrepost(post.repostUri!!).map { "" }
-            } else {
-                postInteractionService.repost(post.uri, post.cid)
-            }
+            postInteractionRepository.toggleRepost(post)
+        }
+    }
 
-            result.onSuccess { uriString ->
-                if (!wasReposted) {
-                    rawPosts = rawPosts.map {
-                        if (it.uri == post.uri) it.copy(repostUri = uriString) else it
-                    }
-                    republishPosts()
-                }
-            }.onFailure { error ->
-                rawPosts = rawPosts.map { if (it.uri == post.uri) post else it }
+    /** Toggles local bookmark state for [postUri]. */
+    fun toggleBookmark(postUri: String) {
+        val post = rawPosts.firstOrNull { it.uri == postUri } ?: return
+        viewModelScope.launch {
+            postInteractionService.toggleBookmark(post)
+        }
+    }
+
+    /** Mutes the author identified by [did]. */
+    fun muteAuthor(did: String) {
+        viewModelScope.launch {
+            profileRepository.muteUser(did).onFailure { error ->
                 _uiState.value = _uiState.value.copy(
-                    error = error.message ?: "Failed to update repost status"
+                    error = error.message ?: "Failed to mute author"
                 )
-                republishPosts()
+            }
+        }
+    }
+
+    /** Blocks the author identified by [did]. */
+    fun blockAuthor(did: String) {
+        viewModelScope.launch {
+            profileRepository.blockUser(did).onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    error = error.message ?: "Failed to block author"
+                )
             }
         }
     }

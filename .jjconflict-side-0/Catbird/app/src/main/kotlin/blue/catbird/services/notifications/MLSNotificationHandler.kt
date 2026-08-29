@@ -5,6 +5,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.workers.MLSPushTokenSyncWorker
+import blue.catbird.workers.BskyPushTokenSyncWorker
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -33,6 +34,11 @@ class MLSNotificationHandler : FirebaseMessagingService() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    @Inject
+    lateinit var unreadNotificationsManager: blue.catbird.data.notifications.UnreadNotificationsManager
+
+    @Inject
+    lateinit var notificationPrefsRepository: blue.catbird.data.repository.NotificationPrefsRepository
     override fun onNewToken(token: String) {
         super.onNewToken(token)
 
@@ -41,8 +47,9 @@ class MLSNotificationHandler : FirebaseMessagingService() {
             return
         }
 
-        Log.i(TAG, "FCM token refreshed; scheduling MLS token sync")
+        Log.i(TAG, "FCM token refreshed; scheduling MLS and Bsky token sync")
         MLSPushTokenSyncWorker.enqueueSync(applicationContext, token)
+        BskyPushTokenSyncWorker.enqueueSync(applicationContext, token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -68,57 +75,57 @@ class MLSNotificationHandler : FirebaseMessagingService() {
 
             TYPE_KEY_PACKAGE_LOW, LEGACY_TYPE_KEY_PACKAGE_LOW -> handleKeyPackageLow()
 
-            "like" -> {
-                if (!settingsRepository.notifyLikes) {
-                    Log.i(TAG, "Suppressing like notification due to user preference")
-                    return
+            else -> {
+                val payload = SocialPushPayload.fromData(data)
+                if (payload != null) {
+                    runBlocking {
+                        handleSocialPush(payload)
+                    }
+                } else {
+                    Log.w(TAG, "Unknown push type: $type, data: $data")
                 }
-                Log.d(TAG, "Like push notification ignored as it is not rendered on Android")
             }
-
-            "repost" -> {
-                if (!settingsRepository.notifyReposts) {
-                    Log.i(TAG, "Suppressing repost notification due to user preference")
-                    return
-                }
-                Log.d(TAG, "Repost push notification ignored as it is not rendered on Android")
-            }
-
-            "follow" -> {
-                if (!settingsRepository.notifyFollows) {
-                    Log.i(TAG, "Suppressing follow notification due to user preference")
-                    return
-                }
-                Log.d(TAG, "Follow push notification ignored as it is not rendered on Android")
-            }
-
-            "mention" -> {
-                if (!settingsRepository.notifyMentions) {
-                    Log.i(TAG, "Suppressing mention notification due to user preference")
-                    return
-                }
-                Log.d(TAG, "Mention push notification ignored as it is not rendered on Android")
-            }
-
-            "reply" -> {
-                if (!settingsRepository.notifyReplies) {
-                    Log.i(TAG, "Suppressing reply notification due to user preference")
-                    return
-                }
-                Log.d(TAG, "Reply push notification ignored as it is not rendered on Android")
-            }
-
-            "quote" -> {
-                if (!settingsRepository.notifyQuotes) {
-                    Log.i(TAG, "Suppressing quote notification due to user preference")
-                    return
-                }
-                Log.d(TAG, "Quote push notification ignored as it is not rendered on Android")
-            }
-
-            null -> Log.w(TAG, "Ignoring push without type: $data")
-            else -> Log.w(TAG, "Unknown MLS push type: $type")
         }
+    }
+
+    private suspend fun handleSocialPush(payload: SocialPushPayload) {
+        unreadNotificationsManager.invalidateCache()
+
+        val isEnabled = notificationPrefsRepository.isPushEnabled(payload.reason)
+        if (!isEnabled) {
+            Log.i(TAG, "Suppressing social push due to user preference: ${payload.reason}")
+            return
+        }
+
+        // Secondary check against legacy settings
+        val legacyAllowed = when (payload.reason) {
+            blue.catbird.domain.model.NotificationReason.LIKE -> settingsRepository.notifyLikes
+            blue.catbird.domain.model.NotificationReason.REPOST -> settingsRepository.notifyReposts
+            blue.catbird.domain.model.NotificationReason.FOLLOW -> settingsRepository.notifyFollows
+            blue.catbird.domain.model.NotificationReason.MENTION -> settingsRepository.notifyMentions
+            blue.catbird.domain.model.NotificationReason.REPLY -> settingsRepository.notifyReplies
+            blue.catbird.domain.model.NotificationReason.QUOTE -> settingsRepository.notifyQuotes
+            else -> true
+        }
+        if (!legacyAllowed) {
+            Log.i(TAG, "Suppressing social push due to legacy settings: ${payload.reason}")
+            return
+        }
+
+        // Check if app is foregrounded
+        val isForegrounded = try {
+            androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+                .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        } catch (_: Throwable) {
+            false
+        }
+
+        if (isForegrounded) {
+            Log.d(TAG, "App is foregrounded; suppressing notification banner for ${payload.reason}")
+            return
+        }
+
+        SocialNotificationRenderer.show(this, payload)
     }
 
     private suspend fun handleNewMessage(data: Map<String, String>) {
@@ -160,13 +167,16 @@ class MLSNotificationHandler : FirebaseMessagingService() {
 
         val body = "Open Catbird to read the latest message."
 
-        val notificationId = data["message_id"]?.hashCode() ?: conversationId.hashCode()
+        val messageId = data["message_id"]
+        val notificationId = messageId?.hashCode() ?: conversationId.hashCode()
         NotificationHelper.showMessageNotification(
             context = applicationContext,
             notificationId = notificationId,
             title = title,
             body = body,
-            conversationId = conversationId
+            conversationId = conversationId,
+            isBsky = false,
+            messageId = messageId
         )
     }
 

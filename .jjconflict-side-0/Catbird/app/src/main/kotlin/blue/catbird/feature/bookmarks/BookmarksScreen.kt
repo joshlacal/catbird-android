@@ -146,7 +146,7 @@ fun BookmarksScreen(
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
                                 if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    viewModel.removeBookmark(post.uri)
+                                    viewModel.removeBookmark(post)
                                     true
                                 } else {
                                     false

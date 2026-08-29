@@ -147,7 +147,10 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideNetworkService(): NetworkService {
-        return NetworkService(blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL)
+        return NetworkService(
+            baseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
+            logLevel = if (blue.catbird.BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE
+        )
     }
 
     /**
@@ -185,5 +188,30 @@ object NetworkModule {
         @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context
     ): blue.catbird.data.auth.AndroidGatewaySessionStore {
         return blue.catbird.data.auth.AndroidGatewaySessionStore(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideNetworkMonitor(
+        networkMonitor: blue.catbird.network.NetworkMonitorImpl
+    ): blue.catbird.network.NetworkMonitor {
+        return networkMonitor
+    }
+
+    @Provides
+    @Singleton
+    fun provideOutboxManager(
+        outboxManager: blue.catbird.data.outbox.OutboxManagerImpl
+    ): blue.catbird.data.outbox.OutboxManager {
+        return outboxManager
+    }
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(): okhttp3.OkHttpClient {
+        return okhttp3.OkHttpClient.Builder()
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
     }
 }

@@ -1,0 +1,25 @@
+<!--
+  Catbird adaptive-icon background: the brand gradient.
+  135 degrees, #5192FF (top-left) to #7FAEFF (bottom-right). Same in light/dark.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108">
+                <item android:offset="0" android:color="#FF5192FF" />
+                <item android:offset="1" android:color="#FF7FAEFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

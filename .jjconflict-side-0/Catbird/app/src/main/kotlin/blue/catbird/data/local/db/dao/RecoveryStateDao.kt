@@ -1,9 +1,8 @@
 package blue.catbird.data.local.db.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import blue.catbird.data.local.db.entity.PendingLocalDeleteEntity
 import blue.catbird.data.local.db.entity.RecoveryBackoffEntity
 import blue.catbird.data.local.db.entity.RecoveryGlobalStateEntity
@@ -20,37 +19,56 @@ interface RecoveryStateDao {
 
     // ── Per-conversation rejoin backoff (E7) ────────────────────────────
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertBackoff(entry: RecoveryBackoffEntity)
 
-    @Query("SELECT * FROM recovery_backoff")
-    suspend fun getAllBackoffs(): List<RecoveryBackoffEntity>
+    @Query("SELECT * FROM recovery_backoff WHERE ownerUserDID = :ownerUserDID")
+    suspend fun getAllBackoffs(ownerUserDID: String): List<RecoveryBackoffEntity>
 
-    @Query("SELECT * FROM recovery_backoff WHERE conversationId = :conversationId")
-    suspend fun getBackoff(conversationId: String): RecoveryBackoffEntity?
+    @Query(
+        "SELECT * FROM recovery_backoff " +
+            "WHERE ownerUserDID = :ownerUserDID AND conversationId = :conversationId",
+    )
+    suspend fun getBackoff(ownerUserDID: String, conversationId: String): RecoveryBackoffEntity?
 
-    @Query("DELETE FROM recovery_backoff WHERE conversationId = :conversationId")
-    suspend fun clearBackoff(conversationId: String)
+    @Query(
+        "DELETE FROM recovery_backoff " +
+            "WHERE ownerUserDID = :ownerUserDID AND conversationId = :conversationId",
+    )
+    suspend fun clearBackoff(ownerUserDID: String, conversationId: String): Int
 
     // ── Global last-rejoin-attempt stamp ────────────────────────────────
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertGlobalState(state: RecoveryGlobalStateEntity)
 
     @Query(
         "SELECT lastGlobalRejoinAttemptAtMs FROM recovery_global_state " +
-            "WHERE id = ${RecoveryGlobalStateEntity.SINGLETON_ID}"
+            "WHERE ownerUserDID = :ownerUserDID " +
+            "AND id = ${RecoveryGlobalStateEntity.SINGLETON_ID}",
     )
-    suspend fun getLastGlobalRejoinAttemptAtMs(): Long?
+    suspend fun getLastGlobalRejoinAttemptAtMs(ownerUserDID: String): Long?
 
     // ── Pending local deletes (WS-5.3 crash-safe force_delete_local) ────
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertPendingLocalDelete(intent: PendingLocalDeleteEntity)
 
-    @Query("DELETE FROM pending_local_deletes WHERE conversationId = :conversationId")
-    suspend fun clearPendingLocalDelete(conversationId: String)
+    @Query(
+        "DELETE FROM pending_local_deletes " +
+            "WHERE ownerUserDID = :ownerUserDID AND conversationId = :conversationId",
+    )
+    suspend fun clearPendingLocalDelete(ownerUserDID: String, conversationId: String): Int
 
-    @Query("SELECT * FROM pending_local_deletes")
-    suspend fun listPendingLocalDeletes(): List<PendingLocalDeleteEntity>
+    @Query(
+        "SELECT * FROM pending_local_deletes " +
+            "WHERE ownerUserDID = :ownerUserDID AND conversationId = :conversationId",
+    )
+    suspend fun getPendingLocalDelete(
+        ownerUserDID: String,
+        conversationId: String,
+    ): PendingLocalDeleteEntity?
+
+    @Query("SELECT * FROM pending_local_deletes WHERE ownerUserDID = :ownerUserDID")
+    suspend fun listPendingLocalDeletes(ownerUserDID: String): List<PendingLocalDeleteEntity>
 }

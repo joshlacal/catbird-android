@@ -2,13 +2,13 @@ package blue.catbird.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import blue.catbird.data.settings.ContentLabelPref
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -16,18 +16,23 @@ import javax.inject.Inject
 data class ContentMediaLabelItem(
     val key: String,
     val label: String,
-    val pref: ContentLabelPref,
-    val isAdultContent: Boolean
+    val pref: LabelPreference,
+    val isAdultContent: Boolean,
 )
 
 data class ContentMediaSettingsUiState(
     val adultContentEnabled: Boolean = false,
-    val labels: List<ContentMediaLabelItem> = emptyList()
+    val labels: List<ContentMediaLabelItem> = emptyList(),
+    val useInAppBrowser: Boolean = true,
+    val autoplayEnabled: Boolean = true,
+    val trendingTopicsEnabled: Boolean = true,
+    val trendingVideosEnabled: Boolean = true,
 )
 
 @HiltViewModel
 class ContentMediaSettingsViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val standardLabels = listOf(
@@ -41,40 +46,70 @@ class ContentMediaSettingsViewModel @Inject constructor(
         Triple("!warn", "Content Warning", false),
         Triple("dmca-violation", "DMCA Violation", false),
         Triple("doxxing", "Doxxing", false),
-        Triple("spoiler", "Spoiler", false)
+        Triple("spoiler", "Spoiler", false),
     )
 
-    private val labelFlows = standardLabels.map { (key, label, isAdult) ->
-        settingsRepository.observeContentLabelPref(key).map { pref ->
-            ContentMediaLabelItem(key, label, pref, isAdult)
-        }
-    }
-
     val uiState: StateFlow<ContentMediaSettingsUiState> = combine(
-        settingsRepository.observeAdultContent(),
-        combine(labelFlows) { array ->
-            array.toList()
+        preferencesRepository.preferences,
+        settingsRepository.observeUseInAppBrowser(),
+        settingsRepository.observeAutoplayDisabled(),
+        settingsRepository.observeTrendingTopicsDisabled(),
+        settingsRepository.observeTrendingVideosDisabled(),
+    ) { prefs, inAppBrowser, autoplayDisabled, trendingTopicsDisabled, trendingVideosDisabled ->
+        val modPrefs = prefs.moderationPrefs
+        val items = standardLabels.map { (key, title, isAdult) ->
+            val pref = modPrefs.labels[key] ?: if (isAdult && !modPrefs.adultContentEnabled) LabelPreference.HIDE else LabelPreference.WARN
+            ContentMediaLabelItem(
+                key = key,
+                label = title,
+                pref = pref,
+                isAdultContent = isAdult,
+            )
         }
-    ) { adultContentEnabled, labels ->
         ContentMediaSettingsUiState(
-            adultContentEnabled = adultContentEnabled,
-            labels = labels
+            adultContentEnabled = modPrefs.adultContentEnabled,
+            labels = items,
+            useInAppBrowser = inAppBrowser,
+            autoplayEnabled = !autoplayDisabled,
+            trendingTopicsEnabled = !trendingTopicsDisabled,
+            trendingVideosEnabled = !trendingVideosDisabled,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = ContentMediaSettingsUiState()
+        initialValue = ContentMediaSettingsUiState(
+            useInAppBrowser = settingsRepository.useInAppBrowser,
+            autoplayEnabled = !settingsRepository.autoplayDisabled,
+            trendingTopicsEnabled = !settingsRepository.trendingTopicsDisabled,
+            trendingVideosEnabled = !settingsRepository.trendingVideosDisabled,
+        ),
     )
 
     fun setAdultContentEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            settingsRepository.adultContentEnabled = enabled
+            preferencesRepository.setAdultContentEnabled(enabled)
         }
     }
 
-    fun setContentLabelPref(key: String, pref: ContentLabelPref) {
+    fun setContentLabelPref(key: String, pref: LabelPreference) {
         viewModelScope.launch {
-            settingsRepository.setContentLabelPref(key, pref)
+            preferencesRepository.setContentLabelPref(label = key, pref = pref, labelerDid = null)
         }
+    }
+
+    fun setUseInAppBrowser(enabled: Boolean) {
+        settingsRepository.useInAppBrowser = enabled
+    }
+
+    fun setAutoplayEnabled(enabled: Boolean) {
+        settingsRepository.autoplayDisabled = !enabled
+    }
+
+    fun setTrendingTopicsEnabled(enabled: Boolean) {
+        settingsRepository.trendingTopicsDisabled = !enabled
+    }
+
+    fun setTrendingVideosEnabled(enabled: Boolean) {
+        settingsRepository.trendingVideosDisabled = !enabled
     }
 }

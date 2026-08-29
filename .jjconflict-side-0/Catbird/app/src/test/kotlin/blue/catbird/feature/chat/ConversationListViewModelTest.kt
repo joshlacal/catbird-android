@@ -2,10 +2,14 @@ package blue.catbird.feature.chat
 
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.chat.ChatEventBus
+import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MessageDao
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.domain.model.UnifiedConversation
+import blue.catbird.domain.model.UnreadCounts
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSSyncEngine
 import io.mockk.coEvery
@@ -16,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -34,9 +39,12 @@ class ConversationListViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
     private val unifiedChatRepository = mockk<UnifiedChatRepository>(relaxed = true)
+    private val blueskyConversationRepository = mockk<BlueskyConversationRepository>(relaxed = true)
     private val conversationDao = mockk<ConversationDao>(relaxed = true)
     private val messageDao = mockk<MessageDao>(relaxed = true)
     private val sessionManager = mockk<SessionManager>(relaxed = true)
+    private val unreadCountsHolder = mockk<UnreadCountsHolder>(relaxed = true)
+    private val chatEventBus = mockk<ChatEventBus>(relaxed = true)
     private val mlsClient = mockk<MLSClient>(relaxed = true)
     private val mlsSyncEngine = mockk<MLSSyncEngine>(relaxed = true)
 
@@ -44,6 +52,7 @@ class ConversationListViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         every { sessionManager.getSession() } returns SessionData(did = "did:plc:user", email = null, handle = null)
+        every { unreadCountsHolder.counts } returns MutableStateFlow(UnreadCounts(accepted = 0, requests = 0))
     }
 
     @After
@@ -54,9 +63,12 @@ class ConversationListViewModelTest {
     private fun createViewModel(): ConversationListViewModel =
         ConversationListViewModel(
             unifiedChatRepository = unifiedChatRepository,
+            blueskyConversationRepository = blueskyConversationRepository,
             conversationDao = conversationDao,
             messageDao = messageDao,
             sessionManager = sessionManager,
+            unreadCountsHolder = unreadCountsHolder,
+            chatEventBus = chatEventBus,
             mlsClient = mlsClient,
             mlsSyncEngine = mlsSyncEngine,
             ioDispatcher = Dispatchers.Unconfined,
@@ -78,7 +90,7 @@ class ConversationListViewModelTest {
             )
         )
         every { unifiedChatRepository.conversations(any()) } returns flowOf(cached)
-        coEvery { unifiedChatRepository.refreshBluesky() } returns Result.success(Unit)
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
 
         // Simulate a slow FFI sync that never completes. isLoading must NOT
         // wait on it.
@@ -99,7 +111,7 @@ class ConversationListViewModelTest {
     @Test
     fun `refresh uses mutex-guarded sync engine not a raw bridge sync`() = runTest {
         every { unifiedChatRepository.conversations(any()) } returns flowOf(emptyList())
-        coEvery { unifiedChatRepository.refreshBluesky() } returns Result.success(Unit)
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
         every { mlsClient.isInitialized } returns true
         coEvery { mlsSyncEngine.syncWithServer(any()) } returns Unit
 

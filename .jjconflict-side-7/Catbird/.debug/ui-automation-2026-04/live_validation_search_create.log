@@ -1,0 +1,974 @@
+--------- beginning of system
+03-25 20:09:26.582 W/ActivityTaskManager(  662): callingPackage for (uid=2000, pid=2776) has no WPC
+03-25 20:09:26.583 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 0 task=null activity=null display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 task null, skipping
+03-25 20:09:26.583 V/WindowManager(  662): TaskLaunchParamsModifier:phase=0 task=null activity=null display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522
+--------- beginning of main
+03-25 20:09:26.585 V/GrammaticalInflectionUtils(  662): AttributionSource: android.content.AttributionSource@da931ad8 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+03-25 20:09:26.587 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 0 task=null activity=ActivityRecord{242168181 u0 blue.catbird.debug/.LiveValidationActivity display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 task null, skipping
+03-25 20:09:26.587 V/WindowManager(  662): TaskLaunchParamsModifier:phase=0 task=null activity=ActivityRecord{242168181 u0 blue.catbird.debug/.LiveValidationActivity t-1} display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522
+03-25 20:09:26.587 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 3 task=null activity=ActivityRecord{242168181 u0 blue.catbird.debug/.LiveValidationActivity t-1} display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 task null, skipping
+03-25 20:09:26.587 V/WindowManager(  662): TaskLaunchParamsModifier:phase=3 task=null activity=ActivityRecord{242168181 u0 blue.catbird.debug/.LiveValidationActivity t-1} display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 non-freeform-task-display-area display-area=DefaultTaskDisplayArea@85840522 skip-bounds-fullscreen
+03-25 20:09:26.589 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 3 task=Task{be7e50a #88 type=standard A=10238:blue.catbird.debug} activity=ActivityRecord{242168181 u0 blue.catbird.debug/.LiveValidationActivity t-1} display-from-task=0 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 not entering desktop mode, skipping
+03-25 20:09:26.590 V/WindowManager(  662): TaskLaunchParamsModifier:phase=3 task=Task{be7e50a #88 type=standard A=10238:blue.catbird.debug} activity=ActivityRecord{242168181 u0 blue.catbird.debug/.LiveValidationActivity t-1} display-from-task=0 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 inherit-from-task=fullscreen non-freeform-task-display-area display-area=DefaultTaskDisplayArea@85840522 skip-bounds-fullscreen
+03-25 20:09:26.592 I/libbinder.BpBinder(  534): onLastStrongRef automatically unlinking death recipients for descriptor: '(not cached)'
+03-25 20:09:26.630 V/WindowManagerShell(  907): Transition requested (#171): android.os.BinderProxy@1a7f1d2 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=88 effectiveUid=10238 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10800000 pkg=Validation cmp=blue.catbird.debug/.LiveValidationActivity } baseActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} topActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} numActivities=1 lastActiveTime=34711625 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@a9c22a3} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{41a99a0 blue.catbird.debug.LiveValidationActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 171 }
+03-25 20:09:26.632 I/ActivityTaskManager(  662): START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 xflg=0x4 pkg=Validation cmp=blue.catbird.debug/.LiveValidationActivity (has extras)} with LAUNCH_MULTIPLE from uid 2000 (com.android.shell) (BAL_ALLOW_PERMISSION) result code=0
+03-25 20:09:26.633 D/RecentsView( 1049): onTaskDisplayChanged: 88, new displayId = 0
+03-25 20:09:26.639 D/ShellSplitScreen(  907): logExit: no-op, mLoggerSessionId is null
+03-25 20:09:26.641 V/ShellDesktopMode(  907): DesktopTasksController: handleRequest request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=88 effectiveUid=10238 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10800000 pkg=Validation cmp=blue.catbird.debug/.LiveValidationActivity } baseActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} topActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} numActivities=1 lastActiveTime=34711625 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@a9c22a3} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{41a99a0 blue.catbird.debug.LiveValidationActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 171 }
+03-25 20:09:26.641 V/ShellDesktopMode(  907): DesktopTasksController: skipping handleRequest reason=triggerTask's display doesn't support desktop mode
+03-25 20:09:26.642 I/cr_VideoPersist( 1463): Attempted picture-in-picture with result: 8
+03-25 20:09:26.648 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 20:09:26.656 D/ShellDesktopMode(  907): DesktopRepository: Removes freeform task: taskId=87
+03-25 20:09:26.659 W/ShellDesktopMode(  907): DesktopRepository: No display id found for task: taskId=87
+03-25 20:09:26.665 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 20:09:26.709 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:26.717 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 20:09:26.717 D/ActivityManager(  662): quick sync unfreeze 2491 for 1
+03-25 20:09:26.730 V/WindowManagerShell(  907): onTransitionReady(transaction=2843268372139)
+03-25 20:09:26.750 D/ActivityManager(  662): sync unfroze 2491 blue.catbird.debug for 1
+03-25 20:09:26.752 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:26.752 V/WindowManager(  662): Sent Transition (#171) createdAt=03-25 20:09:26.587 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=88 effectiveUid=10238 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10800000 pkg=Validation cmp=blue.catbird.debug/.LiveValidationActivity } baseActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} topActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} numActivities=1 lastActiveTime=34711625 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{250e4f3 Task{be7e50a #88 type=standard A=10238:blue.catbird.debug}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{925b5b0 blue.catbird.debug.LiveValidationActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 171 }
+03-25 20:09:26.752 V/WindowManager(  662):     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+03-25 20:09:26.752 V/WindowManager(  662):     info={id=171 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 20:09:26.752 V/WindowManager(  662):         {WCT{RemoteToken{250e4f3 Task{be7e50a #88 type=standard A=10238:blue.catbird.debug}}} m=OPEN f=NONE leash=Surface(name=Task=88#2753)/@0x81b4944 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 20:09:26.752 V/WindowManager(  662):         {WCT{RemoteToken{c92d137 Task{20c21e3 #62 type=standard A=10162:com.android.chrome}}} m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0xce5a56a sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 20:09:26.752 V/WindowManager(  662):     ]}
+03-25 20:09:26.753 V/WindowManagerShell(  907): onTransitionReady (#171) android.os.BinderProxy@1a7f1d2: {id=171 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 20:09:26.753 V/WindowManagerShell(  907):         {m=OPEN f=NONE leash=Surface(name=Task=88#2753)/@0x4ff6df6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 20:09:26.753 V/WindowManagerShell(  907):         {m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0x686f5f7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 20:09:26.753 V/WindowManagerShell(  907):     ]}
+03-25 20:09:26.758 I/MLSAPIClient( 2491): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:09:26.758 D/MLSAPIClient( 2491): 📍 [getConversations] Calling API...
+03-25 20:09:26.764 V/WindowManagerShell(  907): Playing animation for (#171) android.os.BinderProxy@1a7f1d2@0
+03-25 20:09:26.764 V/ShellRecents(  907): RecentsTransitionHandler.startAnimation: no controller found
+03-25 20:09:26.764 V/ShellDesktopMode(  907): DesktopMixedTransitionHandler: No pending desktop transition
+03-25 20:09:26.768 I/MLSAPIClient( 2491): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:09:26.768 D/MLSAPIClient( 2491): 📍 [getConversations] Calling API...
+03-25 20:09:26.774 V/WindowManagerShell(  907): Transition doesn't have explicit remote, search filters for match for {id=171 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=OPEN f=NONE leash=Surface(name=Task=88#2753)/@0x4ff6df6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0x686f5f7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 20:09:26.776 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=undefined independent=true modes=[CLOSE,TO_BACK] flags=IN_TASK_WITH_EMBEDDED_ACTIVITY mustBeTask=false order=ANY topActivity=null launchCookie=null taskFragmentToken=android.os.BinderProxy@6fac699 windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@49f5d5e, appThread = android.app.IApplicationThread$Stub$Proxy@b01953f, debugName = overlayBackTransition }}
+03-25 20:09:26.778 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=dream independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=home independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@8dfee0c, appThread = android.app.IApplicationThread$Stub$Proxy@b283355, debugName = LauncherToDream }}
+03-25 20:09:26.778 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity} launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{NOT atype=undefined independent=true modes=[] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null customAnim=true windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@87ff16a, appThread = android.app.IApplicationThread$Stub$Proxy@c04465b, debugName = QuickstepLaunchHome }}
+03-25 20:09:26.778 V/WindowManagerShell(  907):  Checking filter Pair{{types=[OPEN,TO_FRONT] flags=0x0] notFlags=0x0 checks=[{atype=standard independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null windowingMode=freeform isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@c0e615a, appThread = null, debugName = DesktopWindowLimitUnminimize }}
+03-25 20:09:26.778 V/WindowManagerShell(  907):  Delegate animation for (#171) to null
+03-25 20:09:26.778 V/WindowManagerShell(  907): start default transition animation, info = {id=171 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=OPEN f=NONE leash=Surface(name=Task=88#2753)/@0x4ff6df6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0x686f5f7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 20:09:26.782 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:26.782 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:26.809 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@a3245ce animAttr=0x9 type=OPEN isEntrance=false
+03-25 20:09:26.816 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@d68ca85 animAttr=0x8 type=OPEN isEntrance=true
+03-25 20:09:26.821 I/GFXSTREAM( 2491): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+03-25 20:09:26.825 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:26.836 I/GFXSTREAM( 2491): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+03-25 20:09:26.850 W/HWUI    ( 2491): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+03-25 20:09:26.857 W/HWUI    ( 2491): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+03-25 20:09:26.883 V/WindowManagerShell(  907):  animated by com.android.wm.shell.transition.DefaultTransitionHandler@cf29e45
+03-25 20:09:26.883 V/ShellTaskOrganizer(  907): Task appeared taskId=88 listener=FullscreenTaskListener
+03-25 20:09:26.883 V/ShellTaskOrganizer(  907): Fullscreen Task Appeared: #88
+03-25 20:09:26.892 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 20:09:26.892 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 20:09:27.074 D/WindowOnBackDispatcher( 2491): setTopOnBackInvokedCallback (unwrapped): android.app.Activity$$ExternalSyntheticLambda0@3625fdf
+03-25 20:09:27.088 D/CoreBackPreview(  662): Window{70add4f u0 blue.catbird.debug/blue.catbird.debug.LiveValidationActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@bcba4ba, mPriority=-1, mIsAnimationCallback=false, mOverrideBehavior=0}
+03-25 20:09:27.091 D/VRI[LiveValidationActivity]( 2491): WindowInsets changed: 1080x2400 statusBars:[0,63,0,0] navigationBars:[0,0,0,63] mandatorySystemGestures:[0,63,0,84] 
+03-25 20:09:27.403 I/ActivityTaskManager(  662): Displayed blue.catbird.debug/.LiveValidationActivity for user 0: +787ms
+03-25 20:09:27.457 V/WindowManagerShell(  907): Transition animation finished (aborted=false), notifying core (#171) android.os.BinderProxy@1a7f1d2@0
+03-25 20:09:27.545 I/ImeTracker(  662): blue.catbird.debug:3ad82601: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+03-25 20:09:27.554 I/ImeTracker( 1463): com.android.chrome:1d06b4e1: onRequestHide at ORIGIN_CLIENT reason HIDE_WINDOW_LOST_FOCUS fromUser false
+03-25 20:09:27.556 D/InsetsController( 2491): hide(ime())
+03-25 20:09:27.575 V/WindowManager(  662): Finish Transition (#171): created at 03-25 20:09:26.587 collect-started=0.049ms request-sent=40.211ms started=53.851ms ready=131.177ms sent=141.24ms commit=101.674ms finished=986.576ms
+03-25 20:09:27.585 I/ImeTracker( 2491): blue.catbird.debug:3ad82601: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+03-25 20:09:27.592 W/libbinder.Binder(  662): Binder transaction to android.app.IActivityManager code 1598246212 took 1013ms. Data bytes: 520 Reply bytes: 4 Flags: 16
+03-25 20:09:27.608 D/InsetsController( 1463): hide(ime())
+03-25 20:09:27.608 I/ImeTracker( 1463): com.android.chrome:1d06b4e1: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+03-25 20:09:27.637 D/VRI[ChromeTabbedActivity]( 1463): visibilityChanged oldVisibility=true newVisibility=false
+03-25 20:09:27.648 V/WindowManagerShell(  907): Track 0 became idle
+03-25 20:09:27.648 V/WindowManagerShell(  907): All active transition animations finished
+03-25 20:09:27.689 E/cr_CompositorSurfaceMgr( 1463): surfaceDestroyed format : -3
+03-25 20:09:27.699 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onFinishInput():2057 
+03-25 20:09:27.700 I/ImeTracker(  662): system_server:5e1c14d2: onRequestHide at ORIGIN_SERVER reason IME_REQUESTED_CHANGED_LISTENER fromUser false
+03-25 20:09:27.707 D/StrictMode( 2491): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 20:09:27.707 D/StrictMode( 2491): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 20:09:27.707 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 20:09:27.726 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 0, locked = false
+03-25 20:09:27.751 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onStartInput():1318 onStartInput(EditorInfo{EditorInfo{packageName=blue.catbird.debug, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+03-25 20:09:27.786 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 1, locked = false
+03-25 20:09:27.786 W/NotificationCenter( 8001): NotificationCenter$NotificationQueue.notifyPendingNotificationsOnExecutor():877 Heavy notify work detected on UI thread: [ltj->jtc, ltj->ngp, ltj->jtc, ltj->guu, ltj->jtc, ltj->hlv, ltj->kya, ltj->jup, ltj->lse, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->fum, ltj->jtc, ltj->lfm, ltj->lsn, ltj->jtc] takes 32ms
+03-25 20:09:27.788 I/ImeTracker(  662): system_server:5e1c14d2: onCancelled at PHASE_SERVER_SHOULD_HIDE
+03-25 20:09:27.802 W/PackageConfigPersister(  662): App-specific configuration not found for packageName: blue.catbird.debug and userId: 0
+03-25 20:09:28.052 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 20:09:28.137 I/cr_BindingManager( 1463): onTrimMemory: level=20, size=0
+03-25 20:09:28.152 D/WindowOnBackDispatcher( 1463): setTopOnBackInvokedCallback (unwrapped): android.app.Activity$$ExternalSyntheticLambda0@b3a659f
+03-25 20:09:28.191 D/CoreBackPreview(  662): Window{da4a095 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@57bd8d3, mPriority=-1, mIsAnimationCallback=false, mOverrideBehavior=0}
+03-25 20:09:28.209 W/AiAiVC  ( 1464): Unexpected capture event type: 11
+03-25 20:09:28.296 W/ImageReader_JNI(  662): Unable to acquire a buffer item, very likely client tried to acquire more than maxImages buffers
+03-25 20:09:28.690 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:28.776 I/cr_OPArchivePublisher( 1463): ADM threw while trying to remove a download. java.lang.IllegalArgumentException: input param 'ids' can't be null
+03-25 20:09:29.654 W/System  (  907): A resource failed to call release. 
+03-25 20:09:29.688 W/MLSCoreManager( 2491): MLSCoreManager already initialized
+03-25 20:09:29.691 I/AuthRepository( 2491): Gateway login successful for did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 20:09:29.745 I/MLSDeviceManager( 2491): MLSDeviceManager initialized with 1 cached devices
+03-25 20:09:29.746 I/MLSClient( 2491): MLSClient configured with API client, device manager, and persistence
+03-25 20:09:29.756 D/StrictMode( 2491): StrictMode policy violation; ~duration=58 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.StrictMode.noteDiskRead(StrictMode.java:3013)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreSpi.getKeyMetadata(AndroidKeyStoreSpi.java:169)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreSpi.engineContainsAlias(AndroidKeyStoreSpi.java:1137)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at java.security.KeyStore.containsAlias(KeyStore.java:1314)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKeys.keyExists(MasterKeys.java:157)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKeys.getOrCreate(MasterKeys.java:99)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKey$Builder$Api23Impl.build(MasterKey.java:380)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKey$Builder.build(MasterKey.java:320)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:80)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.756 D/StrictMode( 2491): StrictMode policy violation; ~duration=58 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.StrictMode.noteDiskRead(StrictMode.java:3013)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.security.KeyStore2.getKeyEntry(KeyStore2.java:284)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreSpi.getKeyMetadata(AndroidKeyStoreSpi.java:170)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreSpi.engineContainsAlias(AndroidKeyStoreSpi.java:1137)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at java.security.KeyStore.containsAlias(KeyStore.java:1314)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKeys.keyExists(MasterKeys.java:157)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKeys.getOrCreate(MasterKeys.java:99)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKey$Builder$Api23Impl.build(MasterKey.java:380)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at androidx.security.crypto.MasterKey$Builder.build(MasterKey.java:320)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:80)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.756 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.757 D/StrictMode( 2491): StrictMode policy violation; ~duration=37 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.os.StrictMode.noteDiskRead(StrictMode.java:3013)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.security.KeyStore2.getKeyEntry(KeyStore2.java:284)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreProvider.loadAndroidKeyStoreKeyFromKeystore(AndroidKeyStoreProvider.java:418)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreProvider.loadAndroidKeyStoreKeyFromKeystore(AndroidKeyStoreProvider.java:405)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreProvider.loadAndroidKeyStoreKeyFromKeystore(AndroidKeyStoreProvider.java:377)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreSpi.engineGetKey(AndroidKeyStoreSpi.java:123)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at java.security.KeyStore.getKey(KeyStore.java:1083)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.<init>(AndroidKeystoreAesGcm.java:59)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:179)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.757 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.759 D/StrictMode( 2491): StrictMode policy violation; ~duration=35 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.os.StrictMode.noteDiskRead(StrictMode.java:3013)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.ensureKeystoreOperationInitialized(AndroidKeyStoreCipherSpiBase.java:354)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineInit(AndroidKeyStoreCipherSpiBase.java:188)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryTransformWithProvider(Cipher.java:3003)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryCombinations(Cipher.java:2910)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at javax.crypto.Cipher$SpiAndProviderUpdater.updateAndGetSpiAndProvider(Cipher.java:2815)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at javax.crypto.Cipher.chooseProvider(Cipher.java:792)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1162)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1103)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encryptInternal(AndroidKeystoreAesGcm.java:85)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encrypt(AndroidKeystoreAesGcm.java:69)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.validateAead(AndroidKeystoreKmsClient.java:298)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:180)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.759 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.760 D/StrictMode( 2491): StrictMode policy violation; ~duration=35 ms: android.os.strictmode.DiskWriteViolation
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onWriteToDisk(StrictMode.java:1722)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.StrictMode.noteDiskWrite(StrictMode.java:3023)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.KeyStoreSecurityLevel.createOperation(KeyStoreSecurityLevel.java:79)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.ensureKeystoreOperationInitialized(AndroidKeyStoreCipherSpiBase.java:355)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineInit(AndroidKeyStoreCipherSpiBase.java:188)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryTransformWithProvider(Cipher.java:3003)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryCombinations(Cipher.java:2910)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at javax.crypto.Cipher$SpiAndProviderUpdater.updateAndGetSpiAndProvider(Cipher.java:2815)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at javax.crypto.Cipher.chooseProvider(Cipher.java:792)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1162)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1103)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encryptInternal(AndroidKeystoreAesGcm.java:85)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encrypt(AndroidKeystoreAesGcm.java:69)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.validateAead(AndroidKeystoreKmsClient.java:298)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:180)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.760 D/StrictMode( 2491): StrictMode policy violation; ~duration=33 ms: android.os.strictmode.CustomViolation: update
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onCustomSlowCall(StrictMode.java:1733)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.StrictMode.noteSlowCall(StrictMode.java:2970)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.KeyStoreOperation.update(KeyStoreOperation.java:117)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.keystore2.KeyStoreCryptoOperationChunkedStreamer$MainDataStream.update(KeyStoreCryptoOperationChunkedStreamer.java:222)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.keystore2.KeyStoreCryptoOperationChunkedStreamer.update(KeyStoreCryptoOperationChunkedStreamer.java:156)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.keystore2.KeyStoreCryptoOperationChunkedStreamer.doFinal(KeyStoreCryptoOperationChunkedStreamer.java:179)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineDoFinal(AndroidKeyStoreCipherSpiBase.java:624)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineDoFinal(AndroidKeyStoreCipherSpiBase.java:650)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at javax.crypto.Cipher.doFinal(Cipher.java:2286)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encryptInternal(AndroidKeystoreAesGcm.java:88)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encrypt(AndroidKeystoreAesGcm.java:69)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.validateAead(AndroidKeystoreKmsClient.java:298)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:180)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.760 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.761 D/StrictMode( 2491): StrictMode policy violation; ~duration=33 ms: android.os.strictmode.CustomViolation: finish
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onCustomSlowCall(StrictMode.java:1733)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.os.StrictMode.noteSlowCall(StrictMode.java:2970)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.security.KeyStoreOperation.finish(KeyStoreOperation.java:131)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.security.keystore2.KeyStoreCryptoOperationChunkedStreamer$MainDataStream.finish(KeyStoreCryptoOperationChunkedStreamer.java:228)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.security.keystore2.KeyStoreCryptoOperationChunkedStreamer.doFinal(KeyStoreCryptoOperationChunkedStreamer.java:181)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineDoFinal(AndroidKeyStoreCipherSpiBase.java:624)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineDoFinal(AndroidKeyStoreCipherSpiBase.java:650)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at javax.crypto.Cipher.doFinal(Cipher.java:2286)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encryptInternal(AndroidKeystoreAesGcm.java:88)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encrypt(AndroidKeystoreAesGcm.java:69)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.validateAead(AndroidKeystoreKmsClient.java:298)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:180)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.761 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.762 D/StrictMode( 2491): StrictMode policy violation; ~duration=32 ms: android.os.strictmode.CustomViolation: abort
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onCustomSlowCall(StrictMode.java:1733)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.os.StrictMode.noteSlowCall(StrictMode.java:2970)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.security.KeyStoreOperation.abort(KeyStoreOperation.java:142)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.security.keystore2.KeyStoreCryptoOperationUtils.abortOperation(KeyStoreCryptoOperationUtils.java:179)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.abortOperation(AndroidKeyStoreCipherSpiBase.java:283)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.resetWhilePreservingInitState(AndroidKeyStoreCipherSpiBase.java:319)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreAuthenticatedAESCipherSpi$GCM.resetWhilePreservingInitState(AndroidKeyStoreAuthenticatedAESCipherSpi.java:79)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineDoFinal(AndroidKeyStoreCipherSpiBase.java:638)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineDoFinal(AndroidKeyStoreCipherSpiBase.java:650)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at javax.crypto.Cipher.doFinal(Cipher.java:2286)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encryptInternal(AndroidKeystoreAesGcm.java:88)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.encrypt(AndroidKeystoreAesGcm.java:69)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.validateAead(AndroidKeystoreKmsClient.java:298)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:180)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.762 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.763 D/StrictMode( 2491): StrictMode policy violation; ~duration=31 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.os.StrictMode.noteDiskRead(StrictMode.java:3013)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.ensureKeystoreOperationInitialized(AndroidKeyStoreCipherSpiBase.java:354)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineInit(AndroidKeyStoreCipherSpiBase.java:253)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryTransformWithProvider(Cipher.java:2999)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryCombinations(Cipher.java:2910)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at javax.crypto.Cipher$SpiAndProviderUpdater.updateAndGetSpiAndProvider(Cipher.java:2815)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at javax.crypto.Cipher.chooseProvider(Cipher.java:792)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1307)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1242)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.decryptInternal(AndroidKeystoreAesGcm.java:116)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.decrypt(AndroidKeystoreAesGcm.java:101)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.validateAead(AndroidKeystoreKmsClient.java:299)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:180)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.763 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.764 D/StrictMode( 2491): StrictMode policy violation; ~duration=31 ms: android.os.strictmode.DiskWriteViolation
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onWriteToDisk(StrictMode.java:1722)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.os.StrictMode.noteDiskWrite(StrictMode.java:3023)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.security.KeyStoreSecurityLevel.createOperation(KeyStoreSecurityLevel.java:79)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.ensureKeystoreOperationInitialized(AndroidKeyStoreCipherSpiBase.java:355)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.security.keystore2.AndroidKeyStoreCipherSpiBase.engineInit(AndroidKeyStoreCipherSpiBase.java:253)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryTransformWithProvider(Cipher.java:2999)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at javax.crypto.Cipher.tryCombinations(Cipher.java:2910)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at javax.crypto.Cipher$SpiAndProviderUpdater.updateAndGetSpiAndProvider(Cipher.java:2815)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at javax.crypto.Cipher.chooseProvider(Cipher.java:792)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1307)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at javax.crypto.Cipher.init(Cipher.java:1242)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.decryptInternal(AndroidKeystoreAesGcm.java:116)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.decrypt(AndroidKeystoreAesGcm.java:101)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.validateAead(AndroidKeystoreKmsClient.java:299)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient.getAead(AndroidKeystoreKmsClient.java:180)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.readMasterkeyDecryptAndParseKeyset(AndroidKeysetManager.java:365)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.google.crypto.tink.integration.android.AndroidKeysetManager$Builder.build(AndroidKeysetManager.java:297)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:169)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at androidx.security.crypto.EncryptedSharedPreferences.create(EncryptedSharedPreferences.java:130)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.encryptedPrefs_delegate$lambda$0(MLSDeviceManager.kt:82)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.$r8$lambda$T629nvj0c_KOj4C62luGJSBPsEY(Unknown Source:0)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:74)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.getEncryptedPrefs(MLSDeviceManager.kt:77)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.loadDeviceInfoFromStorage(MLSDeviceManager.kt:565)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSDeviceManager.<init>(MLSDeviceManager.kt:97)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.services.mls.MLSClient.configure(MLSClient.kt:59)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.executeValidation(LiveValidationActivity.kt:86)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$executeValidation(LiveValidationActivity.kt:27)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$executeValidation$1.invokeSuspend(Unknown Source:15)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:29.764 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:29.806 D/StrictMode( 2491): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 20:09:29.806 D/StrictMode( 2491): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 20:09:29.806 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 20:09:29.813 W/JobInfo ( 2491): Requested important-while-foreground flag for job25 is ignored and takes no effect
+03-25 20:09:29.854 W/FirebaseApp( 2491): Default FirebaseApp failed to initialize because no default options were found. This usually means that com.google.gms:google-services was not applied to your gradle project.
+03-25 20:09:29.855 I/FirebaseMessagingSupport( 2491): Firebase Messaging is not configured. Add local CATBIRD_FIREBASE_* settings or resource-based Firebase config to enable FCM.
+03-25 20:09:29.858 D/ConnectivityService(  662): requestNetwork for uid/pid:10238/2491 activeRequest: null callbackRequest: 1032 [NetworkRequest [ REQUEST id=1033, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10238 RequestorUid: 10238 RequestorPkg: blue.catbird.debug UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC
+03-25 20:09:29.858 I/MLSPushTokenSync( 2491): Skipping push token sync because no FCM token is available
+03-25 20:09:29.862 D/WifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1033, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10238 RequestorUid: 10238 RequestorPkg: blue.catbird.debug UnderlyingNetworks: Null] ]
+03-25 20:09:29.863 D/UntrustedWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1033, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10238 RequestorUid: 10238 RequestorPkg: blue.catbird.debug UnderlyingNetworks: Null] ]
+03-25 20:09:29.864 D/OemPaidWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1033, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10238 RequestorUid: 10238 RequestorPkg: blue.catbird.debug UnderlyingNetworks: Null] ]
+03-25 20:09:29.864 D/MultiInternetWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1033, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10238 RequestorUid: 10238 RequestorPkg: blue.catbird.debug UnderlyingNetworks: Null] ]
+03-25 20:09:29.865 D/ConnectivityService(  662): NetReassign [1033 : null → 103] [c 0] [a 2] [i 4]
+03-25 20:09:29.875 I/WM-WorkerWrapper( 2491): Worker result SUCCESS for Work [ id=b4dd35fb-1496-4822-8b7a-558f47899a7d, tags={ blue.catbird.workers.MLSPushTokenSyncWorker } ]
+03-25 20:09:30.218 I/MLSAPIClient( 2491): ✅ [getConversations] SUCCESS - 4 conversations, nextCursor: none
+03-25 20:09:30.219 I/MLSSyncEngine( 2491): 📦 [Sync] Fetched 4 conversations from server
+03-25 20:09:30.223 I/MLSAPIClient( 2491): ✅ [getConversations] SUCCESS - 4 conversations, nextCursor: none
+03-25 20:09:30.223 I/MLSSyncEngine( 2491): 📦 [Sync] Fetched 4 conversations from server
+03-25 20:09:30.288 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 20:09:30.290 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping 3e6c89c975502c7a0943bc7a7f6cae16 because it is marked needsRejoin
+03-25 20:09:30.293 D/MLSAPIClient( 2491): Fetching messages for conversation: 7c3453057bfe309e477e922c945a76f2, sinceSeq: 26
+03-25 20:09:30.300 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 20:09:30.301 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping 3e6c89c975502c7a0943bc7a7f6cae16 because it is marked needsRejoin
+03-25 20:09:30.303 D/MLSAPIClient( 2491): Fetching messages for conversation: 7c3453057bfe309e477e922c945a76f2, sinceSeq: 26
+03-25 20:09:30.464 I/e.catbird.debug( 2491): Background young concurrent mark compact GC freed 4155KB AllocSpace bytes, 14(536KB) LOS objects, 39% free, 6074KB/10109KB, paused 340us,3.139ms total 152.649ms
+03-25 20:09:30.537 I/LiveValidationActivity( 2491): Wrote live validation result to /data/user/0/blue.catbird.debug/files/live-validation-result.json
+03-25 20:09:30.555 I/libbinder.BpBinder(  534): onLastStrongRef automatically unlinking death recipients for descriptor: '(not cached)'
+03-25 20:09:30.559 V/WindowManagerShell(  907): Transition requested (#172): android.os.BinderProxy@26cc132 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=88 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10800000 pkg=Validation cmp=blue.catbird.debug/.LiveValidationActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} numActivities=0 lastActiveTime=34711725 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@a9c22a3} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 172 }
+03-25 20:09:30.569 V/ShellDesktopMode(  907): DesktopTasksController: handleRequest request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=88 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10800000 pkg=Validation cmp=blue.catbird.debug/.LiveValidationActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} numActivities=0 lastActiveTime=34711725 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@a9c22a3} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 172 }
+03-25 20:09:30.577 D/StrictMode( 2491): StrictMode policy violation; ~duration=45 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at libcore.io.BlockGuardOs.access(BlockGuardOs.java:74)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at libcore.io.ForwardingOs.access(ForwardingOs.java:129)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.app.AndroidForwardingOs.access(AndroidForwardingOs.java:111)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at java.io.UnixFileSystem.checkAccess(UnixFileSystem.java:337)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at java.io.File.exists(File.java:829)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.app.ContextImpl.getDataDir(ContextImpl.java:3476)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.app.ContextImpl.getFilesDir(ContextImpl.java:886)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.content.ContextWrapper.getFilesDir(ContextWrapper.java:288)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.writeResult(LiveValidationActivity.kt:276)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$writeResult(LiveValidationActivity.kt:27)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$onCreate$1.invokeSuspend(LiveValidationActivity.kt:63)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:30.577 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:30.578 V/ShellDesktopMode(  907): DesktopTasksController: skipping handleRequest reason=triggerTask's display doesn't support desktop mode
+03-25 20:09:30.584 D/StrictMode( 2491): StrictMode policy violation; ~duration=41 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at libcore.io.BlockGuardOs.access(BlockGuardOs.java:74)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at libcore.io.ForwardingOs.access(ForwardingOs.java:129)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.app.AndroidForwardingOs.access(AndroidForwardingOs.java:111)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at java.io.UnixFileSystem.checkAccess(UnixFileSystem.java:337)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at java.io.File.exists(File.java:829)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:851)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:840)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.app.ContextImpl.getFilesDir(ContextImpl.java:888)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.content.ContextWrapper.getFilesDir(ContextWrapper.java:288)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.writeResult(LiveValidationActivity.kt:276)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$writeResult(LiveValidationActivity.kt:27)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$onCreate$1.invokeSuspend(LiveValidationActivity.kt:63)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:30.584 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:30.587 D/StrictMode( 2491): StrictMode policy violation; ~duration=40 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at libcore.io.BlockGuardOs.open(BlockGuardOs.java:269)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at libcore.io.ForwardingOs.open(ForwardingOs.java:574)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.app.AndroidForwardingOs.open(AndroidForwardingOs.java:120)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at libcore.io.IoBridge.open(IoBridge.java:560)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at java.io.FileOutputStream.<init>(FileOutputStream.java:259)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at java.io.FileOutputStream.<init>(FileOutputStream.java:208)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText(FileReadWrite.kt:141)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText$default(FileReadWrite.kt:140)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.writeResult(LiveValidationActivity.kt:277)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$writeResult(LiveValidationActivity.kt:27)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$onCreate$1.invokeSuspend(LiveValidationActivity.kt:63)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:30.587 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:30.588 D/StrictMode( 2491): StrictMode policy violation; ~duration=40 ms: android.os.strictmode.DiskWriteViolation
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onWriteToDisk(StrictMode.java:1722)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at libcore.io.BlockGuardOs.open(BlockGuardOs.java:272)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at libcore.io.ForwardingOs.open(ForwardingOs.java:574)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.app.AndroidForwardingOs.open(AndroidForwardingOs.java:120)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at libcore.io.IoBridge.open(IoBridge.java:560)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at java.io.FileOutputStream.<init>(FileOutputStream.java:259)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at java.io.FileOutputStream.<init>(FileOutputStream.java:208)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText(FileReadWrite.kt:141)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText$default(FileReadWrite.kt:140)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.writeResult(LiveValidationActivity.kt:277)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$writeResult(LiveValidationActivity.kt:27)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$onCreate$1.invokeSuspend(LiveValidationActivity.kt:63)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:30.588 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:30.589 D/StrictMode( 2491): StrictMode policy violation; ~duration=40 ms: android.os.strictmode.DiskReadViolation
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1766)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at libcore.io.BlockGuardOs.fstat(BlockGuardOs.java:194)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at libcore.io.ForwardingOs.fstat(ForwardingOs.java:267)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at libcore.io.IoBridge.open(IoBridge.java:563)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at java.io.FileOutputStream.<init>(FileOutputStream.java:259)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at java.io.FileOutputStream.<init>(FileOutputStream.java:208)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText(FileReadWrite.kt:141)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText$default(FileReadWrite.kt:140)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.writeResult(LiveValidationActivity.kt:277)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$writeResult(LiveValidationActivity.kt:27)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$onCreate$1.invokeSuspend(LiveValidationActivity.kt:63)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:30.589 D/StrictMode( 2491): StrictMode policy violation; ~duration=39 ms: android.os.strictmode.DiskWriteViolation
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.StrictMode$AndroidBlockGuardPolicy.onWriteToDisk(StrictMode.java:1722)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at libcore.io.BlockGuardOs.write(BlockGuardOs.java:447)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at libcore.io.ForwardingOs.write(ForwardingOs.java:954)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at libcore.io.IoBridge.write(IoBridge.java:646)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at java.io.FileOutputStream.write(FileOutputStream.java:436)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at java.io.FileOutputStream.write(FileOutputStream.java:413)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeTextImpl(FileReadWrite.kt:156)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText(FileReadWrite.kt:141)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlin.io.FilesKt__FileReadWriteKt.writeText$default(FileReadWrite.kt:140)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.writeResult(LiveValidationActivity.kt:277)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity.access$writeResult(LiveValidationActivity.kt:27)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at blue.catbird.debug.LiveValidationActivity$onCreate$1.invokeSuspend(LiveValidationActivity.kt:63)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Handler.handleCallback(Handler.java:1070)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Handler.dispatchMessage(Handler.java:125)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Looper.dispatchMessage(Looper.java:333)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Looper.loopOnce(Looper.java:263)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.os.Looper.loop(Looper.java:367)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at android.app.ActivityThread.main(ActivityThread.java:9287)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at java.lang.reflect.Method.invoke(Native Method)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+03-25 20:09:30.589 D/StrictMode( 2491): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+03-25 20:09:30.603 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.611 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 20:09:30.618 D/ViewRootImpl( 1463): Skipping stats log for color mode
+03-25 20:09:30.634 D/ConnectivityService(  662): requestNetwork for uid/pid:10162/1463 activeRequest: null callbackRequest: 1034 [NetworkRequest [ REQUEST id=1035, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|LP
+03-25 20:09:30.656 D/WifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1035, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 20:09:30.667 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.667 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.667 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.667 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.667 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.667 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.712 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.712 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:30.716 D/UntrustedWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1035, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 20:09:30.722 D/ConnectivityService(  662): NetReassign [1035 : null → 103] [c 0] [a 5] [i 81]
+03-25 20:09:30.728 I/cr_OfflineDetector( 1463): Running updateState mConnectivityDetectorInitialized: true, mTimeWhenLastForegrounded: 34715736, getElapsedTime: 34715736, mTimeWhenLastOfflineNotificationReceived: 0, mTimeWhenLastOnline: 34146805, mTimeWhenAirplaneModeToggledOff: 0 mApplicationState: 1, mIsOfflineLastReportedByConnectivityDetector: false, mInAirplaneMode: false mIsEffectivelyOffline: false
+03-25 20:09:30.728 I/cr_OfflineDetector( 1463): updateState(): timeSinceLastForeground: 0, timeSinceOfflineNotificationReceived: 34715736, timeSinceLastOnline: 568931, timeNeededForForeground: 2000, timeNeededForOffline: -34713736 timeSinceAirplaneModeToggledOff: 34715736 timeNeededAfterConnectionChangeFromOnlineToOffline: -558931 timeNeededAfterConnectionChangeFromAirplaneToOffline: 0
+03-25 20:09:30.731 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 20:09:30.742 D/OemPaidWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1035, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 20:09:30.742 D/MultiInternetWifiNetworkFactory(  662): got request NetworkRequest [ REQUEST id=1035, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10162 RequestorUid: 10162 RequestorPkg: com.android.chrome UnderlyingNetworks: Null] ]
+03-25 20:09:30.750 D/ConnectivityService(  662): NetReassign [no changes] [c 0] [a 26] [i 1]
+03-25 20:09:30.762 W/cr_ActivityDispatcher( 1463): CustomTabsIntent#shouldAlwaysUseBrowserUI() = false
+03-25 20:09:30.789 W/cr_PartnerCustomize( 1463): Partner homepage must be HTTP(S) or NewTabPage. Got invalid URL ""
+03-25 20:09:30.792 D/WindowOnBackDispatcher( 1463): setTopOnBackInvokedCallback (unwrapped): hA3@82687f8
+03-25 20:09:30.793 D/CoreBackPreview(  662): Window{da4a095 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@9ccfba5, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+03-25 20:09:30.821 I/cr_A11yState( 1463): Enabled accessibility services list updated. []
+03-25 20:09:30.823 I/cr_A11yState( 1463): Informing listeners of changes.
+03-25 20:09:30.823 I/cr_A11yState( 1463): New AccessibilityState: State{isScreenReaderEnabled=false, isTouchExplorationEnabled=false, isPerformGesturesEnabled=false, isAnyAccessibilityServiceEnabled=false, isAccessibilityToolPresent=false, isSpokenFeedbackServicePresent=false, isTextShowPasswordEnabled=true, isOnlyPasswordManagersEnabled=false}
+03-25 20:09:30.916 I/cr_InactivityTracker( 1463): Last background time read from the SharedPreference is:1774483766653.
+03-25 20:09:30.928 I/cr_ChromeActivity( 1463): onResumeWithNative: exiting picture in picture if needed
+03-25 20:09:30.930 I/cr_VideoPersist( 1463): Dismiss activity with reason 0
+03-25 20:09:30.935 I/cr_InactivityTracker( 1463): Last visible time read from the SharedPreference is:1774483467434.
+03-25 20:09:31.070 I/cr_CompositorSurfaceMgr( 1463): surfaceCreated format: 0
+03-25 20:09:31.095 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 20:09:31.164 E/ashmem  ( 1695): readlink(/proc/self/fd/71) failed: Operation not permitted
+03-25 20:09:31.225 E/ashmem  ( 1695): readlink(/proc/self/fd/98) failed: Operation not permitted
+03-25 20:09:31.298 E/ashmem  ( 1695): readlink(/proc/self/fd/116) failed: Operation not permitted
+03-25 20:09:31.499 V/WindowManagerShell(  907): onTransitionReady(transaction=2843268372224)
+03-25 20:09:31.514 V/WindowManagerShell(  907): onTransitionReady (#172) android.os.BinderProxy@26cc132: {id=172 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 20:09:31.514 V/WindowManagerShell(  907):         {m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0x9d7ae83 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 20:09:31.514 V/WindowManagerShell(  907):         {m=CLOSE f=NONE leash=Surface(name=Task=88#2753)/@0x4536800 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 20:09:31.514 V/WindowManagerShell(  907):     ]}
+03-25 20:09:31.521 V/WindowManagerShell(  907): Playing animation for (#172) android.os.BinderProxy@26cc132@0
+03-25 20:09:31.523 V/WindowManager(  662): Sent Transition (#172) createdAt=03-25 20:09:30.542 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=88 effectiveUid=10238 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10800000 pkg=Validation cmp=blue.catbird.debug/.LiveValidationActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.debug.LiveValidationActivity} numActivities=0 lastActiveTime=34711725 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{250e4f3 Task{be7e50a #88 type=standard A=10238:blue.catbird.debug}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 172 }
+03-25 20:09:31.523 V/WindowManager(  662):     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+03-25 20:09:31.523 V/WindowManager(  662):     info={id=172 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 20:09:31.523 V/WindowManager(  662):         {WCT{RemoteToken{c92d137 Task{20c21e3 #62 type=standard A=10162:com.android.chrome}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0xce5a56a sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 20:09:31.523 V/WindowManager(  662):         {WCT{RemoteToken{250e4f3 Task{be7e50a #88 type=standard A=10238:blue.catbird.debug}}} m=CLOSE f=NONE leash=Surface(name=Task=88#2753)/@0x81b4944 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 20:09:31.523 V/WindowManager(  662):     ]}
+03-25 20:09:31.524 V/ShellRecents(  907): RecentsTransitionHandler.startAnimation: no controller found
+03-25 20:09:31.524 V/ShellDesktopMode(  907): DesktopMixedTransitionHandler: No pending desktop transition
+03-25 20:09:31.525 V/WindowManagerShell(  907): Transition doesn't have explicit remote, search filters for match for {id=172 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0x9d7ae83 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=CLOSE f=NONE leash=Surface(name=Task=88#2753)/@0x4536800 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 20:09:31.528 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=undefined independent=true modes=[CLOSE,TO_BACK] flags=IN_TASK_WITH_EMBEDDED_ACTIVITY mustBeTask=false order=ANY topActivity=null launchCookie=null taskFragmentToken=android.os.BinderProxy@6fac699 windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@49f5d5e, appThread = android.app.IApplicationThread$Stub$Proxy@b01953f, debugName = overlayBackTransition }}
+03-25 20:09:31.528 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=dream independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=home independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@8dfee0c, appThread = android.app.IApplicationThread$Stub$Proxy@b283355, debugName = LauncherToDream }}
+03-25 20:09:31.528 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity} launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{NOT atype=undefined independent=true modes=[] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null customAnim=true windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@87ff16a, appThread = android.app.IApplicationThread$Stub$Proxy@c04465b, debugName = QuickstepLaunchHome }}
+03-25 20:09:31.528 V/WindowManagerShell(  907):  Checking filter Pair{{types=[OPEN,TO_FRONT] flags=0x0] notFlags=0x0 checks=[{atype=standard independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null windowingMode=freeform isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@c0e615a, appThread = null, debugName = DesktopWindowLimitUnminimize }}
+03-25 20:09:31.528 V/WindowManagerShell(  907):  Delegate animation for (#172) to null
+03-25 20:09:31.528 V/WindowManagerShell(  907): start default transition animation, info = {id=172 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=62#1562)/@0x9d7ae83 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=CLOSE f=NONE leash=Surface(name=Task=88#2753)/@0x4536800 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 20:09:31.533 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@e5cafdf animAttr=0xb type=CLOSE isEntrance=false
+03-25 20:09:31.591 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@bd13e73 animAttr=0xa type=CLOSE isEntrance=true
+03-25 20:09:31.641 W/AiAiVC  ( 1464): Unexpected capture event type: 11
+03-25 20:09:31.641 V/WindowManagerShell(  907):  animated by com.android.wm.shell.transition.DefaultTransitionHandler@cf29e45
+03-25 20:09:31.789 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onFinishInput():2057 
+03-25 20:09:31.831 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 0, locked = false
+03-25 20:09:31.831 W/NotificationCenter( 8001): NotificationCenter$NotificationQueue.notifyPendingNotificationsOnExecutor():877 Heavy notify work detected on UI thread: [ltj->jtc, ltj->ngp, ltj->jtc, ltj->guu, ltj->jtc, ltj->hlv, ltj->kya, ltj->jup, ltj->lse, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->fum, ltj->jtc, ltj->lfm, ltj->lsn, ltj->jtc] takes 30ms
+03-25 20:09:31.840 I/ImeTracker(  662): system_server:7c6c174f: onRequestHide at ORIGIN_SERVER reason IME_REQUESTED_CHANGED_LISTENER fromUser false
+03-25 20:09:31.854 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onStartInput():1318 onStartInput(EditorInfo{EditorInfo{packageName=com.android.chrome, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=12000000, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+03-25 20:09:31.876 I/ImeTracker(  662): system_server:7c6c174f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+03-25 20:09:31.900 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 1, locked = false
+03-25 20:09:31.971 W/NotificationCenter( 8001): NotificationCenter$NotificationQueue.notifyPendingNotificationsOnExecutor():877 Heavy notify work detected on UI thread: [ltj->jtc, ltj->ngp, ltj->jtc, ltj->guu, ltj->jtc, ltj->hlv, ltj->kya, ltj->jup, ltj->lse, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->fum, ltj->jtc, ltj->lfm, ltj->lsn, ltj->jtc] takes 87ms
+03-25 20:09:31.986 W/PackageConfigPersister(  662): App-specific configuration not found for packageName: com.android.chrome and userId: 0
+03-25 20:09:32.124 W/e.catbird.debug( 2491): Suspending all threads took: 15.587ms
+03-25 20:09:32.172 W/e.catbird.debug( 2491): Weak pointer dereference blocked for 32 milliseconds.
+03-25 20:09:32.187 V/WindowManagerShell(  907): Transition animation finished (aborted=false), notifying core (#172) android.os.BinderProxy@26cc132@0
+03-25 20:09:32.254 D/VRI[LiveValidationActivity]( 2491): visibilityChanged oldVisibility=true newVisibility=false
+03-25 20:09:32.285 V/WindowManagerShell(  907): Track 0 became idle
+03-25 20:09:32.285 V/WindowManagerShell(  907): All active transition animations finished
+03-25 20:09:32.286 V/WindowManager(  662): Finish Transition (#172): created at 03-25 20:09:30.542 collect-started=0.096ms request-sent=0.286ms started=36.785ms ready=70.476ms sent=937.081ms commit=189.834ms finished=1667.418ms
+03-25 20:09:32.349 W/ImageReader_JNI(  662): Unable to acquire a buffer item, very likely client tried to acquire more than maxImages buffers
+03-25 20:09:32.391 D/CatbirdApplication:159( 2491): Application trimming memory (level=40)
+03-25 20:09:32.461 D/WindowOnBackDispatcher( 2491): setTopOnBackInvokedCallback (unwrapped): null
+03-25 20:09:32.478 D/CoreBackPreview(  662): Window{70add4f u0 blue.catbird.debug/blue.catbird.debug.LiveValidationActivity}: Setting back callback null
+03-25 20:09:32.504 D/ViewRootImpl( 2491): Skipping stats log for color mode
+03-25 20:09:32.600 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 20:09:32.604 D/RecentsView( 1049): onTaskRemoved: 88, not handling task stack changes
+03-25 20:09:32.604 D/RecentsView( 1049): onTaskRemoved: 88, not handling task stack changes
+03-25 20:09:32.604 V/ShellTaskOrganizer(  907): Task vanished taskId=88
+03-25 20:09:32.604 V/ShellTaskOrganizer(  907): Fullscreen Task Vanished: #88
+03-25 20:09:32.604 V/ShellDesktopMode(  907): Task Vanished: #88 closed=true
+03-25 20:09:32.605 D/ShellDesktopMode(  907): AppToWebRepository: Task 88 is vanishing. Removing task data from repository
+03-25 20:09:32.609 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 20:09:32.610 V/AppCompat(  907): SingleSurfaceLetterboxController: []
+03-25 20:09:32.612 V/AppCompat(  907): MultiSurfaceLetterboxController: []
+03-25 20:09:32.612 V/AppCompat(  907): LetterboxInputController: []
+03-25 20:09:32.612 V/AppCompat(  907): RoundedCornersLetterboxController: {}
+03-25 20:09:32.679 D/MLSAPIClient( 2491): Fetched 19 messages, lastSeq: 26
+03-25 20:09:32.713 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.723 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.727 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:32.728 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.729 I/MLSSyncEngine( 2491): 📨 [Sync] Found 19 new messages for 7c3453057bfe309e477e922c945a76f2 since seq 26
+03-25 20:09:32.733 D/MLSAPIClient( 2491): Fetched 19 messages, lastSeq: 26
+03-25 20:09:32.737 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b8d41e6d1184050ea5501b766f1c2cfe because it is marked needsRejoin
+03-25 20:09:32.745 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.750 I/MLSSyncEngine( 2491): 📨 [Sync] Found 19 new messages for 7c3453057bfe309e477e922c945a76f2 since seq 26
+03-25 20:09:32.753 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.755 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.756 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.758 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.774 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:32.783 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.785 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.794 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.803 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:32.804 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:32.806 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b8d41e6d1184050ea5501b766f1c2cfe because it is marked needsRejoin
+03-25 20:09:32.807 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.809 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.810 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:32.811 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:32.812 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.818 D/MLS:MLSFFI( 2491): [MLS-FFI] Group ID: 7c3453057bfe309e477e922c945a76f2
+03-25 20:09:32.820 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:32.820 D/MLS:MLSFFI( 2491): [MLS-FFI] get_epoch: Starting
+03-25 20:09:32.821 D/MLS:MLSFFI( 2491): [MLS-FFI] Current epoch: 20
+03-25 20:09:33.228 D/SatelliteController( 1045): iisInCarrierRoamingNbIotNtn: satellite is disabled
+03-25 20:09:33.229 D/SatelliteController( 1045): getCarrierRoamingNtnConnectType: Falling back to global carrier config connect type: 0
+03-25 20:09:33.366 W/libbinder.BackendUnifiedServiceManager( 2801): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: package
+03-25 20:09:33.473 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/base.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 20:09:33.475 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_CronetDynamite_installtime.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 20:09:33.477 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteLoader_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:33.481 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesA_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:33.485 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesC_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:33.489 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_GoogleCertificates_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:33.493 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MapsDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:33.496 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MeasurementDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:33.498 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_all_locale_splits.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:33.501 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000d/dl-PlayCloudSearch.optional_253434100000.apk has no usable artifacts
+03-25 20:09:33.504 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000013/dl-VisionOcr.optional_260834100000.apk has no usable artifacts
+03-25 20:09:33.507 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000c/dl-Appsearch.optional_253434100400.apk has no usable artifacts
+03-25 20:09:33.507 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk has no usable artifacts
+03-25 20:09:33.507 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.apk has no usable artifacts
+03-25 20:09:33.510 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000011/dl-MlkitOcrCommon.optional_260834100400.apk has no usable artifacts
+03-25 20:09:33.511 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.apk has no usable artifacts
+03-25 20:09:33.513 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000009/dl-TfliteDynamiteDynamite.integ_252130102100400.apk has no usable artifacts
+03-25 20:09:33.516 I/artd    ( 2536): GetBestInfo: /data/user/0/com.google.android.gms/app_dg_cache/5F3BE511026BE02395273329794ABD31B995290B/the.apk has no usable artifacts
+03-25 20:09:33.520 I/artd    ( 2536): GetBestInfo: vdex next to the dex file (/data/user/0/com.google.android.gms/app_dg_cache/B6402974DF4684369D814F4D7E0A178D1E5CD2F5/oat/arm64/the.vdex) is kOatUpToDate with filter 'verify' executable 'false'
+03-25 20:09:33.523 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000e/dl-MlkitBarcodeUi.optional_253434100400.apk has no usable artifacts
+03-25 20:09:33.525 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000015/dl-Appsearch.optional_260834100400.apk has no usable artifacts
+03-25 20:09:33.527 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000012/dl-MlkitBarcodeUi.optional_260834100400.apk has no usable artifacts
+03-25 20:09:33.528 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000007/MeasurementDynamite.apk has no usable artifacts
+03-25 20:09:33.529 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000014/dl-PlayCloudSearch.optional_260834100000.apk has no usable artifacts
+03-25 20:09:34.107 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 20:09:35.719 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 20:09:35.720 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 20:09:35.720 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10238} in 1ms
+03-25 20:09:35.720 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 20:09:35.721 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 20:09:35.721 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={20238} in 1ms
+03-25 20:09:37.113 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 20:09:37.738 I/MLSAPIClient( 2491): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:09:37.738 D/MLSAPIClient( 2491): 📍 [getConversations] Calling API...
+03-25 20:09:37.747 D/StrictMode( 2491): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 20:09:37.747 D/StrictMode( 2491): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 20:09:37.747 D/StrictMode( 2491): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 20:09:37.750 E/MLSAPIClient( 2491): ❌ [getConversations] HTTP 0
+03-25 20:09:37.751 E/MLSSyncEngine( 2491): Failed to fetch conversation list: Failed to fetch conversations
+03-25 20:09:37.758 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 20:09:37.760 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping 3e6c89c975502c7a0943bc7a7f6cae16 because it is marked needsRejoin
+03-25 20:09:37.761 D/MLSAPIClient( 2491): Fetching messages for conversation: 7c3453057bfe309e477e922c945a76f2, sinceSeq: 26
+03-25 20:09:37.771 E/MLSSyncEngine( 2491): Error syncing conversation 7c3453057bfe309e477e922c945a76f2: Failed to fetch messages
+03-25 20:09:37.772 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b8d41e6d1184050ea5501b766f1c2cfe because it is marked needsRejoin
+03-25 20:09:37.807 I/MLSAPIClient( 2491): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:09:37.807 D/MLSAPIClient( 2491): 📍 [getConversations] Calling API...
+03-25 20:09:37.813 E/MLSAPIClient( 2491): ❌ [getConversations] HTTP 0
+03-25 20:09:37.813 E/MLSSyncEngine( 2491): Failed to fetch conversation list: Failed to fetch conversations
+03-25 20:09:37.816 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 20:09:37.816 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping 3e6c89c975502c7a0943bc7a7f6cae16 because it is marked needsRejoin
+03-25 20:09:37.817 D/MLSAPIClient( 2491): Fetching messages for conversation: 7c3453057bfe309e477e922c945a76f2, sinceSeq: 26
+03-25 20:09:37.821 E/MLSSyncEngine( 2491): Error syncing conversation 7c3453057bfe309e477e922c945a76f2: Failed to fetch messages
+03-25 20:09:37.822 I/MLSSyncEngine( 2491): ⏭️ [Sync] Skipping b8d41e6d1184050ea5501b766f1c2cfe because it is marked needsRejoin
+03-25 20:09:40.122 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 20:09:40.241 I/keystore2(  218): system/security/keystore2/watchdog/src/lib.rs:371 - Watchdog thread idle -> terminating. Have a great day.
+03-25 20:09:42.327 D/ActivityManager(  662): freezing 2491 blue.catbird.debug
+03-25 20:09:42.329 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 20:09:42.330 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 20:09:42.330 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10238} in 1ms
+03-25 20:09:43.128 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 20:09:43.228 D/SatelliteController( 1045): iisInCarrierRoamingNbIotNtn: satellite is disabled
+03-25 20:09:43.229 D/SatelliteController( 1045): getCarrierRoamingNtnConnectType: Falling back to global carrier config connect type: 0
+03-25 20:09:43.356 W/libbinder.BackendUnifiedServiceManager( 2805): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: package
+03-25 20:09:43.457 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/base.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 20:09:43.459 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_CronetDynamite_installtime.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 20:09:43.460 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteLoader_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:43.462 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesA_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:43.463 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesC_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:43.465 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_GoogleCertificates_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:43.466 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MapsDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:43.468 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MeasurementDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:43.469 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_all_locale_splits.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 20:09:43.470 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000d/dl-PlayCloudSearch.optional_253434100000.apk has no usable artifacts
+03-25 20:09:43.471 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000013/dl-VisionOcr.optional_260834100000.apk has no usable artifacts
+03-25 20:09:43.472 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000c/dl-Appsearch.optional_253434100400.apk has no usable artifacts
+03-25 20:09:43.472 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk has no usable artifacts
+03-25 20:09:43.472 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.apk has no usable artifacts
+03-25 20:09:43.473 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000011/dl-MlkitOcrCommon.optional_260834100400.apk has no usable artifacts
+03-25 20:09:43.473 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.apk has no usable artifacts
+03-25 20:09:43.474 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000009/dl-TfliteDynamiteDynamite.integ_252130102100400.apk has no usable artifacts
+03-25 20:09:43.476 I/artd    ( 2536): GetBestInfo: /data/user/0/com.google.android.gms/app_dg_cache/5F3BE511026BE02395273329794ABD31B995290B/the.apk has no usable artifacts
+03-25 20:09:43.477 I/artd    ( 2536): GetBestInfo: vdex next to the dex file (/data/user/0/com.google.android.gms/app_dg_cache/B6402974DF4684369D814F4D7E0A178D1E5CD2F5/oat/arm64/the.vdex) is kOatUpToDate with filter 'verify' executable 'false'
+03-25 20:09:43.479 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000e/dl-MlkitBarcodeUi.optional_253434100400.apk has no usable artifacts
+03-25 20:09:43.480 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000015/dl-Appsearch.optional_260834100400.apk has no usable artifacts
+03-25 20:09:43.482 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000012/dl-MlkitBarcodeUi.optional_260834100400.apk has no usable artifacts
+03-25 20:09:43.483 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000007/MeasurementDynamite.apk has no usable artifacts
+03-25 20:09:43.484 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000014/dl-PlayCloudSearch.optional_260834100000.apk has no usable artifacts
+03-25 20:09:46.136 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]

@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.domain.model.TypeaheadProfile
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -167,7 +168,7 @@ fun AddMemberScreen(
 
 @Composable
 private fun SearchResultRow(
-    profile: blue.catbird.data.repository.TypeaheadProfile,
+    profile: TypeaheadProfile,
     onClick: () -> Unit,
 ) {
     Row(

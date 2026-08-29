@@ -1,280 +1,347 @@
 package blue.catbird.data.repository
 
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.PostSearchPage
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.SearchResults
-import blue.catbird.feature.search.TrendingTopic
+import blue.catbird.domain.model.StarterPackItem
+import blue.catbird.domain.model.TrendingTopic
+import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.search.SearchFilters
+import blue.catbird.domain.search.SearchQueryParser
 import blue.catbird.petrel.client.ATProtoClient
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
+
+import blue.catbird.petrel.core.types.ATIdentifier
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
+import blue.catbird.domain.model.AuthorModerationState
+import blue.catbird.domain.model.LabelValue
+import blue.catbird.domain.model.toDomainModel
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewDetailed
+import blue.catbird.petrel.generated.AppBskyActorGetProfilesParameters
+import blue.catbird.petrel.generated.AppBskyActorSearchActorsParameters
+import blue.catbird.petrel.generated.AppBskyActorSearchActorsTypeaheadParameters
+import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyGraphDefsStarterPackView
+import blue.catbird.petrel.generated.AppBskyGraphSearchStarterPacksV2Parameters
+import blue.catbird.petrel.generated.AppBskyUnspeccedDefsTrendView
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetPopularFeedGeneratorsParameters
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetSuggestedFeedsOutput
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetSuggestedFeedsParameters
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetSuggestedStarterPacksOutput
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetSuggestedStarterPacksParameters
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetSuggestedUsersForExploreOutput
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetSuggestedUsersForExploreParameters
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetTrendsOutput
+import blue.catbird.petrel.generated.AppBskyUnspeccedGetTrendsParameters
+import blue.catbird.petrel.generated.getPopularFeedGenerators
+import blue.catbird.petrel.generated.getProfiles
+import blue.catbird.petrel.generated.searchActors
+import blue.catbird.petrel.generated.searchActorsTypeahead
+import blue.catbird.petrel.generated.searchPostsV2
+import blue.catbird.petrel.generated.getSuggestedFeeds
+import blue.catbird.petrel.generated.getSuggestedStarterPacks
+import blue.catbird.petrel.generated.getSuggestedUsersForExplore
+import blue.catbird.petrel.generated.getTrends
+import blue.catbird.petrel.generated.searchStarterPacksV2
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Lightweight profile returned by typeahead (basic fields only).
- */
-data class TypeaheadProfile(
-    val did: String,
-    val handle: String,
-    val displayName: String?,
-    val avatarUrl: String?,
-)
-
 interface SearchRepository {
     suspend fun searchActorsTypeahead(query: String, limit: Int = 8): Result<List<TypeaheadProfile>>
     suspend fun searchActors(query: String, cursor: String? = null): Result<SearchResults<ProfileView>>
-    suspend fun searchPosts(query: String, cursor: String? = null, sort: String? = null): Result<SearchResults<FeedPost>>
-    suspend fun getSuggestions(cursor: String? = null): Result<List<ProfileView>>
-    suspend fun getSuggestedFeeds(cursor: String? = null): Result<SearchResults<FeedGenerator>>
-    suspend fun getTrendingTopics(limit: Int = 10): Result<List<TrendingTopic>>
+    suspend fun searchPosts(
+        query: String,
+        filters: SearchFilters = SearchFilters(),
+        sort: String = "top",
+        cursor: String? = null,
+    ): Result<PostSearchPage>
+    suspend fun searchFeeds(query: String, cursor: String? = null): Result<SearchResults<FeedGenerator>>
+    suspend fun searchStarterPacks(query: String, cursor: String? = null): Result<SearchResults<StarterPackItem>>
+    suspend fun getTrends(limit: Int = 5): Result<List<TrendingTopic>>
+    suspend fun getSuggestedFeeds(): Result<List<FeedGenerator>>
+    suspend fun getSuggestedUsersForExplore(category: String? = null, limit: Int = 10): Result<List<ProfileView>>
+    suspend fun getSuggestedStarterPacks(): Result<List<StarterPackItem>>
+    suspend fun getProfiles(dids: List<String>): Result<List<ProfileView>>
 }
 
 @Singleton
 class SearchRepositoryImpl @Inject constructor(
     private val atProtoClient: ATProtoClient,
+    private val preferencesRepository: PreferencesRepository,
+    private val settingsRepository: SettingsRepository,
 ) : SearchRepository {
 
-    // -- Typeahead (prefix search for auto-complete) ----------------------
+    private fun discoveryHeaders(): Map<String, String> = buildMap {
+        put("Accept", "application/json")
+        preferencesRepository.preferences.value.interests
+            .takeIf { it.isNotEmpty() }?.let { put("X-Bsky-Topics", it.joinToString(",")) }
+        settingsRepository.contentLanguages
+            .takeIf { it.isNotEmpty() }?.let { put("Accept-Language", it.joinToString(",")) }
+    }
 
     override suspend fun searchActorsTypeahead(
         query: String,
         limit: Int,
     ): Result<List<TypeaheadProfile>> = runCatching {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return@runCatching emptyList()
-
-        val response = atProtoClient.networkService.performRequest<JsonElement>(
-            method = "GET",
-            endpoint = "app.bsky.actor.searchActorsTypeahead",
-            queryParams = mapOf(
-                "q" to trimmed,
-                "limit" to limit.coerceIn(1, 25).toString(),
-            ),
-            headers = mapOf("Accept" to "application/json"),
+        val response = atProtoClient.app.bsky.actor.searchActorsTypeahead(
+            AppBskyActorSearchActorsTypeaheadParameters(
+                q = query,
+                limit = limit,
+            )
         )
-        requireSuccess(response.responseCode, "searchActorsTypeahead")
-        response.data?.jsonObject
-            ?.get("actors")?.jsonArray.orEmpty()
-            .mapNotNull { it.jsonObject.toTypeaheadProfile() }
+        val data = response.data ?: error("searchActorsTypeahead failed (code ${response.responseCode})")
+        data.actors.map { actor ->
+            TypeaheadProfile(
+                did = actor.did.toString(),
+                handle = actor.handle.toString(),
+                displayName = actor.displayName,
+                avatarUrl = actor.avatar?.toString(),
+            )
+        }
     }
-
-    // -- Full actor search ------------------------------------------------
 
     override suspend fun searchActors(
         query: String,
         cursor: String?,
     ): Result<SearchResults<ProfileView>> = runCatching {
-        val params = buildMap {
-            put("q", query.trim())
-            put("limit", "25")
-            if (cursor != null) put("cursor", cursor)
-        }
-        val response = atProtoClient.networkService.performRequest<JsonElement>(
-            method = "GET",
-            endpoint = "app.bsky.actor.searchActors",
-            queryParams = params,
-            headers = mapOf("Accept" to "application/json"),
+        val response = atProtoClient.app.bsky.actor.searchActors(
+            AppBskyActorSearchActorsParameters(
+                q = query,
+                cursor = cursor,
+                limit = 25,
+            )
         )
-        requireSuccess(response.responseCode, "searchActors")
-        val json = response.data?.jsonObject ?: error("searchActors returned null body")
-        val pageCursor = json.stringOrNull("cursor")
-        val actors = json["actors"]?.jsonArray.orEmpty()
-            .mapNotNull { it.jsonObject.toProfileView() }
-        SearchResults(items = actors, cursor = pageCursor, hasMore = pageCursor != null)
+        val data = response.data ?: error("searchActors failed (code ${response.responseCode})")
+        val profiles = data.actors.map { it.toProfileView() }.distinctBy { it.did }
+        SearchResults(
+            items = profiles,
+            cursor = data.cursor,
+            hasMore = data.cursor != null,
+        )
     }
-
-    // -- Post search ------------------------------------------------------
 
     override suspend fun searchPosts(
         query: String,
+        filters: SearchFilters,
+        sort: String,
         cursor: String?,
-        sort: String?,
-    ): Result<SearchResults<FeedPost>> = runCatching {
-        val params = buildMap {
-            put("q", query.trim())
-            put("limit", "25")
-            if (cursor != null) put("cursor", cursor)
-            if (sort != null) put("sort", sort)
-        }
-        val response = atProtoClient.networkService.performRequest<JsonElement>(
-            method = "GET",
-            endpoint = "app.bsky.feed.searchPosts",
-            queryParams = params,
-            headers = mapOf("Accept" to "application/json"),
+    ): Result<PostSearchPage> = runCatching {
+        val params = SearchQueryParser.buildV2Parameters(query, filters, sort, cursor)
+        val response = atProtoClient.app.bsky.feed.searchPostsV2(params)
+        val data = response.data ?: error("searchPostsV2 failed (code ${response.responseCode})")
+        PostSearchPage(
+            posts = data.posts.mapNotNull { it.toFeedPost() }.distinctBy { it.uri },
+            cursor = data.cursor,
+            hasMore = data.cursor != null,
+            detectedQueryLanguages = data.detectedQueryLanguages.orEmpty(),
         )
-        requireSuccess(response.responseCode, "searchPosts")
-        val json = response.data?.jsonObject ?: error("searchPosts returned null body")
-        val pageCursor = json.stringOrNull("cursor")
-        val posts = json["posts"]?.jsonArray.orEmpty()
-            .mapNotNull { it.jsonObject.toFeedPostDirect() }
-        SearchResults(items = posts, cursor = pageCursor, hasMore = pageCursor != null)
     }
 
-    // -- Suggested follows ------------------------------------------------
-
-    override suspend fun getSuggestions(cursor: String?): Result<List<ProfileView>> = runCatching {
-        val params = buildMap {
-            put("limit", "20")
-            if (cursor != null) put("cursor", cursor)
-        }
-        val response = atProtoClient.networkService.performRequest<JsonElement>(
-            method = "GET",
-            endpoint = "app.bsky.actor.getSuggestions",
-            queryParams = params,
-            headers = mapOf("Accept" to "application/json"),
-        )
-        requireSuccess(response.responseCode, "getSuggestions")
-        response.data?.jsonObject
-            ?.get("actors")?.jsonArray.orEmpty()
-            .mapNotNull { it.jsonObject.toProfileView() }
-    }
-
-    // -- Suggested feeds --------------------------------------------------
-
-    override suspend fun getSuggestedFeeds(
+    override suspend fun searchFeeds(
+        query: String,
         cursor: String?,
     ): Result<SearchResults<FeedGenerator>> = runCatching {
-        val params = buildMap {
-            put("limit", "20")
-            if (cursor != null) put("cursor", cursor)
-        }
-        val response = atProtoClient.networkService.performRequest<JsonElement>(
-            method = "GET",
-            endpoint = "app.bsky.feed.getSuggestedFeeds",
-            queryParams = params,
-            headers = mapOf("Accept" to "application/json"),
+        val response = atProtoClient.app.bsky.unspecced.getPopularFeedGenerators(
+            AppBskyUnspeccedGetPopularFeedGeneratorsParameters(
+                query = query.takeIf { it.isNotBlank() },
+                cursor = cursor,
+                limit = 25,
+            )
         )
-        requireSuccess(response.responseCode, "getSuggestedFeeds")
-        val json = response.data?.jsonObject ?: error("getSuggestedFeeds returned null body")
-        val pageCursor = json.stringOrNull("cursor")
-        val feeds = json["feeds"]?.jsonArray.orEmpty()
-            .mapNotNull { it.jsonObject.toFeedGenerator() }
-        SearchResults(items = feeds, cursor = pageCursor, hasMore = pageCursor != null)
-    }
-
-    // -- Trending topics --------------------------------------------------
-
-    override suspend fun getTrendingTopics(limit: Int): Result<List<TrendingTopic>> = runCatching {
-        val response = atProtoClient.networkService.performRequest<JsonElement>(
-            method = "GET",
-            endpoint = "app.bsky.unspecced.getTrends",
-            queryParams = mapOf("limit" to limit.toString()),
-            headers = mapOf("Accept" to "application/json"),
-        )
-        requireSuccess(response.responseCode, "getTrends")
-        response.data?.jsonObject
-            ?.get("trends")?.jsonArray.orEmpty()
-            .mapNotNull { element ->
-                val obj = element.jsonObject
-                val topic = obj.stringOrNull("topic") ?: return@mapNotNull null
-                val displayName = obj.stringOrNull("displayName") ?: topic
-                TrendingTopic(
-                    topic = topic,
-                    displayName = displayName,
-                    postCount = obj.intOrNull("postCount") ?: 0,
-                    category = obj.stringOrNull("category"),
-                )
-            }
-    }
-
-    // ── JSON mapping helpers ─────────────────────────────────────────────
-
-    private fun JsonObject.toTypeaheadProfile(): TypeaheadProfile? {
-        val did = stringOrNull("did") ?: return null
-        val handle = stringOrNull("handle") ?: return null
-        return TypeaheadProfile(
-            did = did,
-            handle = handle,
-            displayName = stringOrNull("displayName"),
-            avatarUrl = stringOrNull("avatar"),
+        val data = response.data ?: error("getPopularFeedGenerators failed (code ${response.responseCode})")
+        val feeds = data.feeds.map { it.toFeedGenerator() }
+        SearchResults(
+            items = feeds,
+            cursor = data.cursor,
+            hasMore = data.cursor != null,
         )
     }
 
-    private fun JsonObject.toProfileView(): ProfileView {
-        val viewer = this["viewer"]?.jsonObject
-        return ProfileView(
-            did = stringOrNull("did") ?: "",
-            handle = stringOrNull("handle") ?: "",
-            displayName = stringOrNull("displayName"),
-            avatarUrl = stringOrNull("avatar"),
-            description = stringOrNull("description"),
-            isFollowing = viewer?.stringOrNull("following") != null,
-            followUri = viewer?.stringOrNull("following"),
-            isFollowedBy = viewer?.stringOrNull("followedBy") != null,
+    override suspend fun searchStarterPacks(
+        query: String,
+        cursor: String?,
+    ): Result<SearchResults<StarterPackItem>> = runCatching {
+        val response = atProtoClient.app.bsky.graph.searchStarterPacksV2(
+            AppBskyGraphSearchStarterPacksV2Parameters(
+                q = query,
+                cursor = cursor,
+                limit = 25,
+            )
+        )
+        val data = response.data ?: error("searchStarterPacksV2 failed (code ${response.responseCode})")
+        val starterPacks = data.starterPacks.map { it.toStarterPackItem() }.distinctBy { it.uri }
+        SearchResults(
+            items = starterPacks,
+            cursor = data.cursor,
+            hasMore = data.cursor != null,
         )
     }
 
-    /**
-     * Maps a PostView directly (not wrapped in a feed item envelope).
-     * The searchPosts endpoint returns PostView objects directly.
-     */
-    private fun JsonObject.toFeedPostDirect(): FeedPost? {
-        val author = this["author"]?.jsonObject ?: return null
-        val record = this["record"]?.jsonObject
-        val viewer = this["viewer"]?.jsonObject
-
-        return FeedPost(
-            uri = stringOrNull("uri") ?: return null,
-            cid = stringOrNull("cid") ?: return null,
-            author = FeedAuthor(
-                did = author.stringOrNull("did") ?: "",
-                handle = author.stringOrNull("handle") ?: "",
-                displayName = author.stringOrNull("displayName"),
-                avatarUrl = author.stringOrNull("avatar"),
-            ),
-            text = record?.stringOrNull("text") ?: "",
-            indexedAt = stringOrNull("indexedAt") ?: "",
-            replyCount = intOrNull("replyCount") ?: 0,
-            repostCount = intOrNull("repostCount") ?: 0,
-            likeCount = intOrNull("likeCount") ?: 0,
-            quoteCount = intOrNull("quoteCount") ?: 0,
-            isLiked = viewer?.stringOrNull("like") != null,
-            isReposted = viewer?.stringOrNull("repost") != null,
-            isBookmarked = false,
-            likeUri = viewer?.stringOrNull("like"),
-            repostUri = viewer?.stringOrNull("repost"),
-            embed = null,
-            labels = emptyList(),
-            reason = null,
-            reply = null,
+    override suspend fun getTrends(limit: Int): Result<List<TrendingTopic>> = runCatching {
+        val response = atProtoClient.app.bsky.unspecced.getTrends(
+            AppBskyUnspeccedGetTrendsParameters(limit = limit)
         )
+        val data = response.data ?: error("getTrends failed (code ${response.responseCode})")
+        data.trends.map { it.toTrendingTopic() }.distinctBy { it.link }
     }
 
-    private fun JsonObject.toFeedGenerator(): FeedGenerator? {
-        val creator = this["creator"]?.jsonObject?.toProfileView() ?: return null
-        return FeedGenerator(
-            uri = stringOrNull("uri") ?: return null,
-            cid = stringOrNull("cid") ?: return null,
-            did = stringOrNull("did") ?: creator.did,
-            creator = creator,
-            displayName = stringOrNull("displayName") ?: "",
-            description = stringOrNull("description"),
-            avatarUrl = stringOrNull("avatar"),
-            likeCount = intOrNull("likeCount") ?: 0,
-            isOnline = this["viewer"]?.jsonObject
-                ?.get("like")?.jsonPrimitive?.contentOrNull != null || true,
-            isValid = true,
+    override suspend fun getSuggestedFeeds(): Result<List<FeedGenerator>> = runCatching {
+        val response = atProtoClient.app.bsky.unspecced.getSuggestedFeeds(
+            AppBskyUnspeccedGetSuggestedFeedsParameters(limit = 15)
         )
+        val data = response.data ?: error("getSuggestedFeeds failed (code ${response.responseCode})")
+        data.feeds.map { it.toFeedGenerator() }
     }
 
-    private fun requireSuccess(code: Int, label: String) {
-        if (code !in 200..299) {
-            throw IllegalStateException("$label failed with HTTP $code")
+    override suspend fun getSuggestedUsersForExplore(
+        category: String?,
+        limit: Int,
+    ): Result<List<ProfileView>> = runCatching {
+        val response = atProtoClient.app.bsky.unspecced.getSuggestedUsersForExplore(
+            AppBskyUnspeccedGetSuggestedUsersForExploreParameters(
+                category = category,
+                limit = limit,
+            )
+        )
+        val data = response.data ?: error("getSuggestedUsersForExplore failed (code ${response.responseCode})")
+        data.actors.map { it.toProfileView() }.distinctBy { it.did }
+    }
+
+    override suspend fun getSuggestedStarterPacks(): Result<List<StarterPackItem>> = runCatching {
+        val response = atProtoClient.app.bsky.unspecced.getSuggestedStarterPacks(
+            AppBskyUnspeccedGetSuggestedStarterPacksParameters(limit = 10)
+        )
+        val data = response.data ?: error("getSuggestedStarterPacks failed (code ${response.responseCode})")
+        data.starterPacks.map { it.toStarterPackItem() }.distinctBy { it.uri }
+    }
+
+    override suspend fun getProfiles(dids: List<String>): Result<List<ProfileView>> = runCatching {
+        if (dids.isEmpty()) return@runCatching emptyList()
+        val response = atProtoClient.app.bsky.actor.getProfiles(
+            AppBskyActorGetProfilesParameters(
+                actors = dids.map { ATIdentifier.parse(it) },
+            )
+        )
+        val data = response.data ?: error("getProfiles failed (code ${response.responseCode})")
+        data.profiles.map { it.toProfileView() }
+    }
+
+    private fun AppBskyFeedDefsPostView.toFeedPost(): FeedPost? {
+        return try {
+            FeedPost(
+                uri = uri.value,
+                cid = cid.value,
+                author = FeedAuthor(
+                    did = author.did.toString(),
+                    handle = author.handle.toString(),
+                    displayName = author.displayName,
+                    avatarUrl = author.avatar?.toString(),
+                ),
+                text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: "",
+                indexedAt = indexedAt.value,
+                replyCount = replyCount ?: 0,
+                repostCount = repostCount ?: 0,
+                likeCount = likeCount ?: 0,
+                quoteCount = quoteCount ?: 0,
+                isLiked = viewer?.like != null,
+                isReposted = viewer?.repost != null,
+                isBookmarked = viewer?.bookmarked == true,
+                likeUri = viewer?.like?.value,
+                repostUri = viewer?.repost?.value,
+                embed = embed?.toDomainModel(),
+                labels = labels?.map { it.toDomainModel() } ?: emptyList(),
+                authorModeration = author.toAuthorModerationState(),
+                reason = null,
+                reply = null,
+            )
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to map PostView in SearchRepository")
+            null
         }
     }
 
-    private fun JsonObject.stringOrNull(key: String): String? =
-        this[key]?.jsonPrimitive?.contentOrNull
+    private fun AppBskyActorDefsProfileView.toProfileView(): ProfileView = ProfileView(
+        did = did.toString(),
+        handle = handle.toString(),
+        displayName = displayName,
+        avatarUrl = avatar?.toString(),
+        description = description,
+        isFollowing = viewer?.following != null,
+        followUri = viewer?.following?.value,
+        isFollowedBy = viewer?.followedBy != null,
+    )
 
-    private fun JsonObject.intOrNull(key: String): Int? =
-        this[key]?.jsonPrimitive?.intOrNull
+    private fun AppBskyActorDefsProfileViewDetailed.toProfileView(): ProfileView = ProfileView(
+        did = did.toString(),
+        handle = handle.toString(),
+        displayName = displayName,
+        avatarUrl = avatar?.toString(),
+        description = description,
+        isFollowing = viewer?.following != null,
+        followUri = viewer?.following?.value,
+        isFollowedBy = viewer?.followedBy != null,
+    )
+
+    private fun AppBskyActorDefsProfileViewBasic.toProfileView(): ProfileView = ProfileView(
+        did = did.toString(),
+        handle = handle.toString(),
+        displayName = displayName,
+        avatarUrl = avatar?.toString(),
+        description = null,
+        isFollowing = viewer?.following != null,
+        followUri = viewer?.following?.value,
+        isFollowedBy = viewer?.followedBy != null,
+    )
+
+    private fun AppBskyFeedDefsGeneratorView.toFeedGenerator(): FeedGenerator = FeedGenerator(
+        uri = uri.value,
+        cid = cid.value,
+        did = did.toString(),
+        creator = creator.toProfileView(),
+        displayName = displayName,
+        description = description,
+        avatarUrl = avatar?.toString(),
+        likeCount = likeCount ?: 0,
+        isOnline = acceptsInteractions ?: true,
+        isValid = true,
+    )
+
+    private fun AppBskyGraphDefsStarterPackView.toStarterPackItem(): StarterPackItem {
+        val name = record.jsonObject["name"]?.jsonPrimitive?.contentOrNull ?: ""
+        val description = record.jsonObject["description"]?.jsonPrimitive?.contentOrNull
+        val sampleAvatars = listItemsSample?.mapNotNull { it.subject.avatar?.toString() }.orEmpty()
+        val joinedCount = joinedAllTimeCount ?: joinedWeekCount ?: 0
+        return StarterPackItem(
+            uri = uri.value,
+            cid = cid.value,
+            name = name,
+            description = description,
+            creatorHandle = creator.handle.toString(),
+            creatorDisplayName = creator.displayName,
+            sampleAvatarUrls = sampleAvatars,
+            joinedCount = joinedCount,
+        )
+    }
+
+    private fun AppBskyUnspeccedDefsTrendView.toTrendingTopic(): TrendingTopic = TrendingTopic(
+        topic = topic,
+        displayName = displayName,
+        link = link,
+        description = description,
+        postCount = postCount,
+        category = category,
+        status = status,
+        actorAvatarUrls = actors.take(3).mapNotNull { it.avatar?.toString() },
+    )
 }
+

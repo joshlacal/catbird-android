@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -79,6 +80,39 @@ class MediaShareService @Inject constructor(
       Result.success(Unit)
     } catch (e: Exception) {
       Timber.e(e, "$TAG: Failed to share bytes")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun shareMediaFromUrl(
+    url: String,
+    mimeType: String,
+    title: String = "Share via",
+  ): Result<Unit> = withContext(Dispatchers.IO) {
+    try {
+      val extension = when {
+        mimeType.contains("png") -> "png"
+        mimeType.contains("gif") -> "gif"
+        mimeType.contains("jpeg") || mimeType.contains("jpg") -> "jpg"
+        mimeType.contains("webp") -> "webp"
+        mimeType.contains("mp4") -> "mp4"
+        else -> mimeType.substringAfterLast("/", "bin")
+      }
+      val file = File(getShareCacheDir(), "share_${System.currentTimeMillis()}.$extension")
+      URL(url).openStream().use { input ->
+        FileOutputStream(file).use { output ->
+          input.copyTo(output)
+        }
+      }
+      val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file,
+      )
+      launchShareIntent(uri, mimeType, title)
+      Result.success(Unit)
+    } catch (e: Exception) {
+      Timber.e(e, "$TAG: Failed to share media from URL")
       Result.failure(e)
     }
   }

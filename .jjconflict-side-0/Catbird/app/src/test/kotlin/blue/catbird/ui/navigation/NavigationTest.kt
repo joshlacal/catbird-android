@@ -29,10 +29,10 @@ class NavigationTest {
   }
 
   @Test
-  fun `TopLevelDestination has four entries`() {
-    assertEquals(4, TopLevelDestination.entries.size)
+  fun `TopLevelDestination has five entries`() {
+    assertEquals(5, TopLevelDestination.entries.size)
     val labels = TopLevelDestination.entries.map { it.label }
-    assertTrue(labels.containsAll(listOf("Home", "Search", "Alerts", "Chats")))
+    assertTrue(labels.containsAll(listOf("Home", "Search", "Notifications", "Chats", "Profile")))
   }
 
   @Test
@@ -42,7 +42,8 @@ class NavigationTest {
     assertTrue(tabRoutes.contains(Routes.SEARCH))
     assertTrue(tabRoutes.contains(Routes.NOTIFICATIONS))
     assertTrue(tabRoutes.contains(Routes.CHATS))
-    assertEquals(4, tabRoutes.size)
+    assertTrue(tabRoutes.contains("profile/me"))
+    assertEquals(5, tabRoutes.size)
   }
 
   @Test
@@ -174,7 +175,7 @@ class NavigationTest {
 
   @Test
   fun `POST_COMPOSER carries optional reply and quote args`() {
-    assertEquals("post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}", Routes.POST_COMPOSER)
+    assertEquals("post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}&initialText={initialText}&openGallery={openGallery}", Routes.POST_COMPOSER)
   }
 
   @Test

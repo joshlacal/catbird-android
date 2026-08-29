@@ -1,0 +1,1 @@
+https://api.catbird.blue/auth/login?identifier=catbirdbot.bsky.social&redirect_to=https%3A%2F%2Fcatbird.blue%2Foauth%2Fcallback&client=https%3A%2F%2Fcatbird.blue%2Foauth-client-metadata.json

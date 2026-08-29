@@ -25,10 +25,10 @@ class MLSSessionLifecycle @Inject constructor(
     private val mlsClient: MLSClient,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-    suspend fun initializeForAuthenticatedUser(userDid: String): Boolean = withContext(ioDispatcher) {
+    suspend fun initializeForAuthenticatedUser(userDid: String, sessionRevision: Long): Boolean = withContext(ioDispatcher) {
         Timber.i("MLS session lifecycle: preparing ${userDid.take(16)}...")
 
-        deviceManager.ensureDeviceRegistered(userDid)
+        deviceManager.ensureDeviceRegistered(userDid, sessionRevision)
         Timber.i("MLS session lifecycle: device registered")
 
         keyPackageManager.replenishIfNeeded()
