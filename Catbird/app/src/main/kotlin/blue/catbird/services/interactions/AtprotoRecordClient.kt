@@ -3,6 +3,8 @@ package blue.catbird.services.interactions
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordOutput
 import blue.catbird.petrel.generated.ComAtprotoRepoDeleteRecordOutput
+import blue.catbird.petrel.generated.ComAtprotoRepoGetRecordOutput
+import blue.catbird.petrel.generated.ComAtprotoRepoPutRecordOutput
 import blue.catbird.petrel.network.ATProtoResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -80,6 +82,53 @@ class AtprotoRecordClient @Inject constructor(
         )
     }
 
+    /**
+     * Calls `com.atproto.repo.putRecord` with [repo] serialized as a plain
+     * DID/handle string.
+     */
+    suspend fun putRecord(
+        repo: String,
+        collection: String,
+        rkey: String,
+        record: JsonElement,
+        swapRecord: String? = null,
+    ): ATProtoResponse<ComAtprotoRepoPutRecordOutput> {
+        val body = buildJsonObject {
+            put("repo", repo)
+            put("collection", collection)
+            put("rkey", rkey)
+            put("record", record)
+            if (swapRecord != null) {
+                put("swapRecord", swapRecord)
+            }
+        }
+        return atProtoClient.networkService.performRequest(
+            method = "POST",
+            endpoint = "com.atproto.repo.putRecord",
+            headers = JSON_HEADERS,
+            body = json.encodeToString(JsonObject.serializer(), body),
+        )
+    }
+
+    /**
+     * Calls `com.atproto.repo.getRecord` with [repo] passed as a query parameter.
+     */
+    suspend fun getRecord(
+        repo: String,
+        collection: String,
+        rkey: String,
+    ): ATProtoResponse<ComAtprotoRepoGetRecordOutput> {
+        return atProtoClient.networkService.performRequest(
+            method = "GET",
+            endpoint = "com.atproto.repo.getRecord",
+            queryParams = mapOf(
+                "repo" to repo,
+                "collection" to collection,
+                "rkey" to rkey,
+            ),
+            headers = mapOf("Accept" to "application/json"),
+        )
+    }
     private companion object {
         val JSON_HEADERS = mapOf(
             "Content-Type" to "application/json",

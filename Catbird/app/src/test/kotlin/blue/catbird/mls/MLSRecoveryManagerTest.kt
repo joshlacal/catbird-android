@@ -24,15 +24,15 @@ import java.util.Date
  * task #1.
  *
  * Bug history:
- *   Phase 1 task #1 added pendingNewGroupId + pendingResetGeneration columns
+ *   Phase 1 task #1 added resetPendingTargetGroupId + resetPendingGeneration columns
  *   to ConversationEntity and wired MLSEventStream.handleGroupResetEvent to
  *   write them on every realtime groupResetEvent. The recovery loop in
  *   MLSRecoveryManager.runDeferredRecovery, however, was still passing the
  *   OLD groupId (conversation.groupId.toHex()) to orchestrator.handleGroupReset,
  *   which made the FFI's first-responder bootstrap path target the wrong
- *   (now-tombstoned) group. Phase 3 fix: read pendingNewGroupId (with
- *   null-fallback to conversation.groupId.toHex() for legacy in-flight
- *   resets) and pass it to the FFI. Bootstrap is then driven internally by
+ *   (now-tombstoned) group. Phase 3 fix: require the exact pending target,
+ *   pending generation, and matching durable high-water before calling the
+ *   FFI. Bootstrap is then driven internally by
  *   the orchestrator's join_or_rejoin → try_first_responder_bootstrap chain.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -41,9 +41,9 @@ class MLSRecoveryManagerTest {
     private fun mkConvo(
         conversationID: String = "convo-1",
         oldGroupId: ByteArray = ByteArray(32) { 0xAA.toByte() },
-        pendingNewGroupId: String? = null,
-        pendingResetGeneration: Int? = null,
-        lastKnownResetGeneration: Int = 0,
+        resetPendingTargetGroupId: String? = null,
+        resetPendingGeneration: Int? = null,
+        resetGeneration: Int = 0,
     ) = ConversationEntity(
         conversationID = conversationID,
         currentUserDID = "did:plc:test",
@@ -52,9 +52,9 @@ class MLSRecoveryManagerTest {
         createdAt = Date(0),
         updatedAt = Date(0),
         resetPending = true,
-        pendingNewGroupId = pendingNewGroupId,
-        pendingResetGeneration = pendingResetGeneration,
-        lastKnownResetGeneration = lastKnownResetGeneration,
+        resetPendingTargetGroupId = resetPendingTargetGroupId,
+        resetPendingGeneration = resetPendingGeneration,
+        resetGeneration = resetGeneration,
     )
 
     private fun mkManagerWith(
@@ -142,12 +142,12 @@ class MLSRecoveryManagerTest {
         """.trimIndent()
 
     @Test
-    fun `runDeferredRecovery passes pendingNewGroupId to handleGroupReset`() = runTest {
+    fun `runDeferredRecovery passes resetPendingTargetGroupId to handleGroupReset`() = runTest {
         val newGroupIdHex = "deadbeef".repeat(8)
         val convo = mkConvo(
-            pendingNewGroupId = newGroupIdHex,
-            pendingResetGeneration = 7,
-            lastKnownResetGeneration = 6,
+            resetPendingTargetGroupId = newGroupIdHex,
+            resetPendingGeneration = 7,
+            resetGeneration = 7,
         )
         val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
 
@@ -166,12 +166,12 @@ class MLSRecoveryManagerTest {
 
         assertEquals("convo-1", convoIdSlot.captured)
         assertEquals(
-            "Must pass pendingNewGroupId (server-announced) not the old groupId",
+            "Must pass resetPendingTargetGroupId (server-announced) not the old groupId",
             newGroupIdHex,
             groupIdSlot.captured,
         )
         assertEquals(
-            "Must pass pendingResetGeneration (server-announced) not lastKnownResetGeneration",
+            "Must pass resetPendingGeneration (server-announced) not resetGeneration",
             7,
             genSlot.captured,
         )
@@ -179,40 +179,18 @@ class MLSRecoveryManagerTest {
     }
 
     @Test
-    fun `runDeferredRecovery falls back to conversation_groupId when pendingNewGroupId is null`() = runTest {
-        // Legacy in-flight reset: row was flipped resetPending=true by the
-        // pre-Phase-1 build (no pendingNewGroupId column), AND the reconciler
-        // (MLSPlatformLayer.upsertConversationFromServerInitial) has already
-        // upserted the new groupId into ConversationEntity.groupId. The fallback
-        // read must use that.
-        val legacyGroupIdBytes = ByteArray(32) { 0xCC.toByte() }
-        val expectedHex = "cc".repeat(32)
+    fun `runDeferredRecovery refuses an incomplete pending authority tuple`() = runTest {
         val convo = mkConvo(
-            oldGroupId = legacyGroupIdBytes,
-            pendingNewGroupId = null,
-            pendingResetGeneration = null,
-            lastKnownResetGeneration = 4,
+            resetPendingTargetGroupId = null,
+            resetPendingGeneration = null,
+            resetGeneration = 4,
         )
-        val (mgr, orchestrator, _) = mkManagerWith(convo, backgroundScope)
-
-        val groupIdSlot = slot<String>()
-        val genSlot = slot<Int>()
-        every {
-            orchestrator.handleGroupReset(any(), capture(groupIdSlot), capture(genSlot))
-        } returns Unit
+        val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
 
         mgr.runDeferredRecovery()
 
-        assertEquals(
-            "Null pendingNewGroupId must fall back to conversation.groupId.toHex()",
-            expectedHex,
-            groupIdSlot.captured,
-        )
-        assertEquals(
-            "Null pendingResetGeneration must fall back to lastKnownResetGeneration",
-            4,
-            genSlot.captured,
-        )
+        verify(exactly = 0) { orchestrator.handleGroupReset(any(), any(), any()) }
+        assertNoKotlinResetRetirement(dao)
     }
 
     @Test
@@ -220,9 +198,9 @@ class MLSRecoveryManagerTest {
         runTest {
             val newGroupIdHex = "feedface".repeat(8)
             val convo = mkConvo(
-                pendingNewGroupId = newGroupIdHex,
-                pendingResetGeneration = 9,
-                lastKnownResetGeneration = 8,
+                resetPendingTargetGroupId = newGroupIdHex,
+                resetPendingGeneration = 9,
+                resetGeneration = 9,
             )
             val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
             var attempts = 0
@@ -260,9 +238,9 @@ class MLSRecoveryManagerTest {
         runTest {
             val newGroupIdHex = "cafebabe".repeat(8)
             val convo = mkConvo(
-                pendingNewGroupId = newGroupIdHex,
-                pendingResetGeneration = 10,
-                lastKnownResetGeneration = 9,
+                resetPendingTargetGroupId = newGroupIdHex,
+                resetPendingGeneration = 10,
+                resetGeneration = 10,
             )
             val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
             var attempts = 0
@@ -299,9 +277,9 @@ class MLSRecoveryManagerTest {
     fun `runDeferredRecovery caps scheduled 429 retries per conversation`() = runTest {
         val newGroupIdHex = "01234567".repeat(8)
         val convo = mkConvo(
-            pendingNewGroupId = newGroupIdHex,
-            pendingResetGeneration = 12,
-            lastKnownResetGeneration = 11,
+            resetPendingTargetGroupId = newGroupIdHex,
+            resetPendingGeneration = 12,
+            resetGeneration = 12,
         )
         val (mgr, orchestrator, dao) = mkManagerWith(convo, backgroundScope)
         every {

@@ -1,0 +1,660 @@
+package blue.catbird.feature.profile
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.LabelPreference
+import blue.catbird.data.repository.LabelerRepository
+import blue.catbird.data.repository.ListRepository
+import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.model.AppList
+import blue.catbird.domain.model.FeedGenerator
+import blue.catbird.domain.model.FeedPage
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.LabelerDetails
+import blue.catbird.domain.model.ListPurpose
+import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.model.ResolvedLiveStatus
+import blue.catbird.domain.model.StarterPackView
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
+import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.services.live.LiveStatusResolver
+import blue.catbird.services.moderation.ModerationContext
+import blue.catbird.services.moderation.ModerationDecision
+import blue.catbird.services.moderation.ModerationEngine
+import blue.catbird.services.moderation.ModerationSubjectProfile
+import blue.catbird.services.moderation.ViewerRelation
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import blue.catbird.util.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+enum class ProfileTab(val label: String, val filter: String?) {
+    LABELS("Labels", null),
+    POSTS("Posts", "posts_and_author_threads"),
+    REPLIES("Replies", "posts_with_replies"),
+    MEDIA("Media", "posts_with_media"),
+    VIDEOS("Videos", "posts_with_video"),
+    LIKES("Likes", null),
+    FEEDS("Feeds", null),
+    STARTER_PACKS("Starter Packs", null),
+    LISTS("Lists", null);
+}
+
+fun profileTabs(p: ProfileDetailed, isMe: Boolean, hasSession: Boolean): List<ProfileTab> = buildList {
+    val labeler = p.associated.isLabeler
+    if (labeler) add(ProfileTab.LABELS)
+    if (labeler && hasSession && (isMe || listOnlyCount(p) > 0)) add(ProfileTab.LISTS)
+    add(ProfileTab.POSTS)
+    if (hasSession) add(ProfileTab.REPLIES)
+    if (!labeler) {
+        add(ProfileTab.MEDIA)
+        add(ProfileTab.VIDEOS)
+    }
+    if (isMe) add(ProfileTab.LIKES)
+    if (isMe || p.associated.feedgensCount > 0) add(ProfileTab.FEEDS)
+    if (isMe || p.associated.starterPacksCount > 0) add(ProfileTab.STARTER_PACKS)
+    if (!labeler && hasSession && (isMe || listOnlyCount(p) > 0)) add(ProfileTab.LISTS)
+}
+
+private fun listOnlyCount(p: ProfileDetailed) =
+    (p.associated.listsCount - p.associated.starterPacksCount).coerceAtLeast(0)
+
+sealed interface ProfileEvent {
+    data class Toast(val message: String) : ProfileEvent
+    data class Error(val message: String) : ProfileEvent
+}
+
+data class ProfileUiState(
+    val profile: ProfileDetailed? = null,
+    val isOwnProfile: Boolean = false,
+    val hasSession: Boolean = false,
+    val selectedTab: ProfileTab = ProfileTab.POSTS,
+    val visibleTabs: List<ProfileTab> = listOf(ProfileTab.POSTS),
+    val posts: Map<ProfileTab, List<FeedPost>> = emptyMap(),
+    val feeds: List<FeedGenerator> = emptyList(),
+    val lists: List<AppList> = emptyList(),
+    val starterPacks: List<StarterPackView> = emptyList(),
+    val labelerDetails: LabelerDetails? = null,
+    val labelPrefs: Map<String, LabelPreference> = emptyMap(),
+    val isLabelerSubscribed: Boolean = false,
+    val labelerLikedByViewer: Boolean = false,
+    val labelerLikeCount: Int = 0,
+    val suggestedFollows: List<ProfileView> = emptyList(),
+    val showSuggestedFollows: Boolean = false,
+    val moderation: ModerationDecision = ModerationDecision(emptyList(), false),
+    val liveStatus: ResolvedLiveStatus = ResolvedLiveStatus.NOT_LIVE,
+    val hideBadgesPref: Boolean = false,
+    val isLoading: Boolean = true,
+    val tabLoadStates: Map<ProfileTab, Boolean> = emptyMap(),
+    val tabHasMore: Map<ProfileTab, Boolean> = emptyMap(),
+    val error: String? = null,
+    val isResolveError: Boolean = false,
+) {
+    val currentPosts: List<FeedPost>
+        get() = posts[selectedTab] ?: emptyList()
+
+    val isLoadingMore: Boolean
+        get() = tabLoadStates[selectedTab] ?: false
+}
+
+@HiltViewModel
+class ProfileViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val profileRepository: ProfileRepository,
+    private val labelerRepository: LabelerRepository,
+    private val listRepository: ListRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val moderationEngine: ModerationEngine,
+    private val postShadowManager: PostShadowManager,
+    private val profileShadowManager: ProfileShadowManager,
+    private val postInteractionService: PostInteractionService,
+    private val sessionManager: SessionManager,
+    private val liveStatusResolver: LiveStatusResolver,
+) : ViewModel() {
+
+    private val rawActorParam: String = savedStateHandle["did"] ?: ""
+    private var resolvedDid: String = if (rawActorParam.startsWith("did:")) rawActorParam else ""
+
+    private val rawProfile = MutableStateFlow<ProfileDetailed?>(null)
+    private val rawPostsByTab = MutableStateFlow<Map<ProfileTab, List<FeedPost>>>(emptyMap())
+    private val rawCursorsByTab = MutableStateFlow<Map<ProfileTab, String?>>(emptyMap())
+    private val rawHasMoreByTab = MutableStateFlow<Map<ProfileTab, Boolean>>(emptyMap())
+    private val rawLoadingByTab = MutableStateFlow<Map<ProfileTab, Boolean>>(emptyMap())
+
+    private val rawFeeds = MutableStateFlow<List<FeedGenerator>>(emptyList())
+    private val rawLists = MutableStateFlow<List<AppList>>(emptyList())
+    private val rawStarterPacks = MutableStateFlow<List<StarterPackView>>(emptyList())
+    private val rawLabelerDetails = MutableStateFlow<LabelerDetails?>(null)
+
+    private val suggestedFollowsList = MutableStateFlow<List<ProfileView>>(emptyList())
+    private val showSuggestedFollowsState = MutableStateFlow(false)
+    private var hasSeenAllSuggestedFollows = false
+
+    private val selectedTabState = MutableStateFlow(ProfileTab.POSTS)
+    private val isLoadingProfile = MutableStateFlow(true)
+    private val profileError = MutableStateFlow<String?>(null)
+    private val isResolveErrorState = MutableStateFlow(false)
+
+    private val _events = MutableSharedFlow<ProfileEvent>()
+    val events: SharedFlow<ProfileEvent> = _events.asSharedFlow()
+
+    private var profileJob: Job? = null
+    private val tabJobs = mutableMapOf<ProfileTab, Job>()
+
+    val myDid: String? get() = sessionManager.getSession()?.did
+
+    // Merged profile with ProfileShadowManager
+    private val mergedProfile: StateFlow<ProfileDetailed?> =
+        combine(rawProfile, profileShadowManager.revision) { base, _ ->
+            if (base == null) return@combine null
+            val shadow = profileShadowManager.shadow(base.did) ?: return@combine base
+            base.copy(
+                viewer = base.viewer.copy(
+                    following = when (val f = shadow.followingUri) {
+                        null -> base.viewer.following
+                        is ShadowUri.Pending -> base.viewer.following ?: "pending"
+                        is ShadowUri.Set -> f.uri
+                        ShadowUri.Cleared -> null
+                    },
+                    muted = shadow.muted ?: base.viewer.muted,
+                    blocking = when (val b = shadow.blockingUri) {
+                        null -> base.viewer.blocking
+                        is ShadowUri.Pending -> base.viewer.blocking ?: "pending"
+                        is ShadowUri.Set -> b.uri
+                        ShadowUri.Cleared -> null
+                    },
+                )
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    // Combined UI State
+    val uiState: StateFlow<ProfileUiState> =
+        combine(
+            mergedProfile,
+            selectedTabState,
+            rawPostsByTab,
+            postShadowManager.revision,
+            preferencesRepository.preferences,
+            isLoadingProfile,
+            profileError,
+            isResolveErrorState,
+        ) { p, tab, rawPosts, _, prefs, loading, err, resolveErr ->
+            val isMe = p != null && p.did == myDid
+            val hasSession = myDid != null
+
+            val visibleTabs = if (p != null) profileTabs(p, isMe, hasSession) else listOf(ProfileTab.POSTS)
+            val currentSelectedTab = if (tab in visibleTabs) tab else visibleTabs.firstOrNull() ?: ProfileTab.POSTS
+
+            val modSubject = p?.let {
+                ModerationSubjectProfile(
+                    did = it.did,
+                    handle = it.handle,
+                    displayName = it.displayName,
+                    description = it.description,
+                    labels = emptyList(),
+                    viewer = ViewerRelation(
+                        muted = it.viewer.muted,
+                        mutedByList = it.viewer.mutedByList,
+                        blocking = it.viewer.blocking,
+                        blockedBy = it.viewer.blockedBy,
+                        following = it.viewer.following,
+                    )
+                )
+            }
+            val moderation = modSubject?.let { moderationEngine.moderateProfile(it) }
+                ?: ModerationDecision(emptyList(), isMe)
+
+            val liveStatus = p?.status?.let {
+                liveStatusResolver.resolve(p.did, it, moderation)
+            } ?: ResolvedLiveStatus.NOT_LIVE
+
+            val mergedPosts = rawPosts.mapValues { (_, posts) ->
+                posts.mapNotNull { postShadowManager.mergeInto(it) }
+            }
+
+            val isSubscribed = p?.let { prefs.moderationPrefs.labelers.contains(it.did) } ?: false
+            val labelerPrefsMap = p?.let { prefs.moderationPrefs.labelersPrefs[it.did] } ?: emptyMap()
+
+            ProfileUiState(
+                profile = p,
+                isOwnProfile = isMe,
+                hasSession = hasSession,
+                selectedTab = currentSelectedTab,
+                visibleTabs = visibleTabs,
+                posts = mergedPosts,
+                feeds = rawFeeds.value,
+                lists = rawLists.value,
+                starterPacks = rawStarterPacks.value,
+                labelerDetails = rawLabelerDetails.value,
+                labelPrefs = labelerPrefsMap,
+                isLabelerSubscribed = isSubscribed,
+                labelerLikedByViewer = rawLabelerDetails.value?.likedByViewer != null,
+                labelerLikeCount = rawLabelerDetails.value?.likeCount ?: 0,
+                suggestedFollows = suggestedFollowsList.value,
+                showSuggestedFollows = showSuggestedFollowsState.value,
+                moderation = moderation,
+                liveStatus = liveStatus,
+                hideBadgesPref = prefs.verificationHideBadges,
+                isLoading = loading,
+                tabLoadStates = rawLoadingByTab.value,
+                tabHasMore = rawHasMoreByTab.value,
+                error = err,
+                isResolveError = resolveErr,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
+
+    init {
+        loadProfile()
+    }
+
+    fun loadProfile() {
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
+            isLoadingProfile.value = true
+            profileError.value = null
+            isResolveErrorState.value = false
+
+            // Step 1: Resolve handle to DID if needed
+            val actorToFetch = if (resolvedDid.isNotBlank()) {
+                resolvedDid
+            } else if (rawActorParam == "me" || rawActorParam.isBlank()) {
+                val me = myDid
+                if (me != null) {
+                    resolvedDid = me
+                    me
+                } else {
+                    isLoadingProfile.value = false
+                    profileError.value = "Not signed in"
+                    return@launch
+                }
+            } else if (rawActorParam.isNotBlank()) {
+                val resolveResult = profileRepository.resolveHandle(rawActorParam)
+                if (resolveResult.isFailure) {
+                    isLoadingProfile.value = false
+                    isResolveErrorState.value = true
+                    profileError.value = "Could not resolve handle: $rawActorParam"
+                    return@launch
+                }
+                val did = resolveResult.getOrThrow()
+                resolvedDid = did
+                did
+            } else {
+                isLoadingProfile.value = false
+                profileError.value = "No actor specified"
+                return@launch
+            }
+
+            // Step 2: Fetch profile
+            profileRepository.getProfile(actorToFetch)
+                .onSuccess { p ->
+                    rawProfile.value = p
+                    isLoadingProfile.value = false
+
+                    // If labeler, fetch labeler details
+                    if (p.associated.isLabeler) {
+                        loadLabelerDetails(p.did)
+                    }
+
+                    // Preload initial tab
+                    val isMe = p.did == myDid
+                    val hasSession = myDid != null
+                    val tabs = profileTabs(p, isMe, hasSession)
+                    val initialTab = tabs.firstOrNull() ?: ProfileTab.POSTS
+                    selectedTabState.value = initialTab
+                    loadTab(initialTab, reset = true)
+                }
+                .onFailure { e ->
+                    isLoadingProfile.value = false
+                    isResolveErrorState.value = false
+                    profileError.value = e.message ?: "Failed to load profile"
+                }
+        }
+    }
+
+    fun selectTab(tab: ProfileTab) {
+        if (tab == selectedTabState.value) return
+        selectedTabState.value = tab
+        val tabHasData = when (tab) {
+            ProfileTab.LABELS -> rawLabelerDetails.value != null
+            ProfileTab.FEEDS -> rawFeeds.value.isNotEmpty()
+            ProfileTab.LISTS -> rawLists.value.isNotEmpty()
+            ProfileTab.STARTER_PACKS -> rawStarterPacks.value.isNotEmpty()
+            else -> rawPostsByTab.value[tab]?.isNotEmpty() == true
+        }
+        if (!tabHasData) {
+            loadTab(tab, reset = true)
+        }
+    }
+
+    fun loadMore() {
+        val tab = selectedTabState.value
+        val isLoading = rawLoadingByTab.value[tab] == true
+        val hasMore = rawHasMoreByTab.value[tab] == true
+        if (isLoading || !hasMore) return
+        loadTab(tab, reset = false)
+    }
+
+    private fun loadTab(tab: ProfileTab, reset: Boolean) {
+        val did = resolvedDid.ifBlank { rawProfile.value?.did ?: return }
+        val job = tabJobs[tab]
+        if (reset) {
+            job?.cancel()
+        } else if (job?.isActive == true) {
+            return
+        }
+
+        tabJobs[tab] = viewModelScope.launch {
+            rawLoadingByTab.update { it + (tab to true) }
+
+            when (tab) {
+                ProfileTab.POSTS, ProfileTab.REPLIES, ProfileTab.MEDIA, ProfileTab.VIDEOS -> {
+                    val cursor = if (reset) null else rawCursorsByTab.value[tab]
+                    val includePins = tab == ProfileTab.POSTS && cursor == null
+                    profileRepository.getAuthorFeed(did, tab.filter, cursor, includePins = includePins)
+                        .onSuccess { page ->
+                            val current = if (reset) emptyList() else rawPostsByTab.value[tab].orEmpty()
+                            rawPostsByTab.update { it + (tab to current + page.posts) }
+                            rawCursorsByTab.update { it + (tab to page.cursor) }
+                            rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                        .onFailure {
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                }
+                ProfileTab.LIKES -> {
+                    val cursor = if (reset) null else rawCursorsByTab.value[tab]
+                    val isMe = did == myDid
+                    profileRepository.getActorLikes(did, cursor, isMe)
+                        .onSuccess { page ->
+                            val current = if (reset) emptyList() else rawPostsByTab.value[tab].orEmpty()
+                            rawPostsByTab.update { it + (tab to current + page.posts) }
+                            rawCursorsByTab.update { it + (tab to page.cursor) }
+                            rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                        .onFailure {
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                }
+                ProfileTab.FEEDS -> {
+                    val cursor = if (reset) null else rawCursorsByTab.value[tab]
+                    profileRepository.getActorFeeds(did, cursor)
+                        .onSuccess { results ->
+                            val current = if (reset) emptyList() else rawFeeds.value
+                            rawFeeds.value = current + results.items
+                            rawCursorsByTab.update { it + (tab to results.cursor) }
+                            rawHasMoreByTab.update { it + (tab to results.hasMore) }
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                        .onFailure {
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                }
+                ProfileTab.STARTER_PACKS -> {
+                    val cursor = if (reset) null else rawCursorsByTab.value[tab]
+                    profileRepository.getActorStarterPacks(did, cursor)
+                        .onSuccess { page ->
+                            val current = if (reset) emptyList() else rawStarterPacks.value
+                            rawStarterPacks.value = current + page.packs
+                            rawCursorsByTab.update { it + (tab to page.cursor) }
+                            rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                        .onFailure {
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                }
+                ProfileTab.LISTS -> {
+                    val cursor = if (reset) null else rawCursorsByTab.value[tab]
+                    listRepository.getUserLists(did, cursor)
+                        .onSuccess { page ->
+                            val filtered = page.lists.filter { it.purpose != ListPurpose.REFERENCE_LIST }
+                            val current = if (reset) emptyList() else rawLists.value
+                            rawLists.value = current + filtered
+                            rawCursorsByTab.update { it + (tab to page.cursor) }
+                            rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                        .onFailure {
+                            rawLoadingByTab.update { it + (tab to false) }
+                        }
+                }
+                ProfileTab.LABELS -> {
+                    loadLabelerDetails(did)
+                    rawLoadingByTab.update { it + (tab to false) }
+                }
+            }
+        }
+    }
+
+    private fun loadLabelerDetails(did: String) {
+        viewModelScope.launch {
+            labelerRepository.getLabelerDetails(did)
+                .onSuccess { details ->
+                    rawLabelerDetails.value = details
+                }
+                .onFailure { e ->
+                    Timber.e(e, "Failed to load labeler details")
+                }
+        }
+    }
+
+    fun toggleFollow() {
+        val p = uiState.value.profile ?: return
+        val wasFollowing = p.viewer.following != null
+        val followUri = p.viewer.following
+        val profileDid = p.did
+
+        if (wasFollowing) {
+            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
+            viewModelScope.launch {
+                if (followUri != null && followUri != "pending") {
+                    profileRepository.unfollowUser(followUri)
+                        .onSuccess {
+                            _events.emit(ProfileEvent.Toast("No longer following @${p.handle}"))
+                        }
+                        .onFailure {
+                            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(followUri)) }
+                            _events.emit(ProfileEvent.Error("Couldn't unfollow @${p.handle}"))
+                        }
+                }
+            }
+        } else {
+            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Pending) }
+            viewModelScope.launch {
+                profileRepository.followUser(profileDid)
+                    .onSuccess { newUri ->
+                        profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(newUri)) }
+                        _events.emit(ProfileEvent.Toast("Following @${p.handle}"))
+                        loadSuggestedFollows(profileDid)
+                    }
+                    .onFailure {
+                        profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
+                        _events.emit(ProfileEvent.Error("Couldn't follow @${p.handle}"))
+                    }
+            }
+        }
+    }
+
+    private fun loadSuggestedFollows(actorDid: String) {
+        if (hasSeenAllSuggestedFollows) return
+        viewModelScope.launch {
+            profileRepository.getSuggestedFollows(actorDid)
+                .onSuccess { suggestions ->
+                    if (suggestions.isNotEmpty()) {
+                        suggestedFollowsList.value = suggestions
+                        showSuggestedFollowsState.value = true
+                    }
+                }
+        }
+    }
+
+    fun dismissSuggestedFollows() {
+        showSuggestedFollowsState.value = false
+        hasSeenAllSuggestedFollows = true
+    }
+
+    fun toggleMute() {
+        val p = uiState.value.profile ?: return
+        val wasMuted = p.viewer.muted
+        val profileDid = p.did
+
+        profileShadowManager.update(profileDid) { it.copy(muted = !wasMuted) }
+        viewModelScope.launch {
+            if (wasMuted) {
+                profileRepository.unmuteUser(profileDid)
+                    .onSuccess { _events.emit(ProfileEvent.Toast("Account unmuted")) }
+                    .onFailure {
+                        profileShadowManager.update(profileDid) { it.copy(muted = true) }
+                        _events.emit(ProfileEvent.Error("Failed to unmute account"))
+                    }
+            } else {
+                profileRepository.muteUser(profileDid)
+                    .onSuccess { _events.emit(ProfileEvent.Toast("Account muted")) }
+                    .onFailure {
+                        profileShadowManager.update(profileDid) { it.copy(muted = false) }
+                        _events.emit(ProfileEvent.Error("Failed to mute account"))
+                    }
+            }
+        }
+    }
+
+    fun toggleBlock() {
+        val p = uiState.value.profile ?: return
+        val wasBlocked = p.viewer.blocking != null
+        val blockUri = p.viewer.blocking
+        val profileDid = p.did
+
+        if (wasBlocked) {
+            profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Cleared) }
+            viewModelScope.launch {
+                if (blockUri != null && blockUri != "pending") {
+                    profileRepository.unblockUser(blockUri)
+                        .onSuccess { _events.emit(ProfileEvent.Toast("Account unblocked")) }
+                        .onFailure {
+                            profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(blockUri)) }
+                            _events.emit(ProfileEvent.Error("Failed to unblock account"))
+                        }
+                }
+            }
+        } else {
+            profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Pending) }
+            viewModelScope.launch {
+                profileRepository.blockUser(profileDid)
+                    .onSuccess { newUri ->
+                        profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(newUri)) }
+                        _events.emit(ProfileEvent.Toast("Account blocked"))
+                    }
+                    .onFailure {
+                        profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Cleared) }
+                        _events.emit(ProfileEvent.Error("Failed to block account"))
+                    }
+            }
+        }
+    }
+
+    fun muteReposts(mute: Boolean) {
+        val p = uiState.value.profile ?: return
+        viewModelScope.launch {
+            if (mute) {
+                profileRepository.muteUser(p.did, onlyReposts = true)
+                    .onSuccess {
+                        _events.emit(ProfileEvent.Toast("Reposts hidden in feeds"))
+                        loadProfile()
+                    }
+            } else {
+                profileRepository.unmuteUser(p.did)
+                    .onSuccess {
+                        _events.emit(ProfileEvent.Toast("Reposts shown in feeds"))
+                        loadProfile()
+                    }
+            }
+        }
+    }
+
+    fun togglePin(post: FeedPost) {
+        val currentPinnedUri = uiState.value.profile?.pinnedPostUri
+        val isTargetPinned = post.isPinned || post.uri == currentPinnedUri
+
+        postShadowManager.update(post.uri) { it.copy(pinned = !isTargetPinned) }
+        if (!isTargetPinned && currentPinnedUri != null && currentPinnedUri != post.uri) {
+            postShadowManager.update(currentPinnedUri) { it.copy(pinned = false) }
+        }
+
+        viewModelScope.launch {
+            val uriToPin = if (!isTargetPinned) post.uri else null
+            val cidToPin = if (!isTargetPinned) post.cid else null
+            profileRepository.setPinnedPost(uriToPin, cidToPin)
+                .onSuccess {
+                    _events.emit(ProfileEvent.Toast(if (!isTargetPinned) "Post pinned" else "Post unpinned"))
+                    loadTab(ProfileTab.POSTS, reset = true)
+                    loadProfile()
+                }
+                .onFailure {
+                    postShadowManager.update(post.uri) { s -> s.copy(pinned = isTargetPinned) }
+                    if (currentPinnedUri != null) {
+                        postShadowManager.update(currentPinnedUri) { s -> s.copy(pinned = true) }
+                    }
+                    _events.emit(ProfileEvent.Error("Couldn't update pinned post"))
+                }
+        }
+    }
+
+    fun toggleLabelerSubscribe() {
+        val p = uiState.value.profile ?: return
+        val isSubscribed = uiState.value.isLabelerSubscribed
+
+        viewModelScope.launch {
+            if (isSubscribed) {
+                preferencesRepository.removeLabeler(p.did)
+                    .onSuccess { _events.emit(ProfileEvent.Toast("Unsubscribed from labeler")) }
+            } else {
+                preferencesRepository.addLabeler(p.did)
+                    .onSuccess { _events.emit(ProfileEvent.Toast("Subscribed to labeler")) }
+                    .onFailure { e -> _events.emit(ProfileEvent.Error(e.message ?: "Max 20 labelers reached")) }
+            }
+        }
+    }
+
+    fun setLabelPreference(label: String, pref: LabelPreference) {
+        val p = uiState.value.profile ?: return
+        viewModelScope.launch {
+            preferencesRepository.setContentLabelPref(label, pref, labelerDid = p.did)
+        }
+    }
+
+    fun onLike(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleLike(post)
+        }
+    }
+
+    fun onRepost(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleRepost(post)
+        }
+    }
+
+    fun onBookmark(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleBookmark(post)
+        }
+    }
+}

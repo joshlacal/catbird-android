@@ -1,0 +1,133 @@
+package blue.catbird.feature.composer
+
+import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerGif
+import blue.catbird.feature.composer.state.ComposerImageRef
+import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.feature.composer.state.ThreadgateSetting
+import blue.catbird.feature.composer.state.composerReduce
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ComposerReducerTest {
+
+    private fun initialState(): ComposerThreadState = ComposerThreadState(
+        posts = listOf(ComposerPostDraft(id = "post-1")),
+        activePostIndex = 0,
+    )
+
+    private fun imageRef(id: String) = ComposerImageRef(
+        id = id,
+        uri = "file://cache/$id.jpg",
+        width = 100,
+        height = 100,
+    )
+
+    @Test
+    fun `add post inserts after active post and focuses it`() {
+        val s0 = initialState()
+        val s1 = composerReduce(s0, ComposerAction.AddPost)
+        assertEquals(2, s1.posts.size)
+        assertEquals(1, s1.activePostIndex)
+        assertEquals("post-1", s1.posts[0].id)
+        assertTrue(s1.isDirty)
+    }
+
+    @Test
+    fun `remove post guards against empty and adjusts active index`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.AddPost) // size = 2, active = 1
+        val secondPostId = s.posts[1].id
+
+        // Cannot remove only post
+        val single = composerReduce(initialState(), ComposerAction.RemovePost("post-1"))
+        assertEquals(1, single.posts.size)
+
+        // Remove second post
+        val removed = composerReduce(s, ComposerAction.RemovePost(secondPostId))
+        assertEquals(1, removed.posts.size)
+        assertEquals(0, removed.activePostIndex)
+        assertEquals("post-1", removed.posts[0].id)
+    }
+
+    @Test
+    fun `removing last image and link clears labels`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.SetLabels("post-1", listOf("sexual")))
+        s = composerReduce(s, ComposerAction.AddImages("post-1", listOf(imageRef("a"))))
+        assertEquals(listOf("sexual"), s.posts[0].labels)
+
+        s = composerReduce(s, ComposerAction.RemoveImage("post-1", "a"))
+        assertEquals(emptyList<String>(), s.posts[0].labels)
+    }
+
+    @Test
+    fun `media mutual exclusion - video clears images and gif`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.AddImages("post-1", listOf(imageRef("a"))))
+        assertEquals(1, s.posts[0].images.size)
+
+        val video = ComposerVideoState.Idle(uri = "file://video.mp4")
+        s = composerReduce(s, ComposerAction.SetVideo("post-1", video))
+        assertEquals(0, s.posts[0].images.size)
+        assertEquals(video, s.posts[0].video)
+
+        val gif = ComposerGif(url = "https://media.tenor.com/x.gif", width = 100, height = 100, title = "cat", previewUrl = "p")
+        s = composerReduce(s, ComposerAction.SetGif("post-1", gif))
+        assertNull(s.posts[0].video)
+        assertEquals(gif, s.posts[0].gif)
+    }
+
+    @Test
+    fun `attach link routes bsky post url to quote uri if empty`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.AttachLink("post-1", "https://bsky.app/profile/alice.bsky.social/post/3abc123"))
+        assertEquals("https://bsky.app/profile/alice.bsky.social/post/3abc123", s.posts[0].quoteUri)
+        assertNull(s.posts[0].linkUrl)
+
+        // If quote is filled, second bsky post url goes to linkUrl
+        s = composerReduce(s, ComposerAction.AttachLink("post-1", "https://bsky.app/profile/bob.bsky.social/post/3def456"))
+        assertEquals("https://bsky.app/profile/alice.bsky.social/post/3abc123", s.posts[0].quoteUri)
+        assertEquals("https://bsky.app/profile/bob.bsky.social/post/3def456", s.posts[0].linkUrl)
+    }
+
+    @Test
+    fun `attach regular url goes to linkUrl`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.AttachLink("post-1", "https://example.com/page"))
+        assertNull(s.posts[0].quoteUri)
+        assertEquals("https://example.com/page", s.posts[0].linkUrl)
+    }
+
+    @Test
+    fun `dismiss link adds to dismissed set and clears linkUrl`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.AttachLink("post-1", "https://example.com/page"))
+        s = composerReduce(s, ComposerAction.DismissLink("post-1", "https://example.com/page"))
+        assertNull(s.posts[0].linkUrl)
+        assertTrue(s.posts[0].dismissedLinkUrls.contains("https://example.com/page"))
+    }
+
+    @Test
+    fun `restore from draft marks isDirty false`() {
+        val s = ComposerThreadState(
+            posts = listOf(ComposerPostDraft(id = "p1", text = "hello")),
+            isDirty = true,
+        )
+        val restored = composerReduce(initialState(), ComposerAction.RestoreFromDraft(s))
+        assertEquals("hello", restored.posts[0].text)
+        assertFalse(restored.isDirty)
+    }
+
+    @Test
+    fun `languages capped at 3`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.SetLanguages(listOf("en", "ja", "de", "fr")))
+        assertEquals(listOf("en", "ja", "de"), s.languages)
+    }
+}

@@ -119,7 +119,7 @@ class ContentFilterService @Inject constructor() {
     // 4. Content label filtering
     if (post.labels.isNotEmpty()) {
       for (labelValue in post.labels) {
-        val visibility = labelPreferences.visibilityFor(labelValue)
+        val visibility = labelPreferences.visibilityFor(labelValue.value)
         if (visibility == LabelVisibility.HIDE) return false
       }
     }
