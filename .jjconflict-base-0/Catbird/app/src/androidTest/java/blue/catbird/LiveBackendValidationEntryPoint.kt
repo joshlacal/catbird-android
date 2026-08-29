@@ -1,6 +1,7 @@
 package blue.catbird
 
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.mls.MLSClient
@@ -19,4 +20,5 @@ interface LiveBackendValidationEntryPoint {
     fun profileRepository(): ProfileRepository
     fun mlsClient(): MLSClient
     fun searchRepository(): SearchRepository
+    fun blueskyConversationRepository(): BlueskyConversationRepository
 }
