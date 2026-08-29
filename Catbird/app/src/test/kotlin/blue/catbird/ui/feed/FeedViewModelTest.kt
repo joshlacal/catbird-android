@@ -1,9 +1,14 @@
 package blue.catbird.ui.feed
 
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.PreferencesMapper
+import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.ProfileRepository
-import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.*
+import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.feature.home.FeedViewModel
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.services.interactions.PostInteractionService
@@ -45,8 +50,11 @@ class FeedViewModelTest {
   private lateinit var fakeRepository: FakeFeedRepository
   private lateinit var profileRepository: ProfileRepository
   private lateinit var atProtoClient: ATProtoClient
+  private lateinit var postInteractionRepository: PostInteractionRepository
   private lateinit var postInteractionService: PostInteractionService
-  private lateinit var settingsRepository: SettingsRepository
+  private lateinit var postShadowManager: PostShadowManager
+  private lateinit var preferencesRepository: PreferencesRepository
+  private lateinit var bookmarkRepository: BookmarkRepository
   private lateinit var viewModel: FeedViewModel
 
   @Before
@@ -57,12 +65,13 @@ class FeedViewModelTest {
     // Unauthenticated client: loadUserAvatar() short-circuits, so the
     // profile repository is never touched in these tests.
     atProtoClient = mockk { every { getDid() } returns null }
+    postInteractionRepository = mockk(relaxed = true)
     postInteractionService = mockk(relaxed = true)
+    postShadowManager = PostShadowManager()
+    bookmarkRepository = mockk(relaxed = true)
     // Filter toggles all off — no post-fetch filtering in these tests.
-    settingsRepository = mockk(relaxed = true) {
-      every { observeFeedHideReplies() } returns flowOf(false)
-      every { observeFeedHideReposts() } returns flowOf(false)
-      every { observeFeedHideQuotePosts() } returns flowOf(false)
+    preferencesRepository = mockk(relaxed = true) {
+      every { preferences } returns kotlinx.coroutines.flow.MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
     }
   }
 
@@ -73,7 +82,7 @@ class FeedViewModelTest {
 
   private fun createViewModel(): FeedViewModel {
     return FeedViewModel(
-      fakeRepository, profileRepository, atProtoClient, postInteractionService, settingsRepository,
+      fakeRepository, profileRepository, atProtoClient, postInteractionRepository, postInteractionService, postShadowManager, preferencesRepository, bookmarkRepository,
     ).also { viewModel = it }
   }
 
@@ -247,6 +256,10 @@ private class FakeFeedRepository : FeedRepository {
   var deleteRepostResult: Result<Unit> = Result.success(Unit)
   var deleteResult: Result<Unit> = Result.success(Unit)
 
+  override fun getFeed(descriptor: FeedDescriptor, cursor: String?, limit: Int): Flow<FeedState> = flow {
+    emit(timelineResult)
+  }
+  override suspend fun peekLatest(descriptor: FeedDescriptor): FeedPost? = null
   override fun getTimeline(cursor: String?, limit: Int): Flow<FeedState> = flow {
     emit(timelineResult)
   }
@@ -259,6 +272,7 @@ private class FakeFeedRepository : FeedRepository {
     emit(timelineResult)
   }
 
+    override fun observeSavedFeeds(): Flow<List<SavedFeed>> = flowOf(emptyList())
   override suspend fun getSavedFeeds(): Result<List<SavedFeed>> = savedFeedsResult
   override suspend fun likePost(uri: String, cid: String): Result<String> = likeResult
   override suspend fun unlikePost(likeUri: String): Result<Unit> = unlikeResult

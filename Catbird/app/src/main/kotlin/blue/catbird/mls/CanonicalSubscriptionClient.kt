@@ -3,21 +3,28 @@ package blue.catbird.mls
 import blue.catbird.mls.chatv2.CanonicalChatClient
 import blue.catbird.mls.chatv2.ChatGatewayException
 import blue.catbird.mls.chatv2.CanonicalChatRequestException
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsEventEnvelope
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsProtocolEventPayload
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessage
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsTypingEvent
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetLeafRecoveryInboxOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetSubscriptionTicketInput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetSubscriptionTicketOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatSubscribeEventsMessage
+import blue.catbird.petrel.runtime.subscription.CborFrame
+import blue.catbird.petrel.runtime.subscription.parseBinaryFrame
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.android.Android
+import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
-import io.ktor.websocket.readText
+import io.ktor.websocket.readBytes
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.Json
 import java.net.URLEncoder
 
@@ -41,16 +48,20 @@ import java.net.URLEncoder
  * `getSubscriptionTicket`) and reuses it across reconnects until it goes
  * stale, at which point it is re-acquired.
  *
- * The delivery service streams text-JSON frames (`$type`-tagged
- * `blue.catbird.chat.defs#eventEnvelope` / `#typingEvent`), so the socket is
- * opened directly here rather than through the generated
- * `subscribeEvents` helper, whose transport skips text frames.
+ * Canonical events use binary ATProto frames: a CBOR header followed by one
+ * CBOR body. The header names the full external `blue.catbird.chat.defs`
+ * reference. This direct adapter preserves the ticket endpoint and maps those
+ * references through the generated DTO serializers.
  */
 class CanonicalSubscriptionClient(
     private val canonicalClient: CanonicalChatClient,
     private val didProvider: () -> String?,
+    private val deviceIdProvider: ((String) -> String?)? = null,
     private val socketFactory: SubscriptionSocketFactory = DefaultSubscriptionSocketFactory(),
 ) {
+
+    private fun resolveDeviceId(did: String): String =
+        deviceIdProvider?.invoke(did) ?: canonicalClient.actorDeviceId(did)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -123,7 +134,7 @@ class CanonicalSubscriptionClient(
     // ------------------------------------------------------------------
 
     private suspend fun acquireInventorySession(did: String): InventorySession {
-        val actorDeviceId = canonicalClient.actorDeviceId(did)
+        val actorDeviceId = resolveDeviceId(did)
         // 1. getConversations — first call creates the retained session.
         var pageCursor: String? = null
         var conversations: BlueCatbirdChatGetConversationsOutput? = null
@@ -187,7 +198,7 @@ class CanonicalSubscriptionClient(
     }
 
     private suspend fun mintTicket(did: String, session: InventorySession): BlueCatbirdChatGetSubscriptionTicketOutput {
-        val actorDeviceId = canonicalClient.actorDeviceId(did)
+        val actorDeviceId = resolveDeviceId(did)
         val body = json.encodeToString(
             BlueCatbirdChatGetSubscriptionTicketInput.serializer(),
             BlueCatbirdChatGetSubscriptionTicketInput(
@@ -229,23 +240,18 @@ fun interface SubscriptionSocketFactory {
 }
 
 /**
- * Production socket opener. The delivery service streams text-JSON frames
- * (`$type`-tagged `blue.catbird.chat.defs#eventEnvelope` / `#typingEvent`),
- * so this opens the ktor WebSocket directly and decodes each text frame with
- * the generated subscription-message serializer.
+ * Production socket opener for binary canonical subscriptions. Text JSON is
+ * rejected as a protocol mismatch; malformed and unsupported frames fail the
+ * stream before a message can reach downstream effects or cursor persistence.
  */
 class DefaultSubscriptionSocketFactory : SubscriptionSocketFactory {
     override fun open(url: String): Flow<BlueCatbirdChatSubscribeEventsMessage> = flow {
-        val client = HttpClient(Android) {
+        val client = HttpClient(CIO) {
             install(WebSockets)
         }
         try {
             client.webSocket(url) {
-                for (frame in incoming) {
-                    if (frame is Frame.Text) {
-                        decodeSubscriptionTextFrame(frame.readText())?.let { emit(it) }
-                    }
-                }
+                emitAll(decodeSubscriptionFrames(incoming.receiveAsFlow()))
             }
         } finally {
             client.close()
@@ -253,19 +259,55 @@ class DefaultSubscriptionSocketFactory : SubscriptionSocketFactory {
     }
 }
 
-/**
- * Decode one delivery-service text frame into a canonical subscription
- * message. Returns `null` for malformed or unrecognized frames.
- */
-internal fun decodeSubscriptionTextFrame(text: String): BlueCatbirdChatSubscribeEventsMessage? {
-    val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
+internal class CanonicalSubscriptionProtocolException(message: String, cause: Throwable? = null) :
+    IllegalArgumentException(message, cause)
+
+/** The same frame consumer is used by the live socket and focused wire tests. */
+internal fun decodeSubscriptionFrames(frames: Flow<Frame>): Flow<BlueCatbirdChatSubscribeEventsMessage> = flow {
+    frames.collect { frame ->
+        when (frame) {
+            is Frame.Binary -> emit(decodeSubscriptionBinaryFrame(frame.readBytes()))
+            is Frame.Text -> throw CanonicalSubscriptionProtocolException("Expected a binary canonical subscription frame")
+            else -> Unit // Ktor owns ping, pong, and close handling.
+        }
     }
+}
+
+/**
+ * Decode the two complete CBOR items with Petrel's bounded compatibility
+ * parser, then select the generated DTO using the full external type reference.
+ * This does not claim deterministic DAG-CBOR validation of every representation.
+ */
+internal fun decodeSubscriptionBinaryFrame(bytes: ByteArray): BlueCatbirdChatSubscribeEventsMessage {
     return try {
-        json.decodeFromString<BlueCatbirdChatSubscribeEventsMessage>(text)
+        val frame = parseBinaryFrame(bytes)
+            ?: throw CanonicalSubscriptionProtocolException("Malformed canonical subscription frame")
+        if (frame !is CborFrame.Message) {
+            throw CanonicalSubscriptionProtocolException("Server error on canonical subscription stream")
+        }
+        if ("\$type" in frame.payload) {
+            throw CanonicalSubscriptionProtocolException("Canonical frame type must be carried only in its header")
+        }
+        // Nested closed-union objects carry their own $type fields, which their
+        // generated serializers select before decoding the concrete DTO.
+        val json = Json { ignoreUnknownKeys = true }
+        when (frame.header.t) {
+            "blue.catbird.chat.defs#eventEnvelope" -> {
+                val envelope = json.decodeFromJsonElement(BlueCatbirdChatDefsEventEnvelope.serializer(), frame.payload)
+                if (envelope.payload is BlueCatbirdChatDefsProtocolEventPayload.Unexpected) {
+                    throw CanonicalSubscriptionProtocolException("Unsupported canonical event payload")
+                }
+                BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope(envelope)
+            }
+            "blue.catbird.chat.defs#typingEvent" -> BlueCatbirdChatDefsSubscriptionMessage.TypingEvent(
+                json.decodeFromJsonElement(BlueCatbirdChatDefsTypingEvent.serializer(), frame.payload),
+            )
+            else -> throw CanonicalSubscriptionProtocolException("Unsupported canonical subscription type")
+        }
+    } catch (e: CanonicalSubscriptionProtocolException) {
+        throw e
     } catch (e: Exception) {
-        null
+        throw CanonicalSubscriptionProtocolException("Invalid canonical subscription frame", e)
     }
 }
 
@@ -278,13 +320,13 @@ internal fun buildSubscriptionUrl(ticket: SubscriptionTicket): String {
     val base = ticket.endpoint.trimEnd('/')
     val query = buildString {
         append('?')
-        append(URLEncoder.encode("ticket", Charsets.UTF_8))
+        append(URLEncoder.encode("ticket", "UTF-8"))
         append('=')
-        append(URLEncoder.encode(ticket.ticket, Charsets.UTF_8))
+        append(URLEncoder.encode(ticket.ticket, "UTF-8"))
         append('&')
-        append(URLEncoder.encode("cursor", Charsets.UTF_8))
+        append(URLEncoder.encode("cursor", "UTF-8"))
         append('=')
-        append(URLEncoder.encode(ticket.cursor, Charsets.UTF_8))
+        append(URLEncoder.encode(ticket.cursor, "UTF-8"))
     }
     return "$base$query"
 }

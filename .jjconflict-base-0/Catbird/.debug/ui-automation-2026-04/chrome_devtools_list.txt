@@ -1,0 +1,9 @@
+[ {
+   "description": "",
+   "devtoolsFrontendUrl": "https://chrome-devtools-frontend.appspot.com/serve_rev/@ce0f328d1efe65e6be766d7219387fff567ffdf5/inspector.html?ws=127.0.0.1:9222/devtools/page/8",
+   "id": "8",
+   "title": "Login complete",
+   "type": "page",
+   "url": "https://bsky.social/oauth/authorize?client_id=https%3A%2F%2Fcatbird.blue%2Foauth-client-metadata.json&request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3Areq-ff8246cb482491ea133ec1c7ad9124ea",
+   "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/8"
+} ]

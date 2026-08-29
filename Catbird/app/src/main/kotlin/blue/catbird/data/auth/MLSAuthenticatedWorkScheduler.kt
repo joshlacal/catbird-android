@@ -3,6 +3,7 @@ package blue.catbird.data.auth
 import android.content.Context
 import androidx.work.WorkManager
 import blue.catbird.workers.MLSPushTokenSyncWorker
+import blue.catbird.workers.BskyPushTokenSyncWorker
 import blue.catbird.workers.MLSSyncWorker
 
 /**
@@ -16,6 +17,7 @@ internal object MLSAuthenticatedWorkScheduler {
     internal fun scheduleAfterAuthentication(workManager: WorkManager) {
         MLSPushTokenSyncWorker.enqueueSync(workManager)
         MLSSyncWorker.enqueuePeriodicSync(workManager)
+        BskyPushTokenSyncWorker.enqueueSync(workManager)
     }
 
     fun cancel(context: Context) {
@@ -25,5 +27,6 @@ internal object MLSAuthenticatedWorkScheduler {
     internal fun cancel(workManager: WorkManager) {
         MLSSyncWorker.cancelPeriodicSync(workManager)
         MLSPushTokenSyncWorker.cancelSync(workManager)
+        BskyPushTokenSyncWorker.cancelSync(workManager)
     }
 }

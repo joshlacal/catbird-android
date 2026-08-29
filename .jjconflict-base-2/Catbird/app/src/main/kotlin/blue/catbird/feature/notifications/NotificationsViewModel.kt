@@ -1,0 +1,389 @@
+package blue.catbird.feature.notifications
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import blue.catbird.data.notifications.UnreadNotificationsManager
+import blue.catbird.domain.model.NotificationItem
+import blue.catbird.data.repository.NotificationPrefsRepository
+import blue.catbird.data.repository.NotificationRepository
+import blue.catbird.data.repository.PrefCategory
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.NotificationFilter
+import blue.catbird.domain.model.NotificationType
+import blue.catbird.services.interactions.PostInteractionService
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+data class NotificationsUiState(
+    val filter: NotificationFilter = NotificationFilter.ALL,
+    val isPriorityOnly: Boolean = false,
+    val items: List<NotificationItem> = emptyList(),
+    val isLoading: Boolean = true,
+    val isLoadingMore: Boolean = false,
+    val cursor: String? = null,
+    val hasMore: Boolean = false,
+    val error: String? = null,
+    val showLoadLatestPill: Boolean = false,
+    val mentionsListDisabled: Boolean = false,
+    val hasUnread: Boolean = false,
+)
+
+@HiltViewModel
+class NotificationsViewModel @Inject constructor(
+    private val repository: NotificationRepository,
+    private val unreadNotificationsManager: UnreadNotificationsManager,
+    private val notificationPrefsRepository: NotificationPrefsRepository,
+    private val postInteractionService: PostInteractionService,
+) : ViewModel() {
+
+    companion object {
+        var lastActiveTab: NotificationFilter = NotificationFilter.ALL
+    }
+
+    private data class TabState(
+        val items: List<NotificationItem> = emptyList(),
+        val isLoading: Boolean = true,
+        val isLoadingMore: Boolean = false,
+        val cursor: String? = null,
+        val hasMore: Boolean = false,
+        val error: String? = null,
+        val showLoadLatestPill: Boolean = false,
+    )
+
+    private val tabStates = MutableStateFlow(
+        mapOf(
+            NotificationFilter.ALL to TabState(),
+            NotificationFilter.MENTIONS to TabState(isLoading = false),
+        )
+    )
+
+    private val currentFilter = MutableStateFlow(lastActiveTab)
+
+    private val _uiState = MutableStateFlow(NotificationsUiState(filter = lastActiveTab))
+    val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
+
+    private var loadMoreJob: Job? = null
+
+    init {
+        // Combine tab state with unread indicator, mentions warning, and priority filter
+        viewModelScope.launch {
+            combine(
+                tabStates,
+                currentFilter,
+                unreadNotificationsManager.hasUnread,
+                notificationPrefsRepository.preferences,
+                notificationPrefsRepository.isPriorityEnabled,
+            ) { tabs, filter, hasUnread, prefs, isPriorityOnly ->
+                val tab = tabs[filter] ?: TabState()
+                val mentionsDisabled = if (prefs != null) {
+                    val replyPref = prefs[PrefCategory.REPLY]?.list ?: true
+                    val quotePref = prefs[PrefCategory.QUOTE]?.list ?: true
+                    val mentionPref = prefs[PrefCategory.MENTION]?.list ?: true
+                    !replyPref && !quotePref && !mentionPref
+                } else false
+
+                NotificationsUiState(
+                    filter = filter,
+                    isPriorityOnly = isPriorityOnly,
+                    items = tab.items,
+                    isLoading = tab.isLoading,
+                    isLoadingMore = tab.isLoadingMore,
+                    cursor = tab.cursor,
+                    hasMore = tab.hasMore,
+                    error = tab.error,
+                    showLoadLatestPill = tab.showLoadLatestPill,
+                    mentionsListDisabled = mentionsDisabled,
+                    hasUnread = hasUnread,
+                )
+            }.collect { combinedState ->
+                _uiState.value = combinedState
+            }
+        }
+
+        // Listen for push feed invalidations -> refresh ALL
+        viewModelScope.launch {
+            unreadNotificationsManager.feedInvalidations.collect {
+                refreshTab(NotificationFilter.ALL)
+            }
+        }
+
+        // Initialize tabs
+        val cachedAllPage = unreadNotificationsManager.consumeCachedFirstPage()
+        if (cachedAllPage != null && cachedAllPage.items.isNotEmpty()) {
+            tabStates.update { current ->
+                current + (NotificationFilter.ALL to TabState(
+                    items = cachedAllPage.items,
+                    cursor = cachedAllPage.cursor,
+                    hasMore = cachedAllPage.cursor != null,
+                    isLoading = false,
+                    error = null,
+                ))
+            }
+            if (lastActiveTab == NotificationFilter.ALL) {
+                viewModelScope.launch {
+                    unreadNotificationsManager.markAllRead()
+                }
+            }
+        } else {
+            loadInitialPage(NotificationFilter.ALL)
+        }
+
+        if (lastActiveTab == NotificationFilter.MENTIONS) {
+            loadInitialPage(NotificationFilter.MENTIONS)
+        }
+    }
+
+    fun selectTab(filter: NotificationFilter) {
+        lastActiveTab = filter
+        currentFilter.value = filter
+
+        val currentTabState = tabStates.value[filter]
+        if (currentTabState == null || (currentTabState.items.isEmpty() && !currentTabState.isLoading)) {
+            loadInitialPage(filter)
+        }
+
+        if (filter == NotificationFilter.ALL) {
+            viewModelScope.launch {
+                unreadNotificationsManager.markAllRead()
+            }
+        }
+    }
+
+    fun togglePriorityFilter() {
+        val newPriority = !_uiState.value.isPriorityOnly
+        viewModelScope.launch {
+            notificationPrefsRepository.setPriorityEnabled(newPriority)
+            unreadNotificationsManager.invalidateCache()
+            refreshTab(currentFilter.value, priority = if (newPriority) true else null)
+            unreadNotificationsManager.checkUnread(invalidate = true)
+        }
+    }
+
+    fun refresh() {
+        refreshTab(currentFilter.value)
+    }
+
+    fun onLoadLatest() {
+        tabStates.update { current ->
+            val tab = current[currentFilter.value] ?: TabState()
+            current + (currentFilter.value to tab.copy(showLoadLatestPill = false))
+        }
+        refreshTab(currentFilter.value)
+    }
+
+    fun setScrolledDown(isScrolledDown: Boolean) {
+        tabStates.update { current ->
+            val tab = current[currentFilter.value] ?: TabState()
+            current + (currentFilter.value to tab.copy(showLoadLatestPill = isScrolledDown))
+        }
+    }
+
+    private fun refreshTab(
+        filter: NotificationFilter,
+        priority: Boolean? = if (notificationPrefsRepository.isPriorityEnabled.value) true else null,
+    ) {
+        viewModelScope.launch {
+            tabStates.update { current ->
+                val tab = current[filter] ?: TabState()
+                current + (filter to tab.copy(isLoading = true, error = null))
+            }
+
+            val result = repository.getFeedPage(
+                filter = filter,
+                cursor = null,
+                limit = 30,
+                hydrateSubjects = true,
+                priority = priority,
+            )
+
+            result.onSuccess { page ->
+                tabStates.update { current ->
+                    current + (filter to TabState(
+                        items = page.items,
+                        cursor = page.cursor,
+                        hasMore = page.cursor != null,
+                        isLoading = false,
+                        error = null,
+                        showLoadLatestPill = false,
+                    ))
+                }
+                if (filter == NotificationFilter.ALL && currentFilter.value == NotificationFilter.ALL) {
+                    unreadNotificationsManager.markAllRead()
+                }
+            }.onFailure { e ->
+                Timber.e(e, "Failed to refresh notifications for filter $filter")
+                tabStates.update { current ->
+                    val tab = current[filter] ?: TabState()
+                    current + (filter to tab.copy(
+                        isLoading = false,
+                        error = e.message ?: "Failed to load notifications",
+                    ))
+                }
+            }
+        }
+    }
+
+    private fun loadInitialPage(
+        filter: NotificationFilter,
+        priority: Boolean? = if (notificationPrefsRepository.isPriorityEnabled.value) true else null,
+    ) {
+        viewModelScope.launch {
+            tabStates.update { current ->
+                val tab = current[filter] ?: TabState()
+                current + (filter to tab.copy(isLoading = true, error = null))
+            }
+
+            val result = repository.getFeedPage(
+                filter = filter,
+                cursor = null,
+                limit = 30,
+                hydrateSubjects = true,
+                priority = priority,
+            )
+
+            result.onSuccess { page ->
+                tabStates.update { current ->
+                    current + (filter to TabState(
+                        items = page.items,
+                        cursor = page.cursor,
+                        hasMore = page.cursor != null,
+                        isLoading = false,
+                        error = null,
+                    ))
+                }
+                if (filter == NotificationFilter.ALL && currentFilter.value == NotificationFilter.ALL) {
+                    unreadNotificationsManager.markAllRead()
+                }
+            }.onFailure { e ->
+                Timber.e(e, "Failed to load notifications for filter $filter")
+                tabStates.update { current ->
+                    val tab = current[filter] ?: TabState()
+                    current + (filter to tab.copy(
+                        isLoading = false,
+                        error = e.message ?: "Failed to load notifications",
+                    ))
+                }
+            }
+        }
+    }
+
+    fun loadMore() {
+        val filter = currentFilter.value
+        val state = tabStates.value[filter] ?: return
+        if (state.isLoading || state.isLoadingMore || !state.hasMore || state.cursor == null) {
+            return
+        }
+
+        loadMoreJob?.cancel()
+        loadMoreJob = viewModelScope.launch {
+            tabStates.update { current ->
+                val tab = current[filter] ?: TabState()
+                current + (filter to tab.copy(isLoadingMore = true))
+            }
+
+            val isPriority = notificationPrefsRepository.isPriorityEnabled.value
+            var currentCursor = state.cursor
+            var currentItems = state.items
+            var hasMore = true
+            var attempts = 0
+            val targetCount = currentItems.size + 30
+
+            while (attempts < 50 && hasMore && currentCursor != null && currentItems.size < targetCount) {
+                attempts++
+                val result = repository.getFeedPage(
+                    filter = filter,
+                    cursor = currentCursor,
+                    limit = 30,
+                    hydrateSubjects = true,
+                    priority = if (isPriority) true else null,
+                )
+
+                if (result.isSuccess) {
+                    val page = result.getOrThrow()
+                    currentItems = currentItems + page.items
+                    currentCursor = page.cursor
+                    hasMore = page.cursor != null
+                } else {
+                    tabStates.update { current ->
+                        val tab = current[filter] ?: TabState()
+                        current + (filter to tab.copy(
+                            isLoadingMore = false,
+                            error = result.exceptionOrNull()?.message ?: "Failed to load more notifications",
+                        ))
+                    }
+                    return@launch
+                }
+            }
+
+            tabStates.update { current ->
+                current + (filter to TabState(
+                    items = currentItems,
+                    cursor = currentCursor,
+                    hasMore = hasMore,
+                    isLoading = false,
+                    isLoadingMore = false,
+                    error = null,
+                ))
+            }
+        }
+    }
+
+    fun toggleLike(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleLike(post)
+            updatePostInState(post.uri) { p ->
+                val wasLiked = p.isLiked
+                p.copy(
+                    isLiked = !wasLiked,
+                    likeCount = if (wasLiked) (p.likeCount - 1).coerceAtLeast(0) else p.likeCount + 1,
+                    likeUri = if (wasLiked) null else "pending-like-uri",
+                )
+            }
+        }
+    }
+
+    fun toggleRepost(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleRepost(post)
+            updatePostInState(post.uri) { p ->
+                val wasReposted = p.isReposted
+                p.copy(
+                    isReposted = !wasReposted,
+                    repostCount = if (wasReposted) (p.repostCount - 1).coerceAtLeast(0) else p.repostCount + 1,
+                    repostUri = if (wasReposted) null else "pending-repost-uri",
+                )
+            }
+        }
+    }
+
+    fun toggleBookmark(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleBookmark(post)
+            updatePostInState(post.uri) { p ->
+                p.copy(isBookmarked = !p.isBookmarked)
+            }
+        }
+    }
+
+    private fun updatePostInState(postUri: String, update: (FeedPost) -> FeedPost) {
+        tabStates.update { currentMap ->
+            currentMap.mapValues { (_, tabState) ->
+                val updatedItems = tabState.items.map { item ->
+                    val sp = item.subjectPost
+                    if (sp != null && sp.uri == postUri) {
+                        item.copy(subjectPost = update(sp))
+                    } else item
+                }
+                tabState.copy(items = updatedItems)
+            }
+        }
+    }
+}

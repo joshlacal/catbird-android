@@ -173,9 +173,9 @@ class MLSMessageProcessor @Inject constructor(
     }
 
     private fun sha256Hex(input: ByteArray): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(input)
-            .joinToString("") { "%02x".format(it) }
+        MLSBlobCrypto.bytesToHex(
+            MessageDigest.getInstance("SHA-256").digest(input)
+        )
 }
 
 class SendFailedException(

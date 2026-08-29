@@ -1,19 +1,44 @@
 package blue.catbird.data.repository
 
+import android.content.Context
+import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import blue.catbird.data.local.db.AppDatabase
+import blue.catbird.data.local.entities.toEntity
 import blue.catbird.domain.model.*
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.*
+import blue.catbird.petrel.generated.getTimeline
+import blue.catbird.petrel.network.ATProtoResponse
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Ignore
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Tests for domain-model construction helpers and utility functions
- * used by the Feed system. Repository API calls are not tested here
- * since they require a live ATProtoClient; those are covered by
- * integration/E2E tests.
+ * used by the Feed system, as well as Room local caching and SWR cold-start flow.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
 class FeedRepositoryTest {
+
+  @Before
+  fun setUp() {
+    mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetTimelineKt")
+  }
 
   // ── Domain model construction ──────────────────────────────────────
 
@@ -41,7 +66,7 @@ class FeedRepositoryTest {
       likeUri = "at://did:plc:abc123/app.bsky.feed.like/tid2",
       repostUri = null,
       embed = null,
-      labels = listOf("nudity"),
+      labels = listOf(LabelValue("nudity", src = "did:plc:author", uri = "at://did:plc:abc123/app.bsky.feed.post/tid1", cts = "2024-06-15T12:00:00.000Z")),
       reason = null,
       reply = null,
     )
@@ -49,7 +74,7 @@ class FeedRepositoryTest {
     assertEquals("Hello world!", post.text)
     assertEquals(10, post.likeCount)
     assertTrue(post.isLiked)
-    assertEquals(listOf("nudity"), post.labels)
+    assertEquals(listOf("nudity"), post.labels.map { it.value })
   }
 
   @Test
@@ -378,5 +403,146 @@ class FeedRepositoryTest {
     )
     val result = dedupeThreadSlices(posts)
     assertEquals(listOf("at://a", "at://b", "at://c"), result.map { it.uri })
+  }
+
+  // ── SWR Caching & Cold-Start Tests ─────────────────────────────────
+
+  @Test
+  fun `getTimeline emits cached posts immediately on cold start`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = AppDatabase.buildInMemoryDatabase(context)
+    val cachedPostDao = db.cachedPostDao()
+    val feedCursorDao = db.feedCursorDao()
+
+    val dummyPosts = (0 until 5).map { i ->
+      feedPost("at://cached/$i").toEntity(feedKey = "timeline", ownerDid = "anonymous", position = i)
+    }
+    cachedPostDao.insertPosts(dummyPosts)
+
+    val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } returns blue.catbird.data.feed.FeedFetchResult(emptyList(), cursor = null)
+
+    val repo = FeedRepositoryImpl(
+      atProtoClient = client,
+      cachedPostDao = cachedPostDao,
+      feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
+    )
+
+    val emissions = repo.getTimeline().toList()
+    // First emission from cache, second emission from network
+    assertTrue("Expected FeedState.Success from cache", emissions.first() is FeedState.Success)
+    val success = emissions.first() as FeedState.Success
+    assertEquals(5, success.posts.size)
+    assertEquals("at://cached/0", success.posts[0].uri)
+
+    db.close()
+  }
+
+  @Test
+  fun `getTimeline emits FeedState Loading when cache is empty on cold start`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = AppDatabase.buildInMemoryDatabase(context)
+    val cachedPostDao = db.cachedPostDao()
+    val feedCursorDao = db.feedCursorDao()
+
+    val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } returns blue.catbird.data.feed.FeedFetchResult(emptyList(), cursor = null)
+
+    val repo = FeedRepositoryImpl(
+      atProtoClient = client,
+      cachedPostDao = cachedPostDao,
+      feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
+    )
+
+    val emissions = repo.getTimeline().toList()
+    assertEquals(2, emissions.size)
+    assertTrue("Expected FeedState.Loading on empty cache", emissions[0] is FeedState.Loading)
+    assertTrue("Expected FeedState.Success after network", emissions[1] is FeedState.Success)
+
+    db.close()
+  }
+
+  @Test
+  fun `getTimeline falls back to cached posts when network fails without blowing away UI`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = AppDatabase.buildInMemoryDatabase(context)
+    val cachedPostDao = db.cachedPostDao()
+    val feedCursorDao = db.feedCursorDao()
+
+    val dummyPosts = (0 until 3).map { i ->
+      feedPost("at://offline/$i").toEntity(feedKey = "timeline", ownerDid = "anonymous", position = i)
+    }
+    cachedPostDao.insertPosts(dummyPosts)
+
+    val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } throws RuntimeException("Network offline")
+
+    val repo = FeedRepositoryImpl(
+      atProtoClient = client,
+      cachedPostDao = cachedPostDao,
+      feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
+    )
+
+    val emissions = repo.getTimeline().toList()
+    assertEquals(1, emissions.size)
+    assertTrue("Expected cached FeedState.Success", emissions[0] is FeedState.Success)
+    val success = emissions[0] as FeedState.Success
+    assertEquals(3, success.posts.size)
+    assertEquals("at://offline/0", success.posts[0].uri)
+
+    db.close()
+  }
+
+  @Test
+  fun `getTimeline emits FeedState Error when network fails and cache is empty`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = AppDatabase.buildInMemoryDatabase(context)
+    val cachedPostDao = db.cachedPostDao()
+    val feedCursorDao = db.feedCursorDao()
+
+    val client = mockk<ATProtoClient>(relaxed = true)
+    io.mockk.every { client.getDid() } returns null
+    val feedSourceFactory = mockk<blue.catbird.data.feed.FeedSourceFactory>()
+    val mockSource = mockk<blue.catbird.data.feed.FeedSource>()
+    io.mockk.every { feedSourceFactory.create(any(), any()) } returns mockSource
+    io.mockk.coEvery { mockSource.fetch(any(), any()) } throws RuntimeException("Network offline")
+
+    val repo = FeedRepositoryImpl(
+      atProtoClient = client,
+      cachedPostDao = cachedPostDao,
+      feedCursorDao = feedCursorDao,
+      moderationEngine = io.mockk.mockk(relaxed = true),
+      preferencesRepository = io.mockk.mockk(relaxed = true),
+      feedSourceFactory = feedSourceFactory,
+    )
+
+    val emissions = repo.getTimeline().toList()
+    assertEquals(2, emissions.size)
+    assertTrue("First emission should be Loading", emissions[0] is FeedState.Loading)
+    assertTrue("Second emission should be Error", emissions[1] is FeedState.Error)
+    assertEquals("Network offline", (emissions[1] as FeedState.Error).message)
+
+    db.close()
   }
 }

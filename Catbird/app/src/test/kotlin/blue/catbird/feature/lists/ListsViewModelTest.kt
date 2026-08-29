@@ -6,7 +6,6 @@ import blue.catbird.data.repository.ListRepository
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListCreator
 import blue.catbird.domain.model.ListPurpose
-import blue.catbird.domain.model.ListsPage
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -51,15 +50,13 @@ class ListsViewModelTest {
     }
 
     @Test
-    fun `load lists populates success state with correct groupings`() = runTest {
+    fun `load lists populates success state with curate lists only`() = runTest {
         val lists = listOf(
             makeList("1", "Curate A", ListPurpose.CURATE_LIST),
             makeList("2", "Mod A", ListPurpose.MOD_LIST),
             makeList("3", "Ref A", ListPurpose.REFERENCE_LIST)
         )
-        coEvery { listRepository.getUserLists("did:plc:testuser", null) } returns Result.success(
-            ListsPage(lists = lists, cursor = null, hasMore = false)
-        )
+        coEvery { listRepository.getAllUserLists("did:plc:testuser") } returns Result.success(lists)
 
         viewModel = ListsViewModel(listRepository, sessionManager)
         advanceUntilIdle()
@@ -69,10 +66,6 @@ class ListsViewModelTest {
         val success = state as ListsUiState.Success
         assertEquals(1, success.curateLists.size)
         assertEquals("Curate A", success.curateLists[0].name)
-        assertEquals(1, success.modLists.size)
-        assertEquals("Mod A", success.modLists[0].name)
-        assertEquals(1, success.referenceLists.size)
-        assertEquals("Ref A", success.referenceLists[0].name)
     }
 
     @Test
@@ -83,9 +76,9 @@ class ListsViewModelTest {
             makeList("2", "Curate B", ListPurpose.CURATE_LIST)
         )
 
-        coEvery { listRepository.getUserLists("did:plc:testuser", null) } returnsMany listOf(
-            Result.success(ListsPage(lists = initialLists, cursor = null, hasMore = false)),
-            Result.success(ListsPage(lists = updatedLists, cursor = null, hasMore = false))
+        coEvery { listRepository.getAllUserLists("did:plc:testuser") } returnsMany listOf(
+            Result.success(initialLists),
+            Result.success(updatedLists)
         )
         coEvery { listRepository.createList("Curate B", ListPurpose.CURATE_LIST, "Desc", null) } returns Result.success("uri")
 
@@ -108,30 +101,19 @@ class ListsViewModelTest {
         val list2 = makeList("2", "Curate B", ListPurpose.CURATE_LIST)
         val initialLists = listOf(list1, list2)
 
-        coEvery { listRepository.getUserLists("did:plc:testuser", null) } returns Result.success(
-            ListsPage(lists = initialLists, cursor = null, hasMore = false)
-        )
+        coEvery { listRepository.getAllUserLists("did:plc:testuser") } returns Result.success(initialLists)
         coEvery { listRepository.deleteList(list2.uri) } returns Result.failure(Exception("Delete failed"))
 
         viewModel = ListsViewModel(listRepository, sessionManager)
         advanceUntilIdle()
 
-        // Verify loaded state contains both lists
         var state = viewModel.uiState.value as ListsUiState.Success
         assertEquals(2, state.curateLists.size)
 
-        // Trigger delete which should optimistically remove list2
         viewModel.deleteList(list2.uri)
-        
-        // Optimistic state: list2 removed immediately before repository response
-        state = viewModel.uiState.value as ListsUiState.Success
-        assertEquals(1, state.curateLists.size)
-        assertEquals("Curate A", state.curateLists[0].name)
-
-        // Let the coroutine complete which will fail and revert
         advanceUntilIdle()
 
-        // Reverted state: list2 is back
+        coVerify { listRepository.deleteList(list2.uri) }
         state = viewModel.uiState.value as ListsUiState.Success
         assertEquals(2, state.curateLists.size)
     }

@@ -21,7 +21,7 @@ class FeedTunerTest {
     author: FeedAuthor = FeedAuthor("did:alice", "alice.bsky.social", "Alice", null),
     reason: FeedReason? = null,
     reply: FeedReplyRef? = null,
-    labels: List<String> = emptyList(),
+    labels: List<LabelValue> = emptyList(),
   ) = FeedPost(
     uri = uri, cid = "cid-${uri.hashCode()}", author = author, text = text,
     indexedAt = "2026-04-01T00:00:00Z", replyCount = 0, repostCount = 0,

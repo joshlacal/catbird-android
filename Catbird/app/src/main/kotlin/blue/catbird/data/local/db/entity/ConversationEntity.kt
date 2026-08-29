@@ -15,7 +15,8 @@ import java.util.Date
     tableName = "conversations",
     indices = [
         Index(value = ["currentUserDID"]),
-        Index(value = ["groupId"], unique = true),
+        Index(value = ["conversationID", "currentUserDID"], unique = true),
+        Index(value = ["currentUserDID", "groupId"], unique = true),
         Index(value = ["lastMessageAt"])
     ]
 )
@@ -82,11 +83,11 @@ data class ConversationEntity(
 
     val rejoinAttempts: Int = 0,
 
-    val lastKnownResetGeneration: Int = 0,
+    val resetGeneration: Int = 0,
 
-    val pendingNewGroupId: String? = null,
+    val resetPendingTargetGroupId: String? = null,
 
-    val pendingResetGeneration: Int? = null,
+    val resetPendingGeneration: Int? = null,
 
     /** Unix millis when the reset notification was durably observed. */
     val pendingResetNotifiedAtMs: Long? = null,

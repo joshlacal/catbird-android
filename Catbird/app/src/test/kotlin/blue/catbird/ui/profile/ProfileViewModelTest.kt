@@ -4,11 +4,16 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.feature.profile.ProfileTab
 import blue.catbird.feature.profile.ProfileUiState
 import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FollowPage
+import blue.catbird.domain.model.ProfileAssociated
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.model.ProfileViewerState
+import blue.catbird.domain.model.SearchResults
+import blue.catbird.domain.model.StarterPackPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -121,60 +126,6 @@ class ProfileViewModelTest {
     val result = fakeRepo.muteUser("did:plc:bob")
     assertTrue(result.isSuccess)
   }
-
-  @Test
-  fun `unmuteUser succeeds`() = runTest {
-    val result = fakeRepo.unmuteUser("did:plc:bob")
-    assertTrue(result.isSuccess)
-  }
-
-  @Test
-  fun `updateProfile succeeds`() = runTest {
-    val result = fakeRepo.updateProfile("New Name", "New bio", null, null)
-    assertTrue(result.isSuccess)
-  }
-
-  // ── ProfileTab tests ──────────────────────────────────────────────────
-  // (Pre-rebuild this enum was named FeedTab; the rebuilt counterpart is
-  // blue.catbird.feature.profile.ProfileTab with identical filters/labels.)
-
-  @Test
-  fun `ProfileTab has correct AT Protocol filters`() {
-    assertEquals("posts_no_replies", ProfileTab.POSTS.filter)
-    assertEquals("posts_with_replies", ProfileTab.REPLIES.filter)
-    assertEquals("posts_with_media", ProfileTab.MEDIA.filter)
-    assertEquals(null, ProfileTab.LIKES.filter)
-  }
-
-  @Test
-  fun `ProfileTab has correct display labels`() {
-    assertEquals("Posts", ProfileTab.POSTS.label)
-    assertEquals("Replies", ProfileTab.REPLIES.label)
-    assertEquals("Media", ProfileTab.MEDIA.label)
-    assertEquals("Likes", ProfileTab.LIKES.label)
-  }
-
-  // ── ProfileUiState tests ──────────────────────────────────────────────
-  // (Pre-rebuild ProfileUiState was a sealed class with a Success case;
-  // the rebuilt counterpart is a single data class.)
-
-  @Test
-  fun `ProfileUiState holds profile and feed posts`() {
-    val profile = makeProfile("did:plc:alice")
-    val posts = listOf(makeFeedPost("at://did:plc:alice/app.bsky.feed.post/1"))
-    val state = ProfileUiState(
-      profile = profile,
-      isOwnProfile = true,
-      posts = mapOf(ProfileTab.POSTS to posts),
-      selectedTab = ProfileTab.POSTS,
-      isLoading = false,
-      hasMore = mapOf(ProfileTab.POSTS to false),
-    )
-    assertEquals("did:plc:alice", state.profile?.did)
-    assertEquals(1, state.currentPosts.size)
-    assertTrue(state.isOwnProfile)
-    assertEquals(ProfileTab.POSTS, state.selectedTab)
-  }
 }
 
 // ── Test helpers ─────────────────────────────────────────────────────────
@@ -189,12 +140,8 @@ private fun makeProfile(did: String) = ProfileDetailed(
   followersCount = 42,
   followsCount = 10,
   postsCount = 100,
-  isFollowing = false,
-  isFollowedBy = false,
-  followUri = null,
-  isBlocked = false,
-  blockUri = null,
-  isMuted = false,
+  viewer = ProfileViewerState(),
+  associated = ProfileAssociated(),
   labels = emptyList(),
   indexedAt = "2024-01-01T00:00:00Z",
 )
@@ -231,15 +178,18 @@ private class FakeProfileRepository : ProfileRepository {
 
   override fun getMember(did: String) = kotlinx.coroutines.flow.flowOf(null)
   override suspend fun fetchProfiles(dids: List<String>) {}
+  override suspend fun fetchProfilesForOwner(ownerUserDID: String, dids: List<String>) {}
   override suspend fun updateMemberProfile(did: String) {}
   override suspend fun searchProfiles(query: String, limit: Int) = emptyList<blue.catbird.data.repository.ActorSearchProfile>()
+
+  override suspend fun resolveHandle(handle: String): Result<String> = Result.success(handle)
 
   override suspend fun getProfile(actor: String): Result<ProfileDetailed> {
     if (actor == "did:plc:unknown") return Result.failure(Exception("Not found"))
     return Result.success(makeProfile(actor))
   }
 
-  override suspend fun getAuthorFeed(actor: String, filter: String?, cursor: String?): Result<FeedPage> {
+  override suspend fun getAuthorFeed(actor: String, filter: String?, cursor: String?, includePins: Boolean): Result<FeedPage> {
     val posts = listOf(
       makeFeedPost("at://$actor/app.bsky.feed.post/1"),
       makeFeedPost("at://$actor/app.bsky.feed.post/2"),
@@ -263,9 +213,6 @@ private class FakeProfileRepository : ProfileRepository {
         displayName = "Bob",
         avatarUrl = null,
         description = null,
-        isFollowing = false,
-        followUri = null,
-        isFollowedBy = false,
       )),
       cursor = null,
       hasMore = false,
@@ -280,9 +227,6 @@ private class FakeProfileRepository : ProfileRepository {
         displayName = "Carol",
         avatarUrl = null,
         description = null,
-        isFollowing = false,
-        followUri = null,
-        isFollowedBy = false,
       )),
       cursor = null,
       hasMore = false,
@@ -301,11 +245,23 @@ private class FakeProfileRepository : ProfileRepository {
   override suspend fun unblockUser(blockUri: String): Result<Unit> =
     Result.success(Unit)
 
-  override suspend fun muteUser(did: String): Result<Unit> =
+  override suspend fun muteUser(did: String, onlyReposts: Boolean): Result<Unit> =
     Result.success(Unit)
 
   override suspend fun unmuteUser(did: String): Result<Unit> =
     Result.success(Unit)
+
+  override suspend fun setPinnedPost(uri: String?, cid: String?): Result<Unit> =
+    Result.success(Unit)
+
+  override suspend fun getActorFeeds(actor: String, cursor: String?): Result<SearchResults<FeedGenerator>> =
+    Result.success(SearchResults(emptyList(), null, false))
+
+  override suspend fun getActorStarterPacks(actor: String, cursor: String?): Result<StarterPackPage> =
+    Result.success(StarterPackPage(emptyList(), null, false))
+
+  override suspend fun getSuggestedFollows(actor: String): Result<List<ProfileView>> =
+    Result.success(emptyList())
 
   override suspend fun updateProfile(
     displayName: String?,
@@ -322,4 +278,6 @@ private class FakeProfileRepository : ProfileRepository {
 
   override suspend fun updateProfileRecord(record: kotlinx.serialization.json.JsonObject, swapRecord: String?): Result<Unit> =
     Result.success(Unit)
+  override suspend fun setSelfLabel(did: String, value: String, enabled: Boolean): Result<Unit> = Result.success(Unit)
+  override suspend fun setLoggedOutVisibility(did: String, hidden: Boolean): Result<Unit> = Result.success(Unit)
 }

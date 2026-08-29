@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -150,7 +154,7 @@ fun EditProfileScreen(
                     } else {
                         TextButton(
                             onClick = { viewModel.saveProfile() },
-                            enabled = !state.isLoading && !state.isSaving
+                            enabled = state.canSave,
                         ) {
                             Text("Save")
                         }
@@ -254,42 +258,43 @@ fun EditProfileScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(84.dp)
+                                .size(88.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface, CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
                                 .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape)
                                 .clickable {
                                     avatarLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
-                                },
-                            contentAlignment = Alignment.Center,
+                                }
                         ) {
                             val avatarModel = if (state.avatarCleared) null else (state.avatarUri ?: state.avatarUrl)
                             if (avatarModel != null) {
                                 AsyncImage(
                                     model = avatarModel,
                                     contentDescription = "Profile avatar",
-                                    modifier = Modifier
-                                        .size(76.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF2A2D36), CircleShape),
+                                    modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop,
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(76.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF2A2D36))
-                                )
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = state.displayName.firstOrNull()?.uppercase() ?: "?",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
 
-                            // Edit / Camera overlay on avatar
+                            // Edit overlay on avatar
                             Box(
                                 modifier = Modifier
-                                    .size(76.dp)
-                                    .clip(CircleShape)
+                                    .fillMaxSize()
                                     .background(Color.Black.copy(alpha = 0.3f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -297,7 +302,7 @@ fun EditProfileScreen(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = "Edit avatar",
                                     tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -309,13 +314,12 @@ fun EditProfileScreen(
                                 onClick = { viewModel.clearAvatar() },
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 8.dp, y = (-8).dp)
                                     .size(24.dp)
                                     .background(Color.Black.copy(alpha = 0.6f), CircleShape),
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    Icons.Default.Close,
                                     contentDescription = "Clear avatar",
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -333,17 +337,46 @@ fun EditProfileScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    if (state.showVerificationLossWarning) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "You are verified. You will lose your verification status if you change your display name.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = state.displayName,
                         onValueChange = { viewModel.onDisplayNameChanged(it) },
                         label = { Text("Display Name") },
                         singleLine = true,
+                        isError = state.isDisplayNameOverLimit,
                         modifier = Modifier.fillMaxWidth(),
                         supportingText = {
                             Text(
-                                text = "${state.displayName.length}/64",
+                                text = "${state.displayNameGraphemes}/64",
                                 modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.End
+                                textAlign = TextAlign.End,
+                                color = if (state.isDisplayNameOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     )
@@ -352,14 +385,16 @@ fun EditProfileScreen(
                         value = state.description,
                         onValueChange = { viewModel.onDescriptionChanged(it) },
                         label = { Text("Bio") },
+                        isError = state.isDescriptionOverLimit,
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3,
                         maxLines = 5,
                         supportingText = {
                             Text(
-                                text = "${state.description.length}/256",
+                                text = "${state.descriptionGraphemes}/256",
                                 modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.End
+                                textAlign = TextAlign.End,
+                                color = if (state.isDescriptionOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     )

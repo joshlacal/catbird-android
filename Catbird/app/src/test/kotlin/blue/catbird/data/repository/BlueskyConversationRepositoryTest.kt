@@ -1,10 +1,17 @@
 package blue.catbird.data.repository
 
 import blue.catbird.domain.model.BlueskyConvo
+import blue.catbird.domain.model.BlueskyEmbedInput
 import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.domain.model.BlueskyMessageEmbed
 import blue.catbird.domain.model.BlueskyProfile
+import blue.catbird.domain.model.BlueskyReaction
+import blue.catbird.domain.model.ChatLogEntry
+import blue.catbird.domain.model.ChatLogPage
+import blue.catbird.domain.model.ConvoAvailability
 import blue.catbird.domain.model.ConvoPage
 import blue.catbird.domain.model.MessagePage
+import blue.catbird.domain.model.UnreadCounts
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.generated.ChatBskyConvoDefsDeletedMessageView
@@ -84,6 +91,105 @@ class BlueskyConversationRepositoryTest {
     val result = repository.listConversations()
     assertTrue(result.isFailure)
     assertTrue(result.exceptionOrNull() is RuntimeException)
+  }
+
+  // ── List requests & accept ────────────────────────────────────────────
+
+  @Test
+  fun `listConvoRequests returns request convos`() = runTest {
+    repository.requests = listOf(makeConvo("r1", status = "request"))
+    val result = repository.listConvoRequests()
+    assertTrue(result.isSuccess)
+    assertEquals(1, result.getOrThrow().conversations.size)
+  }
+
+  @Test
+  fun `acceptConversation returns rev`() = runTest {
+    val result = repository.acceptConversation("r1")
+    assertTrue(result.isSuccess)
+    assertEquals("rev-accepted", result.getOrThrow())
+  }
+
+  // ── Availability & Reactions ──────────────────────────────────────────
+
+  @Test
+  fun `getConvoAvailability returns availability and existing convo`() = runTest {
+    repository.availability = ConvoAvailability(canChat = true, existingConvo = makeConvo("c1"))
+    val result = repository.getConvoAvailability(listOf("did:plc:other"))
+    assertTrue(result.isSuccess)
+    assertTrue(result.getOrThrow().canChat)
+    assertEquals("c1", result.getOrThrow().existingConvo?.id)
+  }
+
+  @Test
+  fun `addReaction and removeReaction return message with reaction`() = runTest {
+    val addResult = repository.addReaction("c1", "m1", "👍")
+    assertTrue(addResult.isSuccess)
+    assertEquals(1, addResult.getOrThrow().reactions.size)
+
+    val removeResult = repository.removeReaction("c1", "m1", "👍")
+    assertTrue(removeResult.isSuccess)
+    assertEquals(0, removeResult.getOrThrow().reactions.size)
+  }
+
+  @Test
+  fun `getUnreadCounts returns unread counts`() = runTest {
+    repository.unreadCounts = UnreadCounts(accepted = 5, requests = 2)
+    val result = repository.getUnreadCounts()
+    assertTrue(result.isSuccess)
+    assertEquals(5, result.getOrThrow().accepted)
+    assertEquals(2, result.getOrThrow().requests)
+  }
+
+  @Test
+  fun `updateAllRead returns success`() = runTest {
+    val result = repository.updateAllRead("request")
+    assertTrue(result.isSuccess)
+  }
+
+  @Test
+  fun `getLog returns log entries`() = runTest {
+    repository.logEntries = listOf(
+      ChatLogEntry.MessageCreated(
+        rev = "3a",
+        convoId = "c1",
+        message = makeMessage("m1"),
+      ),
+      ChatLogEntry.ConvoRead(
+        rev = "3b",
+        convoId = "c1",
+      ),
+      ChatLogEntry.Ignored(
+        rev = "3c",
+        convoId = "c1",
+      ),
+    )
+    val result = repository.getLog(null)
+    assertTrue(result.isSuccess)
+    val page = result.getOrThrow()
+    assertEquals(3, page.entries.size)
+    assertTrue(page.entries[0] is ChatLogEntry.MessageCreated)
+    assertTrue(page.entries[1] is ChatLogEntry.ConvoRead)
+    assertTrue(page.entries[2] is ChatLogEntry.Ignored)
+  }
+
+  // ── canBeMessaged helper test ──────────────────────────────────────────
+
+  @Test
+  fun `canBeMessaged truth table`() {
+    assertFalse(canBeMessaged(allowIncoming = "none", followedByViewer = true))
+    assertFalse(canBeMessaged(allowIncoming = "none", followedByViewer = false))
+
+    assertTrue(canBeMessaged(allowIncoming = "all", followedByViewer = true))
+    assertTrue(canBeMessaged(allowIncoming = "all", followedByViewer = false))
+
+    assertTrue(canBeMessaged(allowIncoming = "following", followedByViewer = true))
+    assertFalse(canBeMessaged(allowIncoming = "following", followedByViewer = false))
+
+    assertTrue(canBeMessaged(allowIncoming = null, followedByViewer = true))
+    assertFalse(canBeMessaged(allowIncoming = null, followedByViewer = false))
+
+    assertFalse(canBeMessaged(allowIncoming = "unknown", followedByViewer = true))
   }
 
   // ── Get conversation ──────────────────────────────────────────────────
@@ -335,6 +441,7 @@ class BlueskyConversationRepositoryTest {
     unreadCount: Int = 0,
     muted: Boolean = false,
     members: List<BlueskyProfile> = listOf(makeProfile("did:plc:self")),
+    status: String? = null,
   ) = BlueskyConvo(
     id = id,
     rev = "rev-$id",
@@ -342,7 +449,7 @@ class BlueskyConversationRepositoryTest {
     lastMessage = null,
     unreadCount = unreadCount,
     muted = muted,
-    status = null,
+    status = status,
   )
 
   private fun makeProfile(
@@ -378,17 +485,84 @@ class BlueskyConversationRepositoryTest {
 // Fake repository for unit tests
 // ---------------------------------------------------------------------------
 
-private class FakeBlueskyConversationRepository : BlueskyConversationRepository {
+class FakeBlueskyConversationRepository : BlueskyConversationRepository {
   var conversations: List<BlueskyConvo> = emptyList()
+  var requests: List<BlueskyConvo> = emptyList()
   var nextCursor: String? = null
   var messages: List<BlueskyMessage> = emptyList()
   var messagesCursor: String? = null
   var searchResults: List<BlueskyProfile> = emptyList()
+  var availability: ConvoAvailability = ConvoAvailability(canChat = true, existingConvo = null)
+  var unreadCounts: UnreadCounts = UnreadCounts(accepted = 0, requests = 0)
+  var logEntries: List<ChatLogEntry> = emptyList()
   var shouldFail: Boolean = false
+  var sendError: Throwable? = null
 
-  override suspend fun listConversations(cursor: String?): Result<ConvoPage> =
+  override suspend fun listConversations(
+    cursor: String?,
+    status: String?,
+    readState: String?,
+  ): Result<ConvoPage> =
     if (shouldFail) Result.failure(RuntimeException("Network error"))
     else Result.success(ConvoPage(conversations = conversations, cursor = nextCursor))
+
+  override suspend fun listConvoRequests(cursor: String?): Result<ConvoPage> =
+    if (shouldFail) Result.failure(RuntimeException("Network error"))
+    else Result.success(ConvoPage(conversations = requests, cursor = nextCursor))
+
+  override suspend fun acceptConversation(convoId: String): Result<String?> =
+    if (shouldFail) Result.failure(RuntimeException("Accept failed"))
+    else Result.success("rev-accepted")
+
+  override suspend fun getConvoAvailability(memberDids: List<String>): Result<ConvoAvailability> =
+    if (shouldFail) Result.failure(RuntimeException("Availability failed"))
+    else Result.success(availability)
+
+  override suspend fun addReaction(
+    convoId: String,
+    messageId: String,
+    value: String,
+  ): Result<BlueskyMessage> =
+    if (shouldFail) Result.failure(RuntimeException("AddReaction failed"))
+    else Result.success(
+      BlueskyMessage(
+        id = messageId,
+        rev = "rev-reaction",
+        senderDid = "did:plc:other",
+        text = "text",
+        sentAt = Date(),
+        reactions = listOf(BlueskyReaction(value = value, senderDid = "did:plc:self", createdAt = Date())),
+      )
+    )
+
+  override suspend fun removeReaction(
+    convoId: String,
+    messageId: String,
+    value: String,
+  ): Result<BlueskyMessage> =
+    if (shouldFail) Result.failure(RuntimeException("RemoveReaction failed"))
+    else Result.success(
+      BlueskyMessage(
+        id = messageId,
+        rev = "rev-reaction",
+        senderDid = "did:plc:other",
+        text = "text",
+        sentAt = Date(),
+        reactions = emptyList(),
+      )
+    )
+
+  override suspend fun getUnreadCounts(): Result<UnreadCounts> =
+    if (shouldFail) Result.failure(RuntimeException("UnreadCounts failed"))
+    else Result.success(unreadCounts)
+
+  override suspend fun updateAllRead(status: String): Result<Unit> =
+    if (shouldFail) Result.failure(RuntimeException("UpdateAllRead failed"))
+    else Result.success(Unit)
+
+  override suspend fun getLog(cursor: String?): Result<ChatLogPage> =
+    if (shouldFail) Result.failure(RuntimeException("GetLog failed"))
+    else Result.success(ChatLogPage(entries = logEntries, cursor = nextCursor))
 
   override suspend fun getConversation(convoId: String): Result<BlueskyConvo> =
     if (shouldFail) Result.failure(RuntimeException("Network error"))
@@ -401,13 +575,17 @@ private class FakeBlueskyConversationRepository : BlueskyConversationRepository 
     else Result.success(MessagePage(messages = messages, cursor = messagesCursor))
 
   var lastSendReplyToMessageId: String? = null
+  var lastSendEmbed: BlueskyEmbedInput? = null
 
   override suspend fun sendMessage(
     convoId: String,
     text: String,
     replyToMessageId: String?,
+    embed: BlueskyEmbedInput?,
   ): Result<BlueskyMessage> {
     lastSendReplyToMessageId = replyToMessageId
+    lastSendEmbed = embed
+    if (sendError != null) return Result.failure(sendError!!)
     return if (shouldFail) Result.failure(RuntimeException("Send failed"))
     else Result.success(
       BlueskyMessage(
@@ -417,6 +595,20 @@ private class FakeBlueskyConversationRepository : BlueskyConversationRepository 
         text = text,
         sentAt = Date(),
         isFromMe = true,
+        embed = embed?.let {
+          BlueskyMessageEmbed.Post(
+            uri = it.postUri,
+            cid = it.postCid,
+            authorDid = "did:plc:author",
+            authorHandle = "author.bsky.social",
+            authorDisplayName = "Author",
+            authorAvatarUrl = null,
+            text = "Embed preview text",
+            mediaCount = 0,
+            indexedAt = Date(),
+            labels = emptyList(),
+          )
+        },
       )
     )
   }
@@ -436,6 +628,12 @@ private class FakeBlueskyConversationRepository : BlueskyConversationRepository 
   override suspend fun unmuteConversation(convoId: String): Result<Unit> =
     if (shouldFail) Result.failure(RuntimeException("Unmute failed"))
     else Result.success(Unit)
+
+  override suspend fun updateRead(convoId: String, messageId: String?): Result<BlueskyConvo> =
+    if (shouldFail) Result.failure(RuntimeException("UpdateRead failed"))
+    else conversations.find { it.id == convoId }
+      ?.let { Result.success(it) }
+      ?: Result.failure(NoSuchElementException("Conversation $convoId not found"))
 
   override suspend fun getOrCreateConversation(memberDids: List<String>): Result<BlueskyConvo> {
     if (shouldFail) return Result.failure(RuntimeException("Create failed"))

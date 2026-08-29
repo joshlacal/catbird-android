@@ -1,0 +1,7 @@
+{"type":"server-started","port":63843,"host":"127.0.0.1","url_host":"localhost","url":"http://localhost:63843","screen_dir":"/Users/joshlacalamito/Developer/Catbird+Petrel/android/.superpowers/brainstorm/80427-1775826238/content","state_dir":"/Users/joshlacalamito/Developer/Catbird+Petrel/android/.superpowers/brainstorm/80427-1775826238/state"}
+{"type":"screen-added","file":"/Users/joshlacalamito/Developer/Catbird+Petrel/android/.superpowers/brainstorm/80427-1775826238/content/theme-typography.html"}
+{"type":"screen-added","file":"/Users/joshlacalamito/Developer/Catbird+Petrel/android/.superpowers/brainstorm/80427-1775826238/content/theme-typography-v2.html"}
+{"type":"screen-added","file":"/Users/joshlacalamito/Developer/Catbird+Petrel/android/.superpowers/brainstorm/80427-1775826238/content/theme-typography-v3.html"}
+{"type":"screen-added","file":"/Users/joshlacalamito/Developer/Catbird+Petrel/android/.superpowers/brainstorm/80427-1775826238/content/theme-typography-v4.html"}
+{"type":"screen-added","file":"/Users/joshlacalamito/Developer/Catbird+Petrel/android/.superpowers/brainstorm/80427-1775826238/content/waiting.html"}
+{"type":"server-stopped","reason":"idle timeout"}
