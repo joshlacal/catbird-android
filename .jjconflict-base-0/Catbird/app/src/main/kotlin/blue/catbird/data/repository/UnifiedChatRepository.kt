@@ -1,14 +1,21 @@
 package blue.catbird.data.repository
 
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.chat.ChatEventBus
+import blue.catbird.data.chat.CurrentConvoTracker
+import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.local.db.dao.BlueskyConversationDao
 import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.entity.BlueskyConversationEntity
+import blue.catbird.di.ApplicationScope
 import blue.catbird.domain.model.BlueskyConvo
+import blue.catbird.domain.model.ChatLogEntry
 import blue.catbird.domain.model.UnifiedConversation
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,8 +25,22 @@ class UnifiedChatRepository @Inject constructor(
     private val conversationDao: ConversationDao,
     private val blueskyConversationDao: BlueskyConversationDao,
     private val blueskyRepo: BlueskyConversationRepository,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val currentConvoTracker: CurrentConvoTracker,
+    private val unreadCountsHolder: UnreadCountsHolder,
+    private val chatEventBus: ChatEventBus,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
+
+    init {
+        scope.launch {
+            chatEventBus.events.collect { event ->
+                if (event is ChatEventBus.BusEvent.Logs) {
+                    onLogBatch(event.entries)
+                }
+            }
+        }
+    }
 
     fun conversations(userDid: String): Flow<List<UnifiedConversation>> {
         val mlsFlow = conversationDao.getConversationsWithDetails(userDid)
@@ -54,23 +75,138 @@ class UnifiedChatRepository @Inject constructor(
     }
 
     /**
-     * Reconcile the Bluesky DM cache with the server. Writes through to Room —
-     * the list flow reads from Room, so callers never block the UI on this. On
-     * failure the previously-cached rows are left untouched.
+     * Reconcile the Bluesky DM cache with the server. Writes through to Room.
+     * Pages listConversations (status="accepted") up to 10 pages.
      */
-    suspend fun refreshBluesky(): Result<Unit> {
+    suspend fun refreshBluesky(fullPagination: Boolean = true): Result<Unit> {
         val userDid = sessionManager.getSession()?.did
             ?: return Result.failure(IllegalStateException("No session DID found"))
 
-        val result = blueskyRepo.listConversations(cursor = null)
-        return if (result.isSuccess) {
-            val convoPage = result.getOrThrow()
-            // TODO: Support pagination (load next pages using convoPage.cursor)
-            val entities = convoPage.conversations.map { it.toEntity(userDid) }
+        return runCatching {
+            val allConvos = mutableListOf<BlueskyConvo>()
+            var cursor: String? = null
+            var pagesLoaded = 0
+            val maxPages = if (fullPagination) 10 else 1
+
+            while (pagesLoaded < maxPages) {
+                val result = blueskyRepo.listConversations(
+                    cursor = cursor,
+                    status = "accepted",
+                )
+                if (result.isSuccess) {
+                    val page = result.getOrThrow()
+                    val acceptedOnly = page.conversations.filter { it.status != "request" }
+                    allConvos.addAll(acceptedOnly)
+                    cursor = page.cursor
+                    pagesLoaded++
+                    if (cursor == null) break
+                } else {
+                    throw result.exceptionOrNull() ?: RuntimeException("Failed to fetch page")
+                }
+            }
+
+            val entities = allConvos.map { it.toEntity(userDid) }
             blueskyConversationDao.replaceAll(userDid, entities)
-            Result.success(Unit)
-        } else {
-            Result.failure(result.exceptionOrNull() ?: RuntimeException("Unknown error"))
+        }.onFailure {
+            Timber.e(it, "UnifiedChatRepository: refreshBluesky failed")
+        }
+    }
+
+    fun onLogBatch(entries: List<ChatLogEntry>) {
+        val userDid = sessionManager.getSession()?.did ?: return
+        scope.launch {
+            for (entry in entries) {
+                when (entry) {
+                    is ChatLogEntry.MessageCreated -> {
+                        val existing = blueskyConversationDao.getByConvoId(userDid, entry.convoId)
+                        val shouldIncrement = currentConvoTracker.current.value != entry.convoId
+                        if (existing != null) {
+                            val updated = existing.copy(
+                                lastMessagePreview = entry.message.text,
+                                lastActivityAt = entry.message.sentAt.time,
+                                unreadCount = if (shouldIncrement) existing.unreadCount + 1 else existing.unreadCount,
+                                updatedAt = System.currentTimeMillis(),
+                            )
+                            blueskyConversationDao.upsert(updated)
+                        } else {
+                            blueskyRepo.getConversation(entry.convoId).onSuccess { convo ->
+                                if (convo.status != "request") {
+                                    blueskyConversationDao.upsert(convo.toEntity(userDid))
+                                }
+                            }
+                        }
+                    }
+
+                    is ChatLogEntry.ConvoRead -> {
+                        blueskyConversationDao.markAsRead(userDid, entry.convoId)
+                    }
+
+                    is ChatLogEntry.ConvoLeft -> {
+                        blueskyConversationDao.deleteByConvoId(userDid, entry.convoId)
+                    }
+
+                    is ChatLogEntry.ConvoMuteChanged -> {
+                        blueskyConversationDao.setMuted(userDid, entry.convoId, entry.muted)
+                    }
+
+                    is ChatLogEntry.ConvoAccepted,
+                    is ChatLogEntry.ConvoBegan -> {
+                        blueskyRepo.getConversation(entry.convoId).onSuccess { convo ->
+                            if (convo.status != "request") {
+                                blueskyConversationDao.upsert(convo.toEntity(userDid))
+                            }
+                        }
+                    }
+
+                    is ChatLogEntry.MessageDeleted,
+                    is ChatLogEntry.ReactionChanged,
+                    is ChatLogEntry.Ignored -> Unit
+                }
+            }
+        }
+    }
+
+    suspend fun setConvoRead(convoId: String): Result<Unit> {
+        val userDid = sessionManager.getSession()?.did
+            ?: return Result.failure(IllegalStateException("No session DID"))
+
+        return runCatching {
+            blueskyConversationDao.markAsRead(userDid, convoId)
+            unreadCountsHolder.optimisticConvoRead("accepted")
+            blueskyRepo.updateRead(convoId)
+            Unit
+        }.onFailure {
+            Timber.e(it, "UnifiedChatRepository: setConvoRead failed for $convoId")
+        }
+    }
+
+    suspend fun leaveBlueskyConvo(convoId: String): Result<Unit> {
+        val userDid = sessionManager.getSession()?.did
+            ?: return Result.failure(IllegalStateException("No session DID"))
+
+        return runCatching {
+            blueskyConversationDao.deleteByConvoId(userDid, convoId)
+            blueskyRepo.leaveConversation(convoId)
+            Unit
+        }.onFailure {
+            Timber.e(it, "UnifiedChatRepository: leaveBlueskyConvo failed for $convoId")
+        }
+    }
+
+    suspend fun setBlueskyMuted(convoId: String, muted: Boolean): Result<Unit> {
+        val userDid = sessionManager.getSession()?.did
+            ?: return Result.failure(IllegalStateException("No session DID"))
+
+        return runCatching {
+            blueskyConversationDao.setMuted(userDid, convoId, muted)
+            if (muted) {
+                blueskyRepo.muteConversation(convoId)
+            } else {
+                blueskyRepo.unmuteConversation(convoId)
+            }
+            Unit
+        }.onFailure {
+            Timber.e(it, "UnifiedChatRepository: setBlueskyMuted failed for $convoId")
         }
     }
 

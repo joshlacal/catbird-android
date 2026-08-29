@@ -1,30 +1,53 @@
 package blue.catbird.feature.thread
 
+import android.widget.Toast
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,38 +57,58 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.ui.icons.CatbirdIcons
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import blue.catbird.data.repository.toFeedPost
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import blue.catbird.data.repository.toDomainModel
-import blue.catbird.domain.model.ThreadItemV2
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedPost
+import blue.catbird.services.interactions.PostShareService
+import blue.catbird.services.translation.TranslationService
+import blue.catbird.theme.accentTextColor
+import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostEmbed
-import blue.catbird.theme.accentTextColor
-import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import blue.catbird.ui.components.PostMenuActions
+import blue.catbird.ui.components.PostMenuSheet
+import blue.catbird.ui.components.PostMenuVisibility
+import blue.catbird.ui.components.PostShareMenu
+import blue.catbird.ui.components.computePostMenuVisibility
+import blue.catbird.ui.icons.CatbirdIcons
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -74,8 +117,6 @@ private val AVATAR_SIZE_NORMAL = 40.dp
 private val AVATAR_SIZE_ROOT = 48.dp
 private val CONNECTING_LINE_WIDTH = 2.dp
 private val AVATAR_COLUMN_WIDTH = 52.dp
-private val THREAD_ITEM_HORIZONTAL_PADDING = 16.dp
-private val ROOT_ITEM_VERTICAL_PADDING = 16.dp
 
 private val rootTimestampFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a · MMM d, yyyy", Locale.getDefault())
@@ -88,18 +129,48 @@ fun ThreadScreen(
     onAuthorClick: (String) -> Unit,
     onReplyToPost: (String) -> Unit,
     onQuotePost: (String) -> Unit,
-    viewModel: ThreadViewModel = hiltViewModel(),
+    onLikedByClick: (String) -> Unit = {},
+    onRepostedByClick: (String) -> Unit = {},
+    onQuotesClick: (String) -> Unit = {},
+    postUri: String? = null,
+    showBackButton: Boolean = true,
+    viewModel: ThreadViewModel = hiltViewModel(key = postUri),
 ) {
+    LaunchedEffect(postUri) {
+        if (postUri != null && postUri != viewModel.postUri) {
+            viewModel.setPostUri(postUri)
+        }
+    }
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val sort by viewModel.sort.collectAsStateWithLifecycle()
+    val view by viewModel.view.collectAsStateWithLifecycle()
+    val hiddenPosts by viewModel.hiddenPosts.collectAsStateWithLifecycle()
 
-    // Surface action failures (like/repost) as a transient snackbar once the
-    // thread is loaded, so an interaction error doesn't replace the whole thread.
-    // A genuine load failure (root == null) still renders full-screen below.
+    val listState = rememberSaveable(postUri, saver = LazyListState.Saver) { LazyListState() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val postShareService = remember(context) { PostShareService(context) }
+    val translationService = remember(context) { TranslationService(context) }
+
+    var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
+    var menuPostUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var sharePostUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var editInteractionSettingsPostUri by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val menuPost = remember(menuPostUri, uiState.displayItems) {
+        if (menuPostUri == null) null
+        else uiState.displayItems.filterIsInstance<ThreadDisplayItem.Post>()
+            .firstOrNull { it.item.post?.uri?.value == menuPostUri }?.item?.post
+    }
+    val sharePost = remember(sharePostUri, uiState.displayItems) {
+        if (sharePostUri == null) null
+        else uiState.displayItems.filterIsInstance<ThreadDisplayItem.Post>()
+            .firstOrNull { it.item.post?.uri?.value == sharePostUri }?.item?.post
+    }
+
     LaunchedEffect(uiState.error) {
         val error = uiState.error
-        if (error != null && uiState.root != null) {
+        if (error != null) {
             snackbarHostState.showSnackbar(
                 message = error,
                 duration = SnackbarDuration.Short,
@@ -107,406 +178,867 @@ fun ThreadScreen(
         }
     }
 
-    // Scroll to root post on load
-    LaunchedEffect(uiState.root, uiState.isLoading) {
-        if (!uiState.isLoading && uiState.root != null) {
-            val rootIndex = uiState.parents.size // parents come first, then root
-            if (rootIndex > 0) listState.scrollToItem(rootIndex)
-        }
+    // Coordinate nested scaffold insets:
+    // When CatbirdScaffold displays a bottom navigation bar, spaceBelowScreenPx > 0
+    // absorbs the system navigation bar, so contentWindowInsets.bottom is 0dp (preventing doubled gap).
+    // In landscape (NavigationRail) or on tablets (NavigationDrawer), spaceBelowScreenPx is 0,
+    // so contentWindowInsets.bottom applies the system navigation bar inset, preventing replies
+    // and composer prompt from colliding with the 3-button or gesture navigation bar.
+    val density = LocalDensity.current
+    var spaceBelowScreenPx by remember { mutableIntStateOf(0) }
+    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val bottomInsetPx = remember(spaceBelowScreenPx, navBarBottomPx) {
+        maxOf(0, navBarBottomPx - spaceBelowScreenPx)
     }
 
     Scaffold(
-        // CatbirdScaffold already insets the nav host above the bottom tab bar via its
-        // innerPadding (Modifier.padding does not consume window insets), so this nested
-        // Scaffold must not re-apply the system-bar bottom inset — that stacked padding
-        // left a gap between the list content and the tab bar.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        modifier = Modifier.onGloballyPositioned { coordinates ->
+            val rootHeight = coordinates.findRootCoordinates().size.height
+            val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
+            spaceBelowScreenPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
+        },
+        contentWindowInsets = WindowInsets.safeDrawing
+            .only(WindowInsetsSides.Horizontal)
+            .add(WindowInsets(bottom = bottomInsetPx)),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        "Thread",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
+                title = { Text("Thread", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
+                actions = {
+                    ThreadOptionsMenu(
+                        currentSort = sort,
+                        currentView = view,
+                        onSortChange = viewModel::setSort,
+                        onViewChange = viewModel::setView,
+                    )
+                }
             )
         },
     ) { padding ->
-        when {
-            uiState.isLoading -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-            // Only a genuine load failure (no thread content) takes over the screen.
-            // Action errors on an already-loaded thread go to the snackbar above.
-            uiState.error != null && uiState.root == null && uiState.parents.isEmpty() -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    Text(
-                        uiState.error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-            }
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                ) {
-                    // === Parent chain ===
-                    val parents = uiState.parents
-                    items(
-                        parents.size,
-                        key = { parents[it].uri },
-                        contentType = { "parent" },
-                    ) { index ->
-                        val item = parents[index]
-                        val showLineBelow = true // always connect to next parent or root
-                        val showLineAbove = index > 0
-
-                        if (item.post != null) {
-                            ParentPostItem(
-                                post = item.post,
-                                showLineAbove = showLineAbove,
-                                showLineBelow = showLineBelow,
-                                onPostClick = { onPostClick(item.uri) },
-                                onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
-                                onReplyClick = { onReplyToPost(item.uri) },
-                                onLikeClick = { viewModel.toggleLike(item.post) },
-                                onRepostClick = { viewModel.toggleRepost(item.post) },
-                                onQuoteClick = { onQuotePost(item.uri) },
-                            )
-                        } else {
-                            UnavailablePostItem(item)
-                        }
-                    }
-
-                    // === Root post ===
-                    uiState.root?.let { root ->
-                        item(key = root.uri) {
-                            val hasParents = parents.isNotEmpty()
-                            if (root.post != null) {
-                                RootPostItem(
-                                    post = root.post,
-                                    showLineAbove = hasParents,
-                                    onAuthorClick = { onAuthorClick(root.post.author.did.toString()) },
-                                    onReplyClick = { onReplyToPost(root.uri) },
-                                    onLikeClick = { viewModel.toggleLike(root.post) },
-                                    onRepostClick = { viewModel.toggleRepost(root.post) },
-                                    onQuoteClick = { onQuotePost(root.uri) },
-                                )
-                            } else {
-                                UnavailablePostItem(root)
-                            }
-                            HorizontalDivider()
-                        }
-                    }
-
-                    // === Reply slices ===
-                    val slices = uiState.replySlices
-                    items(
-                        slices.size,
-                        key = { threadSliceKey(slices[it], it) },
-                        contentType = { "reply" },
-                    ) { sliceIndex ->
-                        val slice = slices[sliceIndex]
-                        ReplySliceItem(
-                            slice = slice,
-                            onPostClick = onPostClick,
-                            onAuthorClick = onAuthorClick,
-                            onReplyClick = onReplyToPost,
-                            onLikeClick = { viewModel.toggleLike(it) },
-                            onRepostClick = { viewModel.toggleRepost(it) },
-                            onQuoteClick = onQuotePost,
-                        )
-                        HorizontalDivider()
-                    }
-
-                    // "Show more replies" button
-                    if (uiState.hasOtherReplies) {
-                        item {
-                            TextButton(
-                                onClick = viewModel::loadOtherReplies,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                            ) {
-                                Text("Show more replies")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// =============================================================================
-// Parent chain item — compact post with connecting vertical line
-// =============================================================================
-
-@Composable
-private fun ParentPostItem(
-    post: AppBskyFeedDefsPostView,
-    showLineAbove: Boolean,
-    showLineBelow: Boolean,
-    onPostClick: () -> Unit,
-    onAuthorClick: () -> Unit,
-    onReplyClick: () -> Unit = {},
-    onLikeClick: () -> Unit = {},
-    onRepostClick: () -> Unit = {},
-    onQuoteClick: () -> Unit = {},
-) {
-    val text = extractText(post)
-    val authorName = post.author.displayName ?: post.author.handle.value
-    val authorHandle = post.author.handle.value
-    val avatarUrl = post.author.avatar?.toString()
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
-    val lineWidthPx = with(LocalDensity.current) { CONNECTING_LINE_WIDTH.toPx() }
-    val avatarSizePx = with(LocalDensity.current) { AVATAR_SIZE_NORMAL.toPx() }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .clickable(onClick = onPostClick)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Avatar column with connecting line
         Box(
             modifier = Modifier
-                .width(AVATAR_COLUMN_WIDTH)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.TopCenter,
+                .fillMaxSize()
+                .padding(padding)
         ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val centerX = size.width / 2
-                val avatarTop = 0f
-                val avatarBottom = avatarSizePx
-
-                if (showLineAbove) {
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(centerX, 0f),
-                        end = Offset(centerX, avatarTop),
-                        strokeWidth = lineWidthPx,
-                    )
+            when {
+                uiState.isLoading && uiState.displayItems.isEmpty() -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
-                if (showLineBelow) {
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(centerX, avatarBottom),
-                        end = Offset(centerX, size.height),
-                        strokeWidth = lineWidthPx,
-                    )
+                uiState.error != null && uiState.displayItems.isEmpty() -> {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = uiState.error ?: "Failed to load thread",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        TextButton(onClick = viewModel::loadThread) {
+                            Text("Retry")
+                        }
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .adaptiveContentWidth()
+                            .testTag("thread_content"),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                    ) {
+                        items(
+                            items = uiState.displayItems,
+                            key = { it.key }
+                        ) { item ->
+                            when (item) {
+                                is ThreadDisplayItem.Post -> {
+                                    val postView = item.item.post
+                                    if (postView != null) {
+                                        if (item.isAnchor) {
+                                            RootPostItem(
+                                                post = postView,
+                                                translationService = translationService,
+                                                onAuthorClick = { onAuthorClick(postView.author.did.toString()) },
+                                                onReplyClick = { onReplyToPost(postView.uri.value) },
+                                                onLikeClick = { viewModel.toggleLike(postView) },
+                                                onRepostClick = { viewModel.toggleRepost(postView) },
+                                                onQuoteClick = { onQuotePost(postView.uri.value) },
+                                                onBookmarkClick = { viewModel.toggleBookmark(postView) },
+                                                onShareClick = { sharePostUri = postView.uri.value },
+                                                onOverflowClick = { menuPostUri = postView.uri.value },
+                                                onLikedByClick = { onLikedByClick(postView.uri.value) },
+                                                onRepostedByClick = { onRepostedByClick(postView.uri.value) },
+                                                onQuotesClick = { onQuotesClick(postView.uri.value) },
+                                            )
+                                        } else {
+                                            ThreadRowItem(
+                                                item = item,
+                                                viewMode = view,
+                                                translationService = translationService,
+                                                onPostClick = { onPostClick(postView.uri.value) },
+                                                onToggleCollapse = { viewModel.toggleBranchCollapse(postView.uri.value) },
+                                                onAuthorClick = { onAuthorClick(postView.author.did.toString()) },
+                                                onReplyClick = { onReplyToPost(postView.uri.value) },
+                                                onLikeClick = { viewModel.toggleLike(postView) },
+                                                onRepostClick = { viewModel.toggleRepost(postView) },
+                                                onQuoteClick = { onQuotePost(postView.uri.value) },
+                                                onBookmarkClick = { viewModel.toggleBookmark(postView) },
+                                                onShareClick = { sharePostUri = postView.uri.value },
+                                                onOverflowClick = { menuPostUri = postView.uri.value },
+                                            )
+                                        }
+                                    }
+                                }
+                                is ThreadDisplayItem.CollapsedBranchBadge -> {
+                                    CollapsedBranchBadgeRow(
+                                        badge = item,
+                                        onExpandClick = { viewModel.expandBranch(item.rootUri) }
+                                    )
+                                }
+                                is ThreadDisplayItem.Tombstone -> {
+                                    TombstoneItem(item.kind)
+                                }
+                                is ThreadDisplayItem.ReplyComposerPrompt -> {
+                                    ReplyComposerPromptRow(
+                                        onClick = { onReplyToPost(viewModel.postUri) }
+                                    )
+                                }
+                                is ThreadDisplayItem.ShowOtherReplies -> {
+                                    ShowOtherRepliesButton(
+                                        onClick = viewModel::showOtherReplies
+                                    )
+                                }
+                                is ThreadDisplayItem.ReadMore -> {
+                                    ReadMoreRow(
+                                        count = item.moreCount,
+                                        onClick = { onPostClick(item.targetUri) }
+                                    )
+                                }
+                                is ThreadDisplayItem.ReadMoreUp -> {
+                                    ReadMoreUpRow(
+                                        onClick = { onPostClick(item.targetUri) }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            AvatarImage(
-                avatarUrl = avatarUrl,
-                displayName = authorName,
-                size = AVATAR_SIZE_NORMAL,
-                onClick = onAuthorClick,
-            )
-        }
-
-        // Content
-        Column(modifier = Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    authorName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                )
-                Text(
-                    "@$authorHandle",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            ThreadPostEmbed(
-                post = post,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            ThreadActionRow(
-                replyCount = post.replyCount ?: 0,
-                repostCount = post.repostCount ?: 0,
-                likeCount = post.likeCount ?: 0,
-                isLiked = post.viewer?.like != null,
-                isReposted = post.viewer?.repost != null,
-                onReplyClick = onReplyClick,
-                onLikeClick = onLikeClick,
-                onRepostClick = onRepostClick,
-                onQuoteClick = onQuoteClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            )
         }
     }
-}
 
-// =============================================================================
-// Root post — the focal post with enlarged treatment
-// =============================================================================
+    // Overflows & Sheets
+    val threadCoroutineScope = rememberCoroutineScope()
+    menuPost?.let { post ->
+        val record = remember(post) { decodePostRecord(post) }
+        val visibility = remember(post, record, hiddenPosts) {
+            computePostMenuVisibility(
+                post = post,
+                record = record,
+                viewerDid = null,
+                hiddenPosts = hiddenPosts,
+            )
+        }
+
+        PostMenuSheet(
+            post = post,
+            record = record,
+            visibility = visibility,
+            actions = PostMenuActions(
+                onTranslate = {
+                    if (record?.text?.isNotBlank() == true) {
+                        threadCoroutineScope.launch {
+                            translationService.translate(
+                                key = post.uri.value,
+                                text = record.text,
+                                sourceLangHints = record.langs?.map { it.toString() }.orEmpty()
+                            )
+                        }
+                    }
+                },
+                onCopyText = {
+                    if (record != null) {
+                        val text = postShareService.copyPostText(record)
+                        postShareService.copyToClipboard("Post text", text)
+                        Toast.makeText(context, "Copied post text", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onMuteThread = {
+                    viewModel.toggleThreadMute(post, record) { muted ->
+                        val msg = if (muted) "You will no longer receive notifications for this thread"
+                        else "You will now receive notifications for this thread"
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onMuteWords = {
+                    Toast.makeText(context, "Muted words can be managed in Settings", Toast.LENGTH_SHORT).show()
+                },
+                onHideForMe = {
+                    viewModel.hidePostForMe(post.uri.value)
+                    Toast.makeText(context, "Post hidden", Toast.LENGTH_SHORT).show()
+                },
+                onToggleReplyVisibility = {
+                    val hide = !visibility.isReplyHiddenByThreadgate
+                    viewModel.toggleReplyVisibility(post.uri.value, hide)
+                    Toast.makeText(context, if (hide) "Reply hidden for everyone" else "Reply visible for everyone", Toast.LENGTH_SHORT).show()
+                },
+                onToggleQuoteDetach = {
+                    val detach = !visibility.quoteDetached
+                    viewModel.toggleQuoteDetach(quotingPostUri = viewModel.postUri, quotedPostUri = post.uri.value, detach = detach)
+                    Toast.makeText(context, if (detach) "Quote detached" else "Quote re-attached", Toast.LENGTH_SHORT).show()
+                },
+                onMuteAuthor = {
+                    viewModel.muteAuthor(post.author.did.toString())
+                    Toast.makeText(context, "Account muted", Toast.LENGTH_SHORT).show()
+                },
+                onBlockAuthor = {
+                    viewModel.blockAuthor(post.author.did.toString())
+                    Toast.makeText(context, "Account blocked", Toast.LENGTH_SHORT).show()
+                },
+                onReport = {
+                    reportingPostSubject = ReportSubject.Post(post.uri.value, post.cid.value)
+                },
+                onPin = {
+                    val pin = !visibility.isPinned
+                    viewModel.setPinnedPost(post.uri.value, post.cid.value, pin)
+                    Toast.makeText(context, if (pin) "Pinned to profile" else "Unpinned from profile", Toast.LENGTH_SHORT).show()
+                },
+                onEditInteractionSettings = {
+                    editInteractionSettingsPostUri = post.uri.value
+                },
+                onDelete = {
+                    viewModel.deletePost(post.uri.value) {
+                        Toast.makeText(context, "Post deleted", Toast.LENGTH_SHORT).show()
+                        if (post.uri.value == viewModel.postUri) {
+                            onBack()
+                        }
+                    }
+                }
+            ),
+            onDismiss = { menuPostUri = null }
+        )
+    }
+
+    sharePost?.let { post ->
+        val record = remember(post) { decodePostRecord(post) }
+        val labels = post.labels?.map { it.`val` }.orEmpty()
+        PostShareMenu(
+            postUri = post.uri.value,
+            authorHandleOrDid = post.author.handle.toString(),
+            labels = labels,
+            postShareService = postShareService,
+            onDismiss = { sharePostUri = null },
+            onSendInChat = { _, _, url ->
+                postShareService.copyToClipboard("Post Link", url)
+                Toast.makeText(context, "Link ready to paste in chat", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    editInteractionSettingsPostUri?.let { uri ->
+        PostInteractionSettingsSheet(
+            postUri = uri,
+            onDismiss = { editInteractionSettingsPostUri = null }
+        )
+    }
+
+    reportingPostSubject?.let { subject ->
+        ReportSheet(
+            subject = subject,
+            onDismiss = { reportingPostSubject = null }
+        )
+    }
+}
 
 @Composable
 private fun RootPostItem(
     post: AppBskyFeedDefsPostView,
-    showLineAbove: Boolean,
+    translationService: TranslationService,
     onAuthorClick: () -> Unit,
-    onReplyClick: () -> Unit = {},
-    onLikeClick: () -> Unit = {},
-    onRepostClick: () -> Unit = {},
-    onQuoteClick: () -> Unit = {},
+    onReplyClick: () -> Unit,
+    onLikeClick: () -> Unit,
+    onRepostClick: () -> Unit,
+    onQuoteClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onOverflowClick: () -> Unit,
+    onLikedByClick: () -> Unit,
+    onRepostedByClick: () -> Unit,
+    onQuotesClick: () -> Unit,
 ) {
     val text = extractText(post)
-    val authorName = post.author.displayName ?: post.author.handle.value
-    val authorHandle = post.author.handle.value
-    val avatarUrl = post.author.avatar?.toString()
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
-    val lineWidthPx = with(LocalDensity.current) { CONNECTING_LINE_WIDTH.toPx() }
+    val translationState by translationService.stateFor(post.uri.value).collectAsStateWithLifecycle()
 
-    Box(
-        modifier = Modifier.fillMaxWidth(),
+    val authorName = post.author.displayName ?: post.author.handle.toString()
+    val authorHandle = post.author.handle.toString()
+    val replyCount = post.replyCount?.toInt() ?: 0
+    val repostCount = post.repostCount?.toInt() ?: 0
+    val likeCount = post.likeCount?.toInt() ?: 0
+    val isLiked = post.viewer?.like != null
+    val isReposted = post.viewer?.repost != null
+
+    val a11yDesc = buildString {
+        append("Thread root post by $authorName, @$authorHandle. ")
+        if (text.isNotBlank()) append("$text. ")
+        append("$replyCount ${if (replyCount == 1) "reply" else "replies"}, ")
+        append("$repostCount ${if (repostCount == 1) "repost" else "reposts"}, ")
+        append("$likeCount ${if (likeCount == 1) "like" else "likes"}. ")
+        if (isLiked) append("Liked. ")
+        if (isReposted) append("Reposted. ")
+    }.trim()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = a11yDesc
+                customActions = listOf(
+                    CustomAccessibilityAction(
+                        label = "Reply to $authorName",
+                        action = { onReplyClick(); true }
+                    ),
+                    CustomAccessibilityAction(
+                        label = if (isLiked) "Unlike post" else "Like post",
+                        action = { onLikeClick(); true }
+                    ),
+                    CustomAccessibilityAction(
+                        label = if (isReposted) "Undo repost" else "Repost",
+                        action = { onRepostClick(); true }
+                    ),
+                    CustomAccessibilityAction(
+                        label = "Quote post",
+                        action = { onQuoteClick(); true }
+                    ),
+                    CustomAccessibilityAction(
+                        label = "Bookmark post",
+                        action = { onBookmarkClick(); true }
+                    ),
+                    CustomAccessibilityAction(
+                        label = "Share post",
+                        action = { onShareClick(); true }
+                    ),
+                    CustomAccessibilityAction(
+                        label = "View profile of $authorName",
+                        action = { onAuthorClick(); true }
+                    ),
+                    CustomAccessibilityAction(
+                        label = "More post options",
+                        action = { onOverflowClick(); true }
+                    ),
+                )
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        if (showLineAbove) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val centerX = THREAD_ITEM_HORIZONTAL_PADDING.toPx() + AVATAR_COLUMN_WIDTH.toPx() / 2
-                val avatarCenterY = ROOT_ITEM_VERTICAL_PADDING.toPx() + AVATAR_SIZE_ROOT.toPx() / 2
-                drawLine(
-                    color = lineColor,
-                    start = Offset(centerX, 0f),
-                    end = Offset(centerX, avatarCenterY),
-                    strokeWidth = lineWidthPx,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            AvatarImage(
+                avatarUrl = post.author.avatar?.toString(),
+                contentDescription = post.author.displayName ?: post.author.handle.toString(),
+                modifier = Modifier
+                    .size(AVATAR_SIZE_ROOT)
+                    .clip(CircleShape)
+                    .clickable(onClick = onAuthorClick)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = post.author.displayName ?: post.author.handle.toString(),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "@${post.author.handle.toString()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = THREAD_ITEM_HORIZONTAL_PADDING, vertical = ROOT_ITEM_VERTICAL_PADDING),
-        ) {
-            // Author row
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    AvatarImage(
-                        avatarUrl = avatarUrl,
-                        displayName = authorName,
-                        size = AVATAR_SIZE_ROOT,
-                        onClick = onAuthorClick,
-                    )
-                }
-
-                Column {
-                    Text(
-                        authorName,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                    Text(
-                        "@$authorHandle",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            // Post body
-            if (text.isNotEmpty()) {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-
-            ThreadPostEmbed(
-                post = post,
+        // Post body
+        if (text.isNotEmpty()) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(top = 12.dp),
             )
+        }
 
-            // Full timestamp
-            val timestamp = formatRootTimestamp(post)
-            if (timestamp != null) {
-                Text(
-                    text = timestamp,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-
-            // Engagement stats bar
-            val hasStats = (post.replyCount ?: 0) > 0 ||
-                (post.repostCount ?: 0) > 0 ||
-                (post.likeCount ?: 0) > 0
-            if (hasStats) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+        // Inline translation result if available
+        when (val state = translationState) {
+            is TranslationService.TranslationState.Success -> {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
                 ) {
-                    post.replyCount?.takeIf { it > 0 }?.let { count ->
-                        EngagementStat(count = count, label = if (count == 1) "Reply" else "Replies")
-                    }
-                    post.repostCount?.takeIf { it > 0 }?.let { count ->
-                        EngagementStat(count = count, label = if (count == 1) "Repost" else "Reposts")
-                    }
-                    post.likeCount?.takeIf { it > 0 }?.let { count ->
-                        EngagementStat(count = count, label = if (count == 1) "Like" else "Likes")
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Translated from ${state.sourceLang.uppercase()}:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = state.translatedText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                 }
             }
+            is TranslationService.TranslationState.Loading -> {
+                Row(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Translating…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            else -> Unit
+        }
 
-            ThreadActionRow(
-                replyCount = post.replyCount ?: 0,
-                repostCount = post.repostCount ?: 0,
-                likeCount = post.likeCount ?: 0,
-                isLiked = post.viewer?.like != null,
-                isReposted = post.viewer?.repost != null,
-                onReplyClick = onReplyClick,
-                onLikeClick = onLikeClick,
-                onRepostClick = onRepostClick,
-                onQuoteClick = onQuoteClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
+        ThreadPostEmbed(
+            post = post,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+
+        // Full timestamp
+        val timestamp = remember(post.record) { formatRootTimestamp(post) }
+        if (timestamp != null) {
+            Text(
+                text = timestamp,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
             )
+        }
+
+        // Engagement stats bar (Clickable stats)
+        val replyCount = post.replyCount?.toInt() ?: 0
+        val repostCount = post.repostCount?.toInt() ?: 0
+        val quoteCount = post.quoteCount?.toInt() ?: 0
+        val likeCount = post.likeCount?.toInt() ?: 0
+
+        val hasStats = replyCount > 0 || repostCount > 0 || quoteCount > 0 || likeCount > 0
+        if (hasStats) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (repostCount > 0) {
+                    EngagementStat(
+                        count = repostCount,
+                        label = if (repostCount == 1) "Repost" else "Reposts",
+                        onClick = onRepostedByClick
+                    )
+                }
+                if (quoteCount > 0) {
+                    EngagementStat(
+                        count = quoteCount,
+                        label = if (quoteCount == 1) "Quote" else "Quotes",
+                        onClick = onQuotesClick
+                    )
+                }
+                if (likeCount > 0) {
+                    EngagementStat(
+                        count = likeCount,
+                        label = if (likeCount == 1) "Like" else "Likes",
+                        onClick = onLikedByClick
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+        // Interaction bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val isLiked = post.viewer?.like != null
+            val isReposted = post.viewer?.repost != null
+            val isBookmarked = post.viewer?.bookmarked == true
+
+            ActionButton(
+                icon = CatbirdIcons.messageSquare,
+                count = replyCount,
+                contentDescription = "Reply",
+                enabled = post.viewer?.replyDisabled != true,
+                onClick = onReplyClick
+            )
+
+            var showRepostMenu by rememberSaveable { mutableStateOf(false) }
+            val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
+            Box {
+                ActionButton(
+                    icon = CatbirdIcons.repeat2,
+                    count = repostCount + quoteCount,
+                    contentDescription = "Repost",
+                    tint = repostColor,
+                    onClick = { showRepostMenu = true }
+                )
+                DropdownMenu(
+                    expanded = showRepostMenu,
+                    onDismissRequest = { showRepostMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (isReposted) "Undo repost" else "Repost") },
+                        onClick = {
+                            showRepostMenu = false
+                            onRepostClick()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Quote post") },
+                        enabled = post.viewer?.embeddingDisabled != true,
+                        onClick = {
+                            showRepostMenu = false
+                            onQuoteClick()
+                        }
+                    )
+                }
+            }
+
+            val (likeIcon, likeColor) = if (isLiked) {
+                Icons.Filled.Favorite to Color(0xFFE5484D)
+            } else {
+                CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            ActionButton(
+                icon = likeIcon,
+                count = likeCount,
+                contentDescription = "Like",
+                tint = likeColor,
+                onClick = onLikeClick
+            )
+
+            val (bookmarkIcon, bookmarkColor) = if (isBookmarked) {
+                Icons.Filled.Bookmark to MaterialTheme.colorScheme.primary
+            } else {
+                Icons.Outlined.BookmarkBorder to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            ActionButton(
+                icon = bookmarkIcon,
+                count = 0,
+                contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                tint = bookmarkColor,
+                onClick = onBookmarkClick
+            )
+
+            ActionButton(
+                icon = Icons.Outlined.Share,
+                count = 0,
+                contentDescription = "Share",
+                onClick = onShareClick
+            )
+
+            IconButton(onClick = onOverflowClick) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = "More options",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun EngagementStat(count: Int, label: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun ThreadRowItem(
+    item: ThreadDisplayItem.Post,
+    viewMode: ThreadViewOption,
+    translationService: TranslationService,
+    onPostClick: () -> Unit,
+    onToggleCollapse: () -> Unit,
+    onAuthorClick: () -> Unit,
+    onReplyClick: () -> Unit,
+    onLikeClick: () -> Unit,
+    onRepostClick: () -> Unit,
+    onQuoteClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onOverflowClick: () -> Unit,
+) {
+    val post = item.item.post ?: return
+    val text = extractText(post)
+    val depthIndent = if (viewMode == ThreadViewOption.TREE && item.depth > 0) {
+        (item.depth.coerceAtMost(6) * 12).dp
+    } else {
+        0.dp
+    }
+
+    val authorName = post.author.displayName ?: post.author.handle.toString()
+    val authorHandle = post.author.handle.toString()
+    val replyCount = post.replyCount?.toInt() ?: 0
+    val repostCount = post.repostCount?.toInt() ?: 0
+    val likeCount = post.likeCount?.toInt() ?: 0
+    val isLiked = post.viewer?.like != null
+    val isReposted = post.viewer?.repost != null
+
+    val a11yDesc = buildString {
+        append("Reply by $authorName, @$authorHandle. ")
+        if (text.isNotBlank()) append("$text. ")
+        append("$replyCount ${if (replyCount == 1) "reply" else "replies"}, ")
+        append("$repostCount ${if (repostCount == 1) "repost" else "reposts"}, ")
+        append("$likeCount ${if (likeCount == 1) "like" else "likes"}. ")
+        if (isLiked) append("Liked. ")
+        if (isReposted) append("Reposted. ")
+    }.trim()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = depthIndent)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = a11yDesc
+                    customActions = listOf(
+                        CustomAccessibilityAction(
+                            label = "Reply to $authorName",
+                            action = { onReplyClick(); true }
+                        ),
+                        CustomAccessibilityAction(
+                            label = if (isLiked) "Unlike post" else "Like post",
+                            action = { onLikeClick(); true }
+                        ),
+                        CustomAccessibilityAction(
+                            label = if (isReposted) "Undo repost" else "Repost",
+                            action = { onRepostClick(); true }
+                        ),
+                        CustomAccessibilityAction(
+                            label = "Quote post",
+                            action = { onQuoteClick(); true }
+                        ),
+                        CustomAccessibilityAction(
+                            label = "Bookmark post",
+                            action = { onBookmarkClick(); true }
+                        ),
+                        CustomAccessibilityAction(
+                            label = "Share post",
+                            action = { onShareClick(); true }
+                        ),
+                        CustomAccessibilityAction(
+                            label = "View profile of $authorName",
+                            action = { onAuthorClick(); true }
+                        ),
+                        CustomAccessibilityAction(
+                            label = "More post options",
+                            action = { onOverflowClick(); true }
+                        ),
+                    )
+                }
+                .clickable(onClick = onPostClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(AVATAR_COLUMN_WIDTH)
+                    .then(
+                        if (item.hasChildren && viewMode == ThreadViewOption.TREE) {
+                            Modifier.clickable(
+                                onClick = onToggleCollapse,
+                                role = Role.Button,
+                                onClickLabel = if (item.isBranchCollapsed) "Expand thread replies" else "Collapse thread replies"
+                            )
+                        } else Modifier
+                    )
+            ) {
+                AvatarImage(
+                    avatarUrl = post.author.avatar?.toString(),
+                    contentDescription = post.author.displayName ?: post.author.handle.toString(),
+                    modifier = Modifier
+                        .size(AVATAR_SIZE_NORMAL)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAuthorClick)
+                )
+                if (item.showChildLine) {
+                    Box(
+                        modifier = Modifier
+                            .width(CONNECTING_LINE_WIDTH)
+                            .weight(1f, fill = false)
+                            .height(32.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    )
+                } else if (item.isBranchCollapsed) {
+                    // Small terminal dot indicator when collapsed
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = post.author.displayName ?: post.author.handle.value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "@${post.author.handle.value}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+
+                if (text.isNotEmpty()) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                ThreadPostEmbed(
+                    post = post,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+
+                // Interaction Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isLiked = post.viewer?.like != null
+                    val isReposted = post.viewer?.repost != null
+
+                    ActionButton(
+                        icon = CatbirdIcons.messageSquare,
+                        count = post.replyCount?.toInt() ?: 0,
+                        contentDescription = "Reply",
+                        enabled = post.viewer?.replyDisabled != true,
+                        onClick = onReplyClick
+                    )
+
+                    var showRepostMenu by rememberSaveable { mutableStateOf(false) }
+                    val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
+                    Box {
+                        ActionButton(
+                            icon = CatbirdIcons.repeat2,
+                            count = (post.repostCount?.toInt() ?: 0) + (post.quoteCount?.toInt() ?: 0),
+                            contentDescription = "Repost",
+                            tint = repostColor,
+                            onClick = { showRepostMenu = true }
+                        )
+                        DropdownMenu(
+                            expanded = showRepostMenu,
+                            onDismissRequest = { showRepostMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(if (isReposted) "Undo repost" else "Repost") },
+                                onClick = {
+                                    showRepostMenu = false
+                                    onRepostClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Quote post") },
+                                enabled = post.viewer?.embeddingDisabled != true,
+                                onClick = {
+                                    showRepostMenu = false
+                                    onQuoteClick()
+                                }
+                            )
+                        }
+                    }
+
+                    val (likeIcon, likeColor) = if (isLiked) {
+                        Icons.Filled.Favorite to Color(0xFFE5484D)
+                    } else {
+                        CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    ActionButton(
+                        icon = likeIcon,
+                        count = post.likeCount?.toInt() ?: 0,
+                        contentDescription = "Like",
+                        tint = likeColor,
+                        onClick = onLikeClick
+                    )
+
+                    ActionButton(
+                        icon = Icons.Outlined.Share,
+                        count = 0,
+                        contentDescription = "Share",
+                        onClick = onShareClick
+                    )
+
+                    IconButton(
+                        onClick = onOverflowClick,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "More",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun EngagementStat(count: Int, label: String, onClick: () -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    ) {
         Text(
-            "$count",
+            text = "$count",
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold
         )
         Text(
-            label,
+            text = label,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Normal,
@@ -514,322 +1046,175 @@ private fun EngagementStat(count: Int, label: String) {
     }
 }
 
-// =============================================================================
-// Reply slice — flat replies with optional connecting lines for sub-threads
-// =============================================================================
-
 @Composable
-private fun ReplySliceItem(
-    slice: ReplySlice,
-    onPostClick: (String) -> Unit,
-    onAuthorClick: (String) -> Unit,
-    onReplyClick: (String) -> Unit = {},
-    onLikeClick: (AppBskyFeedDefsPostView) -> Unit = {},
-    onRepostClick: (AppBskyFeedDefsPostView) -> Unit = {},
-    onQuoteClick: (String) -> Unit = {},
-) {
-    Column {
-        slice.replies.forEachIndexed { index, item ->
-            val isConnected = index > 0
-            val connectsToNext = index < slice.replies.lastIndex
-
-            if (item.post != null) {
-                ReplyPostItem(
-                    post = item.post,
-                    showLineAbove = isConnected,
-                    showLineBelow = connectsToNext,
-                    onPostClick = { onPostClick(item.uri) },
-                    onAuthorClick = { onAuthorClick(item.post.author.did.toString()) },
-                    onReplyClick = { onReplyClick(item.uri) },
-                    onLikeClick = { onLikeClick(item.post) },
-                    onRepostClick = { onRepostClick(item.post) },
-                    onQuoteClick = { onQuoteClick(item.uri) },
-                )
-            } else {
-                UnavailablePostItem(item)
-            }
-        }
-
-        if (slice.hasMoreReplies && slice.continueThreadUri != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onPostClick(slice.continueThreadUri) }
-                    .padding(start = 16.dp + AVATAR_COLUMN_WIDTH + 12.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-            ) {
-                Text(
-                    "Continue thread \u203A",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accentTextColor(),
-                )
-            }
-        }
+private fun TombstoneItem(kind: TombstoneKind) {
+    val message = when (kind) {
+        TombstoneKind.BLOCKED -> "Post blocked"
+        TombstoneKind.NOT_FOUND -> "Post not found"
+        TombstoneKind.DELETED -> "Post deleted"
+        TombstoneKind.NO_UNAUTHENTICATED -> "Sign in to view post"
     }
-}
 
-@Composable
-private fun ReplyPostItem(
-    post: AppBskyFeedDefsPostView,
-    showLineAbove: Boolean,
-    showLineBelow: Boolean,
-    onPostClick: () -> Unit,
-    onAuthorClick: () -> Unit,
-    onReplyClick: () -> Unit = {},
-    onLikeClick: () -> Unit = {},
-    onRepostClick: () -> Unit = {},
-    onQuoteClick: () -> Unit = {},
-) {
-    val text = extractText(post)
-    val authorName = post.author.displayName ?: post.author.handle.value
-    val authorHandle = post.author.handle.value
-    val avatarUrl = post.author.avatar?.toString()
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
-    val lineWidthPx = with(LocalDensity.current) { CONNECTING_LINE_WIDTH.toPx() }
-    val avatarSizePx = with(LocalDensity.current) { AVATAR_SIZE_NORMAL.toPx() }
-
-    Row(
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .clickable(onClick = onPostClick)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Avatar column with connecting line for sub-thread replies
-        Box(
-            modifier = Modifier
-                .width(AVATAR_COLUMN_WIDTH)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            if (showLineAbove || showLineBelow) {
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    val centerX = size.width / 2
-                    if (showLineAbove) {
-                        drawLine(
-                            color = lineColor,
-                            start = Offset(centerX, 0f),
-                            end = Offset(centerX, avatarSizePx / 2),
-                            strokeWidth = lineWidthPx,
-                        )
-                    }
-                    if (showLineBelow) {
-                        drawLine(
-                            color = lineColor,
-                            start = Offset(centerX, avatarSizePx),
-                            end = Offset(centerX, size.height),
-                            strokeWidth = lineWidthPx,
-                        )
-                    }
-                }
-            }
-            AvatarImage(
-                avatarUrl = avatarUrl,
-                displayName = authorName,
-                size = AVATAR_SIZE_NORMAL,
-                onClick = onAuthorClick,
-            )
-        }
-
-        // Content — NO indentation, flat
-        Column(modifier = Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    authorName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                )
-                Text(
-                    "@$authorHandle",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            ThreadPostEmbed(
-                post = post,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            ThreadActionRow(
-                replyCount = post.replyCount ?: 0,
-                repostCount = post.repostCount ?: 0,
-                likeCount = post.likeCount ?: 0,
-                isLiked = post.viewer?.like != null,
-                isReposted = post.viewer?.repost != null,
-                onReplyClick = onReplyClick,
-                onLikeClick = onLikeClick,
-                onRepostClick = onRepostClick,
-                onQuoteClick = onQuoteClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            )
-        }
-    }
-}
-
-// =============================================================================
-// Shared helpers
-// =============================================================================
-
-@Composable
-private fun ThreadPostEmbed(
-    post: AppBskyFeedDefsPostView,
-    modifier: Modifier = Modifier,
-) {
-    val embed = remember(post.embed) { post.embed?.toDomainModel() }
-    PostEmbed(embed = embed, modifier = modifier)
-}
-
-@Composable
-private fun ThreadActionRow(
-    replyCount: Int,
-    repostCount: Int,
-    likeCount: Int,
-    isLiked: Boolean,
-    isReposted: Boolean,
-    onReplyClick: () -> Unit = {},
-    onRepostClick: () -> Unit = {},
-    onQuoteClick: () -> Unit = {},
-    onLikeClick: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        ThreadActionButton(
-            icon = CatbirdIcons.messageSquare,
-            count = replyCount,
-            contentDescription = "Reply",
-            onClick = onReplyClick,
-        )
-        val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
-        var showRepostMenu by remember { mutableStateOf(false) }
-        Box {
-            ThreadActionButton(
-                icon = CatbirdIcons.repeat2,
-                count = repostCount,
-                contentDescription = "Repost",
-                tint = repostColor,
-                onClick = { showRepostMenu = true },
-            )
-            DropdownMenu(
-                expanded = showRepostMenu,
-                onDismissRequest = { showRepostMenu = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Repost") },
-                    onClick = {
-                        showRepostMenu = false
-                        onRepostClick()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Quote") },
-                    onClick = {
-                        showRepostMenu = false
-                        onQuoteClick()
-                    }
-                )
-            }
-        }
-        val (likeIcon, likeColor) = if (isLiked) {
-            Icons.Filled.Favorite to Color(0xFFE5484D)
-        } else {
-            CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        ThreadActionButton(
-            icon = likeIcon,
-            count = likeCount,
-            contentDescription = "Like",
-            tint = likeColor,
-            onClick = onLikeClick,
-        )
-        ThreadActionButton(
-            icon = Icons.Outlined.BookmarkBorder,
-            count = 0,
-            contentDescription = "Bookmark",
-        )
-    }
-}
-
-@Composable
-private fun ThreadActionButton(
-    icon: ImageVector,
-    count: Int,
-    contentDescription: String,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    onClick: () -> Unit = {},
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(4.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(18.dp),
-            tint = tint,
-        )
-        if (count > 0) {
-            Text(
-                text = formatCount(count),
-                style = MaterialTheme.typography.labelMedium,
-                color = tint,
-            )
-        }
-    }
-}
-
-@Composable
-private fun UnavailablePostItem(item: ThreadItemV2) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(8.dp)
     ) {
         Text(
-            when {
-                item.isBlocked -> "Blocked post"
-                item.isNotFound -> "Post not found"
-                else -> "Unavailable post"
-            },
+            text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp)
         )
     }
 }
 
-private fun extractText(post: AppBskyFeedDefsPostView): String =
-    post.record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+@Composable
+private fun ReplyComposerPromptRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = "Write your reply…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
-private fun formatCount(count: Int): String = when {
-    count >= 1_000_000 -> String.format(Locale.getDefault(), "%.1fM", count / 1_000_000.0)
-    count >= 1_000 -> String.format(Locale.getDefault(), "%.1fK", count / 1_000.0)
-    else -> count.toString()
+@Composable
+private fun ShowOtherRepliesButton(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text("Show other replies")
+    }
+}
+
+@Composable
+private fun ReadMoreRow(count: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 8.dp, bottom = 12.dp)
+    ) {
+        Text(
+            text = "Read $count more ${if (count == 1) "reply" else "replies"} \u203A",
+            style = MaterialTheme.typography.labelLarge,
+            color = accentTextColor(),
+        )
+    }
+}
+
+@Composable
+private fun ReadMoreUpRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 8.dp, bottom = 12.dp)
+    ) {
+        Text(
+            text = "\u2039 Read previous replies",
+            style = MaterialTheme.typography.labelLarge,
+            color = accentTextColor(),
+        )
+    }
+}
+
+@Composable
+private fun ThreadPostEmbed(post: AppBskyFeedDefsPostView, modifier: Modifier = Modifier) {
+    val domainModel = remember(post) { post.toFeedPost() }
+    val embed = domainModel?.embed
+    if (embed != null) {
+        PostEmbed(
+            embed = embed,
+            postUri = post.uri.value,
+            modifier = modifier,
+        )
+    }
+}
+
+private fun decodePostRecord(post: AppBskyFeedDefsPostView): AppBskyFeedPost? {
+    return try {
+        Json { ignoreUnknownKeys = true }.decodeFromJsonElement(AppBskyFeedPost.serializer(), post.record)
+    } catch (e: Exception) {
+        null
+    }
+}
+
+private fun extractText(post: AppBskyFeedDefsPostView): String {
+    val record = decodePostRecord(post)
+    return record?.text ?: ""
 }
 
 private fun formatRootTimestamp(post: AppBskyFeedDefsPostView): String? {
-    val createdAt = post.record.jsonObject["createdAt"]?.jsonPrimitive?.contentOrNull
-        ?: return null
+    val record = decodePostRecord(post) ?: return null
     return try {
-        val dt = OffsetDateTime.parse(createdAt)
-        rootTimestampFormatter.format(dt)
-    } catch (_: Exception) {
-        createdAt
+        val parsed = OffsetDateTime.parse(record.createdAt.value)
+        parsed.format(rootTimestampFormatter)
+    } catch (e: Exception) {
+        null
     }
 }
 
-internal fun threadSliceKey(slice: ReplySlice, index: Int): String {
-    return slice.replies.firstOrNull()?.uri ?: "slice-$index"
+@Composable
+private fun CollapsedBranchBadgeRow(
+    badge: ThreadDisplayItem.CollapsedBranchBadge,
+    onExpandClick: () -> Unit,
+) {
+    val depthIndent = (badge.depth.coerceAtMost(6) * 12).dp + 16.dp + AVATAR_COLUMN_WIDTH
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = depthIndent, end = 16.dp, top = 2.dp, bottom = 8.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 1.dp,
+            modifier = Modifier.clickable(onClick = onExpandClick)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "+ ${badge.collapsedCount} ${if (badge.collapsedCount == 1) "reply" else "replies"} collapsed",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
 }

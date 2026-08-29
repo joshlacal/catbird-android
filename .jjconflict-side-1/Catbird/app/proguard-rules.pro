@@ -96,10 +96,16 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Petrel AT Protocol generated models
--keep class com.atproto.** { *; }
--keep interface com.atproto.** { *; }
--keepclassmembers class com.atproto.** {
+# Petrel AT Protocol generated models and serializers
+-keep class blue.catbird.petrel.** { *; }
+-keep interface blue.catbird.petrel.** { *; }
+-keepclassmembers class blue.catbird.petrel.** {
+    *;
+}
+
+# Catbird Brand tokens
+-keep class blue.catbird.brand.** { *; }
+-keepclassmembers class blue.catbird.brand.** {
     *;
 }
 
@@ -147,19 +153,17 @@
 # Kotlin Coroutines
 -dontwarn kotlinx.coroutines.**
 
-# Remove logging in release builds (optional)
-# -assumenosideeffects class android.util.Log {
-#     public static *** d(...);
-#     public static *** v(...);
-#     public static *** i(...);
-# }
-
-# Remove Timber logging in release builds (optional)
-# -assumenosideeffects class timber.log.Timber* {
-#     public static *** v(...);
-#     public static *** d(...);
-#     public static *** i(...);
-# }
+# Remove Timber logging in release builds
+-assumenosideeffects class timber.log.Timber {
+    public static *** v(...);
+    public static *** d(...);
+    public static *** i(...);
+}
+-assumenosideeffects class timber.log.Timber$Forest {
+    public static *** v(...);
+    public static *** d(...);
+    public static *** i(...);
+}
 
 # This is generated automatically by the Android Gradle plugin.
 -dontwarn org.bouncycastle.jsse.BCSSLParameters
@@ -176,3 +180,8 @@
 # JVM-only; safe to ignore on Android.
 -dontwarn java.lang.management.**
 -dontwarn io.ktor.util.debug.IntellijIdeaDebugDetector
+
+# AndroidX Baseline Profile & ProfileInstaller
+-keep class androidx.profileinstaller.** { *; }
+-keep class * extends androidx.profileinstaller.ProfileInstallReceiver
+-dontwarn androidx.profileinstaller.**

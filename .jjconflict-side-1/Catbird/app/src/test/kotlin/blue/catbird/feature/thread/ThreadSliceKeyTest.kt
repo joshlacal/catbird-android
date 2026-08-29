@@ -8,35 +8,44 @@ import org.junit.Test
 
 class ThreadSliceKeyTest {
 
+    private fun display(items: List<ThreadItemV2>) = buildThreadDisplay(
+        items = items,
+        view = ThreadViewOption.LINEAR,
+        viewerDid = null,
+        hiddenPostUris = emptySet(),
+        threadgateHiddenReplies = emptySet(),
+    )
+
     @Test
-    fun `slice with replies returns first reply uri`() {
-        val item1 = ThreadItemV2(uri = "uri-1", depth = 1, post = null)
-        val item2 = ThreadItemV2(uri = "uri-2", depth = 2, post = null)
-        val slice = ReplySlice(replies = listOf(item1, item2))
+    fun `thread display items have distinct keys`() {
+        val item1 = ThreadItemV2(uri = "uri-1", depth = 0, post = null, isAnchor = true)
+        val item2 = ThreadItemV2(uri = "uri-2", depth = 1, post = null)
+        val displayItems = display(listOf(item1, item2))
 
-        val key = threadSliceKey(slice, 0)
-
-        assertEquals("uri-1", key)
+        val keys = displayItems.map { it.key }
+        assertEquals(keys.size, keys.distinct().size)
     }
 
     @Test
-    fun `empty-replies slice returns a non-null fallback`() {
-        val slice = ReplySlice(replies = emptyList())
+    fun `tombstone keys are formatted with uri`() {
+        val item = ThreadItemV2(uri = "uri-blocked", depth = 0, post = null, isBlocked = true, isAnchor = true)
+        val displayItems = display(listOf(item))
 
-        val key = threadSliceKey(slice, 3)
-
-        assertNotNull(key)
-        assertEquals("slice-3", key)
+        assertNotNull(displayItems.firstOrNull())
+        assertEquals("anchor_blocked_uri-blocked", displayItems.first().key)
     }
 
     @Test
-    fun `two empty slices at different indices get distinct keys`() {
-        val slice1 = ReplySlice(replies = emptyList())
-        val slice2 = ReplySlice(replies = emptyList())
+    fun `two different items get distinct keys`() {
+        val item1 = ThreadItemV2(uri = "uri-1", depth = 1, post = null, isBlocked = true)
+        val item2 = ThreadItemV2(uri = "uri-2", depth = 1, post = null, isBlocked = true)
+        val displayItems = display(listOf(
+            ThreadItemV2(uri = "anchor", depth = 0, post = null, isAnchor = true),
+            item1,
+            item2
+        ))
 
-        val key1 = threadSliceKey(slice1, 0)
-        val key2 = threadSliceKey(slice2, 1)
-
-        assertNotEquals(key1, key2)
+        val keys = displayItems.map { it.key }
+        assertNotEquals(keys[1], keys[2])
     }
 }

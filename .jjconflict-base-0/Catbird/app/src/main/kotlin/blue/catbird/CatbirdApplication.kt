@@ -1,11 +1,11 @@
 package blue.catbird
 
 import android.app.Application
+import android.os.Build
 import android.os.StrictMode
+import blue.catbird.BuildConfig
 import coil.ImageLoader
 import coil.ImageLoaderFactory
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -19,9 +19,7 @@ import javax.inject.Inject
  * - Set up Timber logging for debug and production
  * - Configure StrictMode for debug builds to catch violations early
  * - Provide application-level lifecycle hooks
- *
- * This class is the entry point for the application and is automatically
- * instantiated by Android before any other application code.
+ * - Manage Coil memory cache on system memory pressure events
  */
 @HiltAndroidApp
 class CatbirdApplication : Application(), androidx.work.Configuration.Provider, ImageLoaderFactory {
@@ -31,6 +29,17 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
     @Inject
     @blue.catbird.di.ApplicationScope
     lateinit var applicationScope: kotlinx.coroutines.CoroutineScope
+
+    @Inject
+    lateinit var injectedImageLoader: dagger.Lazy<ImageLoader>
+
+    @Inject
+    lateinit var workerFactory: androidx.hilt.work.HiltWorkerFactory
+
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
 
     override fun onCreate() {
         super.onCreate()
@@ -52,36 +61,7 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
         restoreSession()
     }
 
-    @javax.inject.Inject
-    lateinit var workerFactory: androidx.hilt.work.HiltWorkerFactory
-
-    override val workManagerConfiguration: androidx.work.Configuration
-        get() = androidx.work.Configuration.Builder()
-            .setWorkerFactory(workerFactory)
-            .build()
-
-    /**
-     * Coil ImageLoader configuration tuned for low-RAM devices (e.g. Moto G 2025 — 3.7 GB RAM).
-     *
-     * Defaults to ARGB_8888 + 25 % of free RAM as memory cache, which is excessive on entry-level
-     * devices. Drops memory budget to 15 %, caps disk cache at 50 MB, and disables crossfade
-     * (per-swap allocation cost is brutal during scroll).
-     *
-     * Note: do NOT set bitmapConfig(RGB_565) here — apply per-request only (PostCard image embeds)
-     * because avatars and stickers can carry alpha. Do NOT set respectCacheHeaders(false) until
-     * URL immutability is verified for Bluesky avatars/banners.
-     */
-    override fun newImageLoader(): ImageLoader =
-        ImageLoader.Builder(this)
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(50L * 1024 * 1024)
-                    .build()
-            }
-            .crossfade(false)
-            .build()
+    override fun newImageLoader(): ImageLoader = injectedImageLoader.get()
 
     private fun restoreSession() {
         applicationScope.launch {
@@ -160,12 +140,23 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
     override fun onLowMemory() {
         super.onLowMemory()
         Timber.w("Application received low memory warning")
-        // Could trigger cleanup of caches or non-essential resources
+        try {
+            injectedImageLoader.get().memoryCache?.clear()
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to clear Coil memory cache on low memory")
+        }
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         Timber.d("Application trimming memory (level=$level)")
-        // Could trigger cleanup based on trim level
+        try {
+            val memoryCache = injectedImageLoader.get().memoryCache ?: return
+            if (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_MODERATE || level >= TRIM_MEMORY_BACKGROUND) {
+                memoryCache.clear()
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to trim Coil memory cache on trim memory level $level")
+        }
     }
 }

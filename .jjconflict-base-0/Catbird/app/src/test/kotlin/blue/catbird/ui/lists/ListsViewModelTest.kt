@@ -161,11 +161,14 @@ class FakeListRepository : ListRepository {
   var removeMemberResult: Result<Unit> = Result.success(Unit)
 
   override suspend fun getUserLists(actor: String, cursor: String?) = userListsResult
+  override suspend fun getAllUserLists(actor: String): Result<List<AppList>> = Result.success(emptyList())
   override suspend fun getList(listUri: String, cursor: String?) = listDetailResult
   override suspend fun getListFeed(listUri: String, cursor: String?) = feedResult
-  override suspend fun createList(name: String, purpose: ListPurpose, description: String?, avatarData: ByteArray?) = createResult
-  override suspend fun updateList(listUri: String, name: String?, description: String?, avatar: ByteArray?) = updateResult
+  override suspend fun createList(name: String, purpose: ListPurpose, description: String?, avatar: ByteArray?) = createResult
+  override suspend fun updateList(listUri: String, name: String?, description: String?, newAvatar: ByteArray?, clearAvatar: Boolean) = updateResult
   override suspend fun deleteList(listUri: String) = deleteResult
   override suspend fun addMember(listUri: String, did: String) = addMemberResult
   override suspend fun removeMember(itemUri: String) = removeMemberResult
+  override suspend fun awaitListVisible(listUri: String, predicate: (AppList) -> Boolean): Boolean = true
+  override suspend fun getListsWithMembership(actorDid: String, cursor: String?): Result<Pair<List<blue.catbird.domain.model.ListWithMembership>, String?>> = Result.success(emptyList<blue.catbird.domain.model.ListWithMembership>() to null)
 }

@@ -153,7 +153,8 @@ class CanonicalChatClient(
         val establishesCapability = endpoint.authClass == ChatWireContract.AuthClass.ENROLLMENT ||
             endpoint.authClass == ChatWireContract.AuthClass.REBIND ||
             endpoint.authClass == ChatWireContract.AuthClass.SUBSCRIPTION_TICKET
-        if (normalizedMethod == "POST" && !establishesCapability && signedRequestPreparer != null) {
+        val isRawBlobUpload = nsid == "blue.catbird.chat.uploadBlob"
+        if (normalizedMethod == "POST" && !establishesCapability && !isRawBlobUpload && signedRequestPreparer != null) {
             // Once the generated FFI adapter is installed, a raw body is never
             // an acceptable mutation path. Callers must provide the generated
             // inner DTO to [callSigned], which owns transcript preparation.

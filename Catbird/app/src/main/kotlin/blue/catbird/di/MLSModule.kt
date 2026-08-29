@@ -14,7 +14,7 @@ import blue.catbird.mls.CanonicalBlobUploader
 import blue.catbird.mls.CanonicalSubscriptionClient
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.PetrelCanonicalBlobReader
-import blue.catbird.mls.UnavailableCanonicalBlobUploader
+import blue.catbird.mls.PetrelCanonicalBlobUploader
 import blue.catbird.mls.MLSGraphBlockPublisher
 import blue.catbird.mls.MLSGroupEnumerator
 import blue.catbird.mls.PetrelDeviceRecordWriter
@@ -72,7 +72,7 @@ object MLSModule {
     @Provides
     @Singleton
     fun provideCanonicalBlobUploader(
-        uploader: UnavailableCanonicalBlobUploader,
+        uploader: PetrelCanonicalBlobUploader,
     ): CanonicalBlobUploader = uploader
 
     // ------------------------------------------------------------------
@@ -127,9 +127,14 @@ object MLSModule {
                     builder.header("Authorization", it)
                 }
                 request.body?.let {
+                    val mediaType = if (request.nsid == "blue.catbird.chat.uploadBlob") {
+                        "application/octet-stream".toMediaType()
+                    } else {
+                        "application/json".toMediaType()
+                    }
                     builder.method(
                         request.method,
-                        it.toRequestBody("application/json".toMediaType()),
+                        it.toRequestBody(mediaType),
                     )
                 } ?: builder.method(request.method, null)
                 httpClient.newCall(builder.build()).execute().use { response ->
@@ -191,9 +196,16 @@ object MLSModule {
     fun provideCanonicalSubscriptionClient(
         canonicalClient: CanonicalChatClient,
         sessionManager: SessionManager,
+        chatDeviceSession: ChatDeviceSession,
+        credentialStore: MLSCredentialStore,
     ): CanonicalSubscriptionClient = CanonicalSubscriptionClient(
         canonicalClient = canonicalClient,
         didProvider = { sessionManager.getSession()?.did },
+        deviceIdProvider = { did ->
+            runCatching { chatDeviceSession.deviceId(did) }.getOrNull()
+                ?: credentialStore.getServerDeviceId(did)
+                ?: credentialStore.getDeviceUuid(did)
+        },
     )
 
     @Provides

@@ -13,4 +13,7 @@ object CatbirdIcons {
 
   val repeat2: ImageVector
     @Composable get() = ImageVector.vectorResource(com.composables.icons.lucide.R.drawable.lucide_ic_repeat_2)
+
+  val globe: ImageVector
+    @Composable get() = ImageVector.vectorResource(com.composables.icons.lucide.R.drawable.lucide_ic_globe)
 }

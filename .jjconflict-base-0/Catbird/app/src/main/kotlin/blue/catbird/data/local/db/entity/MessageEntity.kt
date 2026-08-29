@@ -17,6 +17,7 @@ import java.util.Date
     tableName = "messages",
     indices = [
         Index(value = ["conversationID"]),
+        Index(value = ["cryptoBindingConversationID"]),
         Index(value = ["currentUserDID"]),
         Index(value = ["senderDID"]),
         Index(value = ["epoch"]),
@@ -39,6 +40,14 @@ data class MessageEntity(
     val currentUserDID: String,
 
     val conversationID: String,
+
+    /**
+     * Immutable identifier used to derive the field-encryption key and HMAC
+     * chain for this row. Null means the pre-v17 binding was [conversationID].
+     * Alias retirement changes the routing [conversationID] but first stores
+     * the old value here so historical ciphertext remains decryptable.
+     */
+    val cryptoBindingConversationID: String? = null,
 
     val senderDID: String,
 

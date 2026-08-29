@@ -1,9 +1,12 @@
 package blue.catbird.di
 
 import android.content.Context
+import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.dao.*
+import blue.catbird.mls.MLSStorageCoordinator
+import blue.catbird.mls.MLSStorageGeneration
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -100,115 +103,112 @@ object DatabaseModule {
      * @return Singleton MLSDatabase instance
      */
     @Provides
-    @Singleton
-    fun provideMLSDatabase(
-        @ApplicationContext context: Context,
-        sessionManager: SessionManager
-    ): MLSDatabase {
-        val userDID = sessionManager.getSession()?.did ?: "anonymous"
-        return MLSDatabase.create(context, userDID)
+    fun provideMLSDatabase(currentDb: CurrentMlsDatabase): MLSDatabase {
+        return currentDb.require()
     }
 
-    /**
-     * Provides ConversationDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).conversationDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return ConversationDao
-     */
     @Provides
-    @Singleton
-    fun provideConversationDao(database: MLSDatabase): ConversationDao {
-        return database.conversationDao()
+    fun provideConversationDao(currentDb: CurrentMlsDatabase): ConversationDao {
+        return createDaoProxy(currentDb) { conversationDao() }
     }
 
-    /**
-     * Provides MessageDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).messageDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return MessageDao
-     */
     @Provides
-    @Singleton
-    fun provideMessageDao(database: MLSDatabase): MessageDao {
-        return database.messageDao()
+    fun provideConversationAliasDao(currentDb: CurrentMlsDatabase): ConversationAliasDao {
+        return createDaoProxy(currentDb) { conversationAliasDao() }
     }
 
-    /**
-     * Provides MemberDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).memberDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return MemberDao
-     */
     @Provides
-    @Singleton
-    fun provideMemberDao(database: MLSDatabase): MemberDao {
-        return database.memberDao()
+    fun provideMessageDao(currentDb: CurrentMlsDatabase): MessageDao {
+        return createDaoProxy(currentDb) { messageDao() }
     }
 
-    /**
-     * Provides EpochKeyDao
-     *
-     * Note: This depends on MLSDatabase, so the same initialization concerns apply.
-     * Consider using DatabaseProvider.getDatabase(userDID).epochKeyDao() instead.
-     *
-     * @param database MLSDatabase instance
-     * @return EpochKeyDao
-     */
     @Provides
-    @Singleton
-    fun provideEpochKeyDao(database: MLSDatabase): EpochKeyDao {
-        return database.epochKeyDao()
+    fun provideMemberDao(currentDb: CurrentMlsDatabase): MemberDao {
+        return createDaoProxy(currentDb) { memberDao() }
+    }
+
+    @Provides
+    fun provideEpochKeyDao(currentDb: CurrentMlsDatabase): EpochKeyDao {
+        return createDaoProxy(currentDb) { epochKeyDao() }
+    }
+
+    @Provides
+    fun providePendingMessageDao(currentDb: CurrentMlsDatabase): PendingMessageDao {
+        return createDaoProxy(currentDb) { pendingMessageDao() }
+    }
+
+    @Provides
+    fun provideReactionDao(currentDb: CurrentMlsDatabase): ReactionDao {
+        return createDaoProxy(currentDb) { reactionDao() }
+    }
+
+    @Provides
+    fun provideOwnCommitDao(currentDb: CurrentMlsDatabase): OwnCommitDao {
+        return createDaoProxy(currentDb) { ownCommitDao() }
+    }
+
+    @Provides
+    fun provideMembershipEventDao(currentDb: CurrentMlsDatabase): MembershipEventDao {
+        return createDaoProxy(currentDb) { membershipEventDao() }
+    }
+
+    @Provides
+    fun provideRecoveryStateDao(currentDb: CurrentMlsDatabase): RecoveryStateDao {
+        return createDaoProxy(currentDb) { recoveryStateDao() }
+    }
+
+    @Provides
+    fun provideBlueskyConversationDao(currentDb: CurrentMlsDatabase): BlueskyConversationDao {
+        return createDaoProxy(currentDb) { blueskyConversationDao() }
+    }
+
+    @Provides
+    fun provideSequencerReceiptDao(currentDb: CurrentMlsDatabase): SequencerReceiptDao {
+        return createDaoProxy(currentDb) { sequencerReceiptDao() }
     }
 
     @Provides
     @Singleton
-    fun providePendingMessageDao(database: MLSDatabase): PendingMessageDao {
-        return database.pendingMessageDao()
+    fun provideAppDatabase(
+        @ApplicationContext context: Context
+    ): blue.catbird.data.local.db.AppDatabase {
+        return blue.catbird.data.local.db.AppDatabase.buildDatabase(context)
     }
 
     @Provides
     @Singleton
-    fun provideReactionDao(database: MLSDatabase): ReactionDao {
-        return database.reactionDao()
+    fun provideCachedPostDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.CachedPostDao {
+        return database.cachedPostDao()
     }
 
     @Provides
     @Singleton
-    fun provideOwnCommitDao(database: MLSDatabase): OwnCommitDao {
-        return database.ownCommitDao()
+    fun provideFeedCursorDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.FeedCursorDao {
+        return database.feedCursorDao()
     }
 
     @Provides
     @Singleton
-    fun provideMembershipEventDao(database: MLSDatabase): MembershipEventDao {
-        return database.membershipEventDao()
+    fun provideOutboxDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.OutboxDao {
+        return database.outboxDao()
     }
 
     @Provides
     @Singleton
-    fun provideRecoveryStateDao(database: MLSDatabase): RecoveryStateDao {
-        return database.recoveryStateDao()
+    fun providePreferencesCacheDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.PreferencesCacheDao {
+        return database.preferencesCacheDao()
     }
 
     @Provides
     @Singleton
-    fun provideBlueskyConversationDao(database: MLSDatabase): BlueskyConversationDao {
-        return database.blueskyConversationDao()
+    fun provideLabelerDefsCacheDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.LabelerDefsCacheDao {
+        return database.labelerDefsCacheDao()
     }
 
     @Provides
     @Singleton
-    fun provideSequencerReceiptDao(database: MLSDatabase): SequencerReceiptDao {
-        return database.sequencerReceiptDao()
+    fun provideSearchHistoryDao(database: blue.catbird.data.local.db.AppDatabase): blue.catbird.data.local.dao.SearchHistoryDao {
+        return database.searchHistoryDao()
     }
 }
 
@@ -232,10 +232,12 @@ object DatabaseModule {
  * ```
  */
 class DatabaseProvider(
-    private val context: Context
+    private val context: Context,
+    private val customKeyStoreManager: KeyStoreManager? = null,
 ) {
     private val databases = mutableMapOf<String, MLSDatabase>()
     private val lock = Any()
+    private fun key(did: String): String = MLSStorageGeneration.normalizeDid(did)
 
     /**
      * Get or create database for a specific user
@@ -246,10 +248,29 @@ class DatabaseProvider(
      * @param userDID User's DID (decentralized identifier)
      * @return MLSDatabase instance for this user
      */
-    fun getDatabase(userDID: String): MLSDatabase {
-        return synchronized(lock) {
-            databases.getOrPut(userDID) {
-                MLSDatabase.create(context, userDID)
+    fun getDatabase(userDID: String, sessionRevision: Long? = null): MLSDatabase {
+        val normalized = key(userDID)
+        val roomLock = MLSStorageCoordinator.resourceLock(MLSStorageGeneration.KIND_ROOM_DB, normalized)
+        return synchronized(roomLock) {
+            if (sessionRevision != null && sessionRevision != MLSStorageCoordinator.currentRevision(normalized)) {
+                throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                    "Stale database request for ${normalized.take(16)}: revision $sessionRevision is obsolete (current is ${MLSStorageCoordinator.currentRevision(normalized)})"
+                )
+            }
+            val permitted = sessionRevision != null && MLSStorageCoordinator.isPermitted(normalized, sessionRevision)
+            if (MLSStorageCoordinator.isTombstoned(normalized) && !permitted) {
+                throw blue.catbird.mls.MLSStorageInitializationException.UnreadableState(
+                    "Account ${normalized.take(16)} is tombstoned/reset; cannot get database"
+                )
+            }
+            synchronized(lock) {
+                val cached = databases[normalized]
+                if (cached != null) {
+                    return@synchronized cached
+                }
+                val created = MLSDatabase.create(context, normalized, sessionRevision, customKeyStoreManager)
+                databases[normalized] = created
+                created
             }
         }
     }
@@ -263,12 +284,15 @@ class DatabaseProvider(
      * @param userDID User's DID
      */
     fun clearDatabase(userDID: String) {
-        synchronized(lock) {
-            databases.remove(userDID)?.close()
-            MLSDatabase.clearInstance()
+        val normalized = key(userDID)
+        val roomLock = MLSStorageCoordinator.resourceLock(MLSStorageGeneration.KIND_ROOM_DB, normalized)
+        synchronized(roomLock) {
+            synchronized(lock) {
+                databases.remove(normalized)?.close()
+                MLSDatabase.close(normalized)
+            }
         }
     }
-
     /**
      * Clear all cached databases
      *
@@ -278,22 +302,6 @@ class DatabaseProvider(
         synchronized(lock) {
             databases.values.forEach { it.close() }
             databases.clear()
-            MLSDatabase.clearInstance()
-        }
-    }
-
-    /**
-     * Delete database file for a specific user
-     *
-     * WARNING: This permanently deletes all conversation data for this user.
-     * Use with caution.
-     *
-     * @param userDID User's DID
-     */
-    fun deleteDatabase(userDID: String) {
-        synchronized(lock) {
-            clearDatabase(userDID)
-            MLSDatabase.deleteDatabase(context, userDID)
         }
     }
 }

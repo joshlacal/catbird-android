@@ -1,0 +1,112 @@
+package blue.catbird.data.outbox
+
+import android.net.Uri
+import blue.catbird.domain.model.*
+import kotlinx.serialization.Serializable
+
+/**
+ * Serializable payload for post creation or replies in the outbox.
+ */
+@Serializable
+data class PostOutboxPayload(
+    val text: String,
+    val imageUris: List<String> = emptyList(),
+    val imageAltTexts: List<String> = emptyList(),
+    val videoUri: String? = null,
+    val videoAltText: String = "",
+    val replyParentUri: String? = null,
+    val replyParentCid: String? = null,
+    val replyRootUri: String? = null,
+    val replyRootCid: String? = null,
+    val quoteUri: String? = null,
+    val quoteCid: String? = null,
+    val languages: List<String> = emptyList(),
+    val labels: List<String> = emptyList(),
+) {
+    fun toDraftPost(): DraftPost {
+        val images = imageUris.mapIndexed { index, uriStr ->
+            PostImage(
+                uri = Uri.parse(uriStr),
+                altText = imageAltTexts.getOrElse(index) { "" }
+            )
+        }
+
+        val video = videoUri?.let {
+            PostVideo(
+                uri = Uri.parse(it),
+                durationMs = 0L,
+                width = 0,
+                height = 0,
+                altText = videoAltText,
+            )
+        }
+
+        val replyRef = if (replyParentUri != null && replyParentCid != null &&
+            replyRootUri != null && replyRootCid != null
+        ) {
+            ReplyRef(
+                parentUri = replyParentUri,
+                parentCid = replyParentCid,
+                rootUri = replyRootUri,
+                rootCid = replyRootCid
+            )
+        } else null
+
+        val quoteRef = if (quoteUri != null && quoteCid != null) {
+            QuoteRef(
+                uri = quoteUri,
+                cid = quoteCid
+            )
+        } else null
+
+        return DraftPost(
+            text = text,
+            images = images,
+            video = video,
+            replyTo = replyRef,
+            quoteTo = quoteRef,
+            languages = languages,
+            labels = labels
+        )
+    }
+
+    companion object {
+        fun fromDraftPost(draft: DraftPost): PostOutboxPayload {
+            return PostOutboxPayload(
+                text = draft.text,
+                imageUris = draft.images.map { it.uri.toString() },
+                imageAltTexts = draft.images.map { it.altText },
+                videoUri = draft.video?.uri?.toString(),
+                videoAltText = draft.video?.altText ?: "",
+                replyParentUri = draft.replyTo?.parentUri,
+                replyParentCid = draft.replyTo?.parentCid,
+                replyRootUri = draft.replyTo?.rootUri,
+                replyRootCid = draft.replyTo?.rootCid,
+                quoteUri = draft.quoteTo?.uri,
+                quoteCid = draft.quoteTo?.cid,
+                languages = draft.languages,
+                labels = draft.labels
+            )
+        }
+    }
+}
+
+/**
+ * Serializable payload for likes, reposts, unlikes, and unreposts.
+ */
+@Serializable
+data class InteractionOutboxPayload(
+    val postUri: String,
+    val postCid: String = "",
+    val recordUri: String? = null,
+)
+
+/**
+ * Serializable payload for sending MLS or Bluesky chat messages.
+ */
+@Serializable
+data class MessageOutboxPayload(
+    val conversationId: String,
+    val text: String,
+    val replyToId: String? = null,
+)

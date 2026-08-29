@@ -1,0 +1,514 @@
+package blue.catbird.feature.settings
+
+import android.os.Parcelable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
+import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
+import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import blue.catbird.feature.composer.interactionsettings.PostInteractionDefaultsScreen
+import blue.catbird.feature.moderation.ModerationListsScreen
+import blue.catbird.feature.moderation.VerificationSettingsScreen
+import blue.catbird.feature.settings.prefs.FollowingFeedPrefsScreen
+import blue.catbird.feature.settings.prefs.ThreadPrefsScreen
+import blue.catbird.feature.settings.privacy.ActivityPrivacyScreen
+import blue.catbird.feature.settings.privacy.PrivacySecurityScreen
+import blue.catbird.navigation.Routes
+import kotlinx.coroutines.launch
+import kotlinx.parcelize.IgnoredOnParcel
+import kotlinx.parcelize.Parcelize
+
+/**
+ * Parcelable destination keys for all settings panes.
+ */
+@Parcelize
+sealed interface SettingsDestination : Parcelable {
+    val route: String
+
+    @Parcelize
+    data object Account : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_ACCOUNT
+    }
+
+    @Parcelize
+    data object Privacy : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_PRIVACY
+    }
+
+    @Parcelize
+    data object PrivacyActivity : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_PRIVACY_ACTIVITY
+    }
+
+    @Parcelize
+    data object Moderation : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_MODERATION
+    }
+
+    @Parcelize
+    data object ModerationMuted : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.MODERATION_MUTED
+    }
+
+    @Parcelize
+    data object ModerationBlocked : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.MODERATION_BLOCKED
+    }
+
+    @Parcelize
+    data object ModerationLists : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.MODERATION_LISTS
+    }
+
+    @Parcelize
+    data object ModerationInteraction : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.MODERATION_INTERACTION_SETTINGS
+    }
+
+    @Parcelize
+    data object ModerationVerification : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.MODERATION_VERIFICATION_SETTINGS
+    }
+
+    @Parcelize
+    data object Notifications : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_NOTIFICATIONS
+    }
+
+    @Parcelize
+    data object NotificationsActivity : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_NOTIFICATIONS_ACTIVITY
+    }
+
+    @Parcelize
+    data object ContentMedia : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_CONTENT
+    }
+
+    @Parcelize
+    data object ExternalMedia : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_EXTERNAL_MEDIA
+    }
+
+    @Parcelize
+    data object FollowingFeedPrefs : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_FOLLOWING_FEED_PREFS
+    }
+
+    @Parcelize
+    data object ThreadPrefs : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_THREAD_PREFS
+    }
+
+    @Parcelize
+    data object Appearance : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_APPEARANCE
+    }
+
+    @Parcelize
+    data object Accessibility : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_ACCESSIBILITY
+    }
+
+    @Parcelize
+    data object Languages : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_LANGUAGES
+    }
+
+    @Parcelize
+    data object AppIcon : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_APP_ICON
+    }
+
+    @Parcelize
+    data object AutomationLabel : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_AUTOMATION_LABEL
+    }
+
+    @Parcelize
+    data object BetaFeatures : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_BETA_FEATURES
+    }
+
+    @Parcelize
+    data object Chat : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_CHAT
+    }
+
+    @Parcelize
+    data object Devices : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.DEVICE_MANAGEMENT
+    }
+
+    @Parcelize
+    data object About : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_ABOUT
+    }
+
+    companion object {
+        fun fromRoute(route: String): SettingsDestination? = when (route) {
+            Routes.SETTINGS_ACCOUNT -> Account
+            Routes.SETTINGS_PRIVACY -> Privacy
+            Routes.SETTINGS_PRIVACY_ACTIVITY -> PrivacyActivity
+            Routes.SETTINGS_MODERATION, Routes.MODERATION -> Moderation
+            Routes.MODERATION_MUTED -> ModerationMuted
+            Routes.MODERATION_BLOCKED -> ModerationBlocked
+            Routes.MODERATION_LISTS -> ModerationLists
+            Routes.MODERATION_INTERACTION_SETTINGS -> ModerationInteraction
+            Routes.MODERATION_VERIFICATION_SETTINGS -> ModerationVerification
+            Routes.SETTINGS_NOTIFICATIONS -> Notifications
+            Routes.SETTINGS_NOTIFICATIONS_ACTIVITY -> NotificationsActivity
+            Routes.SETTINGS_CONTENT -> ContentMedia
+            Routes.SETTINGS_EXTERNAL_MEDIA -> ExternalMedia
+            Routes.SETTINGS_FOLLOWING_FEED_PREFS -> FollowingFeedPrefs
+            Routes.SETTINGS_THREAD_PREFS -> ThreadPrefs
+            Routes.SETTINGS_APPEARANCE -> Appearance
+            Routes.SETTINGS_ACCESSIBILITY -> Accessibility
+            Routes.SETTINGS_LANGUAGES -> Languages
+            Routes.SETTINGS_APP_ICON -> AppIcon
+            Routes.SETTINGS_AUTOMATION_LABEL -> AutomationLabel
+            Routes.SETTINGS_BETA_FEATURES -> BetaFeatures
+            Routes.SETTINGS_CHAT -> Chat
+            Routes.DEVICE_MANAGEMENT -> Devices
+            Routes.SETTINGS_ABOUT -> About
+            else -> null
+        }
+    }
+}
+
+/**
+ * Resolves the active settings destination for [SettingsAdaptiveScaffold].
+ * When neither navigator destination nor initial destination is present, returns null
+ * to show the empty placeholder.
+ */
+fun calculateSettingsActiveDestination(
+    navigatorDestination: SettingsDestination?,
+    initialDestination: SettingsDestination?,
+): SettingsDestination? = navigatorDestination ?: initialDestination
+
+/**
+ * Adaptive Master-Detail Scaffold for Settings.
+ *
+ * - Compact screens (phones): List pane displays settings sections. Tapping a section navigates to the Detail pane.
+ * - Medium / Expanded screens (tablets & foldables): List and Detail panes display side-by-side.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+fun SettingsAdaptiveScaffold(
+    onBack: () -> Unit,
+    onNavigateToProfile: (String) -> Unit = {},
+    onNavigateToList: (String) -> Unit = {},
+    onSignedOut: () -> Unit = {},
+    initialDestination: SettingsDestination? = null,
+    modifier: Modifier = Modifier,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val initialHistory = remember(initialDestination) {
+        if (initialDestination != null) {
+            listOf(
+                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
+                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.Detail, initialDestination),
+            )
+        } else {
+            listOf(ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List))
+        }
+    }
+    val adaptiveInfo = currentWindowAdaptiveInfo()
+    val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
+    val navigator = rememberListDetailPaneScaffoldNavigator<SettingsDestination>(
+        scaffoldDirective = directive,
+        initialDestinationHistory = initialHistory,
+    )
+
+    LaunchedEffect(initialDestination) {
+        if (initialDestination != null && navigator.currentDestination?.contentKey != initialDestination) {
+            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, initialDestination)
+        }
+    }
+
+    val isDetailExpanded = navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] == PaneAdaptedValue.Expanded
+    val isListExpanded = navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Expanded
+    val isDualPane = isDetailExpanded && isListExpanded
+    val isSinglePane = !isDualPane
+
+    // Detail back navigation handler
+    val onDetailBack: () -> Unit = {
+        if (navigator.canNavigateBack()) {
+            coroutineScope.launch { navigator.navigateBack() }
+        } else if (isSinglePane) {
+            onBack()
+        }
+    }
+
+    val currentActiveDestination = calculateSettingsActiveDestination(
+        navigatorDestination = navigator.currentDestination?.contentKey,
+        initialDestination = initialDestination,
+    )
+
+    NavigableListDetailPaneScaffold(
+        navigator = navigator,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settings_adaptive_scaffold"),
+        listPane = {
+            AnimatedPane(modifier = Modifier.fillMaxSize()) {
+                SettingsHomeScreen(
+                    onBack = onBack,
+                    onNavigate = { route ->
+                        val destination = SettingsDestination.fromRoute(route)
+                        if (destination != null) {
+                            coroutineScope.launch {
+                                navigator.navigateTo(
+                                    pane = ListDetailPaneScaffoldRole.Detail,
+                                    contentKey = destination,
+                                )
+                            }
+                        }
+                    },
+                    selectedRoute = currentActiveDestination?.route,
+                )
+            }
+        },
+        detailPane = {
+            AnimatedPane(modifier = Modifier.fillMaxSize()) {
+                when (val active = currentActiveDestination) {
+                    SettingsDestination.Account -> {
+                        AccountSettingsScreen(
+                            onBack = onDetailBack,
+                            onSignedOut = onSignedOut,
+                        )
+                    }
+                    SettingsDestination.Privacy -> {
+                        PrivacySecurityScreen(
+                            onBack = onDetailBack,
+                            onNavigateToActivityPrivacy = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.PrivacyActivity)
+                                }
+                            },
+                        )
+                    }
+                    SettingsDestination.PrivacyActivity -> {
+                        ActivityPrivacyScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.Moderation -> {
+                        ModerationHomeScreen(
+                            onNavigateBack = onDetailBack,
+                            onNavigateToInteractionSettings = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ModerationInteraction)
+                                }
+                            },
+                            onNavigateToModLists = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ModerationLists)
+                                }
+                            },
+                            onNavigateToMutedAccounts = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ModerationMuted)
+                                }
+                            },
+                            onNavigateToBlockedAccounts = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ModerationBlocked)
+                                }
+                            },
+                            onNavigateToVerificationSettings = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ModerationVerification)
+                                }
+                            },
+                            onNavigateToLabeler = onNavigateToProfile,
+                        )
+                    }
+                    SettingsDestination.ModerationMuted -> {
+                        MutedAccountsScreen(
+                            onBack = onDetailBack,
+                            onNavigateToProfile = onNavigateToProfile,
+                        )
+                    }
+                    SettingsDestination.ModerationBlocked -> {
+                        BlockedAccountsScreen(
+                            onBack = onDetailBack,
+                            onNavigateToProfile = onNavigateToProfile,
+                        )
+                    }
+                    SettingsDestination.ModerationLists -> {
+                        ModerationListsScreen(
+                            onBack = onDetailBack,
+                            onNavigateToList = onNavigateToList,
+                        )
+                    }
+                    SettingsDestination.ModerationInteraction -> {
+                        PostInteractionDefaultsScreen(onNavigateBack = onDetailBack)
+                    }
+                    SettingsDestination.ModerationVerification -> {
+                        VerificationSettingsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.Notifications -> {
+                        NotificationSettingsScreen(
+                            onBack = onDetailBack,
+                            onNavigateToActivitySettings = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.NotificationsActivity)
+                                }
+                            },
+                        )
+                    }
+                    SettingsDestination.NotificationsActivity -> {
+                        ActivityNotificationSettingsScreen(
+                            onBack = onDetailBack,
+                            onProfileClick = onNavigateToProfile,
+                        )
+                    }
+                    SettingsDestination.ContentMedia -> {
+                        ContentMediaSettingsScreen(
+                            onBack = onDetailBack,
+                            onExternalMediaClick = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ExternalMedia)
+                                }
+                            },
+                            onFollowingFeedPrefsClick = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.FollowingFeedPrefs)
+                                }
+                            },
+                            onThreadPrefsClick = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ThreadPrefs)
+                                }
+                            },
+                        )
+                    }
+                    SettingsDestination.ExternalMedia -> {
+                        ExternalMediaSettingsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.FollowingFeedPrefs -> {
+                        FollowingFeedPrefsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.ThreadPrefs -> {
+                        ThreadPrefsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.Appearance -> {
+                        AppearanceSettingsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.Accessibility -> {
+                        AccessibilitySettingsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.Languages -> {
+                        LanguageSettingsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.AppIcon -> {
+                        AppIconSettingsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.AutomationLabel -> {
+                        AutomationLabelScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.BetaFeatures -> {
+                        BetaFeaturesScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.Chat -> {
+                        ChatSettingsScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.Devices -> {
+                        DeviceManagementScreen(onBack = onDetailBack)
+                    }
+                    SettingsDestination.About -> {
+                        AboutScreen(onBack = onDetailBack)
+                    }
+                    null -> {
+                        SettingsDetailEmptyPlaceholder()
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+fun SettingsDetailEmptyPlaceholder(
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(32.dp)
+            .testTag("settings_detail_placeholder"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Select a setting",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Choose a preference category from the list to view settings",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

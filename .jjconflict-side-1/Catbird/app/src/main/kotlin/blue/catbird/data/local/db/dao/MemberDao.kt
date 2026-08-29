@@ -63,13 +63,16 @@ interface MemberDao {
     /**
      * Insert a new member
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMember(member: MemberEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertMemberAbort(member: MemberEntity)
 
     /**
      * Insert multiple members
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMembers(members: List<MemberEntity>)
 
     /**
@@ -102,8 +105,21 @@ interface MemberDao {
     @Query("UPDATE members SET handle = :handle, displayName = :displayName, avatar = :avatar, updatedAt = :updatedAt WHERE memberID = :memberID")
     suspend fun updateProfileInfo(memberID: String, handle: String?, displayName: String?, avatar: String?, updatedAt: java.util.Date)
 
-    @Query("UPDATE members SET handle = :handle, displayName = :displayName, avatar = :avatar, updatedAt = :updatedAt WHERE did = :did")
-    suspend fun updateProfileInfoByDid(did: String, handle: String?, displayName: String?, avatar: String?, updatedAt: java.util.Date)
+    @Query(
+        """
+        UPDATE members
+        SET handle = :handle, displayName = :displayName, avatar = :avatar, updatedAt = :updatedAt
+        WHERE did = :did AND currentUserDID = :ownerUserDID
+        """,
+    )
+    suspend fun updateProfileInfoByDidForUser(
+        ownerUserDID: String,
+        did: String,
+        handle: String?,
+        displayName: String?,
+        avatar: String?,
+        updatedAt: java.util.Date,
+    ): Int
 
     /**
      * Update member role

@@ -2,88 +2,49 @@ package blue.catbird.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.repository.NotificationPref
+import blue.catbird.data.repository.NotificationPrefsRepository
+import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class NotificationSettingsUiState(
-    val notifyLikes: Boolean = true,
-    val notifyReposts: Boolean = true,
-    val notifyFollows: Boolean = true,
-    val notifyMentions: Boolean = true,
-    val notifyReplies: Boolean = true,
-    val notifyQuotes: Boolean = true,
-    val notifyDirectMessages: Boolean = true
-)
-
 @HiltViewModel
 class NotificationSettingsViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository
+    private val notificationPrefsRepository: NotificationPrefsRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
-    val uiState: StateFlow<NotificationSettingsUiState> = combine(
-        settingsRepository.observeNotifyLikes(),
-        settingsRepository.observeNotifyReposts(),
-        settingsRepository.observeNotifyFollows(),
-        settingsRepository.observeNotifyMentions(),
-        settingsRepository.observeNotifyReplies(),
-        settingsRepository.observeNotifyQuotes(),
-        settingsRepository.observeNotifyDirectMessages()
-    ) { values: Array<Boolean> ->
-        NotificationSettingsUiState(
-            notifyLikes = values[0],
-            notifyReposts = values[1],
-            notifyFollows = values[2],
-            notifyMentions = values[3],
-            notifyReplies = values[4],
-            notifyQuotes = values[5],
-            notifyDirectMessages = values[6]
+    val preferences: StateFlow<Map<PrefCategory, NotificationPref>?> =
+        notificationPrefsRepository.preferences
+
+    val notifyDirectMessages: StateFlow<Boolean> = settingsRepository.observeNotifyDirectMessages()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = settingsRepository.notifyDirectMessages,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = NotificationSettingsUiState()
-    )
 
-    fun setNotifyLikes(enabled: Boolean) {
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    fun updatePref(category: PrefCategory, pref: NotificationPref) {
         viewModelScope.launch {
-            settingsRepository.notifyLikes = enabled
+            val result = notificationPrefsRepository.update(category, pref)
+            if (result.isFailure) {
+                _error.value = "Could not update notification settings"
+            }
         }
     }
 
-    fun setNotifyReposts(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.notifyReposts = enabled
-        }
-    }
-
-    fun setNotifyFollows(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.notifyFollows = enabled
-        }
-    }
-
-    fun setNotifyMentions(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.notifyMentions = enabled
-        }
-    }
-
-    fun setNotifyReplies(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.notifyReplies = enabled
-        }
-    }
-
-    fun setNotifyQuotes(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.notifyQuotes = enabled
-        }
+    fun clearError() {
+        _error.value = null
     }
 
     fun setNotifyDirectMessages(enabled: Boolean) {

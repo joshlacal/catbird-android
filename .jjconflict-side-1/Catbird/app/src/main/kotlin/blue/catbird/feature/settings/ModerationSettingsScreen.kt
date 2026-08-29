@@ -1,5 +1,6 @@
 package blue.catbird.feature.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,24 +44,29 @@ import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ModerationSettingsScreen(
+fun MutedAccountsScreen(
     onBack: () -> Unit,
-    viewModel: ModerationSettingsViewModel = hiltViewModel(),
+    onNavigateToProfile: (String) -> Unit = {},
+    viewModel: ModerationSettingsViewModel = hiltViewModel()
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.error) {
-        state.error?.let { error ->
+    LaunchedEffect(Unit) {
+        viewModel.onTabSelected(ModerationTab.MUTED)
+    }
+
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { error ->
             snackbarHostState.showSnackbar(error)
-            viewModel.clearError()
+            viewModel.dismissError()
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Moderation") },
+                title = { Text("Muted accounts") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -67,45 +74,166 @@ fun ModerationSettingsScreen(
                 }
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            TabRow(selectedTabIndex = state.selectedTab.ordinal) {
+            Text(
+                text = "Muted accounts have their posts removed from your feed and from your notifications. Mutes are completely private.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            HorizontalDivider()
+
+            MutedList(
+                profiles = uiState.mutedAccounts,
+                isLoading = uiState.isLoading,
+                isLoadingMore = uiState.isLoadingMore,
+                onLoadMore = viewModel::loadMoreMuted,
+                onUnmute = viewModel::unmute,
+                onNavigateToProfile = onNavigateToProfile,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BlockedAccountsScreen(
+    onBack: () -> Unit,
+    onNavigateToProfile: (String) -> Unit = {},
+    viewModel: ModerationSettingsViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.onTabSelected(ModerationTab.BLOCKED)
+    }
+
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { error ->
+            snackbarHostState.showSnackbar(error)
+            viewModel.dismissError()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Blocked accounts") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            Text(
+                text = "Blocked accounts cannot reply in your threads, mention you, or otherwise interact with you. Blocks are public.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            HorizontalDivider()
+
+            BlockedList(
+                profiles = uiState.blockedAccounts,
+                isLoading = uiState.isLoading,
+                isLoadingMore = uiState.isLoadingMore,
+                onLoadMore = viewModel::loadMoreBlocked,
+                onUnblock = viewModel::unblock,
+                onNavigateToProfile = onNavigateToProfile,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModerationSettingsScreen(
+    onBack: () -> Unit,
+    viewModel: ModerationSettingsViewModel = hiltViewModel(),
+    onNavigateToProfile: (String) -> Unit = {}
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { error ->
+            snackbarHostState.showSnackbar(error)
+            viewModel.dismissError()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Muted & Blocked") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            TabRow(selectedTabIndex = uiState.selectedTab.ordinal) {
                 Tab(
-                    selected = state.selectedTab == ModerationTab.MUTED,
-                    onClick = { viewModel.selectTab(ModerationTab.MUTED) },
+                    selected = uiState.selectedTab == ModerationTab.MUTED,
+                    onClick = { viewModel.onTabSelected(ModerationTab.MUTED) },
                     text = { Text("Muted") }
                 )
                 Tab(
-                    selected = state.selectedTab == ModerationTab.BLOCKED,
-                    onClick = { viewModel.selectTab(ModerationTab.BLOCKED) },
+                    selected = uiState.selectedTab == ModerationTab.BLOCKED,
+                    onClick = { viewModel.onTabSelected(ModerationTab.BLOCKED) },
                     text = { Text("Blocked") }
                 )
             }
 
-            when (state.selectedTab) {
+            when (uiState.selectedTab) {
                 ModerationTab.MUTED -> {
                     MutedList(
-                        profiles = state.mutedProfiles,
-                        isLoading = state.isMutedLoading,
-                        isLoadingMore = state.isMutedLoadingMore,
+                        profiles = uiState.mutedAccounts,
+                        isLoading = uiState.isLoading,
+                        isLoadingMore = uiState.isLoadingMore,
                         onLoadMore = viewModel::loadMoreMuted,
-                        onUnmute = viewModel::unmuteUser,
-                        modifier = Modifier.weight(1f)
+                        onUnmute = viewModel::unmute,
+                        onNavigateToProfile = onNavigateToProfile,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
                 ModerationTab.BLOCKED -> {
                     BlockedList(
-                        profiles = state.blockedProfiles,
-                        isLoading = state.isBlockedLoading,
-                        isLoadingMore = state.isBlockedLoadingMore,
+                        profiles = uiState.blockedAccounts,
+                        isLoading = uiState.isLoading,
+                        isLoadingMore = uiState.isLoadingMore,
                         onLoadMore = viewModel::loadMoreBlocked,
-                        onUnblock = viewModel::unblockUser,
-                        modifier = Modifier.weight(1f)
+                        onUnblock = viewModel::unblock,
+                        onNavigateToProfile = onNavigateToProfile,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
@@ -120,62 +248,66 @@ private fun MutedList(
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
     onUnmute: (ModerationProfile) -> Unit,
-    modifier: Modifier = Modifier,
+    onNavigateToProfile: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    if (isLoading && profiles.isEmpty()) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    if (profiles.isEmpty()) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text(
+                text = "No muted accounts",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
     val listState = rememberLazyListState()
 
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .collect { lastIndex ->
-                if (lastIndex != null && lastIndex >= listState.layoutInfo.totalItemsCount - 3) {
-                    onLoadMore()
-                }
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisibleItem >= totalItems - 5
+        }.collect { shouldLoadMore ->
+            if (shouldLoadMore && !isLoadingMore) {
+                onLoadMore()
             }
+        }
     }
 
-    when {
-        isLoading && profiles.isEmpty() -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 8.dp)
+    ) {
+        items(profiles, key = { it.did }) { profile ->
+            ModerationProfileRow(
+                profile = profile,
+                actionText = "Unmute",
+                onActionClick = { onUnmute(profile) },
+                onRowClick = { onNavigateToProfile(profile.did) }
+            )
+            HorizontalDivider()
         }
-        profiles.isEmpty() -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No muted accounts",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        else -> {
-            LazyColumn(
-                state = listState,
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                items(
-                    profiles,
-                    key = { it.did }
-                ) { profile ->
-                    ModerationProfileRow(
-                        profile = profile,
-                        actionText = "Unmute",
-                        onActionClick = { onUnmute(profile) }
-                    )
-                }
 
-                if (isLoadingMore) {
-                    item(key = "loading-more-mutes") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        }
-                    }
+        if (isLoadingMore) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -189,62 +321,66 @@ private fun BlockedList(
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
     onUnblock: (ModerationProfile) -> Unit,
-    modifier: Modifier = Modifier,
+    onNavigateToProfile: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    if (isLoading && profiles.isEmpty()) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    if (profiles.isEmpty()) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text(
+                text = "No blocked accounts",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
     val listState = rememberLazyListState()
 
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .collect { lastIndex ->
-                if (lastIndex != null && lastIndex >= listState.layoutInfo.totalItemsCount - 3) {
-                    onLoadMore()
-                }
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisibleItem >= totalItems - 5
+        }.collect { shouldLoadMore ->
+            if (shouldLoadMore && !isLoadingMore) {
+                onLoadMore()
             }
+        }
     }
 
-    when {
-        isLoading && profiles.isEmpty() -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 8.dp)
+    ) {
+        items(profiles, key = { it.did }) { profile ->
+            ModerationProfileRow(
+                profile = profile,
+                actionText = "Unblock",
+                onActionClick = { onUnblock(profile) },
+                onRowClick = { onNavigateToProfile(profile.did) }
+            )
+            HorizontalDivider()
         }
-        profiles.isEmpty() -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No blocked accounts",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        else -> {
-            LazyColumn(
-                state = listState,
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                items(
-                    profiles,
-                    key = { it.did }
-                ) { profile ->
-                    ModerationProfileRow(
-                        profile = profile,
-                        actionText = "Unblock",
-                        onActionClick = { onUnblock(profile) }
-                    )
-                }
 
-                if (isLoadingMore) {
-                    item(key = "loading-more-blocks") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        }
-                    }
+        if (isLoadingMore) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -256,12 +392,13 @@ private fun ModerationProfileRow(
     profile: ModerationProfile,
     actionText: String,
     onActionClick: () -> Unit,
+    onRowClick: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            .clickable(onClick = onRowClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AvatarImage(
@@ -269,24 +406,31 @@ private fun ModerationProfileRow(
             displayName = profile.displayName ?: profile.handle,
             size = 40.dp
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = profile.displayName ?: profile.handle,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp)
+        ) {
+            profile.displayName?.let { displayName ->
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = "@${profile.handle}",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
+
         TextButton(onClick = onActionClick) {
             Text(actionText)
         }
     }
 }
-

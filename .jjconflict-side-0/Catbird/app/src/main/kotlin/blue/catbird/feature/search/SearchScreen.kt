@@ -1,65 +1,64 @@
 package blue.catbird.feature.search
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.RssFeed
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material3.Card
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import blue.catbird.domain.model.FeedGenerator
-import blue.catbird.domain.model.ProfileView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.search.SearchFilters
+import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.feature.search.explore.ExploreContent
+import blue.catbird.feature.search.explore.ExploreViewModel
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostCardData
-import blue.catbird.theme.accentTextColor
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,537 +66,380 @@ fun SearchScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onFeedClick: (String) -> Unit = {},
+    onStarterPackClick: (String) -> Unit = {},
+    onHashtagClick: (String) -> Unit = {},
+    onTopicClick: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null,
     viewModel: SearchViewModel = hiltViewModel(),
+    exploreViewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
-    var searchActive by remember { mutableStateOf(false) }
+    val exploreUiState by exploreViewModel.uiState.collectAsStateWithLifecycle()
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    val saveableStateHolder = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
-    val hasContent = when (uiState.selectedTab) {
-        SearchTab.TOP, SearchTab.POSTS -> uiState.posts.isNotEmpty()
-        SearchTab.PEOPLE -> uiState.people.isNotEmpty()
-        SearchTab.FEEDS -> uiState.feeds.isNotEmpty()
+    val placeholderText = if (uiState.fixedAuthor != null) {
+        "Search this account's posts"
+    } else {
+        "Search posts, people, feeds"
     }
 
-    LaunchedEffect(uiState.error) {
-        val error = uiState.error
-        if (error != null && hasContent) {
-            snackbarHostState.showSnackbar(
-                message = error,
-                duration = SnackbarDuration.Short,
-            )
-        }
+    if (showFilterSheet) {
+        AdvancedSearchSheet(
+            q = uiState.query,
+            filters = uiState.filters,
+            onSubmit = { newQ, newFilters ->
+                viewModel.submitSearch(newQ, newFilters)
+                showFilterSheet = false
+            },
+            onDismiss = { showFilterSheet = false },
+        )
     }
 
-    // Infinite scroll
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .collect { lastIndex ->
-                if (lastIndex != null && lastIndex >= listState.layoutInfo.totalItemsCount - 3) {
-                    viewModel.loadMore()
-                }
-            }
-    }
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            SearchBar(
+                inputField = {
+                    SearchBarDefaults.InputField(
+                        query = uiState.inputText,
+                        onQueryChange = { viewModel.updateInput(it) },
+                        onSearch = {
+                            viewModel.submitSearch(it)
+                            searchActive = false
+                        },
+                        expanded = searchActive,
+                        onExpandedChange = { searchActive = it },
+                        placeholder = { Text(placeholderText) },
+                        leadingIcon = {
+                            if (searchActive) {
+                                IconButton(
+                                    onClick = {
+                                        searchActive = false
+                                        if (uiState.inputText != uiState.query) {
+                                            viewModel.updateInput(uiState.query)
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            } else if (uiState.fixedAuthor != null && onBack != null) {
+                                IconButton(onClick = onBack) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            } else {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                            }
+                        },
+                        trailingIcon = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (uiState.inputText.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.updateInput("")
+                                            if (!searchActive) viewModel.clearSearch()
+                                        },
+                                    ) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                    }
+                                }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-        // M3 SearchBar — pill when inactive, full-width when expanded
-        SearchBar(
-            inputField = {
-                SearchBarDefaults.InputField(
-                    query = uiState.query,
-                    onQueryChange = viewModel::updateQuery,
-                    onSearch = { searchActive = false },
-                    expanded = searchActive,
-                    onExpandedChange = { searchActive = it },
-                    placeholder = { Text("Search Bluesky") },
-                    leadingIcon = {
-                        if (searchActive) {
-                            IconButton(onClick = {
-                                searchActive = false
-                                viewModel.updateQuery("")
-                            }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                if (!searchActive && uiState.showResults) {
+                                    val isFilterDisabled = uiState.selectedTab > SearchTab.LATEST
+                                    val activeFiltersCount = uiState.filters.activeCount
+
+                                    Box {
+                                        IconButton(
+                                            onClick = { showFilterSheet = true },
+                                            enabled = !isFilterDisabled,
+                                        ) {
+                                            Icon(Icons.Default.FilterList, contentDescription = "Advanced search filters")
+                                        }
+                                        if (activeFiltersCount > 0) {
+                                            Badge(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(top = 4.dp, end = 4.dp),
+                                            ) {
+                                                Text("$activeFiltersCount")
+                                            }
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            val shareUrl = viewModel.buildShareUrl()
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val clip = ClipData.newPlainText("Bluesky Search", shareUrl)
+                                            clipboard.setPrimaryClip(clip)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Copied link to clipboard")
+                                            }
+                                        },
+                                    ) {
+                                        Icon(Icons.Default.Share, contentDescription = "Share search")
+                                    }
+                                }
+                            }
+                        },
+                    )
+                },
+                expanded = searchActive,
+                onExpandedChange = { searchActive = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (searchActive) 0.dp else 16.dp),
+            ) {
+                // Search Overlay Content
+                if (uiState.inputText.isBlank()) {
+                    SearchHistoryList(
+                        terms = uiState.termHistory,
+                        profiles = uiState.recentProfiles,
+                        onTermClick = { entry ->
+                            viewModel.onHistoryTermClick(entry)
+                            searchActive = false
+                        },
+                        onTermRemove = { viewModel.removeHistoryTerm(it) },
+                        onProfileClick = { profile ->
+                            viewModel.onProfileVisited(profile.did)
+                            onAuthorClick(profile.did)
+                            searchActive = false
+                        },
+                        onProfileRemove = { viewModel.removeRecentProfile(it.did) },
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        // "Search for 'query'" action row
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.submitSearch(uiState.inputText)
+                                        searchActive = false
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Text(
+                                    text = "Search for “${uiState.inputText}”",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+
+                        if (uiState.isTypeaheadLoading && uiState.typeahead.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                }
                             }
                         } else {
-                            Icon(Icons.Default.Search, contentDescription = null)
-                        }
-                    },
-                )
-            },
-            expanded = searchActive,
-            onExpandedChange = { searchActive = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (searchActive) 0.dp else 16.dp,
-                    vertical = if (searchActive) 0.dp else 4.dp,
-                ),
-        ) {
-            // Suggestions inside the expanded search overlay (typeahead)
-            if (uiState.query.length < 2) {
-                // Show trending as quick-tap items inside search overlay
-                uiState.trendingTopics.take(5).forEach { trend ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.searchTrend(trend.topic)
-                                searchActive = false
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.TrendingUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                trend.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                            )
-                            Text(
-                                "${formatPostCount(trend.postCount)} posts",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Discovery content when no query
-        if (uiState.query.length < 2) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-                // Trending section
-                if (uiState.trendingTopics.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            title = "Trending",
-                            icon = Icons.Default.TrendingUp,
-                        )
-                    }
-                    items(
-                        uiState.trendingTopics,
-                        key = { it.topic },
-                        contentType = { "trend" },
-                    ) { trend ->
-                        TrendingRow(
-                            trend = trend,
-                            onClick = { viewModel.searchTrend(trend.topic) },
-                        )
-                    }
-                }
-
-                // Suggested follows
-                if (uiState.suggestions.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            title = "Suggested Follows",
-                            icon = Icons.Default.People,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                    item {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(
-                                uiState.suggestions.take(10),
-                                key = { it.did },
-                                contentType = { "suggestion" },
-                            ) { profile ->
-                                SuggestionCard(
+                            items(uiState.typeahead, key = { it.did }) { profile ->
+                                TypeaheadProfileRow(
                                     profile = profile,
-                                    onClick = { onAuthorClick(profile.did) },
+                                    onClick = {
+                                        viewModel.onProfileVisited(profile.did)
+                                        onAuthorClick(profile.did)
+                                        searchActive = false
+                                    },
                                 )
+                                HorizontalDivider()
                             }
                         }
                     }
                 }
-
-                // Suggested feeds
-                if (uiState.suggestedFeeds.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            title = "Discover Feeds",
-                            icon = Icons.Default.RssFeed,
-                            modifier = Modifier.padding(top = 8.dp),
+            }
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (uiState.showResults) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Detected languages admonition (shown on Top & Latest tabs)
+                    if (uiState.selectedTab in listOf(SearchTab.TOP, SearchTab.LATEST)) {
+                        DetectedLanguagesBanner(
+                            languageCodes = uiState.detectedLanguages,
+                            currentLangFilter = uiState.filters.lang,
+                            onSelectLanguage = { code -> viewModel.setLanguageFilter(code) },
                         )
                     }
-                    items(
-                        uiState.suggestedFeeds,
-                        key = { it.uri },
-                        contentType = { "feed" },
-                    ) { feed ->
-                        FeedRow(feed = feed, onClick = { onFeedClick(feed.uri) })
-                    }
-                }
-            }
-            return
-        }
 
-        // Tabs for search results
-        val tabs = SearchTab.entries
-        val selectedIndex = tabs.indexOf(uiState.selectedTab)
-        TabRow(selectedTabIndex = selectedIndex) {
-            tabs.forEach { tab ->
-                Tab(
-                    selected = tab == uiState.selectedTab,
-                    onClick = { viewModel.selectTab(tab) },
-                    text = {
-                        Text(
-                            when (tab) {
+                    // Tab bar
+                    ScrollableTabRow(
+                        selectedTabIndex = uiState.visibleTabs.indexOf(uiState.selectedTab).coerceAtLeast(0),
+                        edgePadding = 16.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        uiState.visibleTabs.forEach { tab ->
+                            val label = when (tab) {
                                 SearchTab.TOP -> "Top"
-                                SearchTab.POSTS -> "Posts"
+                                SearchTab.LATEST -> "Latest"
                                 SearchTab.PEOPLE -> "People"
                                 SearchTab.FEEDS -> "Feeds"
-                            },
-                        )
-                    },
-                )
-            }
-        }
+                                SearchTab.STARTER_PACKS -> "Starter packs"
+                            }
+                            Tab(
+                                selected = uiState.selectedTab == tab,
+                                onClick = { viewModel.selectTab(tab) },
+                                text = { Text(label) },
+                            )
+                        }
+                    }
 
-        // Results
-        if (uiState.isSearching) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else if (uiState.error != null && !hasContent) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = uiState.error ?: "Something went wrong",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { viewModel.updateQuery(uiState.query) }) {
-                    Text("Retry")
-                }
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                when (uiState.selectedTab) {
-                    SearchTab.TOP, SearchTab.POSTS -> {
-                        items(
-                            uiState.posts,
-                            key = { it.uri },
-                            contentType = { "post" },
-                        ) { post ->
-                            val cardData = remember(
-                                post.uri,
-                                post.likeCount,
-                                post.repostCount,
-                                post.replyCount,
-                                post.embed,
-                                post.cid,
-                                post.likeUri,
-                                post.repostUri,
-                            ) {
-                                PostCardData(
-                                    authorName = post.author.displayName ?: post.author.handle,
-                                    authorHandle = post.author.handle,
-                                    authorAvatarUrl = post.author.avatarUrl,
-                                    authorDid = post.author.did,
-                                    text = post.text,
-                                    likeCount = post.likeCount,
-                                    repostCount = post.repostCount,
-                                    replyCount = post.replyCount,
-                                    timeAgo = post.indexedAt,
-                                    postUri = post.uri,
-                                    embed = post.embed,
-                                    cid = post.cid,
-                                    likeUri = post.likeUri,
-                                    repostUri = post.repostUri,
+                    // Tab Content
+                    val hasFilters = !uiState.filters.isEmpty()
+                    saveableStateHolder.SaveableStateProvider(key = uiState.selectedTab) {
+                        when (uiState.selectedTab) {
+                            SearchTab.TOP -> {
+                                PostResultsList(
+                                    page = uiState.topPosts,
+                                    query = uiState.query,
+                                    hasFilters = hasFilters,
+                                    onPostClick = onPostClick,
+                                    onAuthorClick = onAuthorClick,
+                                    onHashtagClick = onHashtagClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
                                 )
                             }
-                            val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
-                            val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
-                            PostCard(
-                                post = cardData,
-                                onPostClick = handlePostClick,
-                                onAuthorClick = handleAuthorClick,
-                            )
-                        }
-                    }
-                    SearchTab.PEOPLE -> {
-                        items(
-                            uiState.people,
-                            key = { it.did },
-                            contentType = { "profile" },
-                        ) { profile ->
-                            PersonRow(
-                                profile = profile,
-                                onClick = { onAuthorClick(profile.did) },
-                            )
-                        }
-                    }
-                    SearchTab.FEEDS -> {
-                        items(
-                            uiState.feeds,
-                            key = { it.uri },
-                            contentType = { "feed" },
-                        ) { feed ->
-                            FeedRow(feed = feed, onClick = { onFeedClick(feed.uri) })
+                            SearchTab.LATEST -> {
+                                PostResultsList(
+                                    page = uiState.latestPosts,
+                                    query = uiState.query,
+                                    hasFilters = hasFilters,
+                                    onPostClick = onPostClick,
+                                    onAuthorClick = onAuthorClick,
+                                    onHashtagClick = onHashtagClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
+                            SearchTab.PEOPLE -> {
+                                PeopleResultsList(
+                                    page = uiState.people,
+                                    query = uiState.query,
+                                    onAuthorClick = onAuthorClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
+                            SearchTab.FEEDS -> {
+                                FeedResultsList(
+                                    page = uiState.feeds,
+                                    query = uiState.query,
+                                    onFeedClick = onFeedClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
+                            SearchTab.STARTER_PACKS -> {
+                                StarterPackResultsList(
+                                    page = uiState.starterPacks,
+                                    query = uiState.query,
+                                    onStarterPackClick = onStarterPackClick,
+                                    onLoadMore = { viewModel.loadMore() },
+                                    onRefresh = { viewModel.refresh() },
+                                    isRefreshing = uiState.isRefreshing,
+                                )
+                            }
                         }
                     }
                 }
-
-                if (uiState.isLoadingMore) {
-                    item {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            } else {
+                // Explore Page Content
+                ExploreContent(
+                    uiState = exploreUiState,
+                    onRefresh = { exploreViewModel.refresh() },
+                    onTopicClick = { topic ->
+                        val link = topic.link
+                        when {
+                            link.startsWith("/hashtag/") -> onHashtagClick(link.removePrefix("/hashtag/"))
+                            link.startsWith("/topic/") -> onTopicClick(link.removePrefix("/topic/"))
+                            else -> viewModel.submitSearch(topic.topic)
                         }
-                    }
-                }
-            }
-        }
-        }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp)
-        )
-    }
-}
-
-// ── Discovery composables ───────────────────────────────────────────────
-
-/// Compact section header modeled on iOS DiscoveryView: accent-tinted leading
-/// icon + titleMedium title, 16dp horizontal padding.
-@Composable
-private fun SectionHeader(
-    title: String,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (icon != null) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun TrendingRow(
-    trend: TrendingTopic,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            Icons.Default.TrendingUp,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                trend.displayName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "${formatPostCount(trend.postCount)} posts",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    },
+                    onHideTrending = { exploreViewModel.hideTrending() },
+                    onSearchFeedsClick = {
+                        viewModel.submitSearch("", SearchFilters())
+                        viewModel.selectTab(SearchTab.FEEDS)
+                    },
+                    onFeedClick = onFeedClick,
+                    onExpandFeeds = { exploreViewModel.expandFeeds() },
+                    onSearchUsersClick = {
+                        viewModel.submitSearch("", SearchFilters())
+                        viewModel.selectTab(SearchTab.PEOPLE)
+                    },
+                    onSelectInterest = { exploreViewModel.selectInterest(it) },
+                    onAuthorClick = onAuthorClick,
+                    onFollowClick = { exploreViewModel.onFollowClick(it) },
+                    onStarterPackClick = onStarterPackClick,
                 )
-                trend.category?.let { cat ->
-                    Text(
-                        cat,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentTextColor(),
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun SuggestionCard(
-    profile: ProfileView,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .width(140.dp)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(12.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AvatarImage(
-                avatarUrl = profile.avatarUrl,
-                displayName = profile.displayName ?: profile.handle,
-                size = 56.dp,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                profile.displayName ?: profile.handle,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "@${profile.handle}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-// ── Result row composables ──────────────────────────────────────────────
-
-@Composable
-private fun PersonRow(
-    profile: ProfileView,
+private fun TypeaheadProfileRow(
+    profile: TypeaheadProfile,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarImage(
             avatarUrl = profile.avatarUrl,
-            displayName = profile.displayName ?: profile.handle,
-            size = 48.dp,
+            contentDescription = profile.displayName ?: profile.handle,
+            size = 40.dp,
         )
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                profile.displayName ?: profile.handle,
-                style = MaterialTheme.typography.titleMedium,
+                text = profile.displayName ?: profile.handle,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "@${profile.handle}",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "@${profile.handle}",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-            )
-            profile.description?.let { bio ->
-                Text(
-                    bio,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeedRow(
-    feed: FeedGenerator,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AvatarImage(
-            avatarUrl = feed.avatarUrl,
-            displayName = feed.displayName,
-            size = 48.dp,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                feed.displayName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-            )
-            feed.description?.let { desc ->
-                Text(
-                    desc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                "by @${feed.creator.handle}  ·  ${formatPostCount(feed.likeCount)} likes",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
-}
-
-// ── Helpers ─────────────────────────────────────────────────────────────
-
-private fun formatPostCount(count: Int): String = when {
-    count >= 1_000_000 -> "${count / 1_000_000}.${(count % 1_000_000) / 100_000}M"
-    count >= 1_000 -> "${count / 1_000}.${(count % 1_000) / 100}K"
-    else -> count.toString()
 }

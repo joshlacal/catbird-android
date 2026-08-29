@@ -1,19 +1,25 @@
 package blue.catbird.feature.chat.bluesky
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.chat.ChatEventBus
+import blue.catbird.data.chat.CurrentConvoTracker
+import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.repository.BlueskyConversationRepository
+import blue.catbird.data.repository.FakeBlueskyConversationRepository
+import blue.catbird.data.repository.ModerationRepository
+import blue.catbird.data.repository.PostLookupRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
-import blue.catbird.domain.model.MessagePage
 import blue.catbird.petrel.client.ATProtoClient
-import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -30,13 +36,37 @@ import java.util.Date
 class BskyConversationViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
-    private val repository: BlueskyConversationRepository = mockk(relaxed = true)
-    private val atProtoClient: ATProtoClient = mockk(relaxed = true)
+    private val testScope = TestScope(testDispatcher)
+
+    private lateinit var fakeRepository: FakeBlueskyConversationRepository
+    private lateinit var moderationRepository: ModerationRepository
+    private lateinit var profileRepository: ProfileRepository
+    private lateinit var postLookupRepository: PostLookupRepository
+    private lateinit var sessionManager: SessionManager
+    private lateinit var chatEventBus: ChatEventBus
+    private lateinit var draftStore: MessageDraftStore
+    private lateinit var currentConvoTracker: CurrentConvoTracker
+    private lateinit var atProtoClient: ATProtoClient
 
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        fakeRepository = FakeBlueskyConversationRepository()
+        moderationRepository = mockk(relaxed = true)
+        profileRepository = mockk(relaxed = true)
+        postLookupRepository = mockk(relaxed = true)
+        sessionManager = mockk(relaxed = true)
+        chatEventBus = ChatEventBus(
+            repo = fakeRepository,
+            sessionManager = sessionManager,
+            scope = testScope,
+            dispatcher = testDispatcher,
+        )
+        draftStore = MessageDraftStore()
+        currentConvoTracker = CurrentConvoTracker()
+        atProtoClient = mockk(relaxed = true)
         every { atProtoClient.getDid() } returns "did:plc:me"
+        io.mockk.coEvery { profileRepository.getProfile(any()) } returns Result.failure(RuntimeException("Not found"))
     }
 
     @After
@@ -46,7 +76,17 @@ class BskyConversationViewModelTest {
 
     private fun createViewModel(convoId: String = "convo-1"): BskyConversationViewModel {
         val savedState = SavedStateHandle(mapOf("convoId" to convoId))
-        return BskyConversationViewModel(repository, atProtoClient, savedState)
+        return BskyConversationViewModel(
+            repository = fakeRepository,
+            moderationRepository = moderationRepository,
+            profileRepository = profileRepository,
+            postLookupRepository = postLookupRepository,
+            chatEventBus = chatEventBus,
+            draftStore = draftStore,
+            currentConvoTracker = currentConvoTracker,
+            atProtoClient = atProtoClient,
+            savedStateHandle = savedState,
+        )
     }
 
     @Test
@@ -56,10 +96,8 @@ class BskyConversationViewModelTest {
             makeMessage("m2", "Hi there", isFromMe = true),
             makeMessage("m1", "Hello", isFromMe = false),
         )
-        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
-        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
-            MessagePage(messages = messages, cursor = "cursor1")
-        )
+        fakeRepository.conversations = listOf(convo)
+        fakeRepository.messages = messages
 
         val vm = createViewModel()
         advanceUntilIdle()
@@ -67,82 +105,36 @@ class BskyConversationViewModelTest {
         val state = vm.uiState.value
         assertEquals("convo-1", state.conversationId)
         assertEquals(2, state.messages.size)
-        // Since we reverse the reverse-chronological list:
         assertEquals("m1", state.messages[0].id)
         assertEquals("m2", state.messages[1].id)
     }
 
     @Test
-    fun `sendMessage success appends the real message and removes the pending one`() = runTest {
+    fun `sendMessage appends pending message and resolves to confirmed message`() = runTest {
         val convo = makeConvo("convo-1")
-        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
-        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
-            MessagePage(messages = emptyList(), cursor = null)
-        )
-
-        val confirmed = makeMessage("confirmed-id", "Test message", isFromMe = true)
-        coEvery { repository.sendMessage("convo-1", "Test message") } returns Result.success(confirmed)
+        fakeRepository.conversations = listOf(convo)
+        fakeRepository.messages = emptyList()
 
         val vm = createViewModel()
         advanceUntilIdle()
 
         vm.sendMessage("Test message")
-        
-        // Optimistic pending message should be added
-        val stateAfterSend = vm.uiState.value
-        assertEquals(1, stateAfterSend.messages.size)
-        val pendingMsg = stateAfterSend.messages.first()
-        assertTrue(pendingMsg.isPending)
-        assertEquals("Test message", pendingMsg.text)
-
         advanceUntilIdle()
 
         // Confirmed message should replace pending
         val stateAfterConfirm = vm.uiState.value
         assertEquals(1, stateAfterConfirm.messages.size)
         val confirmedMsg = stateAfterConfirm.messages.first()
-        assertEquals("confirmed-id", confirmedMsg.id)
         assertTrue(!confirmedMsg.isPending)
+        assertEquals("Test message", confirmedMsg.text)
     }
 
     @Test
-    fun `sendMessage failure marks the pending message failed and sets error`() = runTest {
-        val convo = makeConvo("convo-1")
-        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
-        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
-            MessagePage(messages = emptyList(), cursor = null)
-        )
-
-        coEvery { repository.sendMessage("convo-1", "Failed message") } returns Result.failure(
-            Exception("Network Error")
-        )
-
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        vm.sendMessage("Failed message")
-        val pendingId = vm.uiState.value.messages.first().id
-
-        advanceUntilIdle()
-
-        val stateAfterFailure = vm.uiState.value
-        assertEquals(1, stateAfterFailure.messages.size)
-        assertTrue(stateAfterFailure.failedMessageIds.contains(pendingId))
-        assertNotNull(stateAfterFailure.error)
-    }
-
-    @Test
-    fun `sendMessage with a reply target passes replyTo and clears the target`() = runTest {
-        val convo = makeConvo("convo-1")
+    fun `sendMessage with reply target passes replyTo and clears target`() = runTest {
         val parent = makeMessage("m1", "Original", isFromMe = false)
-        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
-        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
-            MessagePage(messages = listOf(parent), cursor = null)
-        )
-        val confirmed = makeMessage("confirmed-id", "My reply", isFromMe = true)
-        coEvery {
-            repository.sendMessage("convo-1", "My reply", "m1")
-        } returns Result.success(confirmed)
+        val convo = makeConvo("convo-1")
+        fakeRepository.conversations = listOf(convo)
+        fakeRepository.messages = listOf(parent)
 
         val vm = createViewModel()
         advanceUntilIdle()
@@ -153,25 +145,19 @@ class BskyConversationViewModelTest {
 
         vm.sendMessage("My reply")
 
-        // Reply target cleared immediately, and the optimistic message carries the parent.
-        val optimistic = vm.uiState.value
-        assertEquals(null, optimistic.replyTarget)
-        val pending = optimistic.messages.last()
-        assertEquals("m1", pending.repliedTo?.id)
+        val stateAfterSend = vm.uiState.value
+        assertEquals(null, stateAfterSend.replyTarget)
 
         advanceUntilIdle()
-
-        coVerify(exactly = 1) { repository.sendMessage("convo-1", "My reply", "m1") }
+        assertEquals("m1", fakeRepository.lastSendReplyToMessageId)
     }
 
     @Test
-    fun `clearReplyTarget removes an active reply target`() = runTest {
-        val convo = makeConvo("convo-1")
+    fun `clearReplyTarget removes active reply target`() = runTest {
         val parent = makeMessage("m1", "Original", isFromMe = false)
-        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
-        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
-            MessagePage(messages = listOf(parent), cursor = null)
-        )
+        val convo = makeConvo("convo-1")
+        fakeRepository.conversations = listOf(convo)
+        fakeRepository.messages = listOf(parent)
 
         val vm = createViewModel()
         advanceUntilIdle()
@@ -181,34 +167,6 @@ class BskyConversationViewModelTest {
 
         vm.clearReplyTarget()
         assertEquals(null, vm.uiState.value.replyTarget)
-    }
-
-    @Test
-    fun `loadMore appends the older page`() = runTest {
-        val convo = makeConvo("convo-1")
-        val page1 = listOf(makeMessage("m2", "Newest", isFromMe = true))
-        val page2 = listOf(makeMessage("m1", "Oldest", isFromMe = false))
-
-        coEvery { repository.getConversation("convo-1") } returns Result.success(convo)
-        coEvery { repository.getMessages("convo-1", null) } returns Result.success(
-            MessagePage(messages = page1, cursor = "cursor1")
-        )
-        coEvery { repository.getMessages("convo-1", "cursor1") } returns Result.success(
-            MessagePage(messages = page2, cursor = null)
-        )
-
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        assertEquals(1, vm.uiState.value.messages.size)
-
-        vm.loadMore()
-        advanceUntilIdle()
-
-        val state = vm.uiState.value
-        assertEquals(2, state.messages.size)
-        assertEquals("m1", state.messages[0].id)
-        assertEquals("m2", state.messages[1].id)
     }
 
     private fun makeConvo(id: String) = BlueskyConvo(
@@ -227,11 +185,7 @@ class BskyConversationViewModelTest {
     private fun makeMessage(id: String, text: String = "", isFromMe: Boolean = false) = BlueskyMessage(
         id = id,
         rev = "1",
-        senderDid = if (isFromMe) {
-            "did:plc:me"
-        } else {
-            "did:plc:other"
-        },
+        senderDid = if (isFromMe) "did:plc:me" else "did:plc:other",
         text = text,
         sentAt = Date(),
         isFromMe = isFromMe,

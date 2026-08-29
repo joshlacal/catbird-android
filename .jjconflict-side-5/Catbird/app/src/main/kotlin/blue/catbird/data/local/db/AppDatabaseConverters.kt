@@ -1,0 +1,404 @@
+package blue.catbird.data.local.db
+
+import androidx.room.TypeConverter
+import blue.catbird.domain.model.*
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.Date
+
+/**
+ * Room TypeConverters and JSON serializers for embedded Feed data structures.
+ */
+object AppDatabaseConverters {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = true
+        classDiscriminator = "_kind"
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun fromStringList(value: List<String>?): String {
+        return if (value.isNullOrEmpty()) "[]" else json.encodeToString(value)
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun toStringList(value: String?): List<String> {
+        if (value.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<String>>(value)
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun fromTimestamp(value: Long?): Date? {
+        return value?.let { Date(it) }
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun dateToTimestamp(date: Date?): Long? {
+        return date?.time
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun fromOutboxActionType(value: blue.catbird.data.local.entities.OutboxActionType?): String? {
+        return value?.name
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun toOutboxActionType(value: String?): blue.catbird.data.local.entities.OutboxActionType? {
+        return value?.let { runCatching { blue.catbird.data.local.entities.OutboxActionType.valueOf(it) }.getOrNull() }
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun fromOutboxStatus(value: blue.catbird.data.local.entities.OutboxStatus?): String? {
+        return value?.name
+    }
+
+    @TypeConverter
+    @JvmStatic
+    fun toOutboxStatus(value: String?): blue.catbird.data.local.entities.OutboxStatus? {
+        return value?.let { runCatching { blue.catbird.data.local.entities.OutboxStatus.valueOf(it) }.getOrNull() }
+    }
+
+    // ── FeedEmbed Serialization ──────────────────────────────────────────
+
+    @JvmStatic
+    fun encodeFeedEmbed(embed: FeedEmbed?): String? {
+        if (embed == null) return null
+        return try {
+            json.encodeToString(embed.toDto())
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    @JvmStatic
+    fun decodeFeedEmbed(jsonStr: String?): FeedEmbed? {
+        if (jsonStr.isNullOrBlank()) return null
+        return try {
+            json.decodeFromString<FeedEmbedDto>(jsonStr).toDomain()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ── FeedReason Serialization ─────────────────────────────────────────
+
+    @JvmStatic
+    fun encodeFeedReason(reason: FeedReason?): String? {
+        if (reason == null) return null
+        return try {
+            json.encodeToString(reason.toDto())
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    @JvmStatic
+    fun decodeFeedReason(jsonStr: String?): FeedReason? {
+        if (jsonStr.isNullOrBlank()) return null
+        return try {
+            json.decodeFromString<FeedReasonDto>(jsonStr).toDomain()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ── FeedReplyRef Serialization ───────────────────────────────────────
+
+    @JvmStatic
+    fun encodeFeedReplyRef(reply: FeedReplyRef?): String? {
+        if (reply == null) return null
+        return try {
+            json.encodeToString(reply.toDto())
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    @JvmStatic
+    fun decodeFeedReplyRef(jsonStr: String?): FeedReplyRef? {
+        if (jsonStr.isNullOrBlank()) return null
+        return try {
+            json.decodeFromString<FeedReplyRefDto>(jsonStr).toDomain()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ── ThreadContextPost Serialization ──────────────────────────────────
+
+    @JvmStatic
+    fun encodeThreadContextPost(post: ThreadContextPost?): String? {
+        if (post == null) return null
+        return try {
+            json.encodeToString(post.toDto())
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    @JvmStatic
+    fun decodeThreadContextPost(jsonStr: String?): ThreadContextPost? {
+        if (jsonStr.isNullOrBlank()) return null
+        return try {
+            json.decodeFromString<ThreadContextPostDto>(jsonStr).toDomain()
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
+// ── Serializable DTOs ───────────────────────────────────────────────────
+
+@Serializable
+internal sealed class FeedEmbedDto {
+    @Serializable
+    @SerialName("images")
+    data class Images(val images: List<FeedImageDto>) : FeedEmbedDto()
+
+    @Serializable
+    @SerialName("external")
+    data class External(val link: ExternalLinkDto) : FeedEmbedDto()
+
+    @Serializable
+    @SerialName("record")
+    data class Record(val post: QuotePostDto) : FeedEmbedDto()
+
+    @Serializable
+    @SerialName("record_with_media")
+    data class RecordWithMedia(val post: QuotePostDto, val media: FeedEmbedDto) : FeedEmbedDto()
+
+    @Serializable
+    @SerialName("video")
+    data class Video(
+        val thumbnail: String?,
+        val playlist: String,
+        val alt: String?,
+        val aspectWidth: Int? = null,
+        val aspectHeight: Int? = null,
+        val isGifPresentation: Boolean = false,
+    ) : FeedEmbedDto()
+    @Serializable
+    @SerialName("unknown")
+    data class Unknown(val type: String) : FeedEmbedDto()
+}
+
+@Serializable
+internal data class FeedImageDto(
+    val thumb: String,
+    val fullsize: String,
+    val alt: String,
+    val aspectWidth: Int? = null,
+    val aspectHeight: Int? = null,
+)
+
+@Serializable
+internal data class ExternalLinkDto(
+    val uri: String,
+    val title: String,
+    val description: String,
+    val thumb: String?,
+)
+
+@Serializable
+internal data class FeedAuthorDto(
+    val did: String,
+    val handle: String,
+    val displayName: String?,
+    val avatarUrl: String?,
+)
+
+@Serializable
+internal data class QuotePostDto(
+    val uri: String,
+    val cid: String,
+    val author: FeedAuthorDto,
+    val text: String,
+    val indexedAt: String,
+    val embed: FeedEmbedDto? = null,
+    val isNotFound: Boolean = false,
+    val isBlocked: Boolean = false,
+    val isDetached: Boolean = false,
+)
+
+@Serializable
+internal sealed class FeedReasonDto {
+    @Serializable
+    @SerialName("repost")
+    data class Repost(val by: FeedAuthorDto, val indexedAt: String) : FeedReasonDto()
+
+    @Serializable
+    @SerialName("pin")
+    data object Pin : FeedReasonDto()
+}
+
+@Serializable
+internal data class FeedReplyRefDto(
+    val parentAuthor: FeedAuthorDto?,
+    val rootAuthor: FeedAuthorDto?,
+    val parentUri: String? = null,
+    val rootUri: String? = null,
+)
+
+@Serializable
+internal data class ThreadContextPostDto(
+    val uri: String,
+    val cid: String,
+    val author: FeedAuthorDto,
+    val text: String,
+    val indexedAt: String,
+)
+
+// ── DTO Conversion Extensions ───────────────────────────────────────────
+
+internal fun FeedAuthor.toDto() = FeedAuthorDto(
+    did = did,
+    handle = handle,
+    displayName = displayName,
+    avatarUrl = avatarUrl
+)
+
+internal fun FeedAuthorDto.toDomain() = FeedAuthor(
+    did = did,
+    handle = handle,
+    displayName = displayName,
+    avatarUrl = avatarUrl
+)
+
+internal fun FeedImage.toDto() = FeedImageDto(
+    thumb = thumb,
+    fullsize = fullsize,
+    alt = alt,
+    aspectWidth = aspectRatio?.first,
+    aspectHeight = aspectRatio?.second
+)
+
+internal fun FeedImageDto.toDomain() = FeedImage(
+    thumb = thumb,
+    fullsize = fullsize,
+    alt = alt,
+    aspectRatio = if (aspectWidth != null && aspectHeight != null) aspectWidth to aspectHeight else null
+)
+
+internal fun ExternalLink.toDto() = ExternalLinkDto(
+    uri = uri,
+    title = title,
+    description = description,
+    thumb = thumb
+)
+
+internal fun ExternalLinkDto.toDomain() = ExternalLink(
+    uri = uri,
+    title = title,
+    description = description,
+    thumb = thumb
+)
+
+internal fun QuotePost.toDto() = QuotePostDto(
+    uri = uri,
+    cid = cid,
+    author = author.toDto(),
+    text = text,
+    indexedAt = indexedAt,
+    embed = embed?.toDto(),
+    isNotFound = isNotFound,
+    isBlocked = isBlocked,
+    isDetached = isDetached
+)
+
+internal fun QuotePostDto.toDomain() = QuotePost(
+    uri = uri,
+    cid = cid,
+    author = author.toDomain(),
+    text = text,
+    indexedAt = indexedAt,
+    embed = embed?.toDomain(),
+    isNotFound = isNotFound,
+    isBlocked = isBlocked,
+    isDetached = isDetached
+)
+
+internal fun FeedEmbed.toDto(): FeedEmbedDto = when (this) {
+    is FeedEmbed.Images -> FeedEmbedDto.Images(images.map { it.toDto() })
+    is FeedEmbed.External -> FeedEmbedDto.External(link.toDto())
+    is FeedEmbed.Record -> FeedEmbedDto.Record(post.toDto())
+    is FeedEmbed.RecordWithMedia -> FeedEmbedDto.RecordWithMedia(post.toDto(), media.toDto())
+    is FeedEmbed.Video -> FeedEmbedDto.Video(
+        thumbnail = thumbnail,
+        playlist = playlist,
+        alt = alt,
+        aspectWidth = aspectRatio?.first,
+        aspectHeight = aspectRatio?.second,
+        isGifPresentation = isGifPresentation,
+    )
+    is FeedEmbed.Unknown -> FeedEmbedDto.Unknown(type)
+}
+
+internal fun FeedEmbedDto.toDomain(): FeedEmbed = when (this) {
+    is FeedEmbedDto.Images -> FeedEmbed.Images(images.map { it.toDomain() })
+    is FeedEmbedDto.External -> FeedEmbed.External(link.toDomain())
+    is FeedEmbedDto.Record -> FeedEmbed.Record(post.toDomain())
+    is FeedEmbedDto.RecordWithMedia -> FeedEmbed.RecordWithMedia(post.toDomain(), media.toDomain())
+    is FeedEmbedDto.Video -> FeedEmbed.Video(
+        thumbnail = thumbnail,
+        playlist = playlist,
+        alt = alt,
+        aspectRatio = if (aspectWidth != null && aspectHeight != null) aspectWidth to aspectHeight else null,
+        isGifPresentation = isGifPresentation,
+    )
+    is FeedEmbedDto.Unknown -> FeedEmbed.Unknown(type)
+}
+
+internal fun FeedReason.toDto(): FeedReasonDto = when (this) {
+    is FeedReason.Repost -> FeedReasonDto.Repost(by.toDto(), indexedAt)
+    is FeedReason.Pin -> FeedReasonDto.Pin
+}
+
+internal fun FeedReasonDto.toDomain(): FeedReason = when (this) {
+    is FeedReasonDto.Repost -> FeedReason.Repost(by.toDomain(), indexedAt)
+    is FeedReasonDto.Pin -> FeedReason.Pin
+}
+
+internal fun FeedReplyRef.toDto() = FeedReplyRefDto(
+    parentAuthor = parentAuthor?.toDto(),
+    rootAuthor = rootAuthor?.toDto(),
+    parentUri = parentUri,
+    rootUri = rootUri
+)
+
+internal fun FeedReplyRefDto.toDomain() = FeedReplyRef(
+    parentAuthor = parentAuthor?.toDomain(),
+    rootAuthor = rootAuthor?.toDomain(),
+    parentUri = parentUri,
+    rootUri = rootUri
+)
+
+internal fun ThreadContextPost.toDto() = ThreadContextPostDto(
+    uri = uri,
+    cid = cid,
+    author = author.toDto(),
+    text = text,
+    indexedAt = indexedAt
+)
+
+internal fun ThreadContextPostDto.toDomain() = ThreadContextPost(
+    uri = uri,
+    cid = cid,
+    author = author.toDomain(),
+    text = text,
+    indexedAt = indexedAt
+)

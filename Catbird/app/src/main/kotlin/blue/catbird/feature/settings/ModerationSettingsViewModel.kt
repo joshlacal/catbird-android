@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ModerationProfile
+import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,26 +24,29 @@ enum class ModerationTab {
 
 data class ModerationSettingsUiState(
     val selectedTab: ModerationTab = ModerationTab.MUTED,
-    
     val mutedProfiles: List<ModerationProfile> = emptyList(),
     val isMutedLoading: Boolean = false,
     val isMutedLoadingMore: Boolean = false,
     val mutedCursor: String? = null,
     val mutedHasMore: Boolean = false,
-    
     val blockedProfiles: List<ModerationProfile> = emptyList(),
     val isBlockedLoading: Boolean = false,
     val isBlockedLoadingMore: Boolean = false,
     val blockedCursor: String? = null,
     val blockedHasMore: Boolean = false,
-    
     val error: String? = null,
-)
+) {
+    val mutedAccounts: List<ModerationProfile> get() = mutedProfiles
+    val blockedAccounts: List<ModerationProfile> get() = blockedProfiles
+    val isLoading: Boolean get() = if (selectedTab == ModerationTab.MUTED) isMutedLoading else isBlockedLoading
+    val isLoadingMore: Boolean get() = if (selectedTab == ModerationTab.MUTED) isMutedLoadingMore else isBlockedLoadingMore
+}
 
 @HiltViewModel
 class ModerationSettingsViewModel @Inject constructor(
     private val moderationRepository: ModerationRepository,
     private val profileRepository: ProfileRepository,
+    private val profileShadowManager: ProfileShadowManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ModerationSettingsUiState())
@@ -55,9 +60,11 @@ class ModerationSettingsViewModel @Inject constructor(
         loadBlocked(reset = true)
     }
 
-    fun selectTab(tab: ModerationTab) {
+    fun onTabSelected(tab: ModerationTab) {
         _uiState.update { it.copy(selectedTab = tab) }
     }
+
+    fun selectTab(tab: ModerationTab) = onTabSelected(tab)
 
     fun loadMuted(reset: Boolean) {
         if (reset) {
@@ -155,12 +162,15 @@ class ModerationSettingsViewModel @Inject constructor(
         loadBlocked(reset = false)
     }
 
+    fun unmute(profile: ModerationProfile) = unmuteUser(profile)
+
     fun unmuteUser(profile: ModerationProfile) {
         val currentMutes = _uiState.value.mutedProfiles
         val index = currentMutes.indexOf(profile)
         if (index == -1) return
 
-        // Optimistically remove
+        // Optimistically update shadow & list
+        profileShadowManager.update(profile.did) { it.copy(muted = false) }
         _uiState.update { state ->
             state.copy(
                 mutedProfiles = state.mutedProfiles.filterNot { it.did == profile.did }
@@ -171,7 +181,7 @@ class ModerationSettingsViewModel @Inject constructor(
             moderationRepository.unmuteActor(profile.did)
                 .onFailure { e ->
                     Timber.e(e, "Failed to unmute user: ${profile.did}")
-                    // Revert on failure
+                    profileShadowManager.update(profile.did) { it.copy(muted = true) }
                     _uiState.update { state ->
                         if (state.mutedProfiles.none { it.did == profile.did }) {
                             val newList = state.mutedProfiles.toMutableList()
@@ -192,12 +202,15 @@ class ModerationSettingsViewModel @Inject constructor(
         }
     }
 
+    fun unblock(profile: ModerationProfile) = unblockUser(profile)
+
     fun unblockUser(profile: ModerationProfile) {
         val currentBlocks = _uiState.value.blockedProfiles
         val index = currentBlocks.indexOf(profile)
         if (index == -1) return
 
-        // Optimistically remove
+        // Optimistically update shadow & list
+        profileShadowManager.update(profile.did) { it.copy(blockingUri = ShadowUri.Cleared) }
         _uiState.update { state ->
             state.copy(
                 blockedProfiles = state.blockedProfiles.filterNot { it.did == profile.did }
@@ -209,10 +222,9 @@ class ModerationSettingsViewModel @Inject constructor(
                 onSuccess = { profileDetailed ->
                     val blockUri = profileDetailed.blockUri
                     if (blockUri == null) {
-                        // Already unblocked socially, do nothing to revert
                         return@launch
                     }
-                    profileRepository.unblockUser(blockUri)
+                    moderationRepository.unblockActor(blockUri)
                         .onFailure { e ->
                             Timber.e(e, "Failed to unblock user: ${profile.did}")
                             revertUnblock(profile, index, e.message ?: "Failed to unblock user")
@@ -227,6 +239,7 @@ class ModerationSettingsViewModel @Inject constructor(
     }
 
     private fun revertUnblock(profile: ModerationProfile, index: Int, errorMessage: String) {
+        profileShadowManager.update(profile.did) { it.copy(blockingUri = ShadowUri.Pending) }
         _uiState.update { state ->
             if (state.blockedProfiles.none { it.did == profile.did }) {
                 val newList = state.blockedProfiles.toMutableList()
@@ -244,6 +257,8 @@ class ModerationSettingsViewModel @Inject constructor(
             }
         }
     }
+
+    fun dismissError() = clearError()
 
     fun clearError() {
         _uiState.update { it.copy(error = null) }

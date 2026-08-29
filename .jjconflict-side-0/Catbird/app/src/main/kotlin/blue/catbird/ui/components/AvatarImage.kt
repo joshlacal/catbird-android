@@ -5,11 +5,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -17,33 +22,59 @@ import coil.compose.AsyncImage
 @Composable
 fun AvatarImage(
     avatarUrl: String?,
-    displayName: String?,
+    displayName: String? = null,
     modifier: Modifier = Modifier,
     size: Dp = 42.dp,
+    contentDescription: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    val defaultDescription = displayName?.let { "Avatar for $it" } ?: "Avatar"
+    val avatarDescription = contentDescription ?: defaultDescription
+
     // Null/blank URL = render placeholder Box directly. Avoids AsyncImage(model = null)
     // triggering an Error state — that path was logging via onState on the main thread,
     // producing 14 stacktraces per session in profiling.
     if (avatarUrl.isNullOrBlank()) {
         Box(
             modifier = modifier
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .minimumInteractiveComponentSize()
+                            .semantics {
+                                role = Role.Button
+                                this.contentDescription = avatarDescription
+                            }
+                            .clickable(onClick = onClick)
+                    } else {
+                        Modifier.semantics {
+                            this.contentDescription = avatarDescription
+                        }
+                    }
+                )
                 .size(size)
                 .clip(CircleShape)
-                .background(Color(0xFF2A2D36))
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                .background(Color(0xFF2A2D36)),
         )
         return
     }
 
     AsyncImage(
         model = avatarUrl,
-        contentDescription = displayName?.let { "Avatar for $it" },
+        contentDescription = avatarDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .semantics { role = Role.Button }
+                        .clickable(onClick = onClick)
+                } else Modifier
+            )
             .size(size)
             .clip(CircleShape)
-            .background(Color(0xFF2A2D36), CircleShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .background(Color(0xFF2A2D36), CircleShape),
     )
 }
+

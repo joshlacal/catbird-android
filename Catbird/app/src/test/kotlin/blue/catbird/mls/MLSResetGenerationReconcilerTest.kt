@@ -29,10 +29,10 @@ class MLSResetGenerationReconcilerTest {
     ): BranchOutcome {
         // Mirror of the production branch in MLSPlatformLayer.kt so the test
         // breaks when behavior drifts.
-        val adoptingReset = serverResetGeneration > existing.lastKnownResetGeneration
-        val staleServerView = serverResetGeneration < existing.lastKnownResetGeneration
+        val adoptingReset = serverResetGeneration > existing.resetGeneration
+        val staleServerView = serverResetGeneration < existing.resetGeneration
 
-        // Graft item 2: the authority commit advances lastKnownResetGeneration
+        // Graft item 2: the authority commit advances resetGeneration
         // in the SAME statement that publishes the reset. There is no longer a
         // separate `setLastKnownResetGeneration` write, and in particular the
         // high-water mark is never LOWERED from a lagging server view.
@@ -60,7 +60,7 @@ class MLSResetGenerationReconcilerTest {
         createdAt = Date(0),
         updatedAt = Date(0),
         resetPending = resetPending,
-        lastKnownResetGeneration = gen,
+        resetGeneration = gen,
     )
 
     @Test
@@ -107,7 +107,7 @@ class MLSResetGenerationReconcilerTest {
         runTest {
             // Graft item 2 inverted the old policy here. Previously a lagging
             // server view (replication lag, a paginated stale read) overwrote
-            // lastKnownResetGeneration DOWNWARD, which re-armed the reconciler
+            // resetGeneration DOWNWARD, which re-armed the reconciler
             // to re-flag a reset it had already adopted and — with the old
             // unconditional writer — repointed groupId at the same time.
             // The high-water mark is monotonic now, and a stale view is

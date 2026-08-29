@@ -92,11 +92,30 @@ interface MessageDao {
      */
     @Query("""
         SELECT entry_hmac FROM messages
-        WHERE conversationID = :conversationID
+        WHERE currentUserDID = :ownerUserDID
+          AND COALESCE(cryptoBindingConversationID, conversationID) = :cryptoBindingConversationID
         ORDER BY sequenceNumber DESC
         LIMIT 1
     """)
-    suspend fun findLastHmac(conversationID: String): ByteArray?
+    suspend fun findLastHmac(
+        ownerUserDID: String,
+        cryptoBindingConversationID: String,
+    ): ByteArray?
+
+    @Query("""
+        SELECT * FROM messages
+        WHERE conversationID IN (:conversationIDs)
+        AND currentUserDID = :ownerUserDID
+        AND is_tombstone = 0
+        ORDER BY sequenceNumber DESC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getMessagesPagedForConversationIDs(
+        ownerUserDID: String,
+        conversationIDs: List<String>,
+        limit: Int,
+        offset: Int,
+    ): List<MessageEntity>
 
     /**
      * Check if message exists
@@ -107,13 +126,16 @@ interface MessageDao {
     /**
      * Insert a new message
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMessage(message: MessageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMessageIgnore(message: MessageEntity): Long
 
     /**
      * Insert multiple messages
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMessages(messages: List<MessageEntity>)
 
     /**
@@ -124,6 +146,7 @@ interface MessageDao {
     @Transaction
     suspend fun insertMessagesAndUpdateLastSyncedSeq(
         messages: List<MessageEntity>,
+        ownerUserDID: String,
         conversationID: String,
         lastSyncedSeq: Long,
         updatedAt: java.util.Date,
@@ -131,15 +154,25 @@ interface MessageDao {
         if (messages.isNotEmpty()) {
             insertMessages(messages)
         }
-        updateConversationLastSyncedSeq(conversationID, lastSyncedSeq, updatedAt)
+        val updated = updateConversationLastSyncedSeq(
+            ownerUserDID,
+            conversationID,
+            lastSyncedSeq,
+            updatedAt,
+        )
+        check(updated == 1) { "Conversation cursor owner fence changed during persistence" }
     }
 
-    @Query("UPDATE conversations SET lastSyncedSeq = :lastSyncedSeq, updatedAt = :updatedAt WHERE conversationID = :conversationID")
+    @Query(
+        "UPDATE conversations SET lastSyncedSeq = :lastSyncedSeq, updatedAt = :updatedAt " +
+            "WHERE conversationID = :conversationID AND currentUserDID = :ownerUserDID",
+    )
     suspend fun updateConversationLastSyncedSeq(
+        ownerUserDID: String,
         conversationID: String,
         lastSyncedSeq: Long,
         updatedAt: java.util.Date,
-    )
+    ): Int
 
     /**
      * Update an existing message

@@ -18,7 +18,7 @@ class ContentFilterServiceFeedTest {
   private fun makePost(
     uri: String,
     author: FeedAuthor = FeedAuthor("did:alice", "alice.bsky.social", "Alice", null),
-    labels: List<String> = emptyList(),
+    labels: List<LabelValue> = emptyList(),
     reason: FeedReason? = null,
     reply: FeedReplyRef? = null,
   ) = FeedPost(
@@ -87,7 +87,7 @@ class ContentFilterServiceFeedTest {
 
   @Test
   fun `filterPosts hides posts with HIDE label`() {
-    val posts = listOf(makePost("at://p/1", labels = listOf("porn")))
+    val posts = listOf(makePost("at://p/1", labels = listOf(LabelValue("porn", src = "did:plc:author", uri = "at://p/1", cts = "2026-04-01T00:00:00Z"))))
     val settings = FeedTuner.TunerSettings()
     val filtered = service.filterPosts(posts, settings, LabelPreferences.DEFAULT)
     assertEquals(0, filtered.size)

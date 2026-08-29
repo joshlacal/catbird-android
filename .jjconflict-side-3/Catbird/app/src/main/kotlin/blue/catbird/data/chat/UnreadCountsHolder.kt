@@ -1,0 +1,75 @@
+package blue.catbird.data.chat
+
+import blue.catbird.data.repository.BlueskyConversationRepository
+import blue.catbird.di.ApplicationScope
+import blue.catbird.domain.model.UnreadCounts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Singleton holder for unread conversation counts (accepted & request).
+ * Sentinel-capped at 100 ("more than 99").
+ */
+@Singleton
+class UnreadCountsHolder @Inject constructor(
+  private val repo: BlueskyConversationRepository,
+  private val bus: ChatEventBus,
+  @ApplicationScope private val scope: CoroutineScope,
+) {
+
+  private val _counts = MutableStateFlow(UnreadCounts(accepted = 0, requests = 0))
+  val counts: StateFlow<UnreadCounts> = _counts.asStateFlow()
+
+  init {
+    refresh()
+    scope.launch {
+      bus.events.collect { event ->
+        if (event is ChatEventBus.BusEvent.Logs || event is ChatEventBus.BusEvent.Connected) {
+          refresh()
+        }
+      }
+    }
+  }
+
+  fun refresh() {
+    scope.launch {
+      repo.getUnreadCounts().fold(
+        onSuccess = { unread ->
+          _counts.value = unread
+        },
+        onFailure = { err ->
+          Timber.w(err, "Failed to refresh unread counts")
+        }
+      )
+    }
+  }
+
+  fun optimisticConvoRead(status: String?) {
+    _counts.update { current ->
+      if (status == "request") {
+        if (current.requests < UnreadCounts.CAP && current.requests > 0) {
+          current.copy(requests = current.requests - 1)
+        } else {
+          current
+        }
+      } else {
+        if (current.accepted < UnreadCounts.CAP && current.accepted > 0) {
+          current.copy(accepted = current.accepted - 1)
+        } else {
+          current
+        }
+      }
+    }
+  }
+
+  internal fun setForTest(counts: UnreadCounts) {
+    _counts.value = counts
+  }
+}
