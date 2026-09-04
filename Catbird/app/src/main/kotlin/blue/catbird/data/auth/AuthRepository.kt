@@ -69,7 +69,6 @@ class AuthRepository(
     }
 
     private fun resetGatewayClient() {
-        atProtoClient.clearGatewaySession()
         atProtoClient.setAuthMode(AuthMode.Gateway)
     }
 
@@ -145,8 +144,9 @@ class AuthRepository(
         runCatching {
             gatewaySessionStore.setCurrentDid(did)
             resetGatewayClient()
-            activateSession(did)
+            accountManager.setCurrent(did)
             accountManager.refresh()
+            activateSession(did)
             BskyPushTokenSyncWorker.enqueueSync(context)
         }.onFailure { e ->
             Log.e(TAG, "Failed to switch account to $did: ${e.message}", e)
@@ -373,6 +373,8 @@ class AuthRepository(
             try {
                 val (did, handle, _) = atProtoClient.handleOAuthCallback(callbackUrl)
                 sessionManager.saveOAuthSession(did = did, handle = handle)
+                accountManager.setCurrent(did)
+                accountManager.refresh()
                 configureDefaultServiceDIDs()
                 initializeMLSCore(did)
                 _authState.value = AuthState.Authenticated(did)
@@ -414,7 +416,8 @@ class AuthRepository(
                 gatewaySessionId = sessionId,
                 handle = result.handle
             )
-
+            accountManager.setCurrent(result.did)
+            accountManager.refresh()
             configureDefaultServiceDIDs()
             initializeMLSCore(result.did)
             _authState.value = AuthState.Authenticated(result.did)

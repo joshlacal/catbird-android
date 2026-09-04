@@ -137,7 +137,7 @@ class ChatDeviceSession(
     suspend fun preflight(did: String, slot: ChatRoute.KeySlot): DeviceKeyPreflightResult {
         val nsid = when (slot) {
             ChatRoute.KeySlot.ACTIVE -> "${ChatWireContract.NSID_PREFIX}.enrollDevice"
-            ChatRoute.KeySlot.ROTATION -> "${ChatWireContract.NSID_PREFIX}.rebindDeviceAuthentication"
+            ChatRoute.KeySlot.ROTATION -> throw UnsupportedOperationException("rebindDeviceAuthentication was retired in ADR-001")
         }
         val request = beginRequest(did)
         val response = gateway.call(
