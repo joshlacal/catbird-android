@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelChildren
 import timber.log.Timber
 import java.io.File
 import java.security.MessageDigest
@@ -135,7 +136,7 @@ class MLSClient @Inject constructor(
         }
 
         val config = FfiOrchestratorConfig(
-            maxDevices = 5u,
+            maxDevices = 20u,
             targetKeyPackageCount = 50u,
             keyPackageReplenishThreshold = 10u,
             syncCooldownSeconds = 5uL,
@@ -268,6 +269,7 @@ class MLSClient @Inject constructor(
 
     @Synchronized
     fun shutdown() {
+        reconcileScope.coroutineContext.cancelChildren()
         try {
             orchestratorBridge?.setEventCallback(null)
         } catch (e: Throwable) {

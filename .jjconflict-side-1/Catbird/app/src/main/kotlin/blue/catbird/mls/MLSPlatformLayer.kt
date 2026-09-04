@@ -1242,10 +1242,13 @@ class MLSPlatformLayer @Inject constructor(
             )
         )
         val output = response.data
-        if (output == null) {
-            Timber.e("getConversations failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiConversationListPage(conversations = emptyList(), cursor = null)
-        }
+            ?: run {
+                Timber.e("getConversations failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to fetch conversations",
+                )
+            }
 
         Timber.i(
             "getConversations: returned ${output.items.size} items (cursor=${output.nextPageCursor})"
@@ -1299,10 +1302,13 @@ class MLSPlatformLayer @Inject constructor(
             )
         )
         val output = response.data
-        if (output == null) {
-            Timber.e("getEntries failed: HTTP ${response.responseCode} body=${response.errorBody}")
-            return@runBlocking FfiMessagesPage(envelopes = emptyList(), cursor = null)
-        }
+            ?: run {
+                Timber.e("getEntries failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to fetch entries",
+                )
+            }
         val envelopes = output.entries.mapNotNull { entry ->
             when (entry) {
                 is BlueCatbirdChatDefsConversationEntry.ApplicationEntry -> {
@@ -1395,10 +1401,13 @@ class MLSPlatformLayer @Inject constructor(
             BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
         )
         val output = response.data
-        if (output == null) {
-            Timber.w("getOwnDevices failed: HTTP ${response.responseCode}")
-            return@runBlocking FfiKeyPackageStats(available = 0u, total = 0u)
-        }
+            ?: run {
+                Timber.w("getOwnDevices failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to get key package stats",
+                )
+            }
         val currentDevice = output.items.firstOrNull { it.device.deviceId.toString() == currentDeviceUuidOrNull() }
         val count = currentDevice?.device?.availablePackageCount ?: 0
         FfiKeyPackageStats(
@@ -1420,10 +1429,13 @@ class MLSPlatformLayer @Inject constructor(
             BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
         )
         val output = response.data
-        if (output == null) {
-            Timber.e("getOwnDevices failed: HTTP ${response.responseCode}")
-            return@runBlocking emptyList()
-        }
+            ?: run {
+                Timber.e("getOwnDevices failed: HTTP ${response.responseCode} body=${response.errorBody}")
+                throw OrchestratorBridgeException.ServerException(
+                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
+                    response.errorBody ?: "Failed to list devices",
+                )
+            }
         val userDid = currentDid() ?: ""
         output.items.map { ownDevice ->
             val dev = ownDevice.device

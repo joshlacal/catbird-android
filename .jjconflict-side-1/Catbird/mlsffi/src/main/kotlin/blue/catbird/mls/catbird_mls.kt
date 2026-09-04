@@ -1782,6 +1782,10 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -2046,6 +2050,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_constructor_orchestratorbridge_new(`mlsContext`: Pointer,`storage`: Long,`apiClient`: Long,`credentials`: Long,`capabilities`: RustBuffer.ByValue,`config`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_accept_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_add_members(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_add_members_result(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2072,6 +2078,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_fetch_messages(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_fulfill_leaf_recovery(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_get_conversation_quarantine_state(`ptr`: Pointer,`convoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_get_conversation_recovery_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2632,6 +2640,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_mlscontext_verify_message_hmac(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_accept_conversation(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_add_members(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_add_members_result(
@@ -2657,6 +2667,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_epoch_authenticator(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_fetch_messages(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_fulfill_leaf_recovery(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_get_conversation_quarantine_state(
     ): Short
@@ -3342,6 +3354,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_mlscontext_verify_message_hmac() != 32676.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_accept_conversation() != 42256.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_add_members() != 30814.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3379,6 +3394,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_fetch_messages() != 30152.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_fulfill_leaf_recovery() != 30615.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_get_conversation_quarantine_state() != 47830.toShort()) {
@@ -7833,6 +7851,11 @@ public object FfiConverterTypeMLSContext: FfiConverter<MlsContext, Pointer> {
 public interface OrchestratorBridgeInterface {
     
     /**
+     * Accept an invitation to a conversation (direct or group).
+     */
+    fun `acceptConversation`(`conversationId`: kotlin.String)
+    
+    /**
      * Add members to an existing group.
      */
     fun `addMembers`(`groupId`: kotlin.String, `memberDids`: List<kotlin.String>)
@@ -7909,6 +7932,11 @@ public interface OrchestratorBridgeInterface {
      * Fetch and process new messages from server.
      */
     fun `fetchMessages`(`conversationId`: kotlin.String, `cursor`: kotlin.String?, `limit`: kotlin.UInt): FfiFetchMessagesResult
+    
+    /**
+     * Fulfill an open leaf recovery request for a conversation.
+     */
+    fun `fulfillLeafRecovery`(`conversationId`: kotlin.String)
     
     /**
      * Snapshot of a conversation quarantine state, if any.
@@ -8373,6 +8401,21 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
 
     
     /**
+     * Accept an invitation to a conversation (direct or group).
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `acceptConversation`(`conversationId`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_accept_conversation(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Add members to an existing group.
      */
     @Throws(OrchestratorBridgeException::class)override fun `addMembers`(`groupId`: kotlin.String, `memberDids`: List<kotlin.String>)
@@ -8587,6 +8630,21 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     }
     )
     }
+    
+
+    
+    /**
+     * Fulfill an open leaf recovery request for a conversation.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `fulfillLeafRecovery`(`conversationId`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_fulfill_leaf_recovery(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    
     
 
     
