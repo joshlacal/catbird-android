@@ -76,7 +76,6 @@ class AuthRepository(
     }
 
     private fun resetGatewayClient() {
-        atProtoClient.clearGatewaySession()
         atProtoClient.setAuthMode(AuthMode.Gateway)
     }
 
@@ -189,6 +188,8 @@ class AuthRepository(
             val sessionRevision = MLSStorageCoordinator.currentRevision(did)
             gatewaySessionStore.setCurrentDid(did)
             resetGatewayClient()
+            accountManager.setCurrent(did)
+            accountManager.refresh()
             activateSession(did, sessionRevision)
             BskyPushTokenSyncWorker.enqueueSync(context)
         }.onFailure { e ->
@@ -498,6 +499,8 @@ class AuthRepository(
                     return@withContext
                 }
                 sessionManager.saveOAuthSession(did = did, handle = handle)
+                accountManager.setCurrent(did)
+                accountManager.refresh()
                 configureDefaultServiceDIDs()
                 initializeMLSCore(did, sessionRevision)
                 authStateMutex.withLock {
@@ -554,7 +557,8 @@ class AuthRepository(
                 gatewaySessionId = sessionId,
                 handle = result.handle
             )
-
+            accountManager.setCurrent(result.did)
+            accountManager.refresh()
             configureDefaultServiceDIDs()
             initializeMLSCore(result.did, sessionRevision)
             authStateMutex.withLock {
