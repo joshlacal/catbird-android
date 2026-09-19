@@ -208,6 +208,9 @@ class CanonicalSubscriptionClientTest {
 
         assertEquals("ticket", retried.ticket)
         assertEquals(9, gateway.calls.size)
+        gateway.calls.filter { it.method == "GET" }.forEach { request ->
+            assertEquals(listOf("1", "2"), request.queryItems.orEmpty().filter { it.first == "supportedProtocolVersions" }.map { it.second })
+        }
     }
 
 
@@ -227,6 +230,9 @@ class CanonicalSubscriptionClientTest {
 
         assertEquals("ticket", retried.ticket)
         assertEquals(9, gateway.calls.size)
+        gateway.calls.filter { it.method == "GET" }.forEach { request ->
+            assertEquals(listOf("1", "2"), request.queryItems.orEmpty().filter { it.first == "supportedProtocolVersions" }.map { it.second })
+        }
         assertEquals(
             listOf(
                 "blue.catbird.chat.getConversations",

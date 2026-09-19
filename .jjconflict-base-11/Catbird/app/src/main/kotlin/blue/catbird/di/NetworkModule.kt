@@ -1,5 +1,9 @@
 package blue.catbird.di
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import blue.catbird.fixture.RequestFixtureTransport
+
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -80,7 +84,8 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideHttpClient(json: Json): HttpClient {
+    fun provideHttpClient(json: Json, @ApplicationContext context: Context): HttpClient {
+        RequestFixtureTransport.httpClient(context)?.let { return it }
         return HttpClient(Android) {
             // Install logging plugin
             install(Logging) {
@@ -146,7 +151,12 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideNetworkService(): NetworkService {
+    fun provideNetworkService(@ApplicationContext context: Context): NetworkService {
+        val fixtureClient = RequestFixtureTransport.httpClient(context)
+        if (fixtureClient != null) return NetworkService(
+            baseUrl = RequestFixtureTransport.origin(context, blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL),
+            logLevel = LogLevel.NONE, client = fixtureClient,
+        )
         return NetworkService(
             baseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
             logLevel = if (blue.catbird.BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE
@@ -165,13 +175,15 @@ object NetworkModule {
     fun provideATProtoClient(
         networkService: NetworkService,
         gatewayStore: blue.catbird.data.auth.AndroidGatewaySessionStore,
+        @ApplicationContext context: Context,
     ): blue.catbird.petrel.client.ATProtoClient {
         val client = blue.catbird.petrel.client.ATProtoClient(networkService)
         client.configureGateway(
-            gatewayBaseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
+            gatewayBaseUrl = RequestFixtureTransport.origin(context, blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL),
             callbackUrl = GATEWAY_OAUTH_CALLBACK_URL,
             storage = gatewayStore,
             currentAccount = gatewayStore,
+            httpClient = RequestFixtureTransport.httpClient(context),
         )
         return client
     }
@@ -208,7 +220,8 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): okhttp3.OkHttpClient {
+    fun provideOkHttpClient(@ApplicationContext context: Context): okhttp3.OkHttpClient {
+        RequestFixtureTransport.okHttpClient(context)?.let { return it }
         return okhttp3.OkHttpClient.Builder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
