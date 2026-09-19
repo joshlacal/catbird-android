@@ -161,7 +161,7 @@ class ConversationDetailViewModelReplyTest {
             "did:plc:me", "convo-1", "first-message", "INCOMING_PENDING", "READY",
             "First encrypted message", null, null, false,
             true, true, true, false, false, false, 1, 1, 1)
-        val native = blue.catbird.mls.DirectRequestView("convo-1", "first-message",
+        val native = blue.catbird.mls.DirectRequestView(null, "convo-1", "first-message",
             blue.catbird.mls.RequestConsent.INCOMING_PENDING, blue.catbird.mls.RequestCrypto.READY,
             blue.catbird.mls.RequestPreview.Ready("First encrypted message", null),
             blue.catbird.mls.RequestCapabilities(true, true, true, false, false, false), 1uL, 1uL)
@@ -187,6 +187,35 @@ class ConversationDetailViewModelReplyTest {
         vm.acceptDirectRequest()
         advanceUntilIdle()
         org.junit.Assert.assertFalse(vm.uiState.value.canSend)
+    }
+
+    @Test
+    fun `account switch discards a queued readiness result and clears prior content`() = runTest {
+        val requests = ordinaryConversationRequests()
+        val owners = kotlinx.coroutines.flow.MutableStateFlow<String?>("did:plc:test")
+        val readiness = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        every { requests.owner() } answers { requireNotNull(owners.value) }
+        every { requests.observeOwner() } returns owners
+        coEvery { requests.hydrate(expectedOwner = "did:plc:test") } returns emptyList()
+        coEvery { requests.ordinarySendAllowed("convo-1", expectedOwner = "did:plc:test") } coAnswers {
+            readiness.await()
+        }
+        val vm = createViewModel(requests)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.messages.size)
+        owners.value = "did:plc:second"
+        advanceUntilIdle()
+        readiness.complete(true)
+        advanceUntilIdle()
+        org.junit.Assert.assertFalse(vm.uiState.value.canSend)
+        org.junit.Assert.assertFalse(vm.uiState.value.requestPolicyLoaded)
+        org.junit.Assert.assertTrue(vm.uiState.value.messages.isEmpty())
+        vm.sendMessage("Must stay local")
+        vm.markAsRead()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
+        coVerify(exactly = 0) { requests.hydrate(expectedOwner = "did:plc:second") }
     }
 
 }

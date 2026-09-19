@@ -5,6 +5,9 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedApplicationSendBod
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedCommitTransitionBodyUnion
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedLeafRecoveryFulfillmentBodyUnion
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedLeaveCommitFulfillmentBodyUnion
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedDirectRequestPublicationBodyUnion
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedDirectRequestAcceptanceBodyUnion
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedConversationCloseBodyUnion
 import java.time.Instant
 import java.time.format.DateTimeFormatterBuilder
 
@@ -20,6 +23,7 @@ private fun invalidCanonicalEntry(field: String): Nothing =
 internal fun canonicalIncomingEnvelope(
     entry: BlueCatbirdChatDefsConversationEntry,
     requestedConversationId: String,
+    originalEntryJson: String? = null,
 ): FfiIncomingEnvelope? {
     fun envelope(
         conversationId: String,
@@ -31,6 +35,7 @@ internal fun canonicalIncomingEnvelope(
         epoch: Int,
         actorDid: String,
         ciphertext: ByteArray,
+        canonicalEntryJson: String? = null,
     ): FfiIncomingEnvelope {
         if (!ConversationIdentity.isCanonicalStableID(conversationId) ||
             conversationId != requestedConversationId || priorConversationId != conversationId ||
@@ -44,7 +49,7 @@ internal fun canonicalIncomingEnvelope(
             CANONICAL_ENTRY_TIME_FORMAT.format(timestamp) != receivedAt
         ) invalidCanonicalEntry("receivedAt")
         if (actorDid.isEmpty()) invalidCanonicalEntry("actorDid")
-        if (ciphertext.isEmpty()) invalidCanonicalEntry("MLS artifact bytes")
+        if (ciphertext.isEmpty() && canonicalEntryJson == null) invalidCanonicalEntry("MLS artifact bytes")
         return FfiIncomingEnvelope(
             conversationId = conversationId,
             senderDid = actorDid,
@@ -53,15 +58,37 @@ internal fun canonicalIncomingEnvelope(
             serverMessageId = entryId,
             serverSequence = seq.toULong(),
             serverEpoch = epoch.toULong(),
+            canonicalEntryJson = canonicalEntryJson,
         )
     }
     return when (entry) {
-        // This legacy envelope callback cannot return verified request-control
-        // evidence. Keep its cursor stationary until shared dispatch consumes
-        // the control; point-preview verification alone is not cursor authority.
-        is BlueCatbirdChatDefsConversationEntry.DirectRequestEntry,
-        is BlueCatbirdChatDefsConversationEntry.DirectRequestAcceptanceEntry ->
-            invalidCanonicalEntry("request control requires shared verified dispatch")
+        // Preserve the original signed control, including all wire discriminators.
+        // Rust verifies its proof and durable projection before advancing the cursor.
+        is BlueCatbirdChatDefsConversationEntry.DirectRequestEntry -> {
+            val row = entry.value
+            val body = (row.signedRequest.body as? BlueCatbirdChatDefsSignedDirectRequestPublicationBodyUnion.DirectRequestPublicationBody)?.value
+                ?: invalidCanonicalEntry("request publication body")
+            envelope(row.conversationId, row.entryId, row.seq, row.receivedAt.toString(),
+                body.conversationId, body.next.conversationId, body.next.epoch, body.actorDid.toString(), byteArrayOf(),
+                originalEntryJson ?: invalidCanonicalEntry("original request control"))
+        }
+        is BlueCatbirdChatDefsConversationEntry.DirectRequestAcceptanceEntry -> {
+            val row = entry.value
+            val body = (row.signedRequest.body as? BlueCatbirdChatDefsSignedDirectRequestAcceptanceBodyUnion.DirectRequestAcceptanceBody)?.value
+                ?: invalidCanonicalEntry("request acceptance body")
+            envelope(row.conversationId, row.entryId, row.seq, row.receivedAt.toString(),
+                body.prior.conversationId, body.next.conversationId, body.next.epoch, body.actorDid.toString(), byteArrayOf(),
+                originalEntryJson ?: invalidCanonicalEntry("original acceptance control"))
+        }
+        is BlueCatbirdChatDefsConversationEntry.ConversationCloseEntry -> {
+            val row = entry.value
+            val body = (row.signedRequest.body as? BlueCatbirdChatDefsSignedConversationCloseBodyUnion.ConversationCloseBody)?.value
+                ?: invalidCanonicalEntry("conversation close body")
+            envelope(row.conversationId, row.entryId, row.seq, row.receivedAt.toString(),
+                body.prior.conversationId, null, body.prior.epoch, body.actorDid.toString(), byteArrayOf(),
+                originalEntryJson ?: invalidCanonicalEntry("original close control"))
+        }
+        is BlueCatbirdChatDefsConversationEntry.Unexpected -> invalidCanonicalEntry("unsupported entry kind")
         is BlueCatbirdChatDefsConversationEntry.ApplicationEntry -> {
             val row = entry.value
             val body = (row.signedRequest.body as? BlueCatbirdChatDefsSignedApplicationSendBodyUnion.ApplicationSendBody)?.value

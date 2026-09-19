@@ -96,6 +96,8 @@ abstract class MLSDatabase : RoomDatabase() {
                         `canSend` INTEGER NOT NULL, `canEmitReceipts` INTEGER NOT NULL,
                         `canAdminister` INTEGER NOT NULL, `generation` INTEGER NOT NULL,
                         `stateVersion` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL,
+                        `senderDID` TEXT, `senderDeviceID` TEXT, `receivedAt` TEXT,
+                        `epoch` INTEGER, `sequenceNumber` INTEGER,
                         PRIMARY KEY(`ownerUserDID`, `conversationID`)
                     )
                 """.trimIndent())
@@ -606,7 +608,6 @@ abstract class MLSDatabase : RoomDatabase() {
                 dbName
             )
                 .openHelperFactory(factory)
-                .fallbackToDestructiveMigration()
                 .addMigrations(
                     MIGRATION_2_3,
                     MIGRATION_3_4,

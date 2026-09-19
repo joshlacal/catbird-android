@@ -3,6 +3,10 @@ package blue.catbird.mls
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.Bytes
 import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDirectRequestEntry
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDirectRequestPublicationBody
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedDirectRequestPublication
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsSignedDirectRequestPublicationBodyUnion
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsApplicationEntry
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsApplicationSendBody
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsCommitEntry
@@ -156,7 +160,32 @@ class CanonicalIncomingEnvelopeTest {
             rejected(route, row(route, ciphertext = byteArrayOf()))
             rejected(route, row(route, unexpectedBody = true))
         }
-        assertNull(canonicalIncomingEnvelope(BlueCatbirdChatDefsConversationEntry.Unexpected(JsonObject(emptyMap())), CID))
+        assertTrue(runCatching { canonicalIncomingEnvelope(
+            BlueCatbirdChatDefsConversationEntry.Unexpected(JsonObject(emptyMap())), CID) }.isFailure)
+    }
+
+    @Test
+    fun `request controls retain original evidence and never masquerade as application ciphertext`() {
+        val body = mockk<BlueCatbirdChatDefsDirectRequestPublicationBody> {
+            every { conversationId } returns CID
+            every { next.conversationId } returns CID
+            every { next.epoch } returns 7
+            every { actorDid } returns DID.parse("did:plc:abcdefghijklmnopqrstuvwx")
+        }
+        val row = BlueCatbirdChatDefsConversationEntry.DirectRequestEntry(BlueCatbirdChatDefsDirectRequestEntry(
+            ID, CID, 1, BlueCatbirdChatDefsSignedDirectRequestPublication(
+                BlueCatbirdChatDefsSignedDirectRequestPublicationBodyUnion.DirectRequestPublicationBody(body),
+                Bytes(ByteArray(64))), ATProtocolDate(STAMP)))
+        // Mocked structural fields test only the host transport seam. Rust is
+        // responsible for rejecting this deliberately non-proof raw record.
+        val raw = """{"${'$'}type":"blue.catbird.chat.defs#directRequestEntry","opaque":"preserve exactly"}"""
+        val envelope = canonicalIncomingEnvelope(row, CID, raw)!!
+        assertEquals(raw, envelope.canonicalEntryJson)
+        assertTrue(envelope.ciphertext.isEmpty())
+        assertEquals(1uL, envelope.serverSequence)
+        assertEquals(7uL, envelope.serverEpoch)
+        assertTrue(runCatching { canonicalIncomingEnvelope(row, CID) }.exceptionOrNull() is OrchestratorBridgeException.InvalidInput)
+        assertTrue(runCatching { canonicalIncomingEnvelope(row, OTHER, raw) }.exceptionOrNull() is OrchestratorBridgeException.InvalidInput)
     }
 
     private companion object {

@@ -45,10 +45,12 @@ class ChatSettingsViewModel @Inject constructor(
     init {
         loadSettings()
         viewModelScope.launch {
-            directRequests.observeOwner().collect {
+            directRequests.observeOwner().collect { owner ->
                 _uiState.update { it.copy(encryptedRequestDelivery = null, encryptedRequestError = null) }
+                if (owner == null) return@collect
                 try {
-                    val confirmed = directRequests.deliveryEnabled()
+                    val confirmed = directRequests.deliveryEnabled(expectedOwner = owner)
+                    if (directRequests.owner() != owner) return@collect
                     _uiState.update { it.copy(encryptedRequestDelivery = confirmed) }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) {
@@ -85,10 +87,12 @@ class ChatSettingsViewModel @Inject constructor(
 
     fun setEncryptedRequestDelivery(enabled: Boolean) {
         if (_uiState.value.isSavingEncryptedRequests) return
+        val owner = runCatching { directRequests.owner() }.getOrNull() ?: return
         _uiState.update { it.copy(isSavingEncryptedRequests = true, encryptedRequestError = null) }
         viewModelScope.launch {
             try {
-                directRequests.setDeliveryEnabled(enabled)
+                directRequests.setDeliveryEnabled(enabled, expectedOwner = owner)
+                if (directRequests.owner() != owner) return@launch
                 _uiState.update { it.copy(encryptedRequestDelivery = enabled) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {

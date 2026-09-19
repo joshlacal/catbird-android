@@ -15,6 +15,7 @@ import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,7 @@ data class NewConversationUiState(
     val createdBlueskyConvoId: String? = null,
     val firstMessage: String = "",
     val requestDraftId: String? = null,
+    val requestRecipientDid: String? = null,
     val requestInputFrozen: Boolean = false,
     val requestOutcomeUnknown: Boolean = false,
     val requestTerminal: Boolean = false,
@@ -62,17 +64,36 @@ class NewConversationViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(NewConversationUiState())
     val uiState: StateFlow<NewConversationUiState> = _uiState.asStateFlow()
 
+    private val draftOwner = directRequests.owner()
     private var searchJob: Job? = null
     private val draftWrites = Mutex()
 
     init {
+        viewModelScope.launch {
+            directRequests.observeOwner().collect { owner ->
+                if (owner != draftOwner) {
+                    searchJob?.cancel()
+                    _uiState.value = NewConversationUiState(requestInputFrozen = true,
+                        error = "Your account changed. Open Chats again to start a message.")
+                    savedStateHandle.remove<String>("directRequestDraftId")
+                    savedStateHandle.remove<String>("directRequestRecipientDid")
+                }
+            }
+        }
         val retainedId = savedStateHandle.get<String>("directRequestDraftId")
         if (retainedId != null) viewModelScope.launch(ioDispatcher) {
-            directRequests.draft(retainedId)?.let { draft ->
-                _uiState.update { it.copy(firstMessage = draft.text, requestDraftId = draft.draftID,
-                    requestInputFrozen = draft.phase != "draft", requestOutcomeUnknown = draft.phase == "unknown",
-                    requestTerminal = draft.phase == "terminal") }
-                savedStateHandle["directRequestRecipientDid"] = draft.recipientDID
+            try {
+                directRequests.draft(retainedId, expectedOwner = draftOwner)?.let { draft ->
+                    if (directRequests.owner() != draftOwner) return@launch
+                    _uiState.update { it.copy(firstMessage = draft.text, requestDraftId = draft.draftID, requestRecipientDid = draft.recipientDID,
+                        requestInputFrozen = draft.phase != "draft", requestOutcomeUnknown = draft.phase == "unknown",
+                        requestTerminal = draft.phase == "terminal") }
+                    savedStateHandle["directRequestRecipientDid"] = draft.recipientDID
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(requestInputFrozen = true, error = "Your saved message could not be restored. Open Chats and try again.") }
             }
         }
     }
@@ -89,13 +110,15 @@ class NewConversationViewModel @Inject constructor(
         val id = _uiState.value.requestDraftId ?: UUID.randomUUID().toString().also { id ->
             savedStateHandle["directRequestDraftId"] = id
             savedStateHandle["directRequestRecipientDid"] = recipient
-            _uiState.update { it.copy(requestDraftId = id) }
+            _uiState.update { it.copy(requestDraftId = id, requestRecipientDid = recipient) }
         }
         viewModelScope.launch(ioDispatcher) {
             draftWrites.withLock {
                 try {
-                    directRequests.createDraft(recipient, id)
-                    directRequests.editDraft(id, text)
+                    directRequests.createDraft(recipient, id, expectedOwner = draftOwner)
+                    directRequests.editDraft(id, text, expectedOwner = draftOwner)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _uiState.update { it.copy(error = "Could not save your message draft") }
                 }
@@ -104,10 +127,13 @@ class NewConversationViewModel @Inject constructor(
     }
 
     fun setKind(kind: ChatKind) {
-        if (_uiState.value.requestInputFrozen || _uiState.value.isCreating) return
+        if (_uiState.value.requestInputFrozen || _uiState.value.isCreating || _uiState.value.kind == kind) return
+        savedStateHandle.remove<String>("directRequestDraftId")
+        savedStateHandle.remove<String>("directRequestRecipientDid")
         _uiState.update {
             it.copy(
                 kind = kind,
+                requestDraftId = null, requestRecipientDid = null, firstMessage = "",
                 query = "",
                 searchResults = emptyList(),
                 bskySearchResults = emptyList(),
@@ -162,8 +188,14 @@ class NewConversationViewModel @Inject constructor(
         val current = _uiState.value
         if (current.requestInputFrozen || current.isCreating) return
         if (current.selectedParticipants.any { it.did == profile.did }) return
+        if (current.selectedParticipants.isEmpty() && current.requestRecipientDid != null &&
+            current.requestRecipientDid != profile.did) {
+            savedStateHandle.remove<String>("directRequestDraftId")
+            savedStateHandle.remove<String>("directRequestRecipientDid")
+            _uiState.update { it.copy(requestDraftId = null, requestRecipientDid = null) }
+        }
         _uiState.update {
-            current.copy(
+            it.copy(
                 selectedParticipants = current.selectedParticipants + profile,
                 searchResults = current.searchResults.filter { it.did != profile.did },
                 query = "",
@@ -181,7 +213,7 @@ class NewConversationViewModel @Inject constructor(
         }
         savedStateHandle.remove<String>("directRequestDraftId")
         savedStateHandle.remove<String>("directRequestRecipientDid")
-        _uiState.update { it.copy(requestDraftId = null) }
+        _uiState.update { it.copy(requestDraftId = null, requestRecipientDid = null) }
     }
 
     fun updateGroupName(name: String) {
@@ -297,11 +329,11 @@ class NewConversationViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             try {
                 draftWrites.withLock {
-                    val draft = directRequests.createDraft(recipient, draftId)
-                    if (draft.phase == "draft") directRequests.editDraft(draftId, state.firstMessage)
+                    val draft = directRequests.createDraft(recipient, draftId, expectedOwner = draftOwner)
+                    if (draft.phase == "draft") directRequests.editDraft(draftId, state.firstMessage, expectedOwner = draftOwner)
                 }
                 _uiState.update { it.copy(requestInputFrozen = true) }
-                when (val outcome = directRequests.send(draftId)) {
+                when (val outcome = directRequests.send(draftId, expectedOwner = draftOwner)) {
                     is DirectRequestOutcome.RequestSent -> _uiState.update { it.copy(createdConversationId = outcome.conversationId) }
                     is DirectRequestOutcome.ExistingDirect -> _uiState.update { it.copy(createdConversationId = outcome.conversationId,
                         error = "Opened your existing conversation. Your draft has been kept.") }
@@ -311,6 +343,8 @@ class NewConversationViewModel @Inject constructor(
                     is DirectRequestOutcome.TerminalNotPublished -> _uiState.update { it.copy(requestTerminal = true,
                         requestOutcomeUnknown = false, error = "Your request was not sent: ${outcome.code}") }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(requestOutcomeUnknown = it.requestInputFrozen,
                     error = "Could not confirm the request. Your message is saved; retry to check its status.") }
@@ -326,12 +360,14 @@ class NewConversationViewModel @Inject constructor(
         _uiState.update { it.copy(isCreating = true) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                when (val outcome = directRequests.cancel(draftID)) {
+                when (val outcome = directRequests.cancel(draftID, expectedOwner = draftOwner)) {
                     is DirectRequestOutcome.TerminalNotPublished -> _uiState.update { it.copy(requestTerminal = true,
                         requestOutcomeUnknown = false, error = "Request cancelled. Your message draft is kept.") }
                     is DirectRequestOutcome.RequestSent -> _uiState.update { it.copy(createdConversationId = outcome.conversationId) }
                     else -> _uiState.update { it.copy(error = "Cancellation is not confirmed yet. Check again.") }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = "Cancellation is not confirmed yet. Check again.") }
             } finally { _uiState.update { it.copy(isCreating = false) } }

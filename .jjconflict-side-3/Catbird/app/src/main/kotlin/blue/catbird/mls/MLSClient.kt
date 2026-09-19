@@ -94,18 +94,21 @@ class MLSClient @Inject constructor(
 
     val isInitialized: Boolean get() = clientBridge != null
 
-    /** Reject an operation captured before an account switch. */
-    @Synchronized
-    fun requestBridgeFor(userDid: String): CatbirdClientBridge {
-        check(currentUserDid == userDid) { "Secure messaging account changed" }
-        return getClientBridge()
-    }
+    private data class RequestHandles(val owner: String, val context: MlsContext,
+        val client: CatbirdClientBridge, val orchestrator: OrchestratorBridge)
 
-    @Synchronized
-    fun requestOrchestratorFor(userDid: String): OrchestratorBridge {
-        check(currentUserDid == userDid) { "Secure messaging account changed" }
-        return getOrchestrator()
-    }
+    @Volatile private var requestHandles: RequestHandles? = null
+
+    private fun requestHandlesFor(userDid: String): RequestHandles =
+        requireNotNull(requestHandles?.takeIf { it.owner == userDid }) { "Secure messaging account changed" }
+
+    /** One immutable handle set prevents mixing account and context during a switch.
+     * Callback reads stay lock-free while shutdown may wait for Rust work to finish. */
+    fun requestBridgeFor(userDid: String): CatbirdClientBridge = requestHandlesFor(userDid).client
+
+    fun requestContextFor(userDid: String): MlsContext = requestHandlesFor(userDid).context
+
+    fun requestOrchestratorFor(userDid: String): OrchestratorBridge = requestHandlesFor(userDid).orchestrator
 
     /**
      * Create or retrieve the CatbirdClientBridge for a user.
@@ -194,6 +197,7 @@ class MLSClient @Inject constructor(
         this.clientBridge = bridge
         this.orchestratorBridge = orchestrator
         this.currentUserDid = userDid
+        this.requestHandles = RequestHandles(userDid, context, bridge, orchestrator)
 
         Timber.i("MLS context created for user ${didHash.take(8)}...")
 
@@ -282,6 +286,7 @@ class MLSClient @Inject constructor(
 
     @Synchronized
     fun shutdown() {
+        requestHandles = null
         reconcileScope.coroutineContext.cancelChildren()
         try {
             orchestratorBridge?.setEventCallback(null)

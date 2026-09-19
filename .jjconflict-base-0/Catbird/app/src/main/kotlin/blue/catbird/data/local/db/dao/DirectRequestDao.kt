@@ -13,7 +13,7 @@ interface DirectRequestDao {
     @Query("SELECT * FROM direct_request_drafts WHERE ownerUserDID = :owner AND draftID = :draftID")
     suspend fun draft(owner: String, draftID: String): DirectRequestDraftEntity?
 
-    @Query("SELECT * FROM direct_request_drafts WHERE ownerUserDID = :owner AND phase NOT IN ('sent', 'existing', 'cancelled') ORDER BY updatedAtMs DESC")
+    @Query("SELECT * FROM direct_request_drafts WHERE ownerUserDID = :owner AND phase NOT IN ('sent', 'cancelled') ORDER BY updatedAtMs DESC")
     fun drafts(owner: String): Flow<List<DirectRequestDraftEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)

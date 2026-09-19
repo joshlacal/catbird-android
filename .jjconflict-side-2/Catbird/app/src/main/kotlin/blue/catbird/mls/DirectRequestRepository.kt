@@ -5,6 +5,9 @@ import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.entity.DirectRequestDraftEntity
 import blue.catbird.data.local.db.entity.DirectRequestEntity
+import blue.catbird.data.local.db.entity.MessageEntity
+import java.time.Instant
+import java.util.Date
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,6 +17,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -30,6 +35,8 @@ class DirectRequestRepository @Inject constructor(
     private val client: MLSClient,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
 ) {
+    private val requestMutations = Mutex()
+
     fun observeOwner(): Flow<String?> = accounts.currentDid
 
     fun owner(): String = accounts.currentDid.value?.takeIf { it.isNotBlank() }
@@ -60,14 +67,18 @@ class DirectRequestRepository @Inject constructor(
         }
     }
 
-    suspend fun draft(draftID: String): DirectRequestDraftEntity? = withContext(dispatcher) {
-        val owner = owner()
-        databases.getDatabase(owner).directRequestDao().draft(owner, draftID)
+    suspend fun draft(draftID: String, expectedOwner: String = owner()): DirectRequestDraftEntity? = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
+        val draft = databases.getDatabase(owner).directRequestDao().draft(owner, draftID)
+        requireOwner(owner)
+        draft
     }
 
-    suspend fun createDraft(recipientDID: String, draftID: String = UUID.randomUUID().toString()): DirectRequestDraftEntity =
+    suspend fun createDraft(recipientDID: String, draftID: String = UUID.randomUUID().toString(), expectedOwner: String = owner()): DirectRequestDraftEntity =
         withContext(dispatcher) {
-            val owner = owner()
+            val owner = expectedOwner
+            requireOwner(owner)
             require(recipientDID != owner && recipientDID.startsWith("did:"))
             val db = databases.getDatabase(owner)
             db.withTransaction {
@@ -80,16 +91,22 @@ class DirectRequestRepository @Inject constructor(
             }
         }
 
-    suspend fun editDraft(draftID: String, text: String) = withContext(dispatcher) {
+    suspend fun editDraft(draftID: String, text: String, expectedOwner: String = owner()) = withContext(dispatcher) {
         require(text.toByteArray(Charsets.UTF_8).size <= 16_384) { "Message is too long" }
-        val owner = owner()
+        val owner = expectedOwner
+        requireOwner(owner)
         check(databases.getDatabase(owner).directRequestDao().editDraft(owner, draftID, text, System.currentTimeMillis()) == 1) {
             "Wait for this request's outcome before editing its message"
         }
     }
 
-    suspend fun send(draftID: String): DirectRequestOutcome = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun send(draftID: String, expectedOwner: String = owner()): DirectRequestOutcome = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
+        requestMutations.withLock { requireOwner(owner); sendLocked(owner, draftID) }
+    }
+
+    private suspend fun sendLocked(owner: String, draftID: String): DirectRequestOutcome {
         val db = databases.getDatabase(owner)
         val draft = db.withTransaction {
             val draft = requireNotNull(db.directRequestDao().draft(owner, draftID))
@@ -110,25 +127,30 @@ class DirectRequestRepository @Inject constructor(
         requireOwner(owner)
         saveOutcome(db, owner, draftID, result)
         if (result is DirectRequestOutcome.RequestSent) {
-            try { refresh(result.conversationId) } catch (cancelled: CancellationException) {
+            try { refresh(result.conversationId, expectedOwner = owner) } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Publication is already proven. A failed presentation refresh
                 // must not turn that result into an ambiguous send failure.
             }
         }
-        result
+        return result
     }
 
-    suspend fun cancel(draftID: String): DirectRequestOutcome = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun cancel(draftID: String, expectedOwner: String = owner()): DirectRequestOutcome = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
+        requestMutations.withLock { requireOwner(owner); cancelLocked(owner, draftID) }
+    }
+
+    private suspend fun cancelLocked(owner: String, draftID: String): DirectRequestOutcome {
         val db = databases.getDatabase(owner)
         val result = guardFfi("cancelDirectRequest") {
             client.requestBridgeFor(owner).cancelDirectRequest(draftID)
         }
         requireOwner(owner)
         saveOutcome(db, owner, draftID, result)
-        result
+        return result
     }
 
     private suspend fun saveOutcome(db: MLSDatabase, owner: String, draftID: String, result: DirectRequestOutcome) {
@@ -145,8 +167,9 @@ class DirectRequestRepository @Inject constructor(
             update.conversationID, update.firstMessageID, update.errorCode, System.currentTimeMillis()) == 1)
     }
 
-    suspend fun refresh(conversationID: String): DirectRequestView = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun refresh(conversationID: String, expectedOwner: String = owner()): DirectRequestView = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
         val db = databases.getDatabase(owner)
         val view = guardFfi("refreshRequestPreview") {
             client.requestBridgeFor(owner).refreshRequestPreview(conversationID)
@@ -158,8 +181,9 @@ class DirectRequestRepository @Inject constructor(
     }
 
     /** Hydrates only native-verified protected views; absence never deletes Room history. */
-    suspend fun hydrate(): List<DirectRequestView> = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun hydrate(expectedOwner: String = owner()): List<DirectRequestView> = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
         val db = databases.getDatabase(owner)
         val views = guardFfi("listDirectRequestViews") {
             client.requestBridgeFor(owner).listDirectRequestViews()
@@ -178,6 +202,10 @@ class DirectRequestRepository @Inject constructor(
                 (view.generation.toLong() == old.generation && view.stateVersion.toLong() < old.stateVersion))) {
                 return@withTransaction
             }
+            requireOwner(owner)
+            val introduction = view.introduction
+            require(introduction == null || (introduction.epoch <= Long.MAX_VALUE.toULong() &&
+                introduction.sequenceNumber in 1uL..Long.MAX_VALUE.toULong()))
             val ready = view.preview as? RequestPreview.Ready
             val unavailable = view.preview as? RequestPreview.Unavailable
             val invitation = ready?.invitation?.let { reference ->
@@ -193,7 +221,7 @@ class DirectRequestRepository @Inject constructor(
             db.directRequestDao().putView(DirectRequestEntity(
                 owner, conversationID, view.firstMessageId, view.consent.name, view.crypto.name,
                 ready?.text, unavailable?.code, invitation,
-                old?.isOwnIntroduction ?: when (view.consent) {
+                introduction?.let { it.senderDid == owner } ?: old?.isOwnIntroduction ?: when (view.consent) {
                     RequestConsent.OUTGOING_PENDING -> true
                     RequestConsent.INCOMING_PENDING -> false
                     else -> null
@@ -201,21 +229,56 @@ class DirectRequestRepository @Inject constructor(
                 view.capabilities.canPreview, view.capabilities.canAccept, view.capabilities.canClose,
                 view.capabilities.canSend, view.capabilities.canEmitReceipts, view.capabilities.canAdminister,
                 view.generation.toLong(), view.stateVersion.toLong(), System.currentTimeMillis(),
+                introduction?.senderDid, introduction?.senderDeviceId, introduction?.receivedAt,
+                introduction?.epoch?.toLong(), introduction?.sequenceNumber?.toLong(),
             ))
+            if (view.consent == RequestConsent.ACCEPTED && ready != null && introduction != null &&
+                view.firstMessageId != null && db.conversationDao().getConversationForUser(conversationID, owner) != null) {
+                projectAcceptedIntroduction(db, owner, view.firstMessageId!!, conversationID, ready.text, introduction)
+            }
         }
     }
 
-    suspend fun accept(conversationID: String): DirectRequestView = withContext(dispatcher) {
-        val owner = owner()
-        val current = refresh(conversationID)
+    private suspend fun projectAcceptedIntroduction(db: MLSDatabase, owner: String, messageID: String,
+        conversationID: String, text: String, metadata: RequestIntroductionMetadata) {
+        val existing = db.messageDao().getMessage(messageID)
+        if (existing != null) {
+            check(existing.currentUserDID == owner && existing.conversationID == conversationID &&
+                existing.senderDID == metadata.senderDid && existing.epoch == metadata.epoch.toLong() &&
+                existing.sequenceNumber == metadata.sequenceNumber.toLong()) { "First message identity conflict" }
+            return
+        }
+        // Preserve the regular encrypted-message storage format. Failure keeps
+        // the verified request preview available and retries projection later.
+        val context = client.requestContextFor(owner)
+        val encrypted = guardFfi("encryptRequestIntroductionForStorage") {
+            context.encryptMessagePayload(conversationID, text.toByteArray(Charsets.UTF_8))
+        }
+        val previous = db.messageDao().findLastHmac(owner, conversationID)
+        val hmac = guardFfi("authenticateRequestIntroductionStorage") {
+            context.computeMessageHmac(conversationID, previous, messageID, encrypted)
+        }
+        requireOwner(owner)
+        db.messageDao().insertMessage(MessageEntity(messageID = messageID, currentUserDID = owner,
+            conversationID = conversationID, senderDID = metadata.senderDid,
+            sentAt = Date.from(Instant.parse(metadata.receivedAt)), epoch = metadata.epoch.toLong(),
+            sequenceNumber = metadata.sequenceNumber.toLong(), isSent = metadata.senderDid == owner,
+            isDelivered = true, payloadEncrypted = encrypted, entryHmac = hmac, payloadKeyVersion = 1))
+    }
+
+    suspend fun accept(conversationID: String, expectedOwner: String = owner()): DirectRequestView = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
+        val current = refresh(conversationID, expectedOwner = owner)
         check(current.capabilities.canAccept) { "This request cannot be accepted" }
         guardFfi("acceptConversation") { client.requestOrchestratorFor(owner).acceptConversation(conversationID) }
         requireOwner(owner)
-        refresh(conversationID)
+        refresh(conversationID, expectedOwner = owner)
     }
 
-    suspend fun ordinarySendAllowed(conversationID: String): Boolean = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun ordinarySendAllowed(conversationID: String, expectedOwner: String = owner()): Boolean = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
         val result = guardFfi("ensureConversationReady") {
             client.requestOrchestratorFor(owner).ensureConversationReady(conversationID)
         }
@@ -223,8 +286,9 @@ class DirectRequestRepository @Inject constructor(
         result.sendAllowed
     }
 
-    suspend fun close(conversationID: String): DirectRequestView = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun close(conversationID: String, expectedOwner: String = owner()): DirectRequestView = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
         val view = guardFfi("closeDirectRequest") {
             client.requestBridgeFor(owner).closeDirectRequest(conversationID)
         }
@@ -234,8 +298,9 @@ class DirectRequestRepository @Inject constructor(
         view
     }
 
-    suspend fun deliveryEnabled(): Boolean? = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun deliveryEnabled(expectedOwner: String = owner()): Boolean? = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
         val result = guardFfi("getDirectRequestDeliveryEnabled") {
             client.requestBridgeFor(owner).getDirectRequestDeliveryEnabled()
         }
@@ -243,8 +308,9 @@ class DirectRequestRepository @Inject constructor(
         result
     }
 
-    suspend fun setDeliveryEnabled(enabled: Boolean): Unit = withContext(dispatcher) {
-        val owner = owner()
+    suspend fun setDeliveryEnabled(enabled: Boolean, expectedOwner: String = owner()): Unit = withContext(dispatcher) {
+        val owner = expectedOwner
+        requireOwner(owner)
         guardFfi("setDirectRequestDeliveryEnabled") {
             client.requestBridgeFor(owner).setDirectRequestDeliveryEnabled(enabled)
         }

@@ -262,7 +262,9 @@ fun resolveCli(name: String): String {
 val pklCodegenKotlinBin = resolveCli("pkl-codegen-kotlin")
 val pklBin = resolveCli("pkl")
 
-val tokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens")
+val tokensDir = providers.gradleProperty("catbirdWorkspaceRoot").orNull
+    ?.let { file("$it/docs/brand/tokens") }
+    ?: file("${rootProject.projectDir}/../../docs/brand/tokens")
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
 val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")
