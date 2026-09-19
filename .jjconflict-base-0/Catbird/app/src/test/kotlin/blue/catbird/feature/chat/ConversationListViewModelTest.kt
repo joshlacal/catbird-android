@@ -73,6 +73,7 @@ class ConversationListViewModelTest {
             mlsSyncEngine = mlsSyncEngine,
             ioDispatcher = Dispatchers.Unconfined,
             applicationScope = CoroutineScope(Dispatchers.Unconfined),
+            directRequests = ordinaryConversationRequests(),
         )
 
     @Test

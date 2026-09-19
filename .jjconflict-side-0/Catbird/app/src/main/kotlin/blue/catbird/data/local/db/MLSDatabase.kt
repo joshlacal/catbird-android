@@ -28,7 +28,7 @@ import java.security.KeyStore
  * - Per-user database isolation
  * - Type converters for Date and ByteArray
  *
- * @version 17
+ * @version 18
  */
 @Database(
     entities = [
@@ -46,8 +46,10 @@ import java.security.KeyStore
         PendingLocalDeleteEntity::class,
         BlueskyConversationEntity::class,
         SequencerReceiptEntity::class,
+        DirectRequestDraftEntity::class,
+        DirectRequestEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 @TypeConverters(DatabaseConverters::class)
@@ -65,12 +67,40 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun recoveryStateDao(): RecoveryStateDao
     abstract fun blueskyConversationDao(): BlueskyConversationDao
     abstract fun sequencerReceiptDao(): SequencerReceiptDao
+    abstract fun directRequestDao(): DirectRequestDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
         private const val KEYSTORE_ALIAS = "catbird_mls_db_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val QUARANTINED_LEGACY_OWNER = "__catbird_unowned_v16__"
+
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `direct_request_drafts` (
+                        `ownerUserDID` TEXT NOT NULL, `draftID` TEXT NOT NULL,
+                        `recipientDID` TEXT NOT NULL, `text` TEXT NOT NULL,
+                        `phase` TEXT NOT NULL, `requestID` TEXT, `conversationID` TEXT,
+                        `firstMessageID` TEXT, `errorCode` TEXT, `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`ownerUserDID`, `draftID`)
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `direct_request_views` (
+                        `ownerUserDID` TEXT NOT NULL, `conversationID` TEXT NOT NULL,
+                        `firstMessageID` TEXT, `consent` TEXT NOT NULL, `crypto` TEXT NOT NULL,
+                        `previewText` TEXT, `unavailableCode` TEXT, `invitationJSON` TEXT,
+                        `isOwnIntroduction` INTEGER, `canPreview` INTEGER NOT NULL,
+                        `canAccept` INTEGER NOT NULL, `canClose` INTEGER NOT NULL,
+                        `canSend` INTEGER NOT NULL, `canEmitReceipts` INTEGER NOT NULL,
+                        `canAdminister` INTEGER NOT NULL, `generation` INTEGER NOT NULL,
+                        `stateVersion` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`ownerUserDID`, `conversationID`)
+                    )
+                """.trimIndent())
+            }
+        }
 
         /**
          * Stable conversation identity projection and message crypto binding.
@@ -593,6 +623,7 @@ abstract class MLSDatabase : RoomDatabase() {
                     MIGRATION_14_15,
                     MIGRATION_15_16,
                     MIGRATION_16_17,
+                    MIGRATION_17_18,
                 )
                 .build()
         }

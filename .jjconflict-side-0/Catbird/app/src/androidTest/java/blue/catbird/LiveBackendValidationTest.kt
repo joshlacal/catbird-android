@@ -12,7 +12,7 @@ import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
-import blue.catbird.data.repository.TypeaheadProfile
+import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.di.LiveValidationEntryPoint
 import blue.catbird.feature.chat.NewConversationViewModel
@@ -34,6 +34,7 @@ import java.util.Date
 
 @RunWith(AndroidJUnit4::class)
 class LiveBackendValidationTest {
+    private lateinit var entryPoint: LiveBackendValidationEntryPoint
     private lateinit var userDid: String
     private lateinit var messageProcessor: MLSMessageProcessor
     private lateinit var authRepository: AuthRepository
@@ -55,7 +56,7 @@ class LiveBackendValidationTest {
 
         userDid = session!!.did
 
-        val entryPoint = EntryPointAccessors.fromApplication(
+        entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
             LiveBackendValidationEntryPoint::class.java
         )
@@ -129,7 +130,10 @@ class LiveBackendValidationTest {
         val viewModel = NewConversationViewModel(
             searchRepository = searchRepository,
             mlsClient = mlsClient,
-            ioDispatcher = kotlinx.coroutines.Dispatchers.IO
+            ioDispatcher = kotlinx.coroutines.Dispatchers.IO,
+            blueskyRepository = entryPoint.blueskyConversationRepository(),
+            directRequests = entryPoint.directRequestRepository(),
+            savedStateHandle = androidx.lifecycle.SavedStateHandle(),
         )
 
         val uniqueTitle = "Live Validation ${System.currentTimeMillis()}"

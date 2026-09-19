@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,6 +88,22 @@ fun ChatSettingsScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                Text("Encrypted message requests", style = MaterialTheme.typography.titleMedium)
+                Text(when (uiState.encryptedRequestDelivery) {
+                    true -> "Enabled on this device"
+                    false -> "Disabled on this device"
+                    null -> "Preference not yet confirmed"
+                })
+                Text("Allow people to send an encrypted first message before you accept their conversation.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { viewModel.setEncryptedRequestDelivery(true) },
+                        enabled = !uiState.isSavingEncryptedRequests) { Text("Enable") }
+                    OutlinedButton(onClick = { viewModel.setEncryptedRequestDelivery(false) },
+                        enabled = !uiState.isSavingEncryptedRequests) { Text("Disable") }
+                }
+                uiState.encryptedRequestError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                HorizontalDivider()
                 Text(
                     text = "Allow new messages from",
                     style = MaterialTheme.typography.titleMedium,

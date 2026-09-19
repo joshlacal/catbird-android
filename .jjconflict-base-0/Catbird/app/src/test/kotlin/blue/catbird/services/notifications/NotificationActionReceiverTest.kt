@@ -48,6 +48,9 @@ class NotificationActionReceiverTest {
         every { database.messageDao() } returns messageDao
 
         handler = NotificationActionHandler(
+            directRequests = blue.catbird.feature.chat.ordinaryConversationRequests().also {
+                io.mockk.every { it.owner() } answers { sessionManager.getGatewaySession()?.did ?: sessionManager.getSession()?.did ?: "" }
+            },
             sessionManager = sessionManager,
             databaseProvider = databaseProvider,
             mlsMessageProcessor = mlsMessageProcessor,

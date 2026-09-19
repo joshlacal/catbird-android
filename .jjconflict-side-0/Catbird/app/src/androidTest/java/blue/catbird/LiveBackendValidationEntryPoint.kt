@@ -19,4 +19,6 @@ interface LiveBackendValidationEntryPoint {
     fun profileRepository(): ProfileRepository
     fun mlsClient(): MLSClient
     fun searchRepository(): SearchRepository
+    fun blueskyConversationRepository(): blue.catbird.data.repository.BlueskyConversationRepository
+    fun directRequestRepository(): blue.catbird.mls.DirectRequestRepository
 }

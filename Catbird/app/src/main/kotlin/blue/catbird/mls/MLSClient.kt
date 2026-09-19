@@ -94,6 +94,19 @@ class MLSClient @Inject constructor(
 
     val isInitialized: Boolean get() = clientBridge != null
 
+    /** Reject an operation captured before an account switch. */
+    @Synchronized
+    fun requestBridgeFor(userDid: String): CatbirdClientBridge {
+        check(currentUserDid == userDid) { "Secure messaging account changed" }
+        return getClientBridge()
+    }
+
+    @Synchronized
+    fun requestOrchestratorFor(userDid: String): OrchestratorBridge {
+        check(currentUserDid == userDid) { "Secure messaging account changed" }
+        return getOrchestrator()
+    }
+
     /**
      * Create or retrieve the CatbirdClientBridge for a user.
      * Lazy — only called on first MLS operation after authentication.

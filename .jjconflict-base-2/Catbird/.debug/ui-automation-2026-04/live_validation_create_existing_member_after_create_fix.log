@@ -1,0 +1,36 @@
+03-25 20:32:12.617 D/MLSAPIClient( 5022): Configured MLS service DID: did:web:mls.catbird.blue#atproto_mls for namespace blue.catbird.mlsChat
+03-25 20:32:12.617 I/MLSAPIClient( 5022): MLSAPIClient initialized with environment: Production (mls.catbird.blue)
+03-25 20:32:12.617 D/MLSAPIClient( 5022): MLS Service DID: did:web:mls.catbird.blue#atproto_mls
+03-25 20:32:17.068 D/MLSAPIClient( 5022): Fetching key package count for device: 70564ea5-022d-4152-b2a3-13fb22c1222e
+03-25 20:32:17.286 D/MLSAPIClient( 5022): Fetching key package count for device: 70564ea5-022d-4152-b2a3-13fb22c1222e
+03-25 20:32:18.090 I/MLSAPIClient( 5022): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:32:18.094 D/MLSAPIClient( 5022): 📍 [getConversations] Calling API...
+03-25 20:32:18.103 D/MLSAPIClient( 5022): Fetching key package count for device: 70564ea5-022d-4152-b2a3-13fb22c1222e
+03-25 20:32:18.380 I/MLSAPIClient( 5022): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:32:18.381 D/MLSAPIClient( 5022): 📍 [getConversations] Calling API...
+03-25 20:32:20.209 I/MLSAPIClient( 5022): ✅ [getConversations] SUCCESS - 5 conversations, nextCursor: none
+03-25 20:32:20.230 I/MLSAPIClient( 5022): ✅ [getConversations] SUCCESS - 5 conversations, nextCursor: none
+03-25 20:32:20.269 D/MLSAPIClient( 5022): Fetching key package count for device: 70564ea5-022d-4152-b2a3-13fb22c1222e
+03-25 20:32:22.058 D/MLSAPIClient( 5022): Fetching messages for conversation: cc316f2e6cff78c5c1b16684a1a493f5, sinceSeq: 0
+03-25 20:32:22.109 D/MLSAPIClient( 5022): Fetching messages for conversation: cc316f2e6cff78c5c1b16684a1a493f5, sinceSeq: 0
+03-25 20:32:23.055 D/MLSAPIClient( 5022): Fetched 0 messages, lastSeq: null
+03-25 20:32:23.126 D/MLSAPIClient( 5022): Fetched 0 messages, lastSeq: null
+03-25 20:32:24.510 I/MLSAPIClient( 5022): 🌐 [getKeyPackages] START - dids: 1, cipherSuite: MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519
+03-25 20:32:24.513 D/MLSAPIClient( 5022): 📍 [getKeyPackages] Calling API...
+03-25 20:32:25.281 I/MLSAPIClient( 5022): ✅ [getKeyPackages] SUCCESS - 3 unique packages after deduplication, missing: 0
+03-25 20:32:25.439 I/MLSAPIClient( 5022): 🌐 [createConversation] START - groupId: ed6f1fcedbe40d7c..., members: 1, hashes: 0, idempotencyKey: 6440edb8-e1a9-4bb4-b2a9-99df17c3331c
+03-25 20:32:25.443 D/MLSAPIClient( 5022): 📍 [createConversation] Request payload:
+03-25 20:32:25.444 D/MLSAPIClient( 5022):   - groupId: ed6f1fcedbe40d7c71e64d3d1962da36
+03-25 20:32:25.444 D/MLSAPIClient( 5022):   - cipherSuite: MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519
+03-25 20:32:25.446 D/MLSAPIClient( 5022):   - initialMembers: did:plc:7nmnou7umkr46rp7u2hbd3nb
+03-25 20:32:25.446 D/MLSAPIClient( 5022):   - welcomeMessage length: 9144 chars
+03-25 20:32:25.446 D/MLSAPIClient( 5022):   - welcomeMessage prefix: AAEAAwBNSW4gQ04v0qc2YdPphI7aS5jPdstCy3vzrXRqXBTcds...
+03-25 20:32:25.446 D/MLSAPIClient( 5022):   - metadata: present
+03-25 20:32:25.446 D/MLSAPIClient( 5022):   - keyPackageHashes: 0 items
+03-25 20:32:25.446 D/MLSAPIClient( 5022): 📍 [createConversation] Calling API...
+03-25 20:32:28.503 I/MLSAPIClient( 5022): ✅ [createConversation] SUCCESS - convoId: ed6f1fcedbe40d7c71e64d3d1962da36, epoch: 1
+03-25 20:32:29.129 I/MessagingRepository( 5022): Created conversation ed6f1fcedbe40d7c71e64d3d1962da36 with 1 initial members
+03-25 20:32:29.674 I/MLSAPIClient( 5022): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:32:29.674 D/MLSAPIClient( 5022): 📍 [getConversations] Calling API...
+03-25 20:32:29.700 I/MLSAPIClient( 5022): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 20:32:29.700 D/MLSAPIClient( 5022): 📍 [getConversations] Calling API...

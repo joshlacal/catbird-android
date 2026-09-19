@@ -79,6 +79,7 @@ fun ConversationListScreen(
     onNewConversation: () -> Unit,
     onBlueskyConversationClick: (String) -> Unit = {},
     onRequestsClick: () -> Unit = {},
+    onRequestDraftClick: (String) -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
@@ -150,7 +151,8 @@ fun ConversationListScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (uiState.conversations.isEmpty() && uiState.requestCount == 0 && !uiState.isLoading) {
+            if (uiState.conversations.isEmpty() && uiState.requestCount == 0 &&
+                uiState.encryptedRequests.isEmpty() && uiState.requestDrafts.isEmpty() && !uiState.isLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -195,8 +197,29 @@ fun ConversationListScreen(
                         }
                     }
 
+                    items(uiState.requestDrafts, key = { "request-draft:${it.draftID}" }) { draft ->
+                        Column(Modifier.fillMaxWidth().clickable { onRequestDraftClick(draft.draftID) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp)) {
+                            Text(when (draft.phase) {
+                                "draft" -> "Message draft"
+                                "terminal" -> "Request not sent"
+                                else -> "Check message request"
+                            }, style = MaterialTheme.typography.titleMedium)
+                            Text(draft.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    items(uiState.encryptedRequests, key = { "request:${it.conversationID}" }) { request ->
+                        Column(Modifier.fillMaxWidth().clickable { onConversationClick(request.conversationID) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp)) {
+                            Text(if (request.consent == "INCOMING_PENDING") "Encrypted message request"
+                                else "Waiting for acceptance", style = MaterialTheme.typography.titleMedium)
+                            Text(request.previewText?.takeIf { request.canPreview } ?: "First message unavailable on this device",
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     items(
-                        uiState.conversations,
+                        uiState.conversations.filterNot { conversation -> conversation is UnifiedConversation.Mls &&
+                            uiState.encryptedRequests.any { it.conversationID == conversation.id } },
                         key = { it.id },
                         contentType = { "conversation" },
                     ) { convo ->

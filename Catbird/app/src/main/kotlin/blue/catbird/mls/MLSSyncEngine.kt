@@ -22,6 +22,7 @@ class MLSSyncEngine @Inject constructor(
     private val mlsClient: MLSClient,
     private val recoveryManager: MLSRecoveryManager,
     private val messageProcessor: MLSMessageProcessor,
+    private val directRequests: DirectRequestRepository,
 ) {
     companion object {
         const val SYNC_INTERVAL_MS = 5_000L
@@ -94,6 +95,10 @@ class MLSSyncEngine @Inject constructor(
             guardFfi("CatbirdClientBridge.sync") {
                 mlsClient.getClientBridge().sync(fullSync)
             }
+
+            // Rebuild protected UI projections after verified native sync. This
+            // carries sibling-device acceptance/close changes into live Room flows.
+            directRequests.hydrate()
 
             // Deferred recovery (spec §8.5)
             recoveryManager.runDeferredRecovery()

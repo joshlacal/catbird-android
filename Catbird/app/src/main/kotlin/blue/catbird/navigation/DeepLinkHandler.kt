@@ -20,6 +20,7 @@ object DeepLinkHandler {
         val oauthCallbackUrl: String? = null,
         val shareText: String? = null,
         val requiredDid: String? = null,
+        val requiredAccountHash: String? = null,
     )
     /**
      * Parse an intent into a navigation route or special action.
@@ -43,9 +44,11 @@ object DeepLinkHandler {
             val route = if (isBsky) {
                 Routes.bskyConversation(conversationId)
             } else {
-                Routes.conversationDetail(conversationId)
+                Routes.conversationDetail(conversationId, requestHint = intent.hasExtra(
+                    blue.catbird.services.notifications.EncryptedRequestPush.ACCOUNT_EXTRA))
             }
-            return DeepLinkResult(route = route)
+            return DeepLinkResult(route = route, requiredAccountHash = intent.getStringExtra(
+                blue.catbird.services.notifications.EncryptedRequestPush.ACCOUNT_EXTRA))
         }
 
         // Share intents (ACTION_SEND and ACTION_SEND_MULTIPLE)

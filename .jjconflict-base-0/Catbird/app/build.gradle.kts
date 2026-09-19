@@ -131,7 +131,7 @@ android {
         debug {
             isDebuggable = true
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = providers.gradleProperty("catbirdDebugApplicationIdSuffix").orElse(".debug").get()
         }
 
         release {

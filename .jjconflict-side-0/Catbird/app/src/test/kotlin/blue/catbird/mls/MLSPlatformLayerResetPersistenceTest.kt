@@ -64,6 +64,7 @@ class MLSPlatformLayerResetPersistenceTest {
             profileRepository = mockk<ProfileRepository>(relaxed = true),
             groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
             mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },
+            requestReceiptResolver = mockk(relaxed = true),
         )
     }
 

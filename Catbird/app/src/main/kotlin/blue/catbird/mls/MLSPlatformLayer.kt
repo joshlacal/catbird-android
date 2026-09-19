@@ -35,6 +35,7 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationState
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsParticipantView
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsMemberRole
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParametersSupportedProtocolVersions
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationStateParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetEntriesParameters
@@ -242,6 +243,7 @@ class MLSPlatformLayer @Inject constructor(
     // constructs its CatbirdClientBridge with this layer as the callback
     // target, so we can only resolve back to MLSClient lazily at call time).
     private val mlsClientProvider: Provider<MLSClient>,
+    private val requestReceiptResolver: DirectRequestReceiptResolver,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
 
     private fun securityTenantDid(): String = sessionManager.getSession()?.did
@@ -1224,15 +1226,7 @@ class MLSPlatformLayer @Inject constructor(
         val deviceId = userDid?.let { credentialStore.getDeviceUuid(it) }
 
         try {
-            val queryParamsMap: Map<String, String>? = if (query != null && query.isNotEmpty()) {
-                val queryStr = query.toString(Charsets.UTF_8)
-                queryStr.split("&").mapNotNull { pair ->
-                    val parts = pair.split("=", limit = 2)
-                    if (parts.isNotEmpty() && parts[0].isNotBlank()) {
-                        parts[0] to (if (parts.size > 1) parts[1] else "")
-                    } else null
-                }.toMap()
-            } else null
+            val queryItems = decodePreparedQueryItems(query)
 
             val headersMap = buildMap<String, String> {
                 if (endpoint.startsWith("blue.catbird.chat")) {
@@ -1250,7 +1244,7 @@ class MLSPlatformLayer @Inject constructor(
             val response = atProtoClient.networkService.performRequest<ByteArray>(
                 method = method.uppercase(),
                 endpoint = endpoint,
-                queryParams = queryParamsMap,
+                queryItems = queryItems,
                 headers = headersMap,
                 body = body,
             )
@@ -1282,6 +1276,10 @@ class MLSPlatformLayer @Inject constructor(
                 actorDeviceId = actorDeviceId,
                 limit = limit.toInt(),
                 pageCursor = cursor,
+                supportedProtocolVersions = listOf(
+                    BlueCatbirdChatGetConversationsParametersSupportedProtocolVersions.value_1,
+                    BlueCatbirdChatGetConversationsParametersSupportedProtocolVersions.value_2,
+                ),
             )
         )
         val output = response.data
@@ -1555,6 +1553,12 @@ class MLSPlatformLayer @Inject constructor(
     override fun getSigningKey(userDid: String): ByteArray? {
         assertNotMain()
         return credentialStore.getSigningKey(userDid)
+    }
+
+    override fun directRequestReceiptAuthorityDocument(): ByteArray? = runBlocking {
+        assertNotMain()
+        securityTenantDid()
+        requestReceiptResolver.document()
     }
 
     /**
