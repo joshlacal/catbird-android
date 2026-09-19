@@ -48,12 +48,28 @@ class EncryptedRequestValidationTest {
 
     @Test fun unavailableDeviceKeepsConsentActionsAndExplainsMissingContent() {
         val request = DirectRequestEntity("did:plc:fixture", "conversation", "first-message",
-            "INCOMING_PENDING", "UNAVAILABLE", null, "NotSelected", null, false,
+            "INCOMING_PENDING", "UNAVAILABLE", null, "DeviceNotAddressed", null, false,
             false, true, true, false, false, false, 1, 1, 1)
         compose.setContent { MaterialTheme { DirectRequestPanel(request, true, false, true, {}, {}, {}) } }
-        compose.onNodeWithText("This device cannot display the first message yet.").assertExists()
+        compose.onNodeWithText("This device was not included when the first message was sent.").assertExists()
         compose.onNodeWithTag("accept-encrypted-request").assertIsEnabled()
         capture("unavailable-request")
+    }
+
+    @Test fun packagedNativePairLoadsAndValidatesUniffiChecksumsOnDevice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val path = File(context.filesDir, "t10-native/${UUID.randomUUID()}.db")
+        path.parentFile!!.mkdirs()
+        val key = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val keychain = object : blue.catbird.mls.KeychainAccess {
+            private val values = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+            override suspend fun read(key: String): ByteArray? = values[key]?.copyOf()
+            override suspend fun write(key: String, value: ByteArray) { values[key] = value.copyOf() }
+            override suspend fun delete(key: String) { values.remove(key) }
+        }
+        // This performs the generated library's complete runtime checksum gate.
+        blue.catbird.mls.MlsContext(path.absolutePath, blue.catbird.mls.MLSBlobCrypto.bytesToHex(key), keychain).use { }
+        assertTrue(path.isFile)
     }
 
     @Test fun nativeSqlCipherPreservesFrozenDraftAcrossReopenAndSeparatesAccounts() = runBlocking {

@@ -70,11 +70,8 @@ class LiveBackendValidationTest {
         val callbackUrl = "https://catbird.blue/oauth/callback#session_id=${session.gatewaySessionId}"
         runCatching { authRepository.completeGatewayLogin(callbackUrl) }
         if (authRepository.authState.value !is AuthState.Authenticated) {
-            atProtoClient.restoreGatewaySession(
-                sessionId = session.gatewaySessionId,
-                did = session.did,
-                handle = session.handle
-            )
+            authRepository.restoreSession()
+            assertTrue("Gateway restoration must authenticate before live validation", authRepository.authState.value is AuthState.Authenticated)
         }
         mlsClient.ensureContext(userDid)
 

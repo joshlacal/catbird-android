@@ -2,7 +2,7 @@ package blue.catbird.feature.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -42,7 +42,12 @@ internal fun DirectRequestPanel(
                 else -> "First message"
             }, style = MaterialTheme.typography.titleSmall)
             if (showIntroduction && request.consent != "CLOSED") {
-                Text(request.previewText?.takeIf { request.canPreview } ?: "This device cannot display the first message yet.",
+                Text(request.previewText?.takeIf { request.canPreview } ?: when (request.unavailableCode) {
+                    "DeviceNotAddressed" -> "This device was not included when the first message was sent."
+                    "ImportExpired" -> "The first message is no longer available on this device."
+                    "InvalidBootstrap", "InvalidIntroduction" -> "The first message could not be verified on this device."
+                    else -> "This device cannot display the first message."
+                },
                     modifier = Modifier.testTag("encrypted-request-introduction"))
             }
             if (request.invitationJSON != null && request.consent != "CLOSED") {
@@ -58,7 +63,7 @@ internal fun DirectRequestPanel(
                 else "You can send more messages after this request is accepted.",
                     style = MaterialTheme.typography.bodySmall)
             }
-            Row {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (request.canAccept) {
                     FilledTonalButton(onClick = onAccept, enabled = policyLoaded && !accepting,
                         modifier = Modifier.testTag("accept-encrypted-request")) {
