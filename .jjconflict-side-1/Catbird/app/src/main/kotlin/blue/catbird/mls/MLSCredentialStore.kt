@@ -100,13 +100,32 @@ class MLSCredentialStore internal constructor(
     fun getServerDeviceId(userDid: String): String? =
         prefs.getString(userKey(userDid, KEY_SERVER_DEVICE_ID), null)
 
-    /**
-     * Adapt the legacy Rust callback without guessing: registration persists the
-     * server-issued ID into the server slot. The local UUID slot is what listDevices
-     * records are matched against and must never be overwritten here.
-     */
+    /** Core supplies the client UUID only after exact server enrollment acknowledgment. */
+    @Synchronized
     fun storeOrchestratorDeviceId(userDid: String, deviceId: String) {
-        storeServerDeviceId(userDid, deviceId)
+        require(java.util.UUID.fromString(deviceId).toString() == deviceId)
+        val existing = getDeviceUuid(userDid)
+        check(existing == null || existing == deviceId) { "Enrollment cannot replace existing local device custody" }
+        prefs.edit()
+            .putString(userKey(userDid, KEY_DEVICE_UUID), deviceId)
+            .putString(userKey(userDid, KEY_SERVER_DEVICE_ID), deviceId)
+            .commit().also { check(it) { "Failed to persist acknowledged device identity" } }
+    }
+
+    /** Auth generation comes from the authenticated registry, never a local retry counter. */
+    @Synchronized
+    internal fun storeCanonicalBinding(userDid: String, deviceId: String, publicKey: ByteArray, authGeneration: Long, boundAt: String) {
+        MlsCallbackAccountContext.check(userDid)
+        check(getDeviceUuid(userDid) == deviceId && getServerDeviceId(userDid) == deviceId)
+        require(publicKey.size == 32 && authGeneration > 0)
+        prefs.edit()
+            .putString(userKey(userDid, KEY_SIGNING_PUBLIC), publicKey.toHex())
+            .putString(userKey(userDid, KEY_DEVICE_AUTH_ID), deviceId)
+            .putInt(userKey(userDid, KEY_DEVICE_AUTH_VERSION), 1)
+            .putString(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT), boundAt)
+            .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), authGeneration)
+            .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
+            .commit().also { check(it) { "Failed to persist canonical device authority" } }
     }
 
     fun hasCredentials(userDid: String): Boolean =

@@ -81,31 +81,27 @@ class MLSCredentialStoreDeviceAuthTest {
     }
 
     @Test
-    fun `orchestrator callback routes the server minted id without touching the local uuid`() {
+    fun `orchestrator callback persists exact acknowledged uuid and refuses custody substitution`() {
         val store = testStore()
-        store.storeDeviceUuid(USER_DID, LOCAL_DEVICE_ID)
-
-        // The Rust orchestrator's store_device_uuid callback delivers the
-        // server-minted id (the delivery service mints its own id and ignores
-        // the client-supplied UUID). It must land in the server slot even when
-        // that slot is not yet populated; the local UUID is what listDevices
-        // records are matched against and must survive.
         store.storeOrchestratorDeviceId(USER_DID, DEVICE_ID)
-
-        assertEquals(LOCAL_DEVICE_ID, store.getDeviceUuid(USER_DID))
+        assertEquals(DEVICE_ID, store.getDeviceUuid(USER_DID))
+        assertEquals(DEVICE_ID, store.getServerDeviceId(USER_DID))
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            store.storeOrchestratorDeviceId(USER_DID, OTHER_DEVICE_ID)
+        }
+        assertEquals(DEVICE_ID, store.getDeviceUuid(USER_DID))
         assertEquals(DEVICE_ID, store.getServerDeviceId(USER_DID))
     }
 
     @Test
     fun `registration callback then listDevices resolution feeds signed preparation`() {
         val store = testStore()
-        val localUuid = LOCAL_DEVICE_ID
+        val localUuid = DEVICE_ID
         val serverDeviceId = DEVICE_ID
         store.storeDeviceUuid(USER_DID, localUuid)
         store.storeServerDeviceId(USER_DID, serverDeviceId)
 
-        // This is the Rust callback after registerDevice: the server-minted ID
-        // must not overwrite the local UUID used to match listDevices records.
+        // Canonical enrollment acknowledges the same client-generated UUID.
         store.storeOrchestratorDeviceId(USER_DID, serverDeviceId)
         assertEquals(localUuid, store.getDeviceUuid(USER_DID))
         assertEquals(serverDeviceId, store.getServerDeviceId(USER_DID))

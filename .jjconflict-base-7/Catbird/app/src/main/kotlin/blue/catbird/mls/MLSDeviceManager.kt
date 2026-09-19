@@ -34,6 +34,9 @@ class MLSDeviceManager @Inject constructor(
             throw e
         }
 
+        // Establish exact registry signing authority before sync publishes packages or requests.
+        deviceAuthBinding.bind(userDid)
+
         try {
             bridge.sync(true)
         } catch (e: Exception) {
@@ -43,8 +46,6 @@ class MLSDeviceManager @Inject constructor(
             }
             throw e
         }
-
-        deviceAuthBinding.bind(userDid)
 
         Timber.i("Device registered and synced for ${userDid.take(16)}...")
         return userDid

@@ -212,7 +212,8 @@ object MLSModule {
     @Singleton
     fun provideDeviceRecordHttpTransport(
         transport: HardenedDeviceRecordHttpTransport,
-    ): DeviceRecordHttpTransport = transport
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
+    ): DeviceRecordHttpTransport = blue.catbird.fixture.RequestFixtureTransport.deviceRecords(context, transport)
 
     @Provides
     @Singleton

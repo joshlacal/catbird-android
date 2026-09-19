@@ -1664,7 +1664,8 @@ class MLSPlatformLayer @Inject constructor(
             authGeneration = credentialStore.deviceAuthGeneration(userDid),
             publicKey = credentialStore.getSigningPublicKey(userDid),
             sign = { did, bytes ->
-                mlsClientProvider.get().requestContextFor(did).signWithIdentityKey(did, bytes)
+                val identity = credentialStore.getMlsDid(did) ?: error("Native signing identity unavailable")
+                mlsClientProvider.get().requestContextFor(did).signWithIdentityKey(identity, bytes)
             },
         )
     }

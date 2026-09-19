@@ -99,6 +99,7 @@ class MLSDeviceAuthBinding internal constructor(
     private val signer: DeviceAuthChallengeSigner,
     private val sessionGuard: DeviceAuthSessionGuard,
     private val statusStore: DeviceAuthBindingStatusStore,
+    private val canonicalBind: (suspend (String) -> DeviceAuthBindingStatus)? = null,
     private val now: () -> Instant,
 ) {
     private val inFlight = Mutex()
@@ -108,6 +109,7 @@ class MLSDeviceAuthBinding internal constructor(
         atProtoClient: ATProtoClient,
         mlsClient: MLSClient,
         credentialStore: MLSCredentialStore,
+        canonical: CanonicalDeviceAuthBinding,
     ) : this(
         api = PetrelDeviceAuthBindingApi(atProtoClient, credentialStore),
         signer = DeviceAuthChallengeSigner { userDid, challenge ->
@@ -116,9 +118,11 @@ class MLSDeviceAuthBinding internal constructor(
         sessionGuard = PetrelDeviceAuthSessionGuard(atProtoClient),
         statusStore = credentialStore,
         now = Instant::now,
+        canonicalBind = canonical::bind,
     )
 
     suspend fun bind(userDid: String): DeviceAuthBindingStatus {
+        canonicalBind?.let { return it(userDid) }
         if (!inFlight.tryLock()) {
             throw DeviceAuthBindingException(DeviceAuthBindingFailure.CONCURRENT_ENROLLMENT)
         }

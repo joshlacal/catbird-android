@@ -48,6 +48,7 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("boolean", "REQUEST_FIXTURE_ENABLED", "false")
         buildConfigField("String", "CATBIRD_GATEWAY_URL", "\"https://api.catbird.blue\"")
         buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", "\"https://api.catbird.blue\"")
         buildConfigField("String", "CATBIRD_OAUTH_CLIENT_ID", "\"https://catbird.blue/oauth-client-metadata.json\"")
@@ -132,6 +133,9 @@ android {
             isDebuggable = true
             isMinifyEnabled = false
             applicationIdSuffix = providers.gradleProperty("catbirdDebugApplicationIdSuffix").orElse(".debug").get()
+            val requestFixture = providers.gradleProperty("catbirdRequestFixture").orElse("false").get().toBooleanStrict()
+            check(!requestFixture || applicationIdSuffix == ".requestst10") { "Request fixture requires the isolated .requestst10 application" }
+            buildConfigField("boolean", "REQUEST_FIXTURE_ENABLED", requestFixture.toString())
         }
 
         release {
@@ -407,6 +411,9 @@ dependencies {
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.android)
     implementation(libs.ktor.client.cio)
+    debugImplementation("io.ktor:ktor-client-okhttp:${libs.versions.ktor.get()}")
+    testDebugImplementation("com.squareup.okhttp3:mockwebserver:${libs.versions.okhttp.get()}")
+    testDebugImplementation("com.squareup.okhttp3:okhttp-tls:${libs.versions.okhttp.get()}")
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.client.logging)
     implementation(libs.ktor.client.websockets)
