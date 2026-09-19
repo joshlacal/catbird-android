@@ -250,13 +250,21 @@ class MLSPlatformLayer @Inject constructor(
     // target, so we can only resolve back to MLSClient lazily at call time).
     private val mlsClientProvider: Provider<MLSClient>,
     private val requestReceiptResolver: DirectRequestReceiptResolver,
+    private val nativeProjectionStore: NativeConversationProjectionStore,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
 
     private val requestInventoryTracker = RequestInventoryTracker()
 
-    private fun securityTenantDid(): String = sessionManager.getSession()?.did
-        ?.takeIf { it.isNotBlank() }
-        ?: throw OrchestratorBridgeException.Storage("Authenticated MLS tenant is unavailable")
+    internal fun requireCallbackOwner(owner: String) {
+        check(sessionManager.getSession()?.did == owner) { "MLS callback account changed" }
+    }
+
+    private fun securityTenantDid(): String {
+        val did = sessionManager.getSession()?.did?.takeIf { it.isNotBlank() }
+            ?: throw OrchestratorBridgeException.Storage("Authenticated MLS tenant is unavailable")
+        MlsCallbackAccountContext.check(did)
+        return did
+    }
 
     private fun securityTenantKey(tenantDid: String = securityTenantDid()): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -423,6 +431,7 @@ class MLSPlatformLayer @Inject constructor(
      * See `docs/program/plans/android-perf-2026-04-27.md` §P0-1.
      */
     private fun assertNotMain() {
+        MlsCallbackAccountContext.check(sessionManager.getSession()?.did)
         assertMlsCallbackNotMainThread()
     }
 
@@ -430,7 +439,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun ensureConversationExists(
         userDid: String, conversationId: String, groupId: String,
-    ) = runBlocking {
+    ) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val existing = conversationDao.getConversation(conversationId)
         if (existing == null) {
@@ -450,7 +459,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun updateJoinInfo(
         conversationId: String, userDid: String, joinMethod: String, joinEpoch: ULong,
-    ) = runBlocking {
+    ) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         // Graft item 8: writes joinEpoch ONLY, matching iOS's `withJoinInfo`.
         // This used to write `epoch`, which the next sync tick overwrote — so
@@ -459,22 +468,41 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getConversation(userDid: String, conversationId: String): FfiConversationView? =
-        runBlocking {
+        runBlocking(MlsCallbackAccountContext.coroutineContext()) {
             assertNotMain()
-            conversationDao.getConversation(conversationId)?.toFfiView(memberDao)
+            check(securityTenantDid() == userDid)
+            conversationDao.getConversationForUser(conversationId, userDid)?.toProtectedFfiView(userDid)
         }
 
-    override fun listConversations(userDid: String): List<FfiConversationView> = runBlocking {
+    override fun listConversations(userDid: String): List<FfiConversationView> = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
-        conversationDao.getAllConversationsList(userDid).map { it.toFfiView(memberDao) }
+        check(securityTenantDid() == userDid)
+        conversationDao.getAllConversationsList(userDid).map { it.toProtectedFfiView(userDid) }
     }
 
-    override fun deleteConversations(userDid: String, ids: List<String>) = runBlocking {
+    override fun commitConversationProjectionJson(requestJson: String): String = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
+        assertNotMain()
+        val owner = securityTenantDid()
+        nativeProjectionStore.commit(owner, requestJson) { check(securityTenantDid() == owner) { "Projection account changed" } }
+    }
+
+    private suspend fun ConversationEntity.toProtectedFfiView(owner: String): FfiConversationView {
+        check(currentUserDID == owner && securityTenantDid() == owner)
+        val display = toFfiView(memberDao)
+        val policy = nativeProjectionStore.canonical(owner, conversationID)?.get("canonicalState")
+            ?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.toString()
+        val native = nativeProjectionStore.nativeState(owner, display.groupId)
+        check(securityTenantDid() == owner)
+        return display.copy(canonicalStateJson = policy, epoch = if (ConversationIdentity.isCanonicalStableID(conversationID))
+            native?.epoch ?: display.epoch else display.epoch)
+    }
+
+    override fun deleteConversations(userDid: String, ids: List<String>) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         ids.forEach { conversationDao.deleteConversationById(it) }
     }
 
-    override fun setConversationState(conversationId: String, state: String) = runBlocking {
+    override fun setConversationState(conversationId: String, state: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         if (state == "reset_pending") {
@@ -514,7 +542,7 @@ class MLSPlatformLayer @Inject constructor(
         Timber.d("Conversation $conversationId state persisted as $state")
     }
 
-    override fun getConversationState(conversationId: String): FfiConversationState? = runBlocking {
+    override fun getConversationState(conversationId: String): FfiConversationState? = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = securityTenantDid()
         val anyConversation = conversationDao.getConversation(conversationId)
@@ -600,19 +628,19 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun markNeedsRejoin(conversationId: String) = runBlocking {
+    override fun markNeedsRejoin(conversationId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         val updated = conversationDao.markNeedsRejoinForUser(conversationId, tenantDid)
         if (updated != 1) storageFailure("Conversation owner changed during rejoin persistence")
     }
 
-    override fun needsRejoin(conversationId: String): Boolean = runBlocking {
+    override fun needsRejoin(conversationId: String): Boolean = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         requireTenantConversation(conversationId).second.needsRejoin
     }
 
-    override fun clearRejoinFlag(conversationId: String) = runBlocking {
+    override fun clearRejoinFlag(conversationId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         val updated = conversationDao.clearRejoinForUser(conversationId, tenantDid)
@@ -624,7 +652,7 @@ class MLSPlatformLayer @Inject constructor(
         newGroupIdHex: String,
         resetGeneration: Int,
         notifiedAtMs: Long,
-    ) = runBlocking {
+    ) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         validateResetPayload(newGroupIdHex, resetGeneration, notifiedAtMs)
@@ -705,7 +733,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    fun clearResetPending(conversationId: String): Unit = runBlocking {
+    fun clearResetPending(conversationId: String): Unit = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         storageFailure("Payload-free clearResetPending callback is not permitted to retire reset authority")
     }
@@ -715,7 +743,7 @@ class MLSPlatformLayer @Inject constructor(
         expectedGeneration: Int,
         expectedOldTarget: String,
         authoritativeNewTarget: String,
-    ): Boolean = runBlocking {
+    ): Boolean = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         // Graft item 7: both targets are group ids destined for a CAS string
         // comparison, so both must be canonical before anything is read.
@@ -752,7 +780,7 @@ class MLSPlatformLayer @Inject constructor(
         expectedGeneration: Int,
         expectedNewGroupIdHex: String,
         landedEpoch: ULong,
-    ): Boolean = runBlocking {
+    ): Boolean = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         validateResetPayload(expectedNewGroupIdHex, expectedGeneration, 0L)
         if (landedEpoch > Long.MAX_VALUE.toULong()) {
@@ -791,7 +819,7 @@ class MLSPlatformLayer @Inject constructor(
         expectedResetGeneration: Int?,
         terminalEpoch: ULong,
         terminalState: String,
-    ): Boolean = runBlocking {
+    ): Boolean = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         if (!ConversationIdentity.isCanonicalStableID(conversationId)) {
             storageFailure("Account exit requires a canonical conversation UUIDv4")
@@ -836,7 +864,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun clearResetPendingForDelete(
         conversationId: String,
         expectedGeneration: Int,
-    ): Boolean = runBlocking {
+    ): Boolean = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         if (expectedGeneration < 0) {
             storageFailure("reset_pending generation cannot be negative")
@@ -872,7 +900,7 @@ class MLSPlatformLayer @Inject constructor(
         conversationId: String,
         reasonTag: String,
         sinceMs: Long,
-    ) = runBlocking {
+    ) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         if (reasonTagToFfi(reasonTag) == null) storageFailure("Unknown quarantine reason")
         val tenantDid = requireTenantConversation(conversationId).first
@@ -886,7 +914,7 @@ class MLSPlatformLayer @Inject constructor(
         if (updated != 1) storageFailure("Quarantine owner changed during persistence")
     }
 
-    override fun clearQuarantine(conversationId: String) = runBlocking {
+    override fun clearQuarantine(conversationId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         if (conversationDao.clearQuarantinedForUser(conversationId, tenantDid) != 1) {
@@ -899,7 +927,7 @@ class MLSPlatformLayer @Inject constructor(
     // app restart cannot reset MAX_REJOIN_ATTEMPTS / MIN_REJOIN_INTERVAL.
     // Same Room/SQLCipher layer as the reset-pending flags above.
 
-    override fun getRecoveryState(): FfiPersistedRecoveryState = runBlocking {
+    override fun getRecoveryState(): FfiPersistedRecoveryState = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = securityTenantDid()
         val entries = recoveryStateDao.getAllBackoffs(owner).map { row ->
@@ -916,7 +944,7 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    override fun setRecoveryBackoff(entry: FfiPersistedRecoveryBackoff) = runBlocking {
+    override fun setRecoveryBackoff(entry: FfiPersistedRecoveryBackoff) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = validateTenantConversationAccess(entry.conversationId)
         recoveryStateDao.upsertBackoff(
@@ -930,14 +958,14 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    override fun clearRecoveryBackoff(conversationId: String) = runBlocking {
+    override fun clearRecoveryBackoff(conversationId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = validateTenantConversationAccess(conversationId)
         recoveryStateDao.clearBackoff(owner, conversationId)
         Unit
     }
 
-    override fun setLastGlobalRejoinAttemptAt(atMs: Long) = runBlocking {
+    override fun setLastGlobalRejoinAttemptAt(atMs: Long) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = securityTenantDid()
         recoveryStateDao.upsertGlobalState(
@@ -953,7 +981,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun markPendingLocalDelete(
         conversationId: String,
         groupIdHex: String?,
-    ) = runBlocking {
+    ) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = validateTenantConversationAccess(conversationId)
         recoveryStateDao.upsertPendingLocalDelete(
@@ -965,14 +993,14 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    override fun clearPendingLocalDelete(conversationId: String) = runBlocking {
+    override fun clearPendingLocalDelete(conversationId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = validateTenantConversationAccess(conversationId)
         recoveryStateDao.clearPendingLocalDelete(owner, conversationId)
         Unit
     }
 
-    override fun listPendingLocalDeletes(): List<FfiPendingLocalDelete> = runBlocking {
+    override fun listPendingLocalDeletes(): List<FfiPendingLocalDelete> = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = securityTenantDid()
         recoveryStateDao.listPendingLocalDeletes(owner).map { row ->
@@ -983,7 +1011,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun storeMessage(message: FfiMessage) = runBlocking {
+    override fun storeMessage(message: FfiMessage) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
 
         // Field-level encryption (Task 14): persist message text as
@@ -1055,7 +1083,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getMessages(
         conversationId: String, limit: UInt, beforeSequence: ULong?,
-    ): List<FfiMessage> = runBlocking {
+    ): List<FfiMessage> = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         // Resolve MlsContext once for the batch; decryption of payload_encrypted
         // happens lazily per row (see toFfiMessage). If unavailable, rows fall
@@ -1066,7 +1094,7 @@ class MLSPlatformLayer @Inject constructor(
             .map { it.toFfiMessage(ctx) }
     }
 
-    override fun messageExists(messageId: String): Boolean = runBlocking {
+    override fun messageExists(messageId: String): Boolean = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         messageDao.messageExists(messageId)
     }
@@ -1077,7 +1105,7 @@ class MLSPlatformLayer @Inject constructor(
     // (MLSMessageProcessor). The FFI seam carries no plaintext to hash, so rows
     // written here store an empty hash — dedup on these rows is messageId-based.
 
-    override fun storePendingMessage(conversationId: String, messageId: String) = runBlocking {
+    override fun storePendingMessage(conversationId: String, messageId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         pendingMessageDao.insert(
@@ -1092,7 +1120,7 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    override fun removePendingMessage(messageId: String): Boolean = runBlocking {
+    override fun removePendingMessage(messageId: String): Boolean = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         // Mirrors the Rust reference backend: return whether the id was present.
         val scopedId = pendingRecordId(securityTenantDid(), messageId)
@@ -1106,7 +1134,7 @@ class MLSPlatformLayer @Inject constructor(
     // survives restart. See SequencerReceiptEntity for the composite-key
     // rationale (distinct commit hashes at one (convo, epoch) must coexist).
 
-    override fun storeSequencerReceipt(receipt: FfiSequencerReceipt) = runBlocking {
+    override fun storeSequencerReceipt(receipt: FfiSequencerReceipt) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(receipt.convoId).first
         val durableReceipt = SequencerReceiptEntity(
@@ -1140,7 +1168,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun getSequencerReceipts(
         conversationId: String,
         sinceEpoch: Int?,
-    ): List<FfiSequencerReceipt> = runBlocking {
+    ): List<FfiSequencerReceipt> = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         sequencerReceiptDao.getByConvo(
@@ -1160,7 +1188,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun clearSequencerReceipts(conversationId: String) = runBlocking {
+    override fun clearSequencerReceipts(conversationId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val tenantDid = requireTenantConversation(conversationId).first
         sequencerReceiptDao.deleteByConvo(securityTenantKey(tenantDid), conversationId)
@@ -1176,17 +1204,17 @@ class MLSPlatformLayer @Inject constructor(
         // Persisted via conversation lastSyncedSeq, not a global cursor
     }
 
-    override fun setGroupState(state: FfiGroupState) = runBlocking {
+    override fun setGroupState(state: FfiGroupState) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
-        val existing = conversationDao.getConversation(state.conversationId)
-        if (existing != null) {
-            conversationDao.updateEpoch(state.conversationId, state.epoch.toLong(), Date())
-        }
+        val owner = securityTenantDid()
+        nativeProjectionStore.setNativeState(owner, state) { check(securityTenantDid() == owner) { "Native state account changed" } }
     }
 
-    override fun getGroupState(groupId: String): FfiGroupState? = runBlocking {
+    override fun getGroupState(groupId: String): FfiGroupState? = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
-        conversationDao.getConversationByGroupId(groupIdFromFfi(groupId))?.let { conv ->
+        val owner = securityTenantDid()
+        nativeProjectionStore.nativeState(owner, groupId)?.let { return@runBlocking it }
+        conversationDao.getConversationByGroupId(groupIdFromFfi(groupId))?.takeIf { it.currentUserDID == owner }?.let { conv ->
             FfiGroupState(
                 groupId = groupId,
                 conversationId = conv.conversationID,
@@ -1196,8 +1224,9 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun deleteGroupState(groupId: String) = runBlocking {
+    override fun deleteGroupState(groupId: String) = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
+        nativeProjectionStore.retireNativeState(securityTenantDid(), groupId)
         conversationDao.getConversationByGroupId(groupIdFromFfi(groupId))?.let {
             conversationDao.deleteConversationById(it.conversationID)
         }
@@ -1215,7 +1244,9 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun currentDid(): String? {
         assertNotMain()
-        return sessionManager.getSession()?.did
+        val did = sessionManager.getSession()?.did
+        MlsCallbackAccountContext.check(did)
+        return did
     }
 
     fun currentDeviceUuidOrNull(): String? {
@@ -1227,7 +1258,7 @@ class MLSPlatformLayer @Inject constructor(
         nsid: String,
         body: ByteArray?,
         query: ByteArray?,
-    ): FfiGatewayResponse = runBlocking {
+    ): FfiGatewayResponse = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val endpoint = nsid.removePrefix("/").removePrefix("xrpc/")
         val userDid = currentDid()
@@ -1276,7 +1307,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking {
+    override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val myDid = securityTenantDid()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
@@ -1314,13 +1345,15 @@ class MLSPlatformLayer @Inject constructor(
         } catch (_: IllegalArgumentException) {
             throw OrchestratorBridgeException.InvalidInput("Inventory scope or continuation is invalid")
         }
+        check(output.items.none { it is BlueCatbirdChatDefsConversationInventoryItem.Unexpected }) {
+            "Unsupported conversation inventory item"
+        }
         val activeStates = output.items.mapNotNull {
             (it as? BlueCatbirdChatDefsConversationInventoryItem.ConversationInventoryState)?.value?.state
         }
 
-        activeStates.forEach { convo ->
-            upsertConversationFromServerInitial(convo, myDid)
-        }
+        // Shared commitConversationProjectionJson owns all canonical and alias writes.
+        // Inventory transport must not write a weaker projection before that transaction.
 
         val uniqueUserDids = activeStates
             .flatMap { it.participants.map { p -> p.userDid.toString() } }
@@ -1330,9 +1363,6 @@ class MLSPlatformLayer @Inject constructor(
             profileRepository.fetchProfiles(uniqueUserDids)
         }
 
-        activeStates.forEach { convo ->
-            finalizeConversationDisplay(convo, myDid)
-        }
 
         val ffiConvos = activeStates.map { convo ->
             val localDisplay = myDid?.let { did ->
@@ -1350,7 +1380,7 @@ class MLSPlatformLayer @Inject constructor(
         messageType: String?,
         fromEpoch: UInt?,
         toEpoch: UInt?,
-    ): FfiMessagesPage = runBlocking {
+    ): FfiMessagesPage = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val afterSeq = if (cursor == null) 0 else cursor.toIntOrNull()
             ?: throw OrchestratorBridgeException.InvalidInput("Invalid entry cursor")
@@ -1389,7 +1419,7 @@ class MLSPlatformLayer @Inject constructor(
         FfiMessagesPage(envelopes = envelopes, cursor = returnedCursor)
     }
 
-    override fun getKeyPackages(actorDeviceId: String, dids: List<String>): List<FfiKeyPackageRef> = runBlocking {
+    override fun getKeyPackages(actorDeviceId: String, dids: List<String>): List<FfiKeyPackageRef> = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         if (dids.isEmpty()) return@runBlocking emptyList()
         val response = atProtoClient.blue.catbird.chat.getDevices(
@@ -1413,7 +1443,7 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun getKeyPackageStats(): FfiKeyPackageStats = runBlocking {
+    override fun getKeyPackageStats(): FfiKeyPackageStats = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
         val response = atProtoClient.blue.catbird.chat.getOwnDevices(
@@ -1437,12 +1467,12 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun syncKeyPackages(
         localHashes: List<String>, deviceId: String,
-    ): FfiKeyPackageSyncResult = runBlocking {
+    ): FfiKeyPackageSyncResult = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         FfiKeyPackageSyncResult(orphanedCount = 0u, deletedCount = 0u)
     }
 
-    override fun listDevices(actorDeviceId: String): List<FfiDeviceInfo> = runBlocking {
+    override fun listDevices(actorDeviceId: String): List<FfiDeviceInfo> = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val response = atProtoClient.blue.catbird.chat.getOwnDevices(
             BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
@@ -1473,7 +1503,18 @@ class MLSPlatformLayer @Inject constructor(
         }
     }
 
-    override fun getGroupInfo(convoId: String): ByteArray = runBlocking {
+    /** A fresh display gate only; shared acceptConversation independently verifies and signs consent. */
+    internal suspend fun pendingGroupInvitation(owner: String, conversationID: String): Boolean {
+        check(securityTenantDid() == owner)
+        val device = currentDeviceUuidOrNull() ?: error("Current device is unavailable")
+        val response = atProtoClient.blue.catbird.chat.getConversationState(
+            BlueCatbirdChatGetConversationStateParameters(actorDeviceId = device, conversationId = conversationID))
+        check(securityTenantDid() == owner && currentDeviceUuidOrNull() == device)
+        check(response.responseCode == 200) { "Group invitation could not be refreshed" }
+        return requireNotNull(response.data).state.isPendingGroupInvitation(conversationID, owner)
+    }
+
+    override fun getGroupInfo(convoId: String): ByteArray = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
         val response = atProtoClient.blue.catbird.chat.getConversationState(
@@ -1491,7 +1532,7 @@ class MLSPlatformLayer @Inject constructor(
         )
     }
 
-    override fun getWelcome(convoId: String): ByteArray = runBlocking {
+    override fun getWelcome(convoId: String): ByteArray = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val owner = securityTenantDid()
         val actorDeviceId = currentDeviceUuidOrNull()
@@ -1532,7 +1573,7 @@ class MLSPlatformLayer @Inject constructor(
         convoId: String,
         groupIdHex: String,
         blobLocator: String,
-    ): ByteArray = runBlocking {
+    ): ByteArray = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
         val response = try {
@@ -1575,7 +1616,7 @@ class MLSPlatformLayer @Inject constructor(
         return credentialStore.getSigningKey(userDid)
     }
 
-    override fun directRequestReceiptAuthorityDocument(): ByteArray? = runBlocking {
+    override fun directRequestReceiptAuthorityDocument(): ByteArray? = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
         assertNotMain()
         securityTenantDid()
         requestReceiptResolver.document()

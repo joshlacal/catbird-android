@@ -150,6 +150,7 @@ class DirectRequestRepository @Inject constructor(
         val db = databases.getDatabase(owner)
         val draft = db.withTransaction {
             val draft = requireNotNull(db.directRequestDao().draft(owner, draftID))
+            check(draft.phase in setOf("draft", "unknown", "retryable")) { "This request attempt already has an outcome" }
             require(draft.text.isNotBlank()) { "Write a message first" }
             requireOwner(owner)
             // Freeze the host input before entering FFI. If the process dies
@@ -274,7 +275,8 @@ class DirectRequestRepository @Inject constructor(
             ))
             if (view.consent == RequestConsent.ACCEPTED && ready != null && introduction != null &&
                 view.firstMessageId != null && db.conversationDao().getConversationForUser(conversationID, owner) != null) {
-                projectAcceptedIntroduction(db, owner, view.firstMessageId!!, conversationID, ready.text, introduction)
+                projectAcceptedIntroduction(db, owner, view.firstMessageId!!, conversationID,
+                    ready.invitation?.let { invitationNotePayload(ready.text, it) } ?: ready.text, introduction)
             }
         }
     }
@@ -314,6 +316,20 @@ class DirectRequestRepository @Inject constructor(
         guardFfi("acceptConversation") { client.requestOrchestratorFor(owner).acceptConversation(conversationID) }
         requireOwner(owner)
         refresh(conversationID, expectedOwner = owner)
+    }
+
+    suspend fun pendingGroupInvitation(conversationID: String, expectedOwner: String = owner()): Boolean = withContext(dispatcher) {
+        requireOwner(expectedOwner)
+        val pending = client.pendingGroupInvitationFor(expectedOwner, conversationID)
+        requireOwner(expectedOwner)
+        pending
+    }
+
+    suspend fun acceptGroupInvitation(conversationID: String, expectedOwner: String = owner()) = withContext(dispatcher) {
+        check(pendingGroupInvitation(conversationID, expectedOwner)) { "No current group invitation" }
+        requireOwner(expectedOwner)
+        guardFfi("acceptGroupInvitation") { client.requestOrchestratorFor(expectedOwner).acceptConversation(conversationID) }
+        requireOwner(expectedOwner)
     }
 
     suspend fun ordinarySendAllowed(conversationID: String, expectedOwner: String = owner()): Boolean = withContext(dispatcher) {

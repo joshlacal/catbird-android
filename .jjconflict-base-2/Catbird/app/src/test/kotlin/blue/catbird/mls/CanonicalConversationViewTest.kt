@@ -106,4 +106,18 @@ class CanonicalConversationViewTest {
         assertEquals("66666666-6666-4666-9666-666666666666", restored.directRequest?.firstMessageId)
     }
 
+    @Test fun groupInvitationConsentRequiresExactPendingOwnerAndGroupPolicy() {
+        val state = fixture()
+        val owner = state.participants[1].userDid.toString()
+        val cid = state.coordinates.conversationId
+        assertEquals(true, state.isPendingGroupInvitation(cid, owner))
+        assertEquals(false, state.isPendingGroupInvitation(cid, state.participants[0].userDid.toString()))
+        assertEquals(false, state.isPendingGroupInvitation("44444444-4444-4444-9444-444444444444", owner))
+        for (participant in listOf(state.participants[1].copy(leafCount = 1),
+            state.participants[1].copy(invitationProvenance = null),
+            state.participants[1].copy(status = BlueCatbirdChatDefsDefsParticipantStatus.value_active))) {
+            assertEquals(false, state.copy(participants = listOf(state.participants[0], participant)).isPendingGroupInvitation(cid, owner))
+        }
+    }
+
 }

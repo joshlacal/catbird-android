@@ -11,6 +11,8 @@ import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.DirectRequestOutcome
 import blue.catbird.mls.DirectRequestRepository
+import blue.catbird.mls.parseInvitationReference
+import kotlinx.serialization.json.Json
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,6 +54,8 @@ data class NewConversationUiState(
     val invitationNote: Boolean = false,
     val existingDirectId: String? = null,
     val noteOutcomeUnknown: Boolean = false,
+    val createdGroupId: String? = null,
+    val invitationNoteDraftToOpen: String? = null,
 )
 
 @HiltViewModel
@@ -132,7 +136,7 @@ class NewConversationViewModel @Inject constructor(
     }
 
     fun setKind(kind: ChatKind) {
-        if (_uiState.value.requestInputFrozen || _uiState.value.isCreating || _uiState.value.kind == kind) return
+        if (_uiState.value.createdGroupId != null || _uiState.value.invitationNote || _uiState.value.requestInputFrozen || _uiState.value.isCreating || _uiState.value.kind == kind) return
         savedStateHandle.remove<String>("directRequestDraftId")
         savedStateHandle.remove<String>("directRequestRecipientDid")
         _uiState.update {
@@ -149,6 +153,7 @@ class NewConversationViewModel @Inject constructor(
     }
 
     fun updateQuery(query: String) {
+        if (_uiState.value.createdGroupId != null || _uiState.value.invitationNote || _uiState.value.requestInputFrozen) return
         _uiState.update { it.copy(query = query) }
         searchJob?.cancel()
         if (query.length < 2) {
@@ -191,7 +196,7 @@ class NewConversationViewModel @Inject constructor(
 
     fun selectParticipant(profile: TypeaheadProfile) {
         val current = _uiState.value
-        if (current.requestInputFrozen || current.isCreating) return
+        if (current.createdGroupId != null || current.invitationNote || current.requestInputFrozen || current.isCreating) return
         if (current.selectedParticipants.any { it.did == profile.did }) return
         if (current.selectedParticipants.isEmpty() && current.requestRecipientDid != null &&
             current.requestRecipientDid != profile.did) {
@@ -210,7 +215,7 @@ class NewConversationViewModel @Inject constructor(
 
     fun removeParticipant(did: String) {
         val current = _uiState.value
-        if (current.requestInputFrozen || current.isCreating) return
+        if (current.createdGroupId != null || current.invitationNote || current.requestInputFrozen || current.isCreating) return
         _uiState.update {
             current.copy(
                 selectedParticipants = current.selectedParticipants.filter { it.did != did },
@@ -285,16 +290,16 @@ class NewConversationViewModel @Inject constructor(
         val state = _uiState.value
         val recipient = state.selectedParticipants.singleOrNull()?.did
             ?: savedStateHandle.get<String>("directRequestRecipientDid")
-        if ((state.selectedParticipants.isEmpty() && recipient == null) || state.isCreating) return
+        if ((state.selectedParticipants.isEmpty() && recipient == null) || state.isCreating || state.createdGroupId != null) return
         if (state.selectedParticipants.size <= 1 && recipient != null) {
             sendDirectRequest(recipient)
             return
         }
 
+        _uiState.update { it.copy(isCreating = true, error = null) }
         viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isCreating = true, error = null) }
             try {
-                val bridge = mlsClient.getClientBridge()
+                val bridge = mlsClient.requestBridgeFor(draftOwner)
                 val name = state.groupName.takeIf { it.isNotBlank() }
                 val participantDids = state.selectedParticipants.map { it.did }
                 val conversation = guardFfi("CatbirdClientBridge.createConversation") {
@@ -303,7 +308,7 @@ class NewConversationViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isCreating = false,
-                        createdConversationId = conversation.id,
+                        createdGroupId = conversation.id,
                     )
                 }
             } catch (e: MlsFfiPanicException) {
@@ -321,6 +326,25 @@ class NewConversationViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    fun openCreatedGroup() {
+        _uiState.value.createdGroupId?.let { id -> _uiState.update { it.copy(createdConversationId = id) } }
+    }
+
+    fun writeCreatedGroupNote(recipientDID: String) {
+        val state = _uiState.value
+        val groupID = state.createdGroupId ?: return
+        if (state.isCreating || state.selectedParticipants.none { it.did == recipientDID }) return
+        _uiState.update { it.copy(isCreating = true) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val draft = directRequests.createInvitationDraft(groupID, recipientDID, expectedOwner = draftOwner)
+                _uiState.update { it.copy(invitationNoteDraftToOpen = draft.draftID) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { _uiState.update { it.copy(error = "The group is created, but its invitation note could not be prepared. Try again.") } }
+            finally { _uiState.update { it.copy(isCreating = false) } }
         }
     }
 
@@ -409,9 +433,29 @@ class NewConversationViewModel @Inject constructor(
 
     fun newRequestAfterTerminal() {
         if (!_uiState.value.requestTerminal) return
-        savedStateHandle.remove<String>("directRequestDraftId")
-        _uiState.update { it.copy(requestDraftId = null, requestInputFrozen = false,
-            requestOutcomeUnknown = false, requestTerminal = false, error = null) }
-        persistDraft(_uiState.value.firstMessage)
+        val state = _uiState.value
+        if (state.isCreating) return
+        if (state.invitationNote) {
+            val oldID = state.requestDraftId ?: return
+            _uiState.update { it.copy(isCreating = true) }
+            viewModelScope.launch(ioDispatcher) {
+                try {
+                    val prior = requireNotNull(directRequests.draft(oldID, expectedOwner = draftOwner))
+                    val reference = parseInvitationReference(Json.parseToJsonElement(requireNotNull(prior.invitationJSON)))
+                    val fresh = directRequests.createInvitationDraft(reference.conversationId, prior.recipientDID, expectedOwner = draftOwner)
+                    directRequests.editDraft(fresh.draftID, state.firstMessage, expectedOwner = draftOwner)
+                    savedStateHandle["directRequestDraftId"] = fresh.draftID
+                    _uiState.update { it.copy(requestDraftId = fresh.draftID, requestInputFrozen = false,
+                        requestOutcomeUnknown = false, requestTerminal = false, error = null) }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { _uiState.update { it.copy(error = "The group invitation could not be verified. Your note is kept.") } }
+                finally { _uiState.update { it.copy(isCreating = false) } }
+            }
+        } else {
+            savedStateHandle.remove<String>("directRequestDraftId")
+            _uiState.update { it.copy(requestDraftId = null, requestInputFrozen = false,
+                requestOutcomeUnknown = false, requestTerminal = false, error = null) }
+            persistDraft(_uiState.value.firstMessage)
+        }
     }
 }

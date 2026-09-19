@@ -1,5 +1,6 @@
 package blue.catbird.mls
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -68,14 +69,20 @@ class MLSSyncEngine @Inject constructor(
     /**
      * SYNC_WITH_SERVER per spec §6.2.
      */
-    suspend fun syncWithServer(fullSync: Boolean = false) {
-        if (!syncMutex.tryLock()) {
+    suspend fun syncWithServer(fullSync: Boolean = false, requiredOwner: String? = null) {
+        if (requiredOwner != null) syncMutex.lock()
+        else if (!syncMutex.tryLock()) {
             Timber.d("Sync already in progress, skipping")
             return
         }
 
         try {
-            if (!mlsClient.isInitialized) return
+            if (!mlsClient.isInitialized) {
+                check(requiredOwner == null) { "Event reconciliation requires an initialized runtime" }
+                return
+            }
+            val owner = requiredOwner ?: directRequests.owner()
+            check(directRequests.owner() == owner) { "Sync account changed" }
 
             // Circuit breaker: exponential backoff after repeated failures
             if (consecutiveFailures >= CIRCUIT_BREAKER_THRESHOLD) {
@@ -84,6 +91,7 @@ class MLSSyncEngine @Inject constructor(
                     CIRCUIT_BREAKER_MAX_MS,
                 )
                 if (System.currentTimeMillis() - lastFailureTime < cooldown) {
+                    check(requiredOwner == null) { "Event reconciliation is waiting for sync backoff" }
                     Timber.d("Circuit breaker active, skipping sync")
                     return
                 }
@@ -93,12 +101,13 @@ class MLSSyncEngine @Inject constructor(
             // Delegate to orchestrator which handles conversation
             // reconciliation and per-conversation sync internally
             guardFfi("CatbirdClientBridge.sync") {
-                mlsClient.getClientBridge().sync(fullSync)
+                mlsClient.requestBridgeFor(owner).sync(fullSync)
             }
 
             // Rebuild protected UI projections after verified native sync. This
             // carries sibling-device acceptance/close changes into live Room flows.
-            directRequests.hydrate()
+            directRequests.hydrate(expectedOwner = owner)
+            check(directRequests.owner() == owner) { "Sync account changed" }
 
             // Deferred recovery (spec §8.5)
             recoveryManager.runDeferredRecovery()
@@ -106,7 +115,10 @@ class MLSSyncEngine @Inject constructor(
             // Cleanup expired dedup entries
             messageProcessor.cleanupExpired()
 
+            check(directRequests.owner() == owner) { "Sync account changed" }
             consecutiveFailures = 0
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             consecutiveFailures++
             lastFailureTime = System.currentTimeMillis()

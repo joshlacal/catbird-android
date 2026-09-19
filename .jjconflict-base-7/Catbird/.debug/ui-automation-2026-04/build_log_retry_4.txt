@@ -1,0 +1,689 @@
+Initialized native services in: /Users/joshlacalamito/.gradle/native
+Initialized jansi services in: /Users/joshlacalamito/.gradle/native
+Found daemon DaemonInfo{pid=31549, address=[4806383b-606c-415b-811f-f8b66a368ab9 port:50378, addresses:[/127.0.0.1]], state=Idle, lastBusy=1768388290743, context=DefaultDaemonContext[uid=e9560092-4cd4-44f3-88e9-cbad0e4fdf19,javaHome=/Users/joshlacalamito/.gradle/jdks/eclipse_adoptium-20-aarch64-os_x.2/jdk-20.0.2+9/Contents/Home,javaVersion=20,javaVendor=Eclipse Adoptium,daemonRegistryDir=/Users/joshlacalamito/.gradle/daemon,pid=31549,idleTimeout=10800000,priority=NORMAL,applyInstrumentationAgent=true,nativeServicesMode=ENABLED,daemonOpts=-Xmx2048m,-Dfile.encoding=UTF-8,-Duser.country=US,-Duser.language=en,-Duser.variant]} however its context does not match the desired criteria.
+JVM is incompatible.
+Wanted: DaemonRequestContext{jvmCriteria=/opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home (no JDK specified, using current Java home), daemonOpts=[-Xmx2048m, -Dfile.encoding=UTF-8, -Duser.country=US, -Duser.language=en, -Duser.variant], applyInstrumentationAgent=true, nativeServicesMode=ENABLED, priority=NORMAL}
+Actual: DefaultDaemonContext[uid=e9560092-4cd4-44f3-88e9-cbad0e4fdf19,javaHome=/Users/joshlacalamito/.gradle/jdks/eclipse_adoptium-20-aarch64-os_x.2/jdk-20.0.2+9/Contents/Home,javaVersion=20,javaVendor=Eclipse Adoptium,daemonRegistryDir=/Users/joshlacalamito/.gradle/daemon,pid=31549,idleTimeout=10800000,priority=NORMAL,applyInstrumentationAgent=true,nativeServicesMode=ENABLED,daemonOpts=-Xmx2048m,-Dfile.encoding=UTF-8,-Duser.country=US,-Duser.language=en,-Duser.variant]
+
+  Looking for a different daemon...
+The client will now receive all logging from the daemon (pid: 74967). The daemon log file: /Users/joshlacalamito/.gradle/daemon/8.13/daemon-74967.out.log
+Starting 7th build in daemon [uptime: 6 mins 32.49 secs, performance: 99%, GC rate: 0.00/s, heap usage: 1% of 2 GiB]
+Using 16 worker leases.
+Configuration on demand is an incubating feature.
+Now considering [/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird] as hierarchies to watch
+Watching the file system is configured to be enabled if available
+File system watching is active
+Starting Build
+Resolved plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '0.8.0']
+Settings evaluated using settings file '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/settings.gradle.kts'.
+Using local directory build cache for the root build (location = /Users/joshlacalamito/.gradle/caches/build-cache-1, remove unused entries = after 7 days).
+Projects loaded. Root project using build file '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/build.gradle.kts'.
+Included projects: [root project 'Catbird', project ':app', project ':mlsffi', project ':petrel-kotlin']
+
+> Configure project :
+Evaluating root project 'Catbird' using build file '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/build.gradle.kts'.
+Resolved plugin [id: 'com.android.application', version: '8.7.2', apply: false]
+Resolved plugin [id: 'com.android.library', version: '8.7.2', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.android', version: '2.0.21', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.parcelize', version: '2.0.21', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.serialization', version: '2.0.21', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.0.21', apply: false]
+Resolved plugin [id: 'com.google.dagger.hilt.android', version: '2.52', apply: false]
+Resolved plugin [id: 'com.google.devtools.ksp', version: '2.0.21-1.0.28', apply: false]
+
+> Configure project :app
+Evaluating project ':app' using build file '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/build.gradle.kts'.
+Resolved plugin [id: 'com.android.application', version: '8.7.2']
+Resolved plugin [id: 'org.jetbrains.kotlin.android', version: '2.0.21']
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.parcelize', version: '2.0.21']
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.serialization', version: '2.0.21']
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.0.21']
+Resolved plugin [id: 'com.google.dagger.hilt.android', version: '2.52']
+Resolved plugin [id: 'com.google.devtools.ksp', version: '2.0.21-1.0.28']
+Using default execution profile
+Using Kotlin Gradle Plugin gradle85 variant
+Detected Android Gradle Plugin compose compiler configuration
+Detected Android Gradle Plugin compose compiler configuration
+Detected Android Gradle Plugin compose compiler configuration
+Detected Android Gradle Plugin compose compiler configuration
+Detected Android Gradle Plugin compose compiler configuration
+
+> Configure project :mlsffi
+Evaluating project ':mlsffi' using build file '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/build.gradle.kts'.
+Resolved plugin [id: 'com.android.library', version: '8.7.2']
+Resolved plugin [id: 'org.jetbrains.kotlin.android', version: '2.0.21']
+Using default execution profile
+Using Kotlin Gradle Plugin gradle85 variant
+
+> Configure project :petrel-kotlin
+Evaluating project ':petrel-kotlin' using build file '/Users/joshlacalamito/Developer/Catbird+Petrel/Petrel/petrel-kotlin/build.gradle.kts'.
+Resolved plugin [id: 'org.jetbrains.kotlin.jvm']
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.serialization']
+Resolved plugin [id: 'org.gradle.maven-publish']
+Using Kotlin Gradle Plugin gradle85 variant
+kotlin scripting plugin: created the scripting discovery configuration: kotlinScriptDef
+kotlin scripting plugin: created the scripting discovery configuration: testKotlinScriptDef
+Task name matched 'assembleDebug'
+Selected primary task 'assembleDebug' from project :
+Starting process 'command '/usr/libexec/java_home''. Working directory: /Users/joshlacalamito/.gradle/daemon/8.13 Command: /usr/libexec/java_home -V
+Successfully started process 'command '/usr/libexec/java_home''
+Java Toolchain auto-detection failed to find local MacOS system JVMs
+All projects evaluated.
+Tasks to be executed: [task ':app:preBuild', task ':app:preDebugBuild', task ':app:mergeDebugNativeDebugMetadata', task ':petrel-kotlin:checkKotlinGradlePluginConfigurationErrors', task ':petrel-kotlin:compileKotlin', task ':petrel-kotlin:compileJava', task ':petrel-kotlin:processResources', task ':petrel-kotlin:classes', task ':petrel-kotlin:jar', task ':app:checkKotlinGradlePluginConfigurationErrors', task ':app:generateDebugBuildConfig', task ':mlsffi:preBuild', task ':mlsffi:preDebugBuild', task ':mlsffi:writeDebugAarMetadata', task ':app:checkDebugAarMetadata', task ':app:generateDebugResValues', task ':mlsffi:generateDebugResValues', task ':mlsffi:generateDebugResources', task ':mlsffi:packageDebugResources', task ':app:mapDebugSourceSetPaths', task ':app:generateDebugResources', task ':app:mergeDebugResources', task ':app:packageDebugResources', task ':app:parseDebugLocalResources', task ':app:createDebugCompatibleScreenManifests', task ':app:extractDeepLinksDebug', task ':mlsffi:extractDeepLinksDebug', task ':mlsffi:processDebugManifest', task ':app:processDebugMainManifest', task ':app:processDebugManifest', task ':app:processDebugManifestForPackage', task ':mlsffi:compileDebugLibraryResources', task ':mlsffi:parseDebugLocalResources', task ':mlsffi:generateDebugRFile', task ':app:processDebugResources', task ':mlsffi:checkKotlinGradlePluginConfigurationErrors', task ':mlsffi:compileDebugKotlin', task ':mlsffi:javaPreCompileDebug', task ':mlsffi:compileDebugJavaWithJavac', task ':mlsffi:bundleLibCompileToJarDebug', task ':app:kspDebugKotlin', task ':app:compileDebugKotlin', task ':app:javaPreCompileDebug', task ':app:compileDebugJavaWithJavac', task ':app:mergeDebugShaders', task ':app:compileDebugShaders', task ':app:generateDebugAssets', task ':mlsffi:mergeDebugShaders', task ':mlsffi:compileDebugShaders', task ':mlsffi:generateDebugAssets', task ':mlsffi:packageDebugAssets', task ':app:mergeDebugAssets', task ':app:compressDebugAssets', task ':app:l8DexDesugarLibDebug', task ':mlsffi:bundleLibRuntimeToJarDebug', task ':app:desugarDebugFileDependencies', task ':app:hiltAggregateDepsDebug', task ':app:hiltJavaCompileDebug', task ':app:transformDebugClassesWithAsm', task ':app:dexBuilderDebug', task ':app:mergeDebugGlobalSynthetics', task ':app:processDebugJavaRes', task ':mlsffi:processDebugJavaRes', task ':app:mergeDebugJavaResource', task ':app:checkDebugDuplicateClasses', task ':app:mergeExtDexDebug', task ':mlsffi:bundleLibRuntimeToDirDebug', task ':app:mergeLibDexDebug', task ':app:mergeProjectDexDebug', task ':app:mergeDebugJniLibFolders', task ':mlsffi:mergeDebugJniLibFolders', task ':mlsffi:mergeDebugNativeLibs', task ':mlsffi:copyDebugJniLibsProjectOnly', task ':app:mergeDebugNativeLibs', task ':app:stripDebugDebugSymbols', task ':app:validateSigningDebug', task ':app:writeDebugAppMetadata', task ':app:writeDebugSigningConfigVersions', task ':app:packageDebug', task ':app:createDebugApkListingFileRedirect', task ':app:assembleDebug', task ':mlsffi:stripDebugDebugSymbols', task ':mlsffi:copyDebugJniLibsProjectAndLocalJars', task ':mlsffi:extractDebugAnnotations', task ':mlsffi:extractDeepLinksForAarDebug', task ':mlsffi:mergeDebugGeneratedProguardFiles', task ':mlsffi:mergeDebugConsumerProguardFiles', task ':mlsffi:prepareDebugArtProfile', task ':mlsffi:prepareLintJarForPublish', task ':mlsffi:mergeDebugJavaResource', task ':mlsffi:syncDebugLibJars', task ':mlsffi:bundleDebugAar', task ':mlsffi:assembleDebug']
+Tasks that were excluded: []
+work action Parameters of IdentityTransform (Thread[Execution worker,5,main]) started.
+Resolve mutations for :petrel-kotlin:checkKotlinGradlePluginConfigurationErrors (Thread[Execution worker Thread 2,5,main]) started.
+Resolve mutations for :mlsffi:preBuild (Thread[Execution worker Thread 3,5,main]) started.
+:petrel-kotlin:checkKotlinGradlePluginConfigurationErrors (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:preBuild (Thread[Execution worker Thread 8,5,main]) started.
+work action Parameters of IdentityTransform (Thread[Execution worker,5,main]) started.
+work action Parameters of DexingNoClasspathTransform (Thread[Execution worker,5,main]) started.
+
+> Task :petrel-kotlin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':petrel-kotlin:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+
+> Task :mlsffi:preBuild UP-TO-DATE
+Skipping task ':mlsffi:preBuild' as it has no actions.
+Resolve mutations for :petrel-kotlin:compileKotlin (Thread[Execution worker Thread 6,5,main]) started.
+Resolve mutations for :mlsffi:preDebugBuild (Thread[Execution worker Thread 8,5,main]) started.
+:mlsffi:preDebugBuild (Thread[Execution worker Thread 8,5,main]) started.
+
+> Task :mlsffi:preDebugBuild UP-TO-DATE
+Skipping task ':mlsffi:preDebugBuild' as it has no actions.
+Resolve mutations for :mlsffi:writeDebugAarMetadata (Thread[Execution worker Thread 8,5,main]) started.
+:petrel-kotlin:compileKotlin (Thread[Execution worker Thread 8,5,main]) started.
+:mlsffi:writeDebugAarMetadata (Thread[Execution worker Thread 12,5,main]) started.
+
+> Task :mlsffi:writeDebugAarMetadata UP-TO-DATE
+Caching disabled for task ':mlsffi:writeDebugAarMetadata' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:writeDebugAarMetadata' as it is up-to-date.
+work action resolve aar-metadata.properties (project :mlsffi) (Thread[Execution worker Thread 12,5,main]) started.
+Resolve mutations for :mlsffi:generateDebugResValues (Thread[Execution worker Thread 12,5,main]) started.
+:mlsffi:generateDebugResValues (Thread[Execution worker Thread 12,5,main]) started.
+work action Parameters of DexingOutputSplitTransform (Thread[Execution worker,5,main]) started.
+work action Parameters of IdentityTransform (Thread[Execution worker,5,main]) started.
+work action Parameters of CopyTransform (Thread[Execution worker Thread 10,5,main]) started.
+work action Parameters of AggregatedPackagesTransform (Thread[Execution worker Thread 10,5,main]) started.
+work action Parameters of IdentityTransform (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :mlsffi:generateDebugResValues UP-TO-DATE
+Build cache key for task ':mlsffi:generateDebugResValues' is 2087b9ddfde39dc55a2286ef72245bc5
+Skipping task ':mlsffi:generateDebugResValues' as it is up-to-date.
+work action Parameters of ClassesDirToClassesTransform (Thread[Execution worker Thread 14,5,main]) started.
+Resolve mutations for :mlsffi:generateDebugResources (Thread[Execution worker Thread 12,5,main]) started.
+work action Parameters of DexingOutputSplitTransform (Thread[Execution worker Thread 14,5,main]) started.
+work action Parameters of ExtractJniTransform (Thread[Execution worker Thread 12,5,main]) started.
+:mlsffi:generateDebugResources (Thread[Execution worker Thread 14,5,main]) started.
+Resolve mutations for :app:preBuild (Thread[Execution worker Thread 12,5,main]) started.
+:app:preBuild (Thread[Execution worker Thread 12,5,main]) started.
+
+> Task :app:preBuild UP-TO-DATE
+Skipping task ':app:preBuild' as it has no actions.
+Resolve mutations for :app:preDebugBuild (Thread[Execution worker Thread 12,5,main]) started.
+:app:preDebugBuild (Thread[Execution worker Thread 12,5,main]) started.
+
+> Task :app:preDebugBuild UP-TO-DATE
+Skipping task ':app:preDebugBuild' as it has no actions.
+Resolve mutations for :app:mergeDebugNativeDebugMetadata (Thread[Execution worker Thread 3,5,main]) started.
+:app:mergeDebugNativeDebugMetadata (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+Skipping task ':app:mergeDebugNativeDebugMetadata' as it has no source files and no previous output files.
+Resolve mutations for :app:checkKotlinGradlePluginConfigurationErrors (Thread[Execution worker Thread 3,5,main]) started.
+:app:checkKotlinGradlePluginConfigurationErrors (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':app:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+Resolve mutations for :app:generateDebugBuildConfig (Thread[Execution worker Thread 3,5,main]) started.
+:app:generateDebugBuildConfig (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+Build cache key for task ':app:generateDebugBuildConfig' is 03b6637392efa347dcfbbeb80d3c1cca
+Skipping task ':app:generateDebugBuildConfig' as it is up-to-date.
+Resolve mutations for :app:checkDebugAarMetadata (Thread[Execution worker Thread 3,5,main]) started.
+:app:checkDebugAarMetadata (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :mlsffi:generateDebugResources UP-TO-DATE
+Build cache key for task ':mlsffi:generateDebugResources' is 69da83d5dad64fa0e269c89baa65b344
+Skipping task ':mlsffi:generateDebugResources' as it is up-to-date.
+Resolve mutations for :mlsffi:packageDebugResources (Thread[Execution worker Thread 14,5,main]) started.
+:mlsffi:packageDebugResources (Thread[Execution worker Thread 14,5,main]) started.
+
+> Task :mlsffi:packageDebugResources UP-TO-DATE
+Build cache key for task ':mlsffi:packageDebugResources' is 65699eb50319267e69f059c40b65acb8
+Skipping task ':mlsffi:packageDebugResources' as it is up-to-date.
+work action resolve packageDebugResources (project :mlsffi) (Thread[Execution worker Thread 14,5,main]) started.
+Resolve mutations for :mlsffi:extractDeepLinksDebug (Thread[Execution worker Thread 14,5,main]) started.
+:mlsffi:extractDeepLinksDebug (Thread[Execution worker Thread 14,5,main]) started.
+
+> Task :mlsffi:extractDeepLinksDebug UP-TO-DATE
+Build cache key for task ':mlsffi:extractDeepLinksDebug' is 9abda4fbc254460acb01b87aab42bdfc
+Skipping task ':mlsffi:extractDeepLinksDebug' as it is up-to-date.
+work action resolve navigation.json (project :mlsffi) (Thread[Execution worker Thread 14,5,main]) started.
+Resolve mutations for :mlsffi:processDebugManifest (Thread[Execution worker Thread 14,5,main]) started.
+:mlsffi:processDebugManifest (Thread[Execution worker Thread 14,5,main]) started.
+
+> Task :mlsffi:processDebugManifest UP-TO-DATE
+Build cache key for task ':mlsffi:processDebugManifest' is 57325084cbe4b2379459c7fe0b0df9a5
+Skipping task ':mlsffi:processDebugManifest' as it is up-to-date.
+work action resolve AndroidManifest.xml (project :mlsffi) (Thread[Execution worker Thread 14,5,main]) started.
+Resolve mutations for :mlsffi:compileDebugLibraryResources (Thread[Execution worker Thread 14,5,main]) started.
+:mlsffi:compileDebugLibraryResources (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:compileDebugLibraryResources UP-TO-DATE
+Build cache key for task ':mlsffi:compileDebugLibraryResources' is 83c4b7f82e11bdc7d378b0eb30420850
+Skipping task ':mlsffi:compileDebugLibraryResources' as it is up-to-date.
+work action resolve out (project :mlsffi) (Thread[included builds,5,main]) started.
+Resolve mutations for :mlsffi:parseDebugLocalResources (Thread[included builds,5,main]) started.
+:mlsffi:parseDebugLocalResources (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:parseDebugLocalResources UP-TO-DATE
+Build cache key for task ':mlsffi:parseDebugLocalResources' is cf52999910ace7c844186439eef81d42
+Skipping task ':mlsffi:parseDebugLocalResources' as it is up-to-date.
+Resolve mutations for :mlsffi:generateDebugRFile (Thread[included builds,5,main]) started.
+:mlsffi:generateDebugRFile (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:generateDebugRFile UP-TO-DATE
+Build cache key for task ':mlsffi:generateDebugRFile' is 0cf86b4ac18f1343bf4251d6e8dd92cd
+Skipping task ':mlsffi:generateDebugRFile' as it is up-to-date.
+work action resolve package-aware-r.txt (project :mlsffi) (Thread[included builds,5,main]) started.
+Resolve mutations for :mlsffi:checkKotlinGradlePluginConfigurationErrors (Thread[included builds,5,main]) started.
+:mlsffi:checkKotlinGradlePluginConfigurationErrors (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':mlsffi:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+Resolve mutations for :mlsffi:compileDebugKotlin (Thread[included builds,5,main]) started.
+:mlsffi:compileDebugKotlin (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:compileDebugKotlin UP-TO-DATE
+Build cache key for task ':mlsffi:compileDebugKotlin' is 800cbd01eb39effb42ceb8336077a9ff
+Skipping task ':mlsffi:compileDebugKotlin' as it is up-to-date.
+Resolve mutations for :mlsffi:javaPreCompileDebug (Thread[included builds,5,main]) started.
+:mlsffi:javaPreCompileDebug (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:javaPreCompileDebug UP-TO-DATE
+Build cache key for task ':mlsffi:javaPreCompileDebug' is 5d86e0861442e1c9db4041ddcd6553db
+Skipping task ':mlsffi:javaPreCompileDebug' as it is up-to-date.
+Resolve mutations for :mlsffi:compileDebugJavaWithJavac (Thread[included builds,5,main]) started.
+:mlsffi:compileDebugJavaWithJavac (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:compileDebugJavaWithJavac NO-SOURCE
+Skipping task ':mlsffi:compileDebugJavaWithJavac' as it has no source files and no previous output files.
+Resolve mutations for :mlsffi:bundleLibCompileToJarDebug (Thread[included builds,5,main]) started.
+:mlsffi:bundleLibCompileToJarDebug (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:bundleLibCompileToJarDebug UP-TO-DATE
+Caching disabled for task ':mlsffi:bundleLibCompileToJarDebug' because:
+  Simple merging task
+Skipping task ':mlsffi:bundleLibCompileToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :mlsffi) (Thread[included builds,5,main]) started.
+Resolve mutations for :mlsffi:mergeDebugShaders (Thread[included builds,5,main]) started.
+:mlsffi:mergeDebugShaders (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:mergeDebugShaders UP-TO-DATE
+Caching disabled for task ':mlsffi:mergeDebugShaders' because:
+  Simple merging task
+Skipping task ':mlsffi:mergeDebugShaders' as it is up-to-date.
+Resolve mutations for :mlsffi:compileDebugShaders (Thread[included builds,5,main]) started.
+:mlsffi:compileDebugShaders (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:compileDebugShaders NO-SOURCE
+Skipping task ':mlsffi:compileDebugShaders' as it has no source files and no previous output files.
+Resolve mutations for :mlsffi:generateDebugAssets (Thread[included builds,5,main]) started.
+:mlsffi:generateDebugAssets (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:generateDebugAssets UP-TO-DATE
+Skipping task ':mlsffi:generateDebugAssets' as it has no actions.
+Resolve mutations for :mlsffi:packageDebugAssets (Thread[included builds,5,main]) started.
+:mlsffi:packageDebugAssets (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:packageDebugAssets UP-TO-DATE
+Caching disabled for task ':mlsffi:packageDebugAssets' because:
+  Simple merging task
+Skipping task ':mlsffi:packageDebugAssets' as it is up-to-date.
+work action resolve out (project :mlsffi) (Thread[included builds,5,main]) started.
+Resolve mutations for :mlsffi:bundleLibRuntimeToJarDebug (Thread[included builds,5,main]) started.
+:mlsffi:bundleLibRuntimeToJarDebug (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':mlsffi:bundleLibRuntimeToJarDebug' because:
+  Simple merging task
+Skipping task ':mlsffi:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :mlsffi) (Thread[included builds,5,main]) started.
+IdentityTransform (Thread[included builds,5,main]) started.
+Resolve mutations for :mlsffi:processDebugJavaRes (Thread[Execution worker Thread 10,5,main]) started.
+DexingNoClasspathTransform (Thread[included builds,5,main]) started.
+CopyTransform (Thread[Execution worker Thread 13,5,main]) started.
+:mlsffi:processDebugJavaRes (Thread[Execution worker Thread 10,5,main]) started.
+AggregatedPackagesTransform (Thread[Execution worker Thread 13,5,main]) started.
+
+> Transform classes.jar (project :mlsffi) with DexingNoClasspathTransform
+Build cache key for DexingNoClasspathTransform: /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/build/intermediates/runtime_library_classes_jar/debug/bundleLibRuntimeToJarDebug/classes.jar is ad8e5e47a0edb9b08834732f3f281674
+Skipping DexingNoClasspathTransform: /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/build/intermediates/runtime_library_classes_jar/debug/bundleLibRuntimeToJarDebug/classes.jar as it is up-to-date.
+DexingOutputSplitTransform (Thread[included builds,5,main]) started.
+
+> Task :mlsffi:processDebugJavaRes UP-TO-DATE
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/src/main/resources', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/src/debug/resources', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/src/main/resources', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/src/debug/resources', not found
+Caching disabled for task ':mlsffi:processDebugJavaRes' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :mlsffi) (Thread[Execution worker Thread 10,5,main]) started.
+Resolve mutations for :mlsffi:bundleLibRuntimeToDirDebug (Thread[Execution worker Thread 11,5,main]) started.
+:mlsffi:bundleLibRuntimeToDirDebug (Thread[Execution worker Thread 11,5,main]) started.
+
+> Task :mlsffi:bundleLibRuntimeToDirDebug UP-TO-DATE
+Caching disabled for task ':mlsffi:bundleLibRuntimeToDirDebug' because:
+  Simple merging task
+Skipping task ':mlsffi:bundleLibRuntimeToDirDebug' as it is up-to-date.
+work action resolve bundleLibRuntimeToDirDebug (project :mlsffi) (Thread[Execution worker Thread 11,5,main]) started.
+ClassesDirToClassesTransform (Thread[Execution worker Thread 11,5,main]) started.
+Resolve mutations for :mlsffi:mergeDebugJniLibFolders (Thread[Execution worker Thread 12,5,main]) started.
+:mlsffi:mergeDebugJniLibFolders (Thread[Execution worker Thread 12,5,main]) started.
+DexingNoClasspathTransform (Thread[Execution worker Thread 11,5,main]) started.
+
+> Task :mlsffi:mergeDebugJniLibFolders UP-TO-DATE
+Caching disabled for task ':mlsffi:mergeDebugJniLibFolders' because:
+  Simple merging task
+Skipping task ':mlsffi:mergeDebugJniLibFolders' as it is up-to-date.
+
+> Transform bundleLibRuntimeToDirDebug (project :mlsffi) with DexingNoClasspathTransform
+Build cache key for DexingNoClasspathTransform: /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug is e3e5677083aef76de39fa8046e8eec37
+Skipping DexingNoClasspathTransform: /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/mlsffi/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug as it is up-to-date.
+DexingOutputSplitTransform (Thread[Execution worker Thread 12,5,main]) started.
+Resolve mutations for :mlsffi:mergeDebugNativeLibs (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:mergeDebugNativeLibs (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:mergeDebugNativeLibs UP-TO-DATE
+Caching disabled for task ':mlsffi:mergeDebugNativeLibs' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:mergeDebugNativeLibs' as it is up-to-date.
+Resolve mutations for :mlsffi:copyDebugJniLibsProjectOnly (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:copyDebugJniLibsProjectOnly (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:copyDebugJniLibsProjectOnly UP-TO-DATE
+Caching disabled for task ':mlsffi:copyDebugJniLibsProjectOnly' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:copyDebugJniLibsProjectOnly' as it is up-to-date.
+work action resolve jni (project :mlsffi) (Thread[Execution worker Thread 6,5,main]) started.
+Resolve mutations for :mlsffi:stripDebugDebugSymbols (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:stripDebugDebugSymbols (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:stripDebugDebugSymbols UP-TO-DATE
+Caching disabled for task ':mlsffi:stripDebugDebugSymbols' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:stripDebugDebugSymbols' as it is up-to-date.
+Resolve mutations for :mlsffi:copyDebugJniLibsProjectAndLocalJars (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:copyDebugJniLibsProjectAndLocalJars (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:copyDebugJniLibsProjectAndLocalJars UP-TO-DATE
+Caching disabled for task ':mlsffi:copyDebugJniLibsProjectAndLocalJars' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:copyDebugJniLibsProjectAndLocalJars' as it is up-to-date.
+Resolve mutations for :mlsffi:extractDebugAnnotations (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:extractDebugAnnotations (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+Caching disabled for task ':app:checkDebugAarMetadata' because:
+  Caching has been disabled for the task
+Skipping task ':app:checkDebugAarMetadata' as it is up-to-date.
+Resolve mutations for :app:generateDebugResValues (Thread[Execution worker Thread 3,5,main]) started.
+:app:generateDebugResValues (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:generateDebugResValues UP-TO-DATE
+Build cache key for task ':app:generateDebugResValues' is 2087b9ddfde39dc55a2286ef72245bc5
+Skipping task ':app:generateDebugResValues' as it is up-to-date.
+Resolve mutations for :app:mapDebugSourceSetPaths (Thread[Execution worker Thread 3,5,main]) started.
+:app:mapDebugSourceSetPaths (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+Caching disabled for task ':app:mapDebugSourceSetPaths' because:
+  Caching has been disabled for the task
+Skipping task ':app:mapDebugSourceSetPaths' as it is up-to-date.
+Resolve mutations for :app:generateDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+:app:generateDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:generateDebugResources UP-TO-DATE
+Build cache key for task ':app:generateDebugResources' is 7b04eda2b6f41302cb38cefd84c79911
+Skipping task ':app:generateDebugResources' as it is up-to-date.
+Resolve mutations for :app:mergeDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+:app:mergeDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:mergeDebugResources UP-TO-DATE
+Build cache key for task ':app:mergeDebugResources' is 14ec9578f9dce87dc5a33ebb765c907d
+Skipping task ':app:mergeDebugResources' as it is up-to-date.
+Resolve mutations for :app:packageDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+:app:packageDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:packageDebugResources UP-TO-DATE
+Build cache key for task ':app:packageDebugResources' is cb8b48a35263a94afb31168bd05787a1
+Skipping task ':app:packageDebugResources' as it is up-to-date.
+Resolve mutations for :app:parseDebugLocalResources (Thread[Execution worker Thread 3,5,main]) started.
+:app:parseDebugLocalResources (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:parseDebugLocalResources UP-TO-DATE
+Build cache key for task ':app:parseDebugLocalResources' is 3d55e9bc2893cb14f213df85d69e536e
+Skipping task ':app:parseDebugLocalResources' as it is up-to-date.
+Resolve mutations for :app:createDebugCompatibleScreenManifests (Thread[Execution worker Thread 3,5,main]) started.
+:app:createDebugCompatibleScreenManifests (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+Caching disabled for task ':app:createDebugCompatibleScreenManifests' because:
+  Caching has been disabled for the task
+Skipping task ':app:createDebugCompatibleScreenManifests' as it is up-to-date.
+Resolve mutations for :app:extractDeepLinksDebug (Thread[Execution worker Thread 3,5,main]) started.
+:app:extractDeepLinksDebug (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+Build cache key for task ':app:extractDeepLinksDebug' is 81519eed01bdc298d690ce33fd6e6b16
+Skipping task ':app:extractDeepLinksDebug' as it is up-to-date.
+Resolve mutations for :app:processDebugMainManifest (Thread[Execution worker Thread 3,5,main]) started.
+:app:processDebugMainManifest (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :mlsffi:extractDebugAnnotations UP-TO-DATE
+Build cache key for task ':mlsffi:extractDebugAnnotations' is 10c5d6ae3bd3f127bb1b03beddc87127
+Skipping task ':mlsffi:extractDebugAnnotations' as it is up-to-date.
+Resolve mutations for :mlsffi:extractDeepLinksForAarDebug (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:extractDeepLinksForAarDebug (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:extractDeepLinksForAarDebug UP-TO-DATE
+Build cache key for task ':mlsffi:extractDeepLinksForAarDebug' is 232b2f2791badfb2565390c31494b56b
+Skipping task ':mlsffi:extractDeepLinksForAarDebug' as it is up-to-date.
+Resolve mutations for :mlsffi:mergeDebugGeneratedProguardFiles (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:mergeDebugGeneratedProguardFiles (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:mergeDebugGeneratedProguardFiles UP-TO-DATE
+Caching disabled for task ':mlsffi:mergeDebugGeneratedProguardFiles' because:
+  Simple merging task
+Skipping task ':mlsffi:mergeDebugGeneratedProguardFiles' as it is up-to-date.
+Resolve mutations for :mlsffi:mergeDebugConsumerProguardFiles (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:mergeDebugConsumerProguardFiles (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:mergeDebugConsumerProguardFiles UP-TO-DATE
+Caching disabled for task ':mlsffi:mergeDebugConsumerProguardFiles' because:
+  Simple merging task
+Skipping task ':mlsffi:mergeDebugConsumerProguardFiles' as it is up-to-date.
+Resolve mutations for :mlsffi:prepareDebugArtProfile (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:prepareDebugArtProfile (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:prepareDebugArtProfile UP-TO-DATE
+Caching disabled for task ':mlsffi:prepareDebugArtProfile' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:prepareDebugArtProfile' as it is up-to-date.
+Resolve mutations for :mlsffi:prepareLintJarForPublish (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:prepareLintJarForPublish (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :mlsffi:prepareLintJarForPublish UP-TO-DATE
+Caching disabled for task ':mlsffi:prepareLintJarForPublish' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:prepareLintJarForPublish' as it is up-to-date.
+Resolve mutations for :mlsffi:mergeDebugJavaResource (Thread[Execution worker Thread 6,5,main]) started.
+:mlsffi:mergeDebugJavaResource (Thread[Execution worker Thread 6,5,main]) started.
+
+> Task :app:processDebugMainManifest UP-TO-DATE
+Build cache key for task ':app:processDebugMainManifest' is e675d5b562e51b0ef46f92b3fbf316cf
+Skipping task ':app:processDebugMainManifest' as it is up-to-date.
+
+> Task :mlsffi:mergeDebugJavaResource UP-TO-DATE
+Caching disabled for task ':mlsffi:mergeDebugJavaResource' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:mergeDebugJavaResource' as it is up-to-date.
+Resolve mutations for :app:processDebugManifest (Thread[Execution worker Thread 3,5,main]) started.
+Resolve mutations for :mlsffi:syncDebugLibJars (Thread[Execution worker Thread 2,5,main]) started.
+:app:processDebugManifest (Thread[Execution worker Thread 3,5,main]) started.
+:mlsffi:syncDebugLibJars (Thread[Execution worker Thread 2,5,main]) started.
+
+> Task :mlsffi:syncDebugLibJars UP-TO-DATE
+Build cache key for task ':mlsffi:syncDebugLibJars' is acfae6de7f7793122573c6c212ec4d3d
+Skipping task ':mlsffi:syncDebugLibJars' as it is up-to-date.
+Resolve mutations for :mlsffi:bundleDebugAar (Thread[Execution worker Thread 2,5,main]) started.
+
+> Task :app:processDebugManifest UP-TO-DATE
+Build cache key for task ':app:processDebugManifest' is 508bf394c47133da0aee2f9209bb20dd
+Skipping task ':app:processDebugManifest' as it is up-to-date.
+Resolve mutations for :app:processDebugManifestForPackage (Thread[Execution worker Thread 3,5,main]) started.
+:mlsffi:bundleDebugAar (Thread[Execution worker Thread 2,5,main]) started.
+:app:processDebugManifestForPackage (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+Custom actions are attached to task ':app:processDebugManifestForPackage'.
+Build cache key for task ':app:processDebugManifestForPackage' is 13632d0868f284b7c093911918643d8e
+Skipping task ':app:processDebugManifestForPackage' as it is up-to-date.
+Resolve mutations for :app:processDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+:app:processDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :mlsffi:bundleDebugAar UP-TO-DATE
+Caching disabled for task ':mlsffi:bundleDebugAar' because:
+  Caching has been disabled for the task
+Skipping task ':mlsffi:bundleDebugAar' as it is up-to-date.
+Resolve mutations for :mlsffi:assembleDebug (Thread[Execution worker Thread 2,5,main]) started.
+:mlsffi:assembleDebug (Thread[Execution worker Thread 2,5,main]) started.
+
+> Task :mlsffi:assembleDebug UP-TO-DATE
+Skipping task ':mlsffi:assembleDebug' as it has no actions.
+
+> Task :app:processDebugResources UP-TO-DATE
+Build cache key for task ':app:processDebugResources' is 0329a6bee1bd1b93c7863c8c53260ca9
+Skipping task ':app:processDebugResources' as it is up-to-date.
+Resolve mutations for :app:javaPreCompileDebug (Thread[Execution worker Thread 3,5,main]) started.
+:app:javaPreCompileDebug (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:javaPreCompileDebug UP-TO-DATE
+Build cache key for task ':app:javaPreCompileDebug' is 61f4cb7e0c741f71ddce316269fe9b4b
+Skipping task ':app:javaPreCompileDebug' as it is up-to-date.
+Resolve mutations for :app:mergeDebugShaders (Thread[Execution worker Thread 3,5,main]) started.
+:app:mergeDebugShaders (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:mergeDebugShaders UP-TO-DATE
+Caching disabled for task ':app:mergeDebugShaders' because:
+  Simple merging task
+Skipping task ':app:mergeDebugShaders' as it is up-to-date.
+Resolve mutations for :app:compileDebugShaders (Thread[Execution worker Thread 3,5,main]) started.
+:app:compileDebugShaders (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:compileDebugShaders NO-SOURCE
+Skipping task ':app:compileDebugShaders' as it has no source files and no previous output files.
+Resolve mutations for :app:generateDebugAssets (Thread[Execution worker Thread 3,5,main]) started.
+:app:generateDebugAssets (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:generateDebugAssets UP-TO-DATE
+Skipping task ':app:generateDebugAssets' as it has no actions.
+Resolve mutations for :app:mergeDebugAssets (Thread[Execution worker Thread 3,5,main]) started.
+:app:mergeDebugAssets (Thread[Execution worker Thread 2,5,main]) started.
+
+> Task :app:mergeDebugAssets UP-TO-DATE
+Caching disabled for task ':app:mergeDebugAssets' because:
+  Simple merging task
+Skipping task ':app:mergeDebugAssets' as it is up-to-date.
+Resolve mutations for :app:compressDebugAssets (Thread[Execution worker Thread 2,5,main]) started.
+:app:compressDebugAssets (Thread[Execution worker Thread 2,5,main]) started.
+
+> Task :app:compressDebugAssets UP-TO-DATE
+Build cache key for task ':app:compressDebugAssets' is c05b18353f3b5770b72f212473d523f0
+Skipping task ':app:compressDebugAssets' as it is up-to-date.
+Resolve mutations for :app:l8DexDesugarLibDebug (Thread[Execution worker Thread 2,5,main]) started.
+:app:l8DexDesugarLibDebug (Thread[Execution worker Thread 2,5,main]) started.
+
+> Task :app:l8DexDesugarLibDebug UP-TO-DATE
+Build cache key for task ':app:l8DexDesugarLibDebug' is 102478d0472a818860d8982f20d9d357
+Skipping task ':app:l8DexDesugarLibDebug' as it is up-to-date.
+Resolve mutations for :app:desugarDebugFileDependencies (Thread[Execution worker Thread 2,5,main]) started.
+:app:desugarDebugFileDependencies (Thread[Execution worker Thread 10,5,main]) started.
+
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+Build cache key for task ':app:desugarDebugFileDependencies' is d5c0de172ddd6156b92a456a104abae2
+Skipping task ':app:desugarDebugFileDependencies' as it is up-to-date.
+Resolve mutations for :app:checkDebugDuplicateClasses (Thread[Execution worker Thread 10,5,main]) started.
+:app:checkDebugDuplicateClasses (Thread[Execution worker Thread 10,5,main]) started.
+
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+Caching disabled for task ':app:checkDebugDuplicateClasses' because:
+  Caching has been disabled for the task
+Skipping task ':app:checkDebugDuplicateClasses' as it is up-to-date.
+Resolve mutations for :app:mergeExtDexDebug (Thread[Execution worker Thread 10,5,main]) started.
+:app:mergeExtDexDebug (Thread[Execution worker Thread 10,5,main]) started.
+
+> Task :app:mergeExtDexDebug UP-TO-DATE
+Build cache key for task ':app:mergeExtDexDebug' is e99e164e704bb7ce2eb0c3d0f1770670
+Skipping task ':app:mergeExtDexDebug' as it is up-to-date.
+Resolve mutations for :app:mergeDebugJniLibFolders (Thread[Execution worker Thread 10,5,main]) started.
+:app:mergeDebugJniLibFolders (Thread[Execution worker Thread 10,5,main]) started.
+
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+Caching disabled for task ':app:mergeDebugJniLibFolders' because:
+  Simple merging task
+Skipping task ':app:mergeDebugJniLibFolders' as it is up-to-date.
+Resolve mutations for :app:validateSigningDebug (Thread[Execution worker Thread 10,5,main]) started.
+:app:validateSigningDebug (Thread[Execution worker Thread 10,5,main]) started.
+
+> Task :app:validateSigningDebug UP-TO-DATE
+Caching disabled for task ':app:validateSigningDebug' because:
+  Caching has been disabled for the task
+Skipping task ':app:validateSigningDebug' as it is up-to-date.
+Resolve mutations for :app:writeDebugAppMetadata (Thread[Execution worker Thread 10,5,main]) started.
+:app:writeDebugAppMetadata (Thread[Execution worker Thread 10,5,main]) started.
+
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+Caching disabled for task ':app:writeDebugAppMetadata' because:
+  Caching has been disabled for the task
+Skipping task ':app:writeDebugAppMetadata' as it is up-to-date.
+Resolve mutations for :app:writeDebugSigningConfigVersions (Thread[Execution worker Thread 10,5,main]) started.
+:app:writeDebugSigningConfigVersions (Thread[Execution worker Thread 10,5,main]) started.
+
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+Caching disabled for task ':app:writeDebugSigningConfigVersions' because:
+  Caching has been disabled for the task
+Skipping task ':app:writeDebugSigningConfigVersions' as it is up-to-date.
+
+> Task :petrel-kotlin:compileKotlin UP-TO-DATE
+Build cache key for task ':petrel-kotlin:compileKotlin' is f5ac6e783e808e01e0cd9ac3bc27aeb8
+Skipping task ':petrel-kotlin:compileKotlin' as it is up-to-date.
+Resolve mutations for :petrel-kotlin:compileJava (Thread[Execution worker Thread 8,5,main]) started.
+:petrel-kotlin:compileJava (Thread[Execution worker Thread 8,5,main]) started.
+
+> Task :petrel-kotlin:compileJava NO-SOURCE
+Skipping task ':petrel-kotlin:compileJava' as it has no source files and no previous output files.
+work action resolve main (project :petrel-kotlin) (Thread[Execution worker Thread 8,5,main]) started.
+work action resolve main (project :petrel-kotlin) (Thread[Execution worker Thread 8,5,main]) started.
+IdentityTransform (Thread[Execution worker Thread 7,5,main]) started.
+IdentityTransform (Thread[Execution worker Thread 4,5,main]) started.
+Resolve mutations for :petrel-kotlin:processResources (Thread[Execution worker Thread 8,5,main]) started.
+DexingNoClasspathTransform (Thread[Execution worker Thread 7,5,main]) started.
+CopyTransform (Thread[Execution worker Thread 12,5,main]) started.
+:petrel-kotlin:processResources (Thread[Execution worker Thread 8,5,main]) started.
+AggregatedPackagesTransform (Thread[Execution worker Thread 12,5,main]) started.
+
+> Task :petrel-kotlin:processResources NO-SOURCE
+Skipping task ':petrel-kotlin:processResources' as it has no source files and no previous output files.
+Resolve mutations for :petrel-kotlin:classes (Thread[Execution worker Thread 8,5,main]) started.
+:petrel-kotlin:classes (Thread[Execution worker Thread 8,5,main]) started.
+
+> Task :petrel-kotlin:classes UP-TO-DATE
+Skipping task ':petrel-kotlin:classes' as it has no actions.
+Resolve mutations for :petrel-kotlin:jar (Thread[Execution worker Thread 8,5,main]) started.
+:petrel-kotlin:jar (Thread[Execution worker Thread 3,5,main]) started.
+
+> Transform main (project :petrel-kotlin) with DexingNoClasspathTransform
+Build cache key for DexingNoClasspathTransform: /Users/joshlacalamito/.gradle/caches/8.13/transforms/d48ae7ec0613c5104a2d378e1d7ce6ab/transformed/empty is 62532df5e485a57ef3f65d829e35d53c
+Skipping DexingNoClasspathTransform: /Users/joshlacalamito/.gradle/caches/8.13/transforms/d48ae7ec0613c5104a2d378e1d7ce6ab/transformed/empty as it is up-to-date.
+DexingOutputSplitTransform (Thread[Execution worker Thread 7,5,main]) started.
+DexingOutputSplitTransform (Thread[Execution worker Thread 8,5,main]) started.
+
+> Task :petrel-kotlin:jar UP-TO-DATE
+Caching disabled for task ':petrel-kotlin:jar' because:
+  Not worth caching
+Skipping task ':petrel-kotlin:jar' as it is up-to-date.
+work action resolve petrel-kotlin-0.1.0.jar (project :petrel-kotlin) (Thread[Execution worker Thread 3,5,main]) started.
+IdentityTransform (Thread[Execution worker Thread 3,5,main]) started.
+IdentityTransform (Thread[Execution worker Thread 11,5,main]) started.
+IdentityTransform (Thread[Execution worker Thread 5,5,main]) started.
+ExtractJniTransform (Thread[Execution worker Thread 2,5,main]) started.
+Resolve mutations for :app:kspDebugKotlin (Thread[Execution worker Thread 3,5,main]) started.
+:app:kspDebugKotlin (Thread[Execution worker Thread 3,5,main]) started.
+DexingNoClasspathTransform (Thread[Execution worker Thread 4,5,main]) started.
+CopyTransform (Thread[Execution worker Thread 11,5,main]) started.
+AggregatedPackagesTransform (Thread[Execution worker Thread 11,5,main]) started.
+
+> Transform main (project :petrel-kotlin) with DexingNoClasspathTransform
+Build cache key for DexingNoClasspathTransform: /Users/joshlacalamito/Developer/Catbird+Petrel/Petrel/petrel-kotlin/build/classes/kotlin/main is e1a339b5cd60ee2599fe31d58a33740e
+Skipping DexingNoClasspathTransform: /Users/joshlacalamito/Developer/Catbird+Petrel/Petrel/petrel-kotlin/build/classes/kotlin/main as it is up-to-date.
+DexingOutputSplitTransform (Thread[Execution worker Thread 4,5,main]) started.
+DexingOutputSplitTransform (Thread[Execution worker Thread 13,5,main]) started.
+Resolve mutations for :app:mergeLibDexDebug (Thread[Execution worker Thread 13,5,main]) started.
+:app:mergeLibDexDebug (Thread[Execution worker Thread 13,5,main]) started.
+
+> Task :app:mergeLibDexDebug UP-TO-DATE
+Build cache key for task ':app:mergeLibDexDebug' is c63965c363c1c43677f846bcda9edf4a
+Skipping task ':app:mergeLibDexDebug' as it is up-to-date.
+Resolve mutations for :app:mergeDebugNativeLibs (Thread[Execution worker Thread 13,5,main]) started.
+:app:mergeDebugNativeLibs (Thread[Execution worker Thread 13,5,main]) started.
+
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+Caching disabled for task ':app:mergeDebugNativeLibs' because:
+  Caching has been disabled for the task
+Skipping task ':app:mergeDebugNativeLibs' as it is up-to-date.
+Resolve mutations for :app:stripDebugDebugSymbols (Thread[Execution worker Thread 13,5,main]) started.
+:app:stripDebugDebugSymbols (Thread[Execution worker Thread 13,5,main]) started.
+
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+Caching disabled for task ':app:stripDebugDebugSymbols' because:
+  Caching has been disabled for the task
+Skipping task ':app:stripDebugDebugSymbols' as it is up-to-date.
+
+> Task :app:kspDebugKotlin
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/kotlin', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/kotlin', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+Build cache key for task ':app:kspDebugKotlin' is 4307060f7234a235da991ac1d1c7caa7
+Task ':app:kspDebugKotlin' is not up-to-date because:
+  Task has failed previously.
+The input changes require a full rebuild for incremental task ':app:kspDebugKotlin'.
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/kotlin', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/kotlin', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/kotlin', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/kotlin', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/kotlin', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+file or directory '/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/debug/java', not found
+Kotlin source files: /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/settings/SettingsScreen.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/CatbirdApp.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/composer/MessageComposerSheet.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/composer/ComposerUiState.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/composer/MessageComposerViewModel.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/composer/NewConversationViewModel.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/composer/NewConversationSheet.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/navigation/CatbirdNavHost.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/navigation/CatbirdNavigation.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/CatbirdAppState.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/profile/ProfileUiState.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/profile/ProfileViewModel.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/profile/ProfileScreen.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/theme/Shape.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/theme/Color.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/theme/Theme.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/theme/Type.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/conversation/ConversationListScreen.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/conversation/ConversationDetailScreen.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/conversation/ConversationListViewModel.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/conversation/ConversationDetailUiState.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/conversation/ConversationListUiState.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/conversation/ConversationDetailViewModel.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/ui/conversation/MessageBubble.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/MainActivity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/di/AppModule.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/di/CoroutineQualifiers.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/di/NetworkModule.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/di/RepositoryModule.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/di/MLSModule.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/di/DatabaseModule.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/util/DateTimeUtils.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/util/StringUtils.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/MLSRoomDatabase.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/models/ConversationWithUnreadCount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/entities/MLSConversationEntity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/entities/MLSMemberEntity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/entities/MLSMessageEntity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/daos/MLSMessageDao.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/daos/MLSMemberDao.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/storage/daos/MLSConversationDao.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/CatbirdApplication.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/workers/MLSSyncWorker.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/repository/ConversationRepository.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/repository/KeyPackageRepository.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/repository/ProfileRepository.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/repository/MessageRepository.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/auth/SessionManager.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/auth/AuthRepository.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/entity/ConversationEntity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/entity/MemberEntity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/entity/EpochKeyEntity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/entity/MessageEntity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/MLSDatabase.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/dao/ConversationDao.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/dao/MessageDao.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/dao/MemberDao.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/dao/EpochKeyDao.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/messaging/MessagingRepository.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/domain/model/MessageMapper.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/domain/model/MemberMapper.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/domain/model/KeyPackage.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/domain/model/Message.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/domain/model/Member.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/domain/model/ConversationMapper.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/domain/model/Conversation.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSClient.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSCoreManager.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSLogger.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSLoggerImplementation.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSService.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSEpochSecretStorageBridge.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSAPIClient.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/SecureStorage.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSSyncEngine.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/Models.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSEventStreamManager.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSGroupConfiguration.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSError.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSKeyPackageManager.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSConversationManager.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/services/mls/MLSDeviceManager.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/crypto/KeyStoreManager.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationRegisterPush.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorSearchActors.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationListNotifications.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetConfig.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetPostThreadV2.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetRelationships.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetListFeed.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetFeedGenerator.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedSearchActorsSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetActorStarterPacks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyEmbedVideo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetKnownFollowers.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetTrendsSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorPutPreferences.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetListBlocks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetListsWithMembership.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationPutActivitySubscription.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetSuggestedStarterPacksSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetOnboardingSuggestedStarterPacksSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyEmbedRecord.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetSuggestionsSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetFollowers.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetFollows.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetActorFeeds.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyVideoDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetQuotes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetPosts.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetSuggestedUsers.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationGetPreferences.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorGetSuggestions.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyEmbedDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGenerator.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphUnmuteActorList.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedThreadgate.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyEmbedImages.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedRepost.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetListMutes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyVideoGetUploadLimits.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetSuggestedFeeds.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetSuggestedStarterPacks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetRepostedBy.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedInitAgeAssurance.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationPutPreferencesV2.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyVideoUploadVideo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetMutes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyLabelerService.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetList.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationListActivitySubscriptions.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetSuggestedFeeds.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetActorLikes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphStarterpack.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetStarterPacks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationPutPreferences.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphUnmuteThread.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphBlock.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetBlocks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphUnmuteActor.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphListblock.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyBookmarkDeleteBookmark.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetAuthorFeed.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyBookmarkCreateBookmark.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedSearchPostsSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationDeclaration.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedSearchPosts.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetSuggestedUsersSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphVerification.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationUpdateSeen.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationUnregisterPush.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetLikes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorSearchActorsTypeahead.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorGetPreferences.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyEmbedExternal.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorGetProfile.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetPopularFeedGenerators.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetFeed.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedDescribeFeedGenerator.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedSearchStarterPacksSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphList.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedSendInteractions.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyBookmarkDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedLike.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyBookmarkGetBookmarks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetFeedGenerators.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyLabelerDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetFeedSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorProfile.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphMuteThread.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetSuggestedFollowsByActor.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyVideoGetJobStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetStarterPacksWithMembership.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedPostgate.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetOnboardingSuggestedStarterPacks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyActorGetProfiles.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyLabelerGetServices.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphListitem.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetTimeline.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyNotificationGetUnreadCount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetSuggestedFeedsSkeleton.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetAgeAssuranceState.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedGetPostThread.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetTrendingTopics.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphMuteActorList.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphFollow.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetPostThreadOtherV2.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedPost.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphSearchStarterPacks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetLists.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetTrends.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphMuteActor.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyRichtextFacet.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyFeedDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyEmbedRecordWithMedia.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyGraphGetStarterPack.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/app/bsky/AppBskyUnspeccedGetTaggedSuggestions.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoUpdateRead.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoListConvos.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoGetConvoForMembers.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyActorDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoUnmuteConvo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoSendMessage.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoLeaveConvo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoGetMessages.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyModerationGetActorMetadata.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoAddReaction.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyModerationUpdateActorAccess.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoGetConvoAvailability.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoGetConvo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoSendMessageBatch.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyActorDeclaration.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyModerationGetMessageContext.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoDeleteMessageForSelf.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyActorExportAccountData.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoUpdateAllRead.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoMuteConvo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoAcceptConvo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoRemoveReaction.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyActorDeleteAccount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/chat/bsky/ChatBskyConvoGetLog.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsRevokeInvite.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetReports.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsRejoin.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsUpdateGroupInfo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsDeleteDevice.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsCreateConvo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetPendingDeviceAdditions.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsValidateDeviceState.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsRegisterDevice.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsStreamConvoEvents.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetRequestCount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsCreateInvite.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetPolicy.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsResolveReport.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetBlockStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsRemoveMember.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsRegisterDeviceToken.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsCheckBlocks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsInvalidateWelcome.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsReaddition.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsPublishKeyPackage.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetChatRequestSettings.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGroupInfoRefresh.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsCompletePendingDeviceAddition.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsListDevices.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsLeaveConvo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetConvos.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsPromoteModerator.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsUpdatePolicy.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetExpectedConversations.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsWarnMember.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetCommits.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsAddMembers.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsHandleBlockChange.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetAdminStats.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsSyncKeyPackages.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsAcceptChatRequest.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetKeyPackageStats.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsUpdateChatRequestSettings.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsMessageDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsDemoteModerator.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsListInvites.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetKeyPackageStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetKeyPackages.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetMessages.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetGroupInfo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsSendChatRequest.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsReportMember.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsValidateWelcome.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetKeyPackageHistory.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsListChatRequests.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsOptOut.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsDeclineChatRequest.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsSendMessage.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetOptInStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsOptIn.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsUnregisterDeviceToken.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsPublishKeyPackages.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsPromoteAdmin.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsBlockChatSender.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsGetEpoch.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsDemoteAdmin.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsProcessExternalCommit.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/blue/catbird/BlueCatbirdMlsClaimPendingDeviceAddition.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentitySignPlcOperation.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminUpdateAccountPassword.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoImportRepo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoStrongRef.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerDeleteAccount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminSendEmail.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoCreateRecord.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoTempRevokeAccountCredentials.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetBlocks.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncListBlobs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetLatestCommit.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerDescribeServer.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminDisableInviteCodes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoLexiconSchema.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityGetRecommendedDidCredentials.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoDeleteRecord.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoApplyWrites.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoGetRecord.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerCreateInviteCodes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerListAppPasswords.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoTempFetchLabels.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncSubscribeRepos.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerReserveSigningKey.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminSearchAccounts.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerCreateInviteCode.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetRecord.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminUpdateSubjectStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminEnableAccountInvites.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoPutRecord.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerRequestPasswordReset.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityRefreshIdentity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoModerationDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerRefreshSession.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerDeactivateAccount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityRequestPlcOperationSignature.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerGetSession.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncListRepos.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncRequestCrawl.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerCreateSession.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerRequestEmailConfirmation.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoTempRequestPhoneVerification.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoListMissingBlobs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerRevokeAppPassword.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminUpdateAccountSigningKey.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerDeleteSession.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoModerationCreateReport.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerUpdateEmail.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncListHosts.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoLabelSubscribeLabels.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminGetInviteCodes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetRepo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetHead.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminDisableAccountInvites.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityResolveHandle.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminUpdateAccountEmail.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerGetAccountInviteCodes.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityUpdateHandle.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentitySubmitPlcOperation.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoTempAddReservedHandle.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerActivateAccount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerGetServiceAuth.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoDescribeRepo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoUploadBlob.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetHostStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityResolveIdentity.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoTempCheckSignupQueue.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoTempCheckHandleAvailability.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncNotifyOfUpdate.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminDeleteAccount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerConfirmEmail.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetRepoStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerCheckAccountStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerRequestAccountDelete.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoLabelDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminGetAccountInfos.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetBlob.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminGetSubjectStatus.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerCreateAppPassword.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncGetCheckout.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminGetAccountInfo.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncListReposByCollection.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerRequestEmailUpdate.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoSyncDefs.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoTempDereferenceScope.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerCreateAccount.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoRepoListRecords.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoLabelQueryLabels.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoServerResetPassword.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoAdminUpdateAccountHandle.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/lexicons/com/atproto/ComAtprotoIdentityResolveDid.kt, /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/java/blue/catbird/client/ATProtoClientGenerated.kt
+Java source files: /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/build/generated/source/buildConfig/debug/blue/catbird/BuildConfig.java
+Script source files: 
+Script file extensions: 
+[KOTLIN] Kotlin compilation 'jdkHome' argument: null
+i: [ksp] loaded provider(s): [dagger.hilt.processor.internal.uninstallmodules.KspUninstallModulesProcessor$Provider, dagger.hilt.android.processor.internal.customtestapplication.KspCustomTestApplicationProcessor$Provider, dagger.hilt.processor.internal.generatesrootinput.KspGeneratesRootInputProcessor$Provider, dagger.hilt.processor.internal.root.KspRootProcessor$Provider, dagger.hilt.processor.internal.definecomponent.KspDefineComponentProcessor$Provider, dagger.hilt.processor.internal.aliasof.KspAliasOfProcessor$Provider, dagger.hilt.android.processor.internal.androidentrypoint.KspAndroidEntryPointProcessor$Provider, dagger.hilt.processor.internal.earlyentrypoint.KspEarlyEntryPointProcessor$Provider, dagger.hilt.processor.internal.root.KspComponentTreeDepsProcessor$Provider, dagger.hilt.processor.internal.aggregateddeps.KspAggregatedDepsProcessor$Provider, dagger.hilt.processor.internal.originatingelement.KspOriginatingElementProcessor$Provider, dagger.hilt.android.processor.internal.viewmodel.KspViewModelProcessor$Provider, dagger.hilt.android.processor.internal.bindvalue.KspBindValueProcessor$Provider, androidx.hilt.AndroidXHiltKspProcessor$Provider, androidx.room.RoomKspProcessor$Provider, dagger.internal.codegen.KspComponentProcessor$Provider]
+w: [ksp] /Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird/app/src/main/kotlin/blue/catbird/data/local/db/MLSDatabase.kt:45: Schema export directory was not provided to the annotation processor so Room cannot export the schema. You can either provide `room.schemaLocation` annotation processor argument by applying the Room Gradle plugin (id 'androidx.room') OR set exportSchema to false.
+e: [ksp] [MissingType]: Element 'blue.catbird.storage.MLSRoomDatabase' references a type that is not present
+e: Error occurred in KSP, check log for detail
+Finished executing kotlin compiler using DAEMON strategy
+
+> Task :app:kspDebugKotlin FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:kspDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 2s
+63 actionable tasks: 1 executed, 62 up-to-date
+Watched directory hierarchies: [/Users/joshlacalamito/Developer/Catbird+Petrel/android/Catbird]

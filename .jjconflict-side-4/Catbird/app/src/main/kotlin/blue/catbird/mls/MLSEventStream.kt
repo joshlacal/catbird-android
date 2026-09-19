@@ -35,9 +35,8 @@ import kotlin.random.Random
  * point is unchanged — **we do NOT decrypt here**. The Rust orchestrator owns
  * decrypt + persist via its own `getMessages` pull path inside
  * `bridge.sync()`. On every event that implies new server-side state, we call
- * `syncEngine.triggerSync(scope)` — which acquires
- * `MLSSyncEngine.syncMutex.tryLock()` and no-ops on re-entry, so redundant
- * kicks are safe.
+ * an awaited, account-fenced sync. The global resume cursor is persisted only
+ * after that call completes; the shared engine owns per-conversation entry cursors.
  *
  * Canonical events are notification-style: `MessageAvailableEvent` etc. only
  * signal state changes; the client pulls via sync. `ResetRequestedEvent`
@@ -94,14 +93,19 @@ class MLSEventStream @Inject constructor(
                 var receivedAny = false
                 try {
                     val currentDid = sessionManager.getSession()?.did
-                    if (currentDid != null && cursor == null) {
+                        ?: throw IllegalStateException("Event stream has no authenticated account")
+                    if (cursor == null) {
                         cursor = credentialStore.getEventStreamCursor(currentDid)
                     }
                     Timber.i("MLSEventStream: minting ticket (cursor=${cursor?.take(16) ?: "null"}…)")
                     val ticket = subscriptionClient.fetchTicket(cursor)
+                    syncEngine.syncWithServer(requiredOwner = currentDid)
+                    check(sessionManager.getSession()?.did == currentDid) { "Event stream account changed" }
+                    cursor = ticket.cursor
+                    credentialStore.saveEventStreamCursor(currentDid, ticket.cursor)
                     Timber.i("MLSEventStream: connecting to ${ticket.endpoint}")
                     subscriptionClient.subscribe(ticket).collect { message ->
-                        dispatch(message, scope)
+                        dispatch(message, currentDid)
                         receivedAny = true
                         backoff = INITIAL_BACKOFF_MS
                     }
@@ -159,19 +163,19 @@ class MLSEventStream @Inject constructor(
     }
 
     /**
-     * Route a canonical subscription message. Durable envelopes update the
-     * resume cursor and kick a sync for state-changing payloads; typing
-     * events are dropped pending a dedicated consumer.
+     * Route a canonical subscription message. Durable envelopes await shared
+     * reconciliation before advancing this account's global notification cursor.
      */
-    private suspend fun dispatch(message: BlueCatbirdChatSubscribeEventsMessage, scope: CoroutineScope) {
+    internal suspend fun dispatch(message: BlueCatbirdChatSubscribeEventsMessage, owner: String) {
+        check(sessionManager.getSession()?.did == owner) { "Event stream account changed" }
         when (message) {
             is BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope -> {
                 val envelope = message.value
+                check(envelope.previousCursor == cursor && envelope.cursor != envelope.previousCursor) { "Event cursor chain changed" }
+                dispatchPayload(envelope.payload, owner)
+                check(sessionManager.getSession()?.did == owner) { "Event stream account changed" }
+                credentialStore.saveEventStreamCursor(owner, envelope.cursor)
                 cursor = envelope.cursor
-                sessionManager.getSession()?.did?.let { userDid ->
-                    credentialStore.saveEventStreamCursor(userDid, envelope.cursor)
-                }
-                dispatchPayload(envelope.payload, scope)
             }
             is BlueCatbirdChatDefsSubscriptionMessage.TypingEvent -> {
                 val typing = message.value
@@ -185,20 +189,20 @@ class MLSEventStream @Inject constructor(
                 Timber.v("MLSEventStream: typingEvent — convo=${typing.conversationId} actor=${typing.actorDid} isTyping=${typing.isTyping}")
             }
             is BlueCatbirdChatDefsSubscriptionMessage.Unexpected -> {
-                Timber.d("MLSEventStream: unexpected frame — polling loop covers it")
+                throw IllegalStateException("Unsupported event stream frame")
             }
             is BlueCatbirdChatDefsSubscriptionMessageError -> {
                 Timber.w("MLSEventStream: server error ${message.name}: ${message.message}")
             }
             is BlueCatbirdChatDefsSubscriptionMessageUnexpected -> {
-                Timber.d("MLSEventStream: unexpected frame — polling loop covers it")
+                throw IllegalStateException("Unsupported event stream frame")
             }
         }
     }
 
     private suspend fun dispatchPayload(
         payload: BlueCatbirdChatDefsProtocolEventPayload,
-        scope: CoroutineScope,
+        owner: String,
     ) {
         when (payload) {
             is BlueCatbirdChatDefsProtocolEventPayload.MessageAvailableEvent -> {
@@ -206,32 +210,32 @@ class MLSEventStream @Inject constructor(
                     "MLSEventStream: messageAvailable convo=${payload.value.conversationId} " +
                         "seq=${payload.value.seq} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.ConversationChangedEvent -> {
                 Timber.i(
                     "MLSEventStream: conversationChanged convo=${payload.value.conversationId} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.ConversationClosedEvent -> {
                 Timber.i(
                     "MLSEventStream: conversationClosed convo=${payload.value.conversationId} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.WelcomeAvailableEvent -> {
                 Timber.i(
                     "MLSEventStream: welcomeAvailable convo=${payload.value.conversationId} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.WelcomeDispositionEvent -> {
                 Timber.i(
                     "MLSEventStream: welcomeDisposition welcome=${payload.value.welcomeId} " +
                         "status=${payload.value.status} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.ResetRequestedEvent -> {
                 // Canonical ResetRequestedEvent carries only resetRequestId +
@@ -244,32 +248,32 @@ class MLSEventStream @Inject constructor(
                     "MLSEventStream: resetRequested convo=${payload.value.conversationId} " +
                         "request=${payload.value.resetRequestId} — kicking sync (polling path owns reset)",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.LeafRecoveryEvent -> {
                 Timber.i(
                     "MLSEventStream: leafRecovery convo=${payload.value.conversationId} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.LeaveRequestEvent -> {
                 Timber.i(
                     "MLSEventStream: leaveRequest convo=${payload.value.conversationId} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.AccessEndedEvent -> {
                 Timber.i(
                     "MLSEventStream: accessEnded convo=${payload.value.conversationId} — kicking sync",
                 )
-                syncEngine.triggerSync(scope)
+                syncEngine.syncWithServer(requiredOwner = owner)
             }
             is BlueCatbirdChatDefsProtocolEventPayload.WatermarkEvent -> {
                 // Cursor-only notice; no state change to pull.
                 Timber.d("MLSEventStream: watermark ${payload.value.issuedAt}")
             }
             is BlueCatbirdChatDefsProtocolEventPayload.Unexpected -> {
-                Timber.d("MLSEventStream: unexpected payload — polling loop covers it")
+                throw IllegalStateException("Unsupported durable event payload")
             }
         }
     }

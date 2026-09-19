@@ -1,0 +1,27 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+build/
+/build
+app/build/
+baselineprofile/build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.kotlin/
+screenshots/parity-2026-07/
+keystore.properties
+.debug/
+live_validation_*.json
+
+# Retained pre-generation artifacts, excluded from product history.
+mlsffi/_trash/
+mlsffi/__pycache__/

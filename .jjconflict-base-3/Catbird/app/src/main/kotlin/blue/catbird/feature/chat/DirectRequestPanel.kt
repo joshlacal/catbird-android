@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.local.db.entity.DirectRequestEntity
+import blue.catbird.mls.parseInvitationReference
+import kotlinx.serialization.json.Json
 
 @Composable
 internal fun DirectRequestPanel(
@@ -28,6 +30,7 @@ internal fun DirectRequestPanel(
     onAccept: () -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
+    onOpenGroupInvitation: (String) -> Unit = {},
 ) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("encrypted-request")) {
         Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -42,9 +45,12 @@ internal fun DirectRequestPanel(
                 Text(request.previewText?.takeIf { request.canPreview } ?: "This device cannot display the first message yet.",
                     modifier = Modifier.testTag("encrypted-request-introduction"))
             }
-            if (request.invitationJSON != null) {
+            if (request.invitationJSON != null && request.consent != "CLOSED") {
                 Text("This message includes a group invitation. Joining the group requires separate acceptance.",
                     style = MaterialTheme.typography.bodySmall)
+                runCatching { parseInvitationReference(Json.parseToJsonElement(request.invitationJSON)) }.getOrNull()?.let { invitation ->
+                    TextButton(onClick = { onOpenGroupInvitation(invitation.conversationId) }) { Text("View group invitation") }
+                }
             }
             if (!request.canSend && request.consent != "CLOSED") {
                 Text(if (request.consent == "INCOMING_PENDING")

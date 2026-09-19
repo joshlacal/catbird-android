@@ -731,36 +731,39 @@ internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod12 : com.
     fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`blobLocator`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`transcript`: RustBuffer.ByValue,`keyId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`transcript`: RustBuffer.ByValue,`keyId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uuid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uuid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorEventCallbackMethod0 : com.sun.jna.Callback {
@@ -1036,37 +1039,40 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorApiCallback(
     }
 
 }
-@Structure.FieldOrder("storeSigningKey", "getSigningKey", "signCleanChatTranscript", "deleteSigningKey", "storeMlsDid", "getMlsDid", "storeDeviceUuid", "getDeviceUuid", "hasCredentials", "clearAll", "getAuthorizedDeviceKeys", "uniffiFree")
+@Structure.FieldOrder("directRequestReceiptAuthorityDocument", "storeSigningKey", "getSigningKey", "signCleanChatTranscript", "deleteSigningKey", "storeMlsDid", "getMlsDid", "storeDeviceUuid", "getDeviceUuid", "hasCredentials", "clearAll", "getAuthorizedDeviceKeys", "uniffiFree")
 internal open class UniffiVTableCallbackInterfaceOrchestratorCredentialCallback(
-    @JvmField internal var `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0? = null,
-    @JvmField internal var `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
-    @JvmField internal var `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
-    @JvmField internal var `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
-    @JvmField internal var `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
-    @JvmField internal var `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
-    @JvmField internal var `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
-    @JvmField internal var `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
-    @JvmField internal var `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
-    @JvmField internal var `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
-    @JvmField internal var `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
+    @JvmField internal var `directRequestReceiptAuthorityDocument`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0? = null,
+    @JvmField internal var `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
+    @JvmField internal var `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
+    @JvmField internal var `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
+    @JvmField internal var `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
+    @JvmField internal var `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
+    @JvmField internal var `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
+    @JvmField internal var `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
+    @JvmField internal var `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
+    @JvmField internal var `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
+    @JvmField internal var `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
+    @JvmField internal var `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11? = null,
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
-        `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0? = null,
-        `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
-        `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
-        `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
-        `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
-        `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
-        `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
-        `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
-        `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
-        `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
-        `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
+        `directRequestReceiptAuthorityDocument`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0? = null,
+        `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
+        `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
+        `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
+        `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
+        `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
+        `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
+        `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
+        `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
+        `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
+        `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
+        `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceOrchestratorCredentialCallback(`storeSigningKey`,`getSigningKey`,`signCleanChatTranscript`,`deleteSigningKey`,`storeMlsDid`,`getMlsDid`,`storeDeviceUuid`,`getDeviceUuid`,`hasCredentials`,`clearAll`,`getAuthorizedDeviceKeys`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceOrchestratorCredentialCallback(`directRequestReceiptAuthorityDocument`,`storeSigningKey`,`getSigningKey`,`signCleanChatTranscript`,`deleteSigningKey`,`storeMlsDid`,`getMlsDid`,`storeDeviceUuid`,`getDeviceUuid`,`hasCredentials`,`clearAll`,`getAuthorizedDeviceKeys`,`uniffiFree`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceOrchestratorCredentialCallback) {
+        `directRequestReceiptAuthorityDocument` = other.`directRequestReceiptAuthorityDocument`
         `storeSigningKey` = other.`storeSigningKey`
         `getSigningKey` = other.`getSigningKey`
         `signCleanChatTranscript` = other.`signCleanChatTranscript`
@@ -1793,6 +1799,43 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1829,22 +1872,40 @@ internal interface UniffiLib : Library {
     ): Pointer
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_add_participants(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`participantDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_cancel_direct_request(`ptr`: Pointer,`draftId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_close_direct_request(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_conversations(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_create_conversation(`ptr`: Pointer,`name`: RustBuffer.ByValue,`participantDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_fetch_new_messages(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_get_direct_request_delivery_enabled(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_get_group_invitation_reference(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`recipientDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_leave_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_list_direct_request_views(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_messages(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,`beforeSequence`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_refresh_request_preview(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_remove_participants(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`participantDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_resume_direct_request(`ptr`: Pointer,`draftId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_send_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_set_direct_request_delivery_enabled(`ptr`: Pointer,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_shutdown(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdclientbridge_start_direct_request(`ptr`: Pointer,`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_sync(`ptr`: Pointer,`fullSync`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdclientbridge_update_cursor(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2063,6 +2124,10 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_add_members_result(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_cancel_direct_request(`ptr`: Pointer,`draftId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_close_direct_request(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_confirm_commit(`ptr`: Pointer,`handle`: RustBuffer.ByValue,`serverEpoch`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_create_conversation(`ptr`: Pointer,`name`: RustBuffer.ByValue,`initialMembers`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2091,6 +2156,10 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_get_conversation_recovery_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_get_direct_request_delivery_enabled(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_get_group_invitation_reference(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`recipientDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_get_key_package_stats(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_handle_group_reset(`ptr`: Pointer,`convoId`: RustBuffer.ByValue,`newGroupIdHex`: RustBuffer.ByValue,`resetGeneration`: Int,uniffi_out_err: UniffiRustCallStatus, 
@@ -2112,6 +2181,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_list_conversations(`ptr`: Pointer,`userDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_list_devices(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_list_direct_request_views(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_perform_silent_recovery(`ptr`: Pointer,`conversationIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -2139,6 +2210,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_record_reset_requested_outcome(`ptr`: Pointer,`convoId`: RustBuffer.ByValue,`cryptoSessionId`: RustBuffer.ByValue,`resetGeneration`: Int,`trigger`: RustBuffer.ByValue,`requestEventId`: RustBuffer.ByValue,`expectedNewMlsGroupIdHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_refresh_request_preview(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_remove_device(`ptr`: Pointer,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_remove_members(`ptr`: Pointer,`groupId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2151,6 +2224,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_respond_to_welcome_reissue(`ptr`: Pointer,`convoId`: RustBuffer.ByValue,`recipientDeviceDid`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_resume_direct_request(`ptr`: Pointer,`draftId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_resume_from_suspend(`ptr`: Pointer,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_run_deferred_recovery(`ptr`: Pointer,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2165,6 +2240,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_send_voice_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`blobId`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`iv`: RustBuffer.ByValue,`sha256`: RustBuffer.ByValue,`size`: Long,`durationMs`: Long,`waveform`: RustBuffer.ByValue,`transcript`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_set_direct_request_delivery_enabled(`ptr`: Pointer,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_set_event_callback(`ptr`: Pointer,`callback`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_set_store_control_messages(`ptr`: Pointer,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -2174,6 +2251,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_sign_device_auth_challenge(`ptr`: Pointer,`challenge`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_stage_commit(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_start_direct_request(`ptr`: Pointer,`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_startup_reconcile(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2431,21 +2510,39 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_cancel_direct_request(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_close_direct_request(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_conversations(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_create_conversation(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_fetch_new_messages(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_get_direct_request_delivery_enabled(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_get_group_invitation_reference(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_leave_conversation(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_list_direct_request_views(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_messages(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_refresh_request_preview(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_remove_participants(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_resume_direct_request(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_send_message(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_set_direct_request_delivery_enabled(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_shutdown(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_start_direct_request(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdclientbridge_sync(
     ): Short
@@ -2653,6 +2750,10 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_add_members_result(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_cancel_direct_request(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_close_direct_request(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_confirm_commit(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_create_conversation(
@@ -2681,6 +2782,10 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_get_conversation_recovery_state(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_get_direct_request_delivery_enabled(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_get_group_invitation_reference(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_get_key_package_stats(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_handle_group_reset(
@@ -2702,6 +2807,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_list_conversations(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_list_devices(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_list_direct_request_views(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_perform_silent_recovery(
     ): Short
@@ -2729,6 +2836,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_record_reset_requested_outcome(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_refresh_request_preview(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_remove_device(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_remove_members(
@@ -2740,6 +2849,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_report_unrecoverable_local(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_respond_to_welcome_reissue(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_resume_direct_request(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_resume_from_suspend(
     ): Short
@@ -2755,6 +2866,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_send_voice_message(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_set_direct_request_delivery_enabled(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_set_event_callback(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_set_store_control_messages(
@@ -2764,6 +2877,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_sign_device_auth_challenge(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_stage_commit(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_start_direct_request(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_startup_reconcile(
     ): Short
@@ -2828,6 +2943,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_delivery_status(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_metadata_blob(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_direct_request_receipt_authority_document(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key(
     ): Short
@@ -3039,6 +3156,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_add_participants() != 9190.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_cancel_direct_request() != 17369.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_close_direct_request() != 36774.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_conversations() != 35993.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3048,19 +3171,40 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_fetch_new_messages() != 30751.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_get_direct_request_delivery_enabled() != 19105.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_get_group_invitation_reference() != 60283.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_leave_conversation() != 6136.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_list_direct_request_views() != 8634.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_messages() != 46800.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_refresh_request_preview() != 16960.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_remove_participants() != 39550.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_resume_direct_request() != 1547.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_send_message() != 32396.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_set_direct_request_delivery_enabled() != 4333.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_shutdown() != 22360.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_start_direct_request() != 51078.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdclientbridge_sync() != 61177.toShort()) {
@@ -3372,6 +3516,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_add_members_result() != 22800.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_cancel_direct_request() != 39578.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_close_direct_request() != 62385.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_confirm_commit() != 2386.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3414,6 +3564,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_get_conversation_recovery_state() != 48248.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_get_direct_request_delivery_enabled() != 21233.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_get_group_invitation_reference() != 1128.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_get_key_package_stats() != 14268.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3445,6 +3601,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_list_devices() != 16449.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_list_direct_request_views() != 60350.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_perform_silent_recovery() != 48593.toShort()) {
@@ -3486,6 +3645,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_record_reset_requested_outcome() != 25351.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_refresh_request_preview() != 5134.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_remove_device() != 60366.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3502,6 +3664,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_respond_to_welcome_reissue() != 40031.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_resume_direct_request() != 27421.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_resume_from_suspend() != 171.toShort()) {
@@ -3525,6 +3690,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_send_voice_message() != 34733.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_set_direct_request_delivery_enabled() != 3122.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_set_event_callback() != 27441.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3538,6 +3706,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_stage_commit() != 32523.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_start_direct_request() != 60850.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_startup_reconcile() != 62080.toShort()) {
@@ -3636,37 +3807,40 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_metadata_blob() != 51954.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key() != 2272.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_direct_request_receipt_authority_document() != 17821.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_signing_key() != 54007.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key() != 6966.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_sign_clean_chat_transcript() != 53865.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_signing_key() != 38112.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_delete_signing_key() != 60734.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_sign_clean_chat_transcript() != 48192.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_mls_did() != 38979.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_delete_signing_key() != 10047.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_mls_did() != 53768.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_mls_did() != 52579.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_device_uuid() != 58159.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_mls_did() != 30369.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_device_uuid() != 56049.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_device_uuid() != 46989.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_has_credentials() != 24059.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_device_uuid() != 13207.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_clear_all() != 60789.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_has_credentials() != 3398.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_authorized_device_keys() != 2125.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_clear_all() != 30816.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_authorized_device_keys() != 26302.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratoreventcallback_on_conversation_quarantined() != 58743.toShort()) {
@@ -4368,6 +4542,10 @@ public interface CatbirdClientBridgeInterface {
      */
     fun `addParticipants`(`conversationId`: kotlin.String, `participantDids`: List<kotlin.String>)
     
+    fun `cancelDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome
+    
+    fun `closeDirectRequest`(`conversationId`: kotlin.String): DirectRequestView
+    
     /**
      * List all conversations.
      */
@@ -4383,30 +4561,44 @@ public interface CatbirdClientBridgeInterface {
      */
     fun `fetchNewMessages`(`conversationId`: kotlin.String, `cursor`: kotlin.String?, `limit`: kotlin.UInt): List<ChatMessage>
     
+    fun `getDirectRequestDeliveryEnabled`(): kotlin.Boolean?
+    
+    fun `getGroupInvitationReference`(`conversationId`: kotlin.String, `recipientDid`: kotlin.String): GroupInvitationReference?
+    
     /**
      * Leave a conversation.
      */
     fun `leaveConversation`(`conversationId`: kotlin.String)
+    
+    fun `listDirectRequestViews`(): List<DirectRequestView>
     
     /**
      * Get message history for a conversation.
      */
     fun `messages`(`conversationId`: kotlin.String, `limit`: kotlin.Int?, `beforeSequence`: kotlin.ULong?): List<ChatMessage>
     
+    fun `refreshRequestPreview`(`conversationId`: kotlin.String): DirectRequestView
+    
     /**
      * Remove participants from a conversation.
      */
     fun `removeParticipants`(`conversationId`: kotlin.String, `participantDids`: List<kotlin.String>)
+    
+    fun `resumeDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome
     
     /**
      * Send a text message to a conversation.
      */
     fun `sendMessage`(`conversationId`: kotlin.String, `text`: kotlin.String): ChatMessage
     
+    fun `setDirectRequestDeliveryEnabled`(`enabled`: kotlin.Boolean)
+    
     /**
      * Shut down the client, releasing all resources.
      */
     fun `shutdown`()
+    
+    fun `startDirectRequest`(`input`: DirectRequestInput): DirectRequestOutcome
     
     /**
      * Sync conversations and messages with the server.
@@ -4547,6 +4739,32 @@ open class CatbirdClientBridge: Disposable, AutoCloseable, CatbirdClientBridgeIn
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `cancelDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome {
+            return FfiConverterTypeDirectRequestOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_cancel_direct_request(
+        it, FfiConverterString.lower(`draftId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `closeDirectRequest`(`conversationId`: kotlin.String): DirectRequestView {
+            return FfiConverterTypeDirectRequestView.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_close_direct_request(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * List all conversations.
      */
@@ -4595,6 +4813,32 @@ open class CatbirdClientBridge: Disposable, AutoCloseable, CatbirdClientBridgeIn
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `getDirectRequestDeliveryEnabled`(): kotlin.Boolean? {
+            return FfiConverterOptionalBoolean.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_get_direct_request_delivery_enabled(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `getGroupInvitationReference`(`conversationId`: kotlin.String, `recipientDid`: kotlin.String): GroupInvitationReference? {
+            return FfiConverterOptionalTypeGroupInvitationReference.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_get_group_invitation_reference(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterString.lower(`recipientDid`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Leave a conversation.
      */
@@ -4610,6 +4854,19 @@ open class CatbirdClientBridge: Disposable, AutoCloseable, CatbirdClientBridgeIn
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `listDirectRequestViews`(): List<DirectRequestView> {
+            return FfiConverterSequenceTypeDirectRequestView.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_list_direct_request_views(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Get message history for a conversation.
      */
@@ -4619,6 +4876,19 @@ open class CatbirdClientBridge: Disposable, AutoCloseable, CatbirdClientBridgeIn
     uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_messages(
         it, FfiConverterString.lower(`conversationId`),FfiConverterOptionalInt.lower(`limit`),FfiConverterOptionalULong.lower(`beforeSequence`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `refreshRequestPreview`(`conversationId`: kotlin.String): DirectRequestView {
+            return FfiConverterTypeDirectRequestView.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_refresh_request_preview(
+        it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
     )
@@ -4641,6 +4911,19 @@ open class CatbirdClientBridge: Disposable, AutoCloseable, CatbirdClientBridgeIn
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `resumeDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome {
+            return FfiConverterTypeDirectRequestOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_resume_direct_request(
+        it, FfiConverterString.lower(`draftId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Send a text message to a conversation.
      */
@@ -4657,6 +4940,18 @@ open class CatbirdClientBridge: Disposable, AutoCloseable, CatbirdClientBridgeIn
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `setDirectRequestDeliveryEnabled`(`enabled`: kotlin.Boolean)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_set_direct_request_delivery_enabled(
+        it, FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    
+    
+
+    
     /**
      * Shut down the client, releasing all resources.
      */override fun `shutdown`()
@@ -4668,6 +4963,19 @@ open class CatbirdClientBridge: Disposable, AutoCloseable, CatbirdClientBridgeIn
 }
     }
     
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `startDirectRequest`(`input`: DirectRequestInput): DirectRequestOutcome {
+            return FfiConverterTypeDirectRequestOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdclientbridge_start_direct_request(
+        it, FfiConverterTypeDirectRequestInput.lower(`input`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -7884,6 +8192,10 @@ public interface OrchestratorBridgeInterface {
      */
     fun `addMembersResult`(`conversationId`: kotlin.String, `memberDids`: List<kotlin.String>): FfiGroupMutationResult
     
+    fun `cancelDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome
+    
+    fun `closeDirectRequest`(`conversationId`: kotlin.String): DirectRequestView
+    
     /**
      * Confirm a previously staged commit: merges it locally, advances the
      * epoch, publishes updated GroupInfo. Pass `server_epoch = 0` to skip
@@ -7972,6 +8284,10 @@ public interface OrchestratorBridgeInterface {
      */
     fun `getConversationRecoveryState`(`conversationId`: kotlin.String): FfiConversationRecoveryState
     
+    fun `getDirectRequestDeliveryEnabled`(): kotlin.Boolean?
+    
+    fun `getGroupInvitationReference`(`conversationId`: kotlin.String, `recipientDid`: kotlin.String): GroupInvitationReference?
+    
     /**
      * Get key package stats.
      */
@@ -8045,6 +8361,8 @@ public interface OrchestratorBridgeInterface {
      * List registered devices.
      */
     fun `listDevices`(): List<FfiDeviceInfo>
+    
+    fun `listDirectRequestViews`(): List<DirectRequestView>
     
     /**
      * Perform full silent recovery.
@@ -8165,6 +8483,8 @@ public interface OrchestratorBridgeInterface {
      */
     fun `recordResetRequestedOutcome`(`convoId`: kotlin.String, `cryptoSessionId`: kotlin.String, `resetGeneration`: kotlin.Int, `trigger`: kotlin.String, `requestEventId`: kotlin.String, `expectedNewMlsGroupIdHex`: kotlin.String?): FfiResetRecordOutcome
     
+    fun `refreshRequestPreview`(`conversationId`: kotlin.String): DirectRequestView
+    
     /**
      * Remove a device.
      */
@@ -8206,6 +8526,8 @@ public interface OrchestratorBridgeInterface {
      */
     fun `respondToWelcomeReissue`(`convoId`: kotlin.String, `recipientDeviceDid`: kotlin.String, `requestId`: kotlin.String)
     
+    fun `resumeDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome
+    
     fun `resumeFromSuspend`(`reason`: kotlin.String)
     
     fun `runDeferredRecovery`(`reason`: kotlin.String): FfiDeferredRecoveryReport
@@ -8236,6 +8558,8 @@ public interface OrchestratorBridgeInterface {
      * then call this with the blob_id from the upload.
      */
     fun `sendVoiceMessage`(`conversationId`: kotlin.String, `blobId`: kotlin.String, `key`: kotlin.ByteArray, `iv`: kotlin.ByteArray, `sha256`: kotlin.String, `size`: kotlin.ULong, `durationMs`: kotlin.ULong, `waveform`: List<kotlin.Float>, `transcript`: kotlin.String?): FfiMessage
+    
+    fun `setDirectRequestDeliveryEnabled`(`enabled`: kotlin.Boolean)
     
     /**
      * Install (or replace) the Layer 3 event callback. Pass None to detach.
@@ -8274,6 +8598,8 @@ public interface OrchestratorBridgeInterface {
      * [`discard_pending`](Self::discard_pending) on failure.
      */
     fun `stageCommit`(`conversationId`: kotlin.String, `kind`: FfiCommitKind): FfiCommitPlan
+    
+    fun `startDirectRequest`(`input`: DirectRequestInput): DirectRequestOutcome
     
     fun `startupReconcile`(): FfiStartupReconcileReport
     
@@ -8458,6 +8784,32 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_add_members_result(
         it, FfiConverterString.lower(`conversationId`),FfiConverterSequenceString.lower(`memberDids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `cancelDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome {
+            return FfiConverterTypeDirectRequestOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_cancel_direct_request(
+        it, FfiConverterString.lower(`draftId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `closeDirectRequest`(`conversationId`: kotlin.String): DirectRequestView {
+            return FfiConverterTypeDirectRequestView.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_close_direct_request(
+        it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
     )
@@ -8703,6 +9055,32 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `getDirectRequestDeliveryEnabled`(): kotlin.Boolean? {
+            return FfiConverterOptionalBoolean.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_get_direct_request_delivery_enabled(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `getGroupInvitationReference`(`conversationId`: kotlin.String, `recipientDid`: kotlin.String): GroupInvitationReference? {
+            return FfiConverterOptionalTypeGroupInvitationReference.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_get_group_invitation_reference(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterString.lower(`recipientDid`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Get key package stats.
      */
@@ -8885,6 +9263,19 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     callWithPointer {
     uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_list_devices(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `listDirectRequestViews`(): List<DirectRequestView> {
+            return FfiConverterSequenceTypeDirectRequestView.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_list_direct_request_views(
         it, _status)
 }
     }
@@ -9150,6 +9541,19 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `refreshRequestPreview`(`conversationId`: kotlin.String): DirectRequestView {
+            return FfiConverterTypeDirectRequestView.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_refresh_request_preview(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Remove a device.
      */
@@ -9249,6 +9653,19 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
 }
     }
     
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `resumeDirectRequest`(`draftId`: kotlin.String): DirectRequestOutcome {
+            return FfiConverterTypeDirectRequestOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_resume_direct_request(
+        it, FfiConverterString.lower(`draftId`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -9359,6 +9776,18 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     
 
     
+    @Throws(OrchestratorBridgeException::class)override fun `setDirectRequestDeliveryEnabled`(`enabled`: kotlin.Boolean)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_set_direct_request_delivery_enabled(
+        it, FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    
+    
+
+    
     /**
      * Install (or replace) the Layer 3 event callback. Pass None to detach.
      */override fun `setEventCallback`(`callback`: OrchestratorEventCallback?)
@@ -9439,6 +9868,19 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_stage_commit(
         it, FfiConverterString.lower(`conversationId`),FfiConverterTypeFFICommitKind.lower(`kind`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(OrchestratorBridgeException::class)override fun `startDirectRequest`(`input`: DirectRequestInput): DirectRequestOutcome {
+            return FfiConverterTypeDirectRequestOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_start_direct_request(
+        it, FfiConverterTypeDirectRequestInput.lower(`input`),_status)
 }
     }
     )
@@ -10457,6 +10899,109 @@ public object FfiConverterTypeDecryptResult: FfiConverterRustBuffer<DecryptResul
 
 
 
+data class DirectRequestInput (
+    var `draftId`: kotlin.String, 
+    var `recipientDid`: kotlin.String, 
+    var `text`: kotlin.String, 
+    var `invitation`: GroupInvitationReference?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDirectRequestInput: FfiConverterRustBuffer<DirectRequestInput> {
+    override fun read(buf: ByteBuffer): DirectRequestInput {
+        return DirectRequestInput(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeGroupInvitationReference.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DirectRequestInput) = (
+            FfiConverterString.allocationSize(value.`draftId`) +
+            FfiConverterString.allocationSize(value.`recipientDid`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterOptionalTypeGroupInvitationReference.allocationSize(value.`invitation`)
+    )
+
+    override fun write(value: DirectRequestInput, buf: ByteBuffer) {
+            FfiConverterString.write(value.`draftId`, buf)
+            FfiConverterString.write(value.`recipientDid`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterOptionalTypeGroupInvitationReference.write(value.`invitation`, buf)
+    }
+}
+
+
+
+data class DirectRequestView (
+    /**
+     * Authenticated publication metadata, available independently of consent.
+     */
+    var `introduction`: RequestIntroductionMetadata?, 
+    var `conversationId`: kotlin.String, 
+    var `firstMessageId`: kotlin.String?, 
+    var `consent`: RequestConsent, 
+    var `crypto`: RequestCrypto, 
+    var `preview`: RequestPreview?, 
+    var `capabilities`: RequestCapabilities, 
+    var `stateVersion`: kotlin.ULong, 
+    var `generation`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDirectRequestView: FfiConverterRustBuffer<DirectRequestView> {
+    override fun read(buf: ByteBuffer): DirectRequestView {
+        return DirectRequestView(
+            FfiConverterOptionalTypeRequestIntroductionMetadata.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeRequestConsent.read(buf),
+            FfiConverterTypeRequestCrypto.read(buf),
+            FfiConverterOptionalTypeRequestPreview.read(buf),
+            FfiConverterTypeRequestCapabilities.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DirectRequestView) = (
+            FfiConverterOptionalTypeRequestIntroductionMetadata.allocationSize(value.`introduction`) +
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterOptionalString.allocationSize(value.`firstMessageId`) +
+            FfiConverterTypeRequestConsent.allocationSize(value.`consent`) +
+            FfiConverterTypeRequestCrypto.allocationSize(value.`crypto`) +
+            FfiConverterOptionalTypeRequestPreview.allocationSize(value.`preview`) +
+            FfiConverterTypeRequestCapabilities.allocationSize(value.`capabilities`) +
+            FfiConverterULong.allocationSize(value.`stateVersion`) +
+            FfiConverterULong.allocationSize(value.`generation`)
+    )
+
+    override fun write(value: DirectRequestView, buf: ByteBuffer) {
+            FfiConverterOptionalTypeRequestIntroductionMetadata.write(value.`introduction`, buf)
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterOptionalString.write(value.`firstMessageId`, buf)
+            FfiConverterTypeRequestConsent.write(value.`consent`, buf)
+            FfiConverterTypeRequestCrypto.write(value.`crypto`, buf)
+            FfiConverterOptionalTypeRequestPreview.write(value.`preview`, buf)
+            FfiConverterTypeRequestCapabilities.write(value.`capabilities`, buf)
+            FfiConverterULong.write(value.`stateVersion`, buf)
+            FfiConverterULong.write(value.`generation`, buf)
+    }
+}
+
+
+
 data class EncryptResult (
     var `ciphertext`: kotlin.ByteArray, 
     var `paddedSize`: kotlin.UInt
@@ -11258,6 +11803,7 @@ public object FfiConverterTypeFFIGroupState: FfiConverterRustBuffer<FfiGroupStat
 
 
 data class FfiIncomingEnvelope (
+    var `canonicalEntryJson`: kotlin.String?, 
     var `conversationId`: kotlin.String, 
     var `senderDid`: kotlin.String, 
     var `ciphertext`: kotlin.ByteArray, 
@@ -11276,6 +11822,7 @@ data class FfiIncomingEnvelope (
 public object FfiConverterTypeFFIIncomingEnvelope: FfiConverterRustBuffer<FfiIncomingEnvelope> {
     override fun read(buf: ByteBuffer): FfiIncomingEnvelope {
         return FfiIncomingEnvelope(
+            FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterByteArray.read(buf),
@@ -11287,6 +11834,7 @@ public object FfiConverterTypeFFIIncomingEnvelope: FfiConverterRustBuffer<FfiInc
     }
 
     override fun allocationSize(value: FfiIncomingEnvelope) = (
+            FfiConverterOptionalString.allocationSize(value.`canonicalEntryJson`) +
             FfiConverterString.allocationSize(value.`conversationId`) +
             FfiConverterString.allocationSize(value.`senderDid`) +
             FfiConverterByteArray.allocationSize(value.`ciphertext`) +
@@ -11297,6 +11845,7 @@ public object FfiConverterTypeFFIIncomingEnvelope: FfiConverterRustBuffer<FfiInc
     )
 
     override fun write(value: FfiIncomingEnvelope, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`canonicalEntryJson`, buf)
             FfiConverterString.write(value.`conversationId`, buf)
             FfiConverterString.write(value.`senderDid`, buf)
             FfiConverterByteArray.write(value.`ciphertext`, buf)
@@ -12476,6 +13025,54 @@ public object FfiConverterTypeGroupDebugInfo: FfiConverterRustBuffer<GroupDebugI
 
 
 
+data class GroupInvitationReference (
+    var `authorityDid`: kotlin.String, 
+    var `conversationId`: kotlin.String, 
+    var `invitationTransitionId`: kotlin.String, 
+    var `invitedByDid`: kotlin.String, 
+    var `invitedByDeviceId`: kotlin.String, 
+    var `recipientDid`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGroupInvitationReference: FfiConverterRustBuffer<GroupInvitationReference> {
+    override fun read(buf: ByteBuffer): GroupInvitationReference {
+        return GroupInvitationReference(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GroupInvitationReference) = (
+            FfiConverterString.allocationSize(value.`authorityDid`) +
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterString.allocationSize(value.`invitationTransitionId`) +
+            FfiConverterString.allocationSize(value.`invitedByDid`) +
+            FfiConverterString.allocationSize(value.`invitedByDeviceId`) +
+            FfiConverterString.allocationSize(value.`recipientDid`)
+    )
+
+    override fun write(value: GroupInvitationReference, buf: ByteBuffer) {
+            FfiConverterString.write(value.`authorityDid`, buf)
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterString.write(value.`invitationTransitionId`, buf)
+            FfiConverterString.write(value.`invitedByDid`, buf)
+            FfiConverterString.write(value.`invitedByDeviceId`, buf)
+            FfiConverterString.write(value.`recipientDid`, buf)
+    }
+}
+
+
+
 data class GroupMemberDebugInfo (
     var `leafIndex`: kotlin.UInt, 
     var `credentialIdentity`: kotlin.ByteArray, 
@@ -12945,6 +13542,102 @@ public object FfiConverterTypeRemoveProposalInfo: FfiConverterRustBuffer<RemoveP
 
     override fun write(value: RemoveProposalInfo, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`removedIndex`, buf)
+    }
+}
+
+
+
+data class RequestCapabilities (
+    var `canPreview`: kotlin.Boolean, 
+    var `canAccept`: kotlin.Boolean, 
+    var `canClose`: kotlin.Boolean, 
+    var `canSend`: kotlin.Boolean, 
+    var `canEmitReceipts`: kotlin.Boolean, 
+    var `canAdminister`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRequestCapabilities: FfiConverterRustBuffer<RequestCapabilities> {
+    override fun read(buf: ByteBuffer): RequestCapabilities {
+        return RequestCapabilities(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RequestCapabilities) = (
+            FfiConverterBoolean.allocationSize(value.`canPreview`) +
+            FfiConverterBoolean.allocationSize(value.`canAccept`) +
+            FfiConverterBoolean.allocationSize(value.`canClose`) +
+            FfiConverterBoolean.allocationSize(value.`canSend`) +
+            FfiConverterBoolean.allocationSize(value.`canEmitReceipts`) +
+            FfiConverterBoolean.allocationSize(value.`canAdminister`)
+    )
+
+    override fun write(value: RequestCapabilities, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`canPreview`, buf)
+            FfiConverterBoolean.write(value.`canAccept`, buf)
+            FfiConverterBoolean.write(value.`canClose`, buf)
+            FfiConverterBoolean.write(value.`canSend`, buf)
+            FfiConverterBoolean.write(value.`canEmitReceipts`, buf)
+            FfiConverterBoolean.write(value.`canAdminister`, buf)
+    }
+}
+
+
+
+/**
+ * Immutable first-message attribution from the signed publication and its
+ * authority receipt. It does not grant ordinary message effects.
+ */
+data class RequestIntroductionMetadata (
+    var `senderDid`: kotlin.String, 
+    var `senderDeviceId`: kotlin.String, 
+    var `receivedAt`: kotlin.String, 
+    var `epoch`: kotlin.ULong, 
+    var `sequenceNumber`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRequestIntroductionMetadata: FfiConverterRustBuffer<RequestIntroductionMetadata> {
+    override fun read(buf: ByteBuffer): RequestIntroductionMetadata {
+        return RequestIntroductionMetadata(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RequestIntroductionMetadata) = (
+            FfiConverterString.allocationSize(value.`senderDid`) +
+            FfiConverterString.allocationSize(value.`senderDeviceId`) +
+            FfiConverterString.allocationSize(value.`receivedAt`) +
+            FfiConverterULong.allocationSize(value.`epoch`) +
+            FfiConverterULong.allocationSize(value.`sequenceNumber`)
+    )
+
+    override fun write(value: RequestIntroductionMetadata, buf: ByteBuffer) {
+            FfiConverterString.write(value.`senderDid`, buf)
+            FfiConverterString.write(value.`senderDeviceId`, buf)
+            FfiConverterString.write(value.`receivedAt`, buf)
+            FfiConverterULong.write(value.`epoch`, buf)
+            FfiConverterULong.write(value.`sequenceNumber`, buf)
     }
 }
 
@@ -13643,6 +14336,11 @@ public object FfiConverterTypeChatV2ValidationError : FfiConverterRustBuffer<Cha
 
 enum class CleanChatOperationFfi {
     
+    PREPARE_DIRECT_REQUEST,
+    PUBLISH_DIRECT_REQUEST,
+    CANCEL_DIRECT_REQUEST_PREPARATION,
+    GET_DIRECT_REQUEST_OUTCOME,
+    PUBLISH_DIRECT_REQUEST_KEYS,
     ACCEPT_CONVERSATION,
     ACKNOWLEDGE_WELCOME,
     ACTIVATE_RESET,
@@ -13657,6 +14355,7 @@ enum class CleanChatOperationFfi {
     GET_BLOB_USAGE,
     GET_CONVERSATION_STATE,
     GET_DEVICES,
+    GET_DEVICE_KEY,
     GET_ENTRIES,
     GET_LEAF_RECOVERY_INBOX,
     GET_OWN_DEVICES,
@@ -13783,6 +14482,152 @@ public object FfiConverterTypeDecryptContentType: FfiConverterRustBuffer<Decrypt
 
     override fun write(value: DecryptContentType, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class DirectRequestOutcome {
+    
+    data class RequestSent(
+        val `conversationId`: kotlin.String, 
+        val `messageId`: kotlin.String, 
+        val `requestId`: kotlin.String) : DirectRequestOutcome() {
+        companion object
+    }
+    
+    data class OutcomeUnknown(
+        val `requestId`: kotlin.String) : DirectRequestOutcome() {
+        companion object
+    }
+    
+    data class ExistingDirect(
+        val `conversationId`: kotlin.String, 
+        val `requiresAcceptance`: kotlin.Boolean) : DirectRequestOutcome() {
+        companion object
+    }
+    
+    data class Retryable(
+        val `code`: kotlin.String) : DirectRequestOutcome() {
+        companion object
+    }
+    
+    data class TerminalNotPublished(
+        val `requestId`: kotlin.String, 
+        val `code`: kotlin.String) : DirectRequestOutcome() {
+        companion object
+    }
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDirectRequestOutcome : FfiConverterRustBuffer<DirectRequestOutcome>{
+    override fun read(buf: ByteBuffer): DirectRequestOutcome {
+        return when(buf.getInt()) {
+            1 -> DirectRequestOutcome.RequestSent(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            2 -> DirectRequestOutcome.OutcomeUnknown(
+                FfiConverterString.read(buf),
+                )
+            3 -> DirectRequestOutcome.ExistingDirect(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            4 -> DirectRequestOutcome.Retryable(
+                FfiConverterString.read(buf),
+                )
+            5 -> DirectRequestOutcome.TerminalNotPublished(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: DirectRequestOutcome) = when(value) {
+        is DirectRequestOutcome.RequestSent -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`conversationId`)
+                + FfiConverterString.allocationSize(value.`messageId`)
+                + FfiConverterString.allocationSize(value.`requestId`)
+            )
+        }
+        is DirectRequestOutcome.OutcomeUnknown -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`requestId`)
+            )
+        }
+        is DirectRequestOutcome.ExistingDirect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`conversationId`)
+                + FfiConverterBoolean.allocationSize(value.`requiresAcceptance`)
+            )
+        }
+        is DirectRequestOutcome.Retryable -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+        is DirectRequestOutcome.TerminalNotPublished -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`requestId`)
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+    }
+
+    override fun write(value: DirectRequestOutcome, buf: ByteBuffer) {
+        when(value) {
+            is DirectRequestOutcome.RequestSent -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`conversationId`, buf)
+                FfiConverterString.write(value.`messageId`, buf)
+                FfiConverterString.write(value.`requestId`, buf)
+                Unit
+            }
+            is DirectRequestOutcome.OutcomeUnknown -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`requestId`, buf)
+                Unit
+            }
+            is DirectRequestOutcome.ExistingDirect -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`conversationId`, buf)
+                FfiConverterBoolean.write(value.`requiresAcceptance`, buf)
+                Unit
+            }
+            is DirectRequestOutcome.Retryable -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`code`, buf)
+                Unit
+            }
+            is DirectRequestOutcome.TerminalNotPublished -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`requestId`, buf)
+                FfiConverterString.write(value.`code`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -14065,6 +14910,7 @@ public object FfiConverterTypeFFIDeliveryStatus : FfiConverterRustBuffer<FfiDeli
 
 enum class FfiEngineEventKind {
     
+    REQUEST_RECEIVED,
     CONVERSATION_UPDATED,
     MESSAGE_INSERTED,
     RECOVERY_STATE_CHANGED,
@@ -14383,6 +15229,8 @@ sealed class MlsException(message: String): kotlin.Exception(message) {
         
         class GroupNotFound(message: String) : MlsException(message)
         
+        class RequestImportExpired(message: String) : MlsException(message)
+        
         class InvalidKeyPackage(message: String) : MlsException(message)
         
         class AddMembersFailed(message: String) : MlsException(message)
@@ -14525,45 +15373,46 @@ public object FfiConverterTypeMLSError : FfiConverterRustBuffer<MlsException> {
             return when(buf.getInt()) {
             1 -> MlsException.InvalidInput(FfiConverterString.read(buf))
             2 -> MlsException.GroupNotFound(FfiConverterString.read(buf))
-            3 -> MlsException.InvalidKeyPackage(FfiConverterString.read(buf))
-            4 -> MlsException.AddMembersFailed(FfiConverterString.read(buf))
-            5 -> MlsException.EncryptionFailed(FfiConverterString.read(buf))
-            6 -> MlsException.DecryptionFailed(FfiConverterString.read(buf))
-            7 -> MlsException.SerializationException(FfiConverterString.read(buf))
-            8 -> MlsException.OpenMlsException(FfiConverterString.read(buf))
-            9 -> MlsException.InvalidGroupId(FfiConverterString.read(buf))
-            10 -> MlsException.SecretExportFailed(FfiConverterString.read(buf))
-            11 -> MlsException.CommitProcessingFailed(FfiConverterString.read(buf))
-            12 -> MlsException.InvalidCommit(FfiConverterString.read(buf))
-            13 -> MlsException.InvalidData(FfiConverterString.read(buf))
-            14 -> MlsException.ContextNotInitialized(FfiConverterString.read(buf))
-            15 -> MlsException.ContextClosed(FfiConverterString.read(buf))
-            16 -> MlsException.WireFormatPolicyViolation(FfiConverterString.read(buf))
-            17 -> MlsException.MergeFailed(FfiConverterString.read(buf))
-            18 -> MlsException.NoMatchingKeyPackage(FfiConverterString.read(buf))
-            19 -> MlsException.KeyPackageDesyncDetected(FfiConverterString.read(buf))
-            20 -> MlsException.WelcomeConsumed(FfiConverterString.read(buf))
-            21 -> MlsException.StorageException(FfiConverterString.read(buf))
-            22 -> MlsException.StorageFailed(FfiConverterString.read(buf))
-            23 -> MlsException.MemberNotFound(FfiConverterString.read(buf))
-            24 -> MlsException.CannotRemoveLastAdmin(FfiConverterString.read(buf))
-            25 -> MlsException.InsufficientPermissions(FfiConverterString.read(buf))
-            26 -> MlsException.InvalidProposalRef(FfiConverterString.read(buf))
-            27 -> MlsException.LockPoisoned(FfiConverterString.read(buf))
-            28 -> MlsException.NullPointer(FfiConverterString.read(buf))
-            29 -> MlsException.InvalidContext(FfiConverterString.read(buf))
-            30 -> MlsException.TlsCodec(FfiConverterString.read(buf))
-            31 -> MlsException.OpenMls(FfiConverterString.read(buf))
-            32 -> MlsException.Internal(FfiConverterString.read(buf))
-            33 -> MlsException.InvalidUtf8(FfiConverterString.read(buf))
-            34 -> MlsException.Serialization(FfiConverterString.read(buf))
-            35 -> MlsException.ThreadSafety(FfiConverterString.read(buf))
-            36 -> MlsException.Panic(FfiConverterString.read(buf))
-            37 -> MlsException.OperationNotSupported(FfiConverterString.read(buf))
-            38 -> MlsException.InvalidArgument(FfiConverterString.read(buf))
-            39 -> MlsException.InvalidState(FfiConverterString.read(buf))
-            40 -> MlsException.Cryptography(FfiConverterString.read(buf))
-            41 -> MlsException.EpochMismatch(FfiConverterString.read(buf))
+            3 -> MlsException.RequestImportExpired(FfiConverterString.read(buf))
+            4 -> MlsException.InvalidKeyPackage(FfiConverterString.read(buf))
+            5 -> MlsException.AddMembersFailed(FfiConverterString.read(buf))
+            6 -> MlsException.EncryptionFailed(FfiConverterString.read(buf))
+            7 -> MlsException.DecryptionFailed(FfiConverterString.read(buf))
+            8 -> MlsException.SerializationException(FfiConverterString.read(buf))
+            9 -> MlsException.OpenMlsException(FfiConverterString.read(buf))
+            10 -> MlsException.InvalidGroupId(FfiConverterString.read(buf))
+            11 -> MlsException.SecretExportFailed(FfiConverterString.read(buf))
+            12 -> MlsException.CommitProcessingFailed(FfiConverterString.read(buf))
+            13 -> MlsException.InvalidCommit(FfiConverterString.read(buf))
+            14 -> MlsException.InvalidData(FfiConverterString.read(buf))
+            15 -> MlsException.ContextNotInitialized(FfiConverterString.read(buf))
+            16 -> MlsException.ContextClosed(FfiConverterString.read(buf))
+            17 -> MlsException.WireFormatPolicyViolation(FfiConverterString.read(buf))
+            18 -> MlsException.MergeFailed(FfiConverterString.read(buf))
+            19 -> MlsException.NoMatchingKeyPackage(FfiConverterString.read(buf))
+            20 -> MlsException.KeyPackageDesyncDetected(FfiConverterString.read(buf))
+            21 -> MlsException.WelcomeConsumed(FfiConverterString.read(buf))
+            22 -> MlsException.StorageException(FfiConverterString.read(buf))
+            23 -> MlsException.StorageFailed(FfiConverterString.read(buf))
+            24 -> MlsException.MemberNotFound(FfiConverterString.read(buf))
+            25 -> MlsException.CannotRemoveLastAdmin(FfiConverterString.read(buf))
+            26 -> MlsException.InsufficientPermissions(FfiConverterString.read(buf))
+            27 -> MlsException.InvalidProposalRef(FfiConverterString.read(buf))
+            28 -> MlsException.LockPoisoned(FfiConverterString.read(buf))
+            29 -> MlsException.NullPointer(FfiConverterString.read(buf))
+            30 -> MlsException.InvalidContext(FfiConverterString.read(buf))
+            31 -> MlsException.TlsCodec(FfiConverterString.read(buf))
+            32 -> MlsException.OpenMls(FfiConverterString.read(buf))
+            33 -> MlsException.Internal(FfiConverterString.read(buf))
+            34 -> MlsException.InvalidUtf8(FfiConverterString.read(buf))
+            35 -> MlsException.Serialization(FfiConverterString.read(buf))
+            36 -> MlsException.ThreadSafety(FfiConverterString.read(buf))
+            37 -> MlsException.Panic(FfiConverterString.read(buf))
+            38 -> MlsException.OperationNotSupported(FfiConverterString.read(buf))
+            39 -> MlsException.InvalidArgument(FfiConverterString.read(buf))
+            40 -> MlsException.InvalidState(FfiConverterString.read(buf))
+            41 -> MlsException.Cryptography(FfiConverterString.read(buf))
+            42 -> MlsException.EpochMismatch(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -14583,160 +15432,164 @@ public object FfiConverterTypeMLSError : FfiConverterRustBuffer<MlsException> {
                 buf.putInt(2)
                 Unit
             }
-            is MlsException.InvalidKeyPackage -> {
+            is MlsException.RequestImportExpired -> {
                 buf.putInt(3)
                 Unit
             }
-            is MlsException.AddMembersFailed -> {
+            is MlsException.InvalidKeyPackage -> {
                 buf.putInt(4)
                 Unit
             }
-            is MlsException.EncryptionFailed -> {
+            is MlsException.AddMembersFailed -> {
                 buf.putInt(5)
                 Unit
             }
-            is MlsException.DecryptionFailed -> {
+            is MlsException.EncryptionFailed -> {
                 buf.putInt(6)
                 Unit
             }
-            is MlsException.SerializationException -> {
+            is MlsException.DecryptionFailed -> {
                 buf.putInt(7)
                 Unit
             }
-            is MlsException.OpenMlsException -> {
+            is MlsException.SerializationException -> {
                 buf.putInt(8)
                 Unit
             }
-            is MlsException.InvalidGroupId -> {
+            is MlsException.OpenMlsException -> {
                 buf.putInt(9)
                 Unit
             }
-            is MlsException.SecretExportFailed -> {
+            is MlsException.InvalidGroupId -> {
                 buf.putInt(10)
                 Unit
             }
-            is MlsException.CommitProcessingFailed -> {
+            is MlsException.SecretExportFailed -> {
                 buf.putInt(11)
                 Unit
             }
-            is MlsException.InvalidCommit -> {
+            is MlsException.CommitProcessingFailed -> {
                 buf.putInt(12)
                 Unit
             }
-            is MlsException.InvalidData -> {
+            is MlsException.InvalidCommit -> {
                 buf.putInt(13)
                 Unit
             }
-            is MlsException.ContextNotInitialized -> {
+            is MlsException.InvalidData -> {
                 buf.putInt(14)
                 Unit
             }
-            is MlsException.ContextClosed -> {
+            is MlsException.ContextNotInitialized -> {
                 buf.putInt(15)
                 Unit
             }
-            is MlsException.WireFormatPolicyViolation -> {
+            is MlsException.ContextClosed -> {
                 buf.putInt(16)
                 Unit
             }
-            is MlsException.MergeFailed -> {
+            is MlsException.WireFormatPolicyViolation -> {
                 buf.putInt(17)
                 Unit
             }
-            is MlsException.NoMatchingKeyPackage -> {
+            is MlsException.MergeFailed -> {
                 buf.putInt(18)
                 Unit
             }
-            is MlsException.KeyPackageDesyncDetected -> {
+            is MlsException.NoMatchingKeyPackage -> {
                 buf.putInt(19)
                 Unit
             }
-            is MlsException.WelcomeConsumed -> {
+            is MlsException.KeyPackageDesyncDetected -> {
                 buf.putInt(20)
                 Unit
             }
-            is MlsException.StorageException -> {
+            is MlsException.WelcomeConsumed -> {
                 buf.putInt(21)
                 Unit
             }
-            is MlsException.StorageFailed -> {
+            is MlsException.StorageException -> {
                 buf.putInt(22)
                 Unit
             }
-            is MlsException.MemberNotFound -> {
+            is MlsException.StorageFailed -> {
                 buf.putInt(23)
                 Unit
             }
-            is MlsException.CannotRemoveLastAdmin -> {
+            is MlsException.MemberNotFound -> {
                 buf.putInt(24)
                 Unit
             }
-            is MlsException.InsufficientPermissions -> {
+            is MlsException.CannotRemoveLastAdmin -> {
                 buf.putInt(25)
                 Unit
             }
-            is MlsException.InvalidProposalRef -> {
+            is MlsException.InsufficientPermissions -> {
                 buf.putInt(26)
                 Unit
             }
-            is MlsException.LockPoisoned -> {
+            is MlsException.InvalidProposalRef -> {
                 buf.putInt(27)
                 Unit
             }
-            is MlsException.NullPointer -> {
+            is MlsException.LockPoisoned -> {
                 buf.putInt(28)
                 Unit
             }
-            is MlsException.InvalidContext -> {
+            is MlsException.NullPointer -> {
                 buf.putInt(29)
                 Unit
             }
-            is MlsException.TlsCodec -> {
+            is MlsException.InvalidContext -> {
                 buf.putInt(30)
                 Unit
             }
-            is MlsException.OpenMls -> {
+            is MlsException.TlsCodec -> {
                 buf.putInt(31)
                 Unit
             }
-            is MlsException.Internal -> {
+            is MlsException.OpenMls -> {
                 buf.putInt(32)
                 Unit
             }
-            is MlsException.InvalidUtf8 -> {
+            is MlsException.Internal -> {
                 buf.putInt(33)
                 Unit
             }
-            is MlsException.Serialization -> {
+            is MlsException.InvalidUtf8 -> {
                 buf.putInt(34)
                 Unit
             }
-            is MlsException.ThreadSafety -> {
+            is MlsException.Serialization -> {
                 buf.putInt(35)
                 Unit
             }
-            is MlsException.Panic -> {
+            is MlsException.ThreadSafety -> {
                 buf.putInt(36)
                 Unit
             }
-            is MlsException.OperationNotSupported -> {
+            is MlsException.Panic -> {
                 buf.putInt(37)
                 Unit
             }
-            is MlsException.InvalidArgument -> {
+            is MlsException.OperationNotSupported -> {
                 buf.putInt(38)
                 Unit
             }
-            is MlsException.InvalidState -> {
+            is MlsException.InvalidArgument -> {
                 buf.putInt(39)
                 Unit
             }
-            is MlsException.Cryptography -> {
+            is MlsException.InvalidState -> {
                 buf.putInt(40)
                 Unit
             }
-            is MlsException.EpochMismatch -> {
+            is MlsException.Cryptography -> {
                 buf.putInt(41)
+                Unit
+            }
+            is MlsException.EpochMismatch -> {
+                buf.putInt(42)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -15340,6 +16193,144 @@ public object FfiConverterTypeProposalInfo : FfiConverterRustBuffer<ProposalInfo
             is ProposalInfo.Update -> {
                 buf.putInt(3)
                 FfiConverterTypeUpdateProposalInfo.write(value.`info`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class RequestConsent {
+    
+    INCOMING_PENDING,
+    OUTGOING_PENDING,
+    ACCEPTED,
+    CLOSED;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRequestConsent: FfiConverterRustBuffer<RequestConsent> {
+    override fun read(buf: ByteBuffer) = try {
+        RequestConsent.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: RequestConsent) = 4UL
+
+    override fun write(value: RequestConsent, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class RequestCrypto {
+    
+    WELCOME_AVAILABLE,
+    IMPORTING,
+    READY,
+    UNAVAILABLE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRequestCrypto: FfiConverterRustBuffer<RequestCrypto> {
+    override fun read(buf: ByteBuffer) = try {
+        RequestCrypto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: RequestCrypto) = 4UL
+
+    override fun write(value: RequestCrypto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class RequestPreview {
+    
+    data class Ready(
+        val `text`: kotlin.String, 
+        val `invitation`: GroupInvitationReference?) : RequestPreview() {
+        companion object
+    }
+    
+    data class Unavailable(
+        val `code`: kotlin.String) : RequestPreview() {
+        companion object
+    }
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRequestPreview : FfiConverterRustBuffer<RequestPreview>{
+    override fun read(buf: ByteBuffer): RequestPreview {
+        return when(buf.getInt()) {
+            1 -> RequestPreview.Ready(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalTypeGroupInvitationReference.read(buf),
+                )
+            2 -> RequestPreview.Unavailable(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RequestPreview) = when(value) {
+        is RequestPreview.Ready -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`text`)
+                + FfiConverterOptionalTypeGroupInvitationReference.allocationSize(value.`invitation`)
+            )
+        }
+        is RequestPreview.Unavailable -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+    }
+
+    override fun write(value: RequestPreview, buf: ByteBuffer) {
+        when(value) {
+            is RequestPreview.Ready -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`text`, buf)
+                FfiConverterOptionalTypeGroupInvitationReference.write(value.`invitation`, buf)
+                Unit
+            }
+            is RequestPreview.Unavailable -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`code`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -16332,6 +17323,12 @@ public object FfiConverterTypeOrchestratorAPICallback: FfiConverterCallbackInter
  */
 public interface OrchestratorCredentialCallback {
     
+    /**
+     * Authenticated resolution of did:web:chat.catbird.blue only. Rust checks
+     * the receipt method and persists the trusted historical method.
+     */
+    fun `directRequestReceiptAuthorityDocument`(): kotlin.ByteArray?
+    
     fun `storeSigningKey`(`userDid`: kotlin.String, `keyData`: kotlin.ByteArray)
     
     fun `getSigningKey`(`userDid`: kotlin.String): kotlin.ByteArray?
@@ -16368,7 +17365,23 @@ public interface OrchestratorCredentialCallback {
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
-    internal object `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0 {
+    internal object `directRequestReceiptAuthorityDocument`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`directRequestReceiptAuthorityDocument`(
+                )
+            }
+            val writeReturn = { value: kotlin.ByteArray? -> uniffiOutReturn.setValue(FfiConverterOptionalByteArray.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
+            )
+        }
+    }
+    internal object `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16386,7 +17399,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1 {
+    internal object `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16403,7 +17416,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2 {
+    internal object `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`transcript`: RustBuffer.ByValue,`keyId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16422,7 +17435,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3 {
+    internal object `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16439,7 +17452,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4 {
+    internal object `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16457,7 +17470,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5 {
+    internal object `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16474,7 +17487,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 {
+    internal object `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uuid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16492,7 +17505,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 {
+    internal object `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16509,7 +17522,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 {
+    internal object `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16526,7 +17539,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 {
+    internal object `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16543,7 +17556,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10 {
+    internal object `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -16568,6 +17581,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
     }
 
     internal var vtable = UniffiVTableCallbackInterfaceOrchestratorCredentialCallback.UniffiByValue(
+        `directRequestReceiptAuthorityDocument`,
         `storeSigningKey`,
         `getSigningKey`,
         `signCleanChatTranscript`,
@@ -18211,6 +19225,70 @@ public object FfiConverterOptionalTypeGroupConfig: FfiConverterRustBuffer<GroupC
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeGroupInvitationReference: FfiConverterRustBuffer<GroupInvitationReference?> {
+    override fun read(buf: ByteBuffer): GroupInvitationReference? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGroupInvitationReference.read(buf)
+    }
+
+    override fun allocationSize(value: GroupInvitationReference?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGroupInvitationReference.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GroupInvitationReference?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGroupInvitationReference.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeRequestIntroductionMetadata: FfiConverterRustBuffer<RequestIntroductionMetadata?> {
+    override fun read(buf: ByteBuffer): RequestIntroductionMetadata? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRequestIntroductionMetadata.read(buf)
+    }
+
+    override fun allocationSize(value: RequestIntroductionMetadata?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRequestIntroductionMetadata.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RequestIntroductionMetadata?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRequestIntroductionMetadata.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeChatV2RecoveryRung: FfiConverterRustBuffer<ChatV2RecoveryRung?> {
     override fun read(buf: ByteBuffer): ChatV2RecoveryRung? {
         if (buf.get().toInt() == 0) {
@@ -18297,6 +19375,38 @@ public object FfiConverterOptionalTypeFFIDeliveryStatus: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterTypeFFIDeliveryStatus.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeRequestPreview: FfiConverterRustBuffer<RequestPreview?> {
+    override fun read(buf: ByteBuffer): RequestPreview? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRequestPreview.read(buf)
+    }
+
+    override fun allocationSize(value: RequestPreview?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRequestPreview.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RequestPreview?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRequestPreview.write(value, buf)
         }
     }
 }
@@ -18589,6 +19699,34 @@ public object FfiConverterSequenceTypeConversation: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeConversation.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDirectRequestView: FfiConverterRustBuffer<List<DirectRequestView>> {
+    override fun read(buf: ByteBuffer): List<DirectRequestView> {
+        val len = buf.getInt()
+        return List<DirectRequestView>(len) {
+            FfiConverterTypeDirectRequestView.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DirectRequestView>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDirectRequestView.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DirectRequestView>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDirectRequestView.write(it, buf)
         }
     }
 }

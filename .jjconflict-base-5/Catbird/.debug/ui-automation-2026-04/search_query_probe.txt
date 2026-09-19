@@ -1,0 +1,104 @@
+QUERY=bsky
+{
+  "action": "search_create",
+  "timestampMs": 1774484348620,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "bsky",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
+QUERY=social
+{
+  "action": "search_create",
+  "timestampMs": 1774484355882,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "social",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
+QUERY=blue
+{
+  "action": "search_create",
+  "timestampMs": 1774484365382,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "blue",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
+QUERY=j0sh
+{
+  "action": "search_create",
+  "timestampMs": 1774484373163,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "j0sh",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
+QUERY=josh
+{
+  "action": "search_create",
+  "timestampMs": 1774484385565,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "catbirdbot",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
+QUERY=catbirdbot
+{
+  "action": "search_create",
+  "timestampMs": 1774484390771,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "catbirdbot",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
+QUERY=cat
+{
+  "action": "search_create",
+  "timestampMs": 1774484399466,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "cat",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "Authenticated",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
+QUERY=chat
+{
+  "action": "search_create",
+  "timestampMs": 1774484406607,
+  "success": false,
+  "error": "Search returned no selectable users",
+  "query": "chat",
+  "rawResultCount": 0,
+  "handles": [],
+  "authState": "AuthenticationFailed",
+  "authCallbackError": null,
+  "userDid": "did:plc:oq3qa6f332ergklpj2dvd3up"
+}
