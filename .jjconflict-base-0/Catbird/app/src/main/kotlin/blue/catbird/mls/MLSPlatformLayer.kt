@@ -1,5 +1,7 @@
 package blue.catbird.mls
 
+import blue.catbird.petrel.client.gatewayStrategy
+
 import android.os.Looper
 import blue.catbird.BuildConfig
 import blue.catbird.data.auth.SessionManager
@@ -251,9 +253,14 @@ class MLSPlatformLayer @Inject constructor(
     private val mlsClientProvider: Provider<MLSClient>,
     private val requestReceiptResolver: DirectRequestReceiptResolver,
     private val nativeProjectionStore: NativeConversationProjectionStore,
+    private val gatewaySessionStore: blue.catbird.data.auth.AndroidGatewaySessionStore,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
 
     private val requestInventoryTracker = RequestInventoryTracker()
+
+    internal fun captureRuntimeAuthority(owner: String): () -> Unit = captureGatewayRuntimeAuthority(
+        owner, gatewaySessionStore, { atProtoClient.gatewayStrategy }, { requireCallbackOwner(owner) },
+    )
 
     internal fun requireCallbackOwner(owner: String) {
         if (sessionManager.getSession()?.did != owner) throw OrchestratorBridgeException.NotAuthenticated()
@@ -1282,7 +1289,7 @@ class MLSPlatformLayer @Inject constructor(
         assertNotMain()
         val endpoint = nsid.removePrefix("/").removePrefix("xrpc/")
         val userDid = currentDid()
-        val deviceId = userDid?.let { credentialStore.getDeviceUuid(it) }
+        val deviceId = preparedRequestDeviceId(endpoint, userDid, userDid?.let { credentialStore.getDeviceUuid(it) }, body)
 
         try {
             val queryItems = decodePreparedQueryItems(query)

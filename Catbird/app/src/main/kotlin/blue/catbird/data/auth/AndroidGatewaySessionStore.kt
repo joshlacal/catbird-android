@@ -17,27 +17,32 @@ import kotlinx.coroutines.sync.withLock
  * store so MLS and gateway state have independent lifecycles). Session IDs
  * are keyed `session_{did}`; the current DID is stored under `current_did`.
  */
-class AndroidGatewaySessionStore(context: Context) :
+class AndroidGatewaySessionStore internal constructor(private val preferencesProvider: () -> android.content.SharedPreferences) :
     GatewaySessionStorage, CurrentAccount {
 
-    private val mutex = Mutex()
-
-    private val prefs by lazy {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            PREFS_FILE,
-            masterKey,
+    constructor(context: Context) : this({
+        val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(context, PREFS_FILE, masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+    })
+
+    private val mutex = Mutex()
+    private val prefs by lazy(preferencesProvider)
+    private val revision = java.util.concurrent.atomic.AtomicLong(0)
+
+    /** Cached host session lifecycle only; ordinary same-session refresh does not advance it. */
+    fun authorityRevision(): Long = revision.get()
+
+    private fun invalidateAuthority() {
+        check(revision.get() < Long.MAX_VALUE) { "Gateway authority revision exhausted" }
+        revision.incrementAndGet()
     }
 
     // GatewaySessionStorage ------------------------------------------------
 
     override suspend fun saveSession(did: String, sessionId: String) = mutex.withLock {
+        if (prefs.getString(CURRENT_DID_KEY, null) == did && prefs.getString(sessionKey(did), null) != sessionId) invalidateAuthority()
         prefs.edit().putString(sessionKey(did), sessionId).apply()
     }
 
@@ -46,6 +51,7 @@ class AndroidGatewaySessionStore(context: Context) :
     }
 
     override suspend fun deleteSession(did: String) = mutex.withLock {
+        if (prefs.getString(CURRENT_DID_KEY, null) == did) invalidateAuthority()
         prefs.edit().remove(sessionKey(did)).apply()
     }
 
@@ -62,6 +68,7 @@ class AndroidGatewaySessionStore(context: Context) :
     }
 
     override suspend fun setCurrentDid(did: String?) = mutex.withLock {
+        if (prefs.getString(CURRENT_DID_KEY, null) != did) invalidateAuthority()
         val editor = prefs.edit()
         if (did == null) editor.remove(CURRENT_DID_KEY) else editor.putString(CURRENT_DID_KEY, did)
         editor.apply()

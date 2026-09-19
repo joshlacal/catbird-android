@@ -10,7 +10,7 @@ import org.junit.Test
 
 class MLSDeviceManagerBindingTest {
     @Test
-    fun `binds device only after authoritative bridge sync`() = runTest {
+    fun `establishes canonical native enrollment authority before sync publishes packages`() = runTest {
         val client = mockk<MLSClient>()
         val bridge = mockk<CatbirdClientBridge>()
         val binding = mockk<MLSDeviceAuthBinding>()
@@ -24,9 +24,20 @@ class MLSDeviceManagerBindingTest {
 
         assertEquals(USER_DID, result)
         coVerifyOrder {
-            bridge.sync(true)
             binding.bind(USER_DID)
+            bridge.sync(true)
         }
+    }
+
+    @Test fun `failed canonical enrollment cannot start synchronization mutations`() = runTest {
+        val client = mockk<MLSClient>()
+        val bridge = mockk<CatbirdClientBridge>(relaxed = true)
+        val binding = mockk<MLSDeviceAuthBinding>()
+        every { client.ensureContext(USER_DID) } returns bridge
+        coEvery { binding.bind(USER_DID) } throws IllegalStateException("Native/server key mismatch")
+        val result = runCatching { MLSDeviceManager(client, binding).ensureDeviceRegistered(USER_DID) }
+        org.junit.Assert.assertTrue(result.isFailure)
+        io.mockk.verify(exactly = 0) { bridge.sync(any()) }
     }
 
     private companion object {

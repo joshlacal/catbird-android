@@ -146,6 +146,7 @@ fun ConversationDetailScreen(
     showBackButton: Boolean = true,
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
+    onOpenGroupInvitation: (String) -> Unit = {},
     viewModel: ConversationDetailViewModel = run {
         val owner = checkNotNull(LocalViewModelStoreOwner.current)
         val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
@@ -324,6 +325,7 @@ fun ConversationDetailScreen(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    enabled = uiState.canAdminister,
                                     text = {
                                         Text(
                                             if (uiState.isGroup) "Leave group"
@@ -406,12 +408,36 @@ fun ConversationDetailScreen(
                         onLearnMore = { showLearnMoreDialog = true },
                     )
                 }
+                if (uiState.pendingGroupInvitation) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Group invitation", style = MaterialTheme.typography.titleSmall)
+                        Text("Accept this invitation separately to join the group.", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = viewModel::acceptGroupInvitation,
+                            enabled = uiState.requestPolicyLoaded && !uiState.isAcceptingRequest) {
+                            Text(if (uiState.isAcceptingRequest) "Accepting…" else "Accept group invitation")
+                        }
+                        TextButton(onClick = viewModel::refreshDirectRequest) { Text("Refresh") }
+                    }
+                }
+                uiState.directRequest?.let { request ->
+                    DirectRequestPanel(
+                        request = request,
+                        policyLoaded = uiState.requestPolicyLoaded,
+                        accepting = uiState.isAcceptingRequest,
+                        showIntroduction = uiState.messages.none { it.id == request.firstMessageID },
+                        onAccept = viewModel::acceptDirectRequest,
+                        onRefresh = viewModel::refreshDirectRequest,
+                        onClose = viewModel::closeDirectRequest,
+                        onOpenGroupInvitation = onOpenGroupInvitation,
+                    )
+                }
             }
         },
         bottomBar = {
             Column(
                 modifier = Modifier.navigationBarsPadding()
             ) {
+                if (uiState.canSend) {
                 uiState.replyTarget?.let { target ->
                     ReplyPreviewBar(
                         senderName = target.senderName,
@@ -438,6 +464,10 @@ fun ConversationDetailScreen(
                     isSending = uiState.isSending,
                     isQuarantined = uiState.quarantine != null,
                 )
+                } else if (!uiState.requestPolicyLoaded) {
+                    TextButton(onClick = viewModel::refreshDirectRequest,
+                        modifier = Modifier.fillMaxWidth()) { Text("Verify message status") }
+                }
             }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -558,6 +588,7 @@ fun ConversationDetailScreen(
                             replyParentName = replyParentName,
                             replyParentPreview = replyParentPreview,
                             onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
+                            onOpenGroupInvitation = onOpenGroupInvitation,
                             onToggleReaction = { emoji ->
                                 viewModel.toggleReaction(message.id, emoji)
                             },
@@ -740,6 +771,7 @@ private fun MessageBubble(
     replyParentName: String?,
     replyParentPreview: String?,
     onRetrySend: (String) -> Unit = {},
+    onOpenGroupInvitation: (String) -> Unit,
     onToggleReaction: (String) -> Unit,
     onReply: () -> Unit,
     onQuotedParentClick: () -> Unit,
@@ -846,6 +878,7 @@ private fun MessageBubble(
                             )
                         }
                         is ParsedMlsMessage.PlainText -> {
+                            Column {
                             Text(
                                 text = parsed.text,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -855,6 +888,12 @@ private fun MessageBubble(
                                     else -> MaterialTheme.colorScheme.onSurface
                                 },
                             )
+                            parsed.invitation?.let { invitation ->
+                                TextButton(onClick = { onOpenGroupInvitation(invitation.conversationId) }) {
+                                    Text("View group invitation")
+                                }
+                            }
+                            }
                         }
                     }
                 }

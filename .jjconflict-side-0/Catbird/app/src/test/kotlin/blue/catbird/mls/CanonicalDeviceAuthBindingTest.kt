@@ -1,6 +1,11 @@
 package blue.catbird.mls
 
 import android.app.Application
+import io.mockk.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesOutput
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsOwnDeviceView
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.Bytes
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsDeviceView
@@ -50,4 +55,65 @@ class CanonicalDeviceAuthBindingTest {
         }
         assertEquals(7L, restarted.deviceAuthGeneration(owner))
     }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `paused registry fetch cannot install binding after same DID strategy replacement`() = runTest {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("paused-binding", 0)
+        val store = MLSCredentialStore { prefs }
+        store.storeOrchestratorDeviceId(owner, device)
+        store.storeMlsDid(owner, "$owner#$device")
+        val orchestrator = mockk<OrchestratorBridge> { every { ensureDeviceRegistered() } returns "$owner#$device" }
+        val native = mockk<MlsContext> { every { identityPublicKey("$owner#$device") } returns publicKey }
+        var strategy = Any()
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val operation = testMlsAccountOperation(owner, orchestrator = orchestrator, context = native)
+        val binder = CanonicalDeviceAuthBinding({ operation }, store,
+            sessionSnapshot = { CanonicalGatewaySession(strategy, "same-session-value") },
+            fetchDevices = { _, _ -> entered.complete(Unit); resume.await()
+                BlueCatbirdChatGetOwnDevicesOutput(listOf(BlueCatbirdChatDefsOwnDeviceView(record())), null, false, time)
+            })
+        val result = async(UnconfinedTestDispatcher(testScheduler)) { runCatching { binder.bind(owner) } }
+        entered.await()
+        strategy = Any()
+        resume.complete(Unit)
+        assertTrue(result.await().isFailure)
+        assertNull(store.getDeviceAuthBinding(owner))
+        assertNull(store.getSigningPublicKey(owner))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `paused registry fetch cannot install binding after same DID native generation replacement`() = runTest {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("paused-runtime-binding", 0)
+        val store = MLSCredentialStore { prefs }
+        store.storeOrchestratorDeviceId(owner, device)
+        store.storeMlsDid(owner, "$owner#$device")
+        val orchestrator = mockk<OrchestratorBridge> { every { ensureDeviceRegistered() } returns "$owner#$device" }
+        val native = mockk<MlsContext> { every { identityPublicKey("$owner#$device") } returns publicKey }
+        var generation = 1
+        val operation = testMlsAccountOperation(owner, orchestrator = orchestrator, context = native) { check(generation == 1) }
+        val strategy = Any()
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val binder = CanonicalDeviceAuthBinding({ operation }, store,
+            sessionSnapshot = { CanonicalGatewaySession(strategy, "session") },
+            fetchDevices = { _, _ -> entered.complete(Unit); resume.await()
+                BlueCatbirdChatGetOwnDevicesOutput(listOf(BlueCatbirdChatDefsOwnDeviceView(record())), null, false, time)
+            })
+        val result = async(UnconfinedTestDispatcher(testScheduler)) { runCatching { binder.bind(owner) } }
+        entered.await()
+        generation++
+        resume.complete(Unit)
+        assertTrue(result.await().isFailure)
+        assertNull(store.getDeviceAuthBinding(owner))
+        assertNull(store.getSigningPublicKey(owner))
+    }
+
+    @Test fun `fresh native enrollment uses its exact actor device and rejects substituted custody`() {
+        val body = """{"signedRequest":{"body":{"actorDid":"$owner","deviceId":"$device"},"signature":"native-owned"}}""".toByteArray()
+        assertEquals(device, preparedRequestDeviceId("blue.catbird.chat.enrollDevice", owner, null, body))
+        assertThrows(IllegalArgumentException::class.java) { preparedRequestDeviceId("blue.catbird.chat.enrollDevice", "did:plc:bob", null, body) }
+        assertThrows(IllegalArgumentException::class.java) { preparedRequestDeviceId("blue.catbird.chat.enrollDevice", owner, "22222222-2222-4222-8222-222222222222", body) }
+        assertNull(preparedRequestDeviceId("blue.catbird.chat.getOwnDevices", owner, null, body))
+    }
+
 }
