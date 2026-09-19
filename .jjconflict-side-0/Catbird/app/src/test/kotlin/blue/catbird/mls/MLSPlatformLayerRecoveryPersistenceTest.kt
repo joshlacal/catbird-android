@@ -79,7 +79,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         layer = newLayer()
     }
 
-    private fun newLayer() = MLSPlatformLayer(
+    private fun newLayer(projections: NativeConversationProjectionStore = mockk(relaxed = true)) = MLSPlatformLayer(
         sessionManager = sessionManager,
         conversationDao = db.conversationDao(),
         messageDao = mockk<MessageDao>(relaxed = true),
@@ -97,8 +97,20 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
         mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },
         requestReceiptResolver = mockk(relaxed = true),
-            nativeProjectionStore = mockk(relaxed = true),
+        nativeProjectionStore = projections,
     )
+
+    @Test
+    fun `malformed projection fails with typed storage error and leaves the account untouched`() = runTest {
+        val provider = mockk<blue.catbird.di.DatabaseProvider> {
+            every { getDatabase("did:plc:alice") } returns db
+        }
+        val platform = newLayer(NativeConversationProjectionStore(provider))
+        val failure = runCatching { offMain { platform.commitConversationProjectionJson("{invalid-json") } }.exceptionOrNull()
+        assertTrue(failure is OrchestratorBridgeException.Storage)
+        assertTrue(db.conversationDao().getAllConversationsList("did:plc:alice").isEmpty())
+        assertTrue(failure?.message?.contains("invalid-json") == false)
+    }
 
     @After
     fun tearDown() {

@@ -435,11 +435,19 @@ class MLSPlatformLayer @Inject constructor(
         assertMlsCallbackNotMainThread()
     }
 
-    private fun <T> storageCallback(action: suspend () -> T): T = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
-        assertNotMain()
-        val fence = MlsCallbackAccountContext.capture()
-        if (fence == null) action()
-        else nativeProjectionStore.withCallbackTransaction(fence.owner, { fence.check(); requireCallbackOwner(fence.owner) }, action)
+    private fun <T> storageCallback(action: suspend () -> T): T = try {
+        runBlocking(MlsCallbackAccountContext.coroutineContext()) {
+            assertNotMain()
+            val fence = MlsCallbackAccountContext.capture()
+            if (fence == null) action()
+            else nativeProjectionStore.withCallbackTransaction(fence.owner, { fence.check(); requireCallbackOwner(fence.owner) }, action)
+        }
+    } catch (error: OrchestratorBridgeException) {
+        throw error
+    } catch (_: Exception) {
+        // Typed failure crosses UniFFI without exposing serialized private data
+        // or turning a rolled-back Room/validation error into a callback panic.
+        throw OrchestratorBridgeException.Storage("The protected conversation transaction failed")
     }
 
     // ── OrchestratorStorageCallback ─────────────────────────────────────
@@ -489,8 +497,7 @@ class MLSPlatformLayer @Inject constructor(
         conversationDao.getAllConversationsList(userDid).map { it.toProtectedFfiView(userDid) }
     }
 
-    // Temporary historical-pair test build: restore override after final ABI generation.
-    fun commitConversationProjectionJson(requestJson: String): String = storageCallback {
+    override fun commitConversationProjectionJson(requestJson: String): String = storageCallback {
         assertNotMain()
         val owner = securityTenantDid()
         nativeProjectionStore.commit(owner, requestJson) { check(securityTenantDid() == owner) { "Projection account changed" } }
