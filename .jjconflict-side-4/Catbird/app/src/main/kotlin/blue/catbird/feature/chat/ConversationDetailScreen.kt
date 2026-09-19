@@ -293,6 +293,7 @@ fun ConversationDetailScreen(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    enabled = uiState.canAdminister,
                                     text = {
                                         Text(
                                             if (uiState.isGroup) "Leave group"

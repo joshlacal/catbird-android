@@ -268,13 +268,11 @@ class CanonicalSubscriptionClient(
         }
     }
 
-    private fun requireRequestScope(scope: BlueCatbirdChatDefsDirectRequestInventoryScope?): String {
-        if (scope == null || scope.scopeDigest.data.size != 32 || scope.supportedProtocolVersions != listOf(
-                BlueCatbirdChatDefsDefsProtocolVersion.value_1, BlueCatbirdChatDefsDefsProtocolVersion.value_2)) {
+    private fun requireRequestScope(scope: BlueCatbirdChatDefsDirectRequestInventoryScope?): String =
+        try { canonicalRequestInventoryScope(scope) }
+        catch (_: IllegalArgumentException) {
             throw CanonicalChatRequestException("Encrypted request inventory scope is missing or incompatible")
         }
-        return json.encodeToString(BlueCatbirdChatDefsDirectRequestInventoryScope.serializer(), scope)
-    }
 
     private fun requireFreshPageCursor(seen: MutableSet<String>, cursor: String?) {
         if (cursor != null && (!seen.add(cursor) || seen.size > 100)) {

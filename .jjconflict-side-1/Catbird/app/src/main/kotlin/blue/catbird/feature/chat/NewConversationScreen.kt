@@ -175,6 +175,9 @@ fun NewConversationScreen(
                 val directDraft = uiState.selectedParticipants.size == 1 ||
                     (uiState.selectedParticipants.isEmpty() && uiState.requestDraftId != null)
                 if (directDraft) {
+                    if (uiState.selectedParticipants.isEmpty()) {
+                        uiState.requestRecipientDid?.let { Text("To: $it", style = MaterialTheme.typography.bodyMedium) }
+                    }
                     OutlinedTextField(
                         value = uiState.firstMessage,
                         onValueChange = viewModel::updateFirstMessage,

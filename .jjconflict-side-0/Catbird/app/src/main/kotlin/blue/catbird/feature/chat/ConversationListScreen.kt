@@ -203,6 +203,7 @@ fun ConversationListScreen(
                             Text(when (draft.phase) {
                                 "draft" -> "Message draft"
                                 "terminal" -> "Request not sent"
+                                "existing" -> "Unsent message draft"
                                 else -> "Check message request"
                             }, style = MaterialTheme.typography.titleMedium)
                             Text(draft.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

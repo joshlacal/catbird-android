@@ -38,4 +38,9 @@ data class DirectRequestEntity(
     val generation: Long,
     val stateVersion: Long,
     val updatedAtMs: Long,
+    val senderDID: String? = null,
+    val senderDeviceID: String? = null,
+    val receivedAt: String? = null,
+    val epoch: Long? = null,
+    val sequenceNumber: Long? = null,
 )

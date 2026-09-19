@@ -27,6 +27,11 @@ import blue.catbird.mls.chatv2.ChatWireContract
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.decodeFromJsonElement
+import blue.catbird.petrel.generated.BlueCatbirdChatGetEntriesOutput
+import java.net.URLEncoder
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.Bytes
 import blue.catbird.petrel.core.types.DID
@@ -245,6 +250,8 @@ class MLSPlatformLayer @Inject constructor(
     private val mlsClientProvider: Provider<MLSClient>,
     private val requestReceiptResolver: DirectRequestReceiptResolver,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
+
+    private val requestInventoryTracker = RequestInventoryTracker()
 
     private fun securityTenantDid(): String = sessionManager.getSession()?.did
         ?.takeIf { it.isNotBlank() }
@@ -1270,6 +1277,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking {
         assertNotMain()
+        val myDid = securityTenantDid()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
         val response = atProtoClient.blue.catbird.chat.getConversations(
             BlueCatbirdChatGetConversationsParameters(
@@ -1295,7 +1303,16 @@ class MLSPlatformLayer @Inject constructor(
             "getConversations: returned ${output.items.size} items (cursor=${output.nextPageCursor})"
         )
 
-        val myDid = currentDid()
+        if (securityTenantDid() != myDid || currentDeviceUuidOrNull() != actorDeviceId) {
+            throw OrchestratorBridgeException.Credential("Inventory account or device changed")
+        }
+        try {
+            requestInventoryTracker.observe(myDid, actorDeviceId, cursor, output.inventorySessionId,
+                output.snapshotEventCursor, canonicalRequestInventoryScope(output.inventoryScope),
+                output.hasMore, output.nextPageCursor)
+        } catch (_: IllegalArgumentException) {
+            throw OrchestratorBridgeException.InvalidInput("Inventory scope or continuation is invalid")
+        }
         val activeStates = output.items.mapNotNull {
             (it as? BlueCatbirdChatDefsConversationInventoryItem.ConversationInventoryState)?.value?.state
         }
@@ -1334,26 +1351,38 @@ class MLSPlatformLayer @Inject constructor(
         toEpoch: UInt?,
     ): FfiMessagesPage = runBlocking {
         assertNotMain()
-        val afterSeq = cursor?.toIntOrNull() ?: 0
-        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
-        val response = atProtoClient.blue.catbird.chat.getEntries(
-            BlueCatbirdChatGetEntriesParameters(
-                actorDeviceId = actorDeviceId,
-                conversationId = convoId,
-                afterSeq = afterSeq,
-                limit = limit.toInt(),
-            )
-        )
-        val output = response.data
-            ?: run {
-                Timber.e("getEntries failed: HTTP ${response.responseCode} body=${response.errorBody}")
-                throw OrchestratorBridgeException.ServerException(
-                    (if (response.responseCode > 0) response.responseCode else 503).toUShort(),
-                    response.errorBody ?: "Failed to fetch entries",
-                )
+        val afterSeq = if (cursor == null) 0 else cursor.toIntOrNull()
+            ?: throw OrchestratorBridgeException.InvalidInput("Invalid entry cursor")
+        val owner = securityTenantDid()
+        val actorDeviceId = currentDeviceUuidOrNull()
+            ?: throw OrchestratorBridgeException.Credential("Entry fetch requires a current device")
+        val query = listOf("actorDeviceId" to actorDeviceId, "conversationId" to convoId,
+            "afterSeq" to afterSeq.toString(), "limit" to limit.toString()).joinToString("&") { (key, value) ->
+            "$key=${URLEncoder.encode(value, "UTF-8")}"
+        }
+        val response = submitPreparedRequest("GET", "blue.catbird.chat.getEntries", null, query.toByteArray())
+        if (securityTenantDid() != owner || currentDeviceUuidOrNull() != actorDeviceId) {
+            throw OrchestratorBridgeException.Credential("Entry account or device changed")
+        }
+        if (response.status.toInt() !in 200..299) {
+            throw OrchestratorBridgeException.ServerException(response.status, "Failed to fetch conversation entries")
+        }
+        val wire = try { Json.parseToJsonElement(response.body.decodeToString()) }
+            catch (_: kotlinx.serialization.SerializationException) {
+                throw OrchestratorBridgeException.InvalidInput("Malformed conversation entry page")
             }
-        val envelopes = output.entries.mapNotNull { entry ->
-            canonicalIncomingEnvelope(entry, convoId)
+        val output = try {
+            Json { ignoreUnknownKeys = true }.decodeFromJsonElement(BlueCatbirdChatGetEntriesOutput.serializer(), wire)
+        } catch (_: kotlinx.serialization.SerializationException) {
+            throw OrchestratorBridgeException.InvalidInput("Invalid conversation entry page")
+        }
+        val originalEntries = wire.jsonObject["entries"]?.jsonArray
+            ?: throw OrchestratorBridgeException.InvalidInput("Entry page is missing entries")
+        if (originalEntries.size != output.entries.size) {
+            throw OrchestratorBridgeException.InvalidInput("Entry page decoding changed the entry count")
+        }
+        val envelopes = output.entries.mapIndexedNotNull { index, entry ->
+            canonicalIncomingEnvelope(entry, convoId, originalEntries[index].toString())
         }
         val returnedCursor = if (output.hasMore) output.nextAfterSeq.toString() else null
         FfiMessagesPage(envelopes = envelopes, cursor = returnedCursor)
@@ -1581,7 +1610,7 @@ class MLSPlatformLayer @Inject constructor(
             authGeneration = credentialStore.deviceAuthGeneration(userDid),
             publicKey = credentialStore.getSigningPublicKey(userDid),
             sign = { did, bytes ->
-                mlsClientProvider.get().getContext().signWithIdentityKey(did, bytes)
+                mlsClientProvider.get().requestContextFor(did).signWithIdentityKey(did, bytes)
             },
         )
     }

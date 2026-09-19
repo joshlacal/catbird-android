@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flowOf
 
 /** Explicit ordinary-conversation classification for tests unrelated to request consent. */
 internal fun ordinaryConversationRequests(): DirectRequestRepository = mockk(relaxed = true) {
+    every { owner() } returns "did:plc:test"
     every { observeOwner() } returns flowOf("did:plc:test")
     coEvery { ordinarySendAllowed(any()) } returns true
     coEvery { hydrate() } returns emptyList()
