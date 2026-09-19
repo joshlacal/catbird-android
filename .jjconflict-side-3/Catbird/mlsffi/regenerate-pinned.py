@@ -74,7 +74,7 @@ def main():
     staged_module = staging / "mlsffi"
     staged_module.mkdir()
     generators = {}
-    for name in ("regenerate.sh", "emit-contract-version.sh", "patch_clean_chat_bindings.py", "regenerate-pinned.py"):
+    for name in ("regenerate.sh", "emit-contract-version.sh", "patch_clean_chat_bindings.py", "regenerate-pinned.py", "generate-callback-delegates.py"):
         shutil.copy2(module / name, staged_module / name)
         generators[name] = digest(module / name)
     env = dict(os.environ, CATBIRD_MLS_DIR=str(rust), CMAKE_POLICY_VERSION_MINIMUM="3.5")
@@ -121,6 +121,7 @@ def main():
         else:
             shutil.copy2(source, target)
     verify(module)
+    subprocess.run(["python3", str(module / "generate-callback-delegates.py")], check=True)
     print(f"Installed coherent Kotlin/JNI candidate; prior artifacts retained at {archive}")
 
 

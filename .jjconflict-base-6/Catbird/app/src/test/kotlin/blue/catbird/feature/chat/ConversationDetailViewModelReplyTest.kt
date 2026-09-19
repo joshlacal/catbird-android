@@ -166,8 +166,8 @@ class ConversationDetailViewModelReplyTest {
             blue.catbird.mls.RequestPreview.Ready("First encrypted message", null),
             blue.catbird.mls.RequestCapabilities(true, true, true, false, false, false), 1uL, 1uL)
         every { requests.observe("convo-1") } returns flowOf(pending)
-        coEvery { requests.hydrate() } returns listOf(native)
-        coEvery { requests.refresh("convo-1") } returns native
+        coEvery { requests.hydrate("did:plc:test") } returns listOf(native)
+        coEvery { requests.refresh("convo-1", "did:plc:test") } returns native
         val vm = createViewModel(requests)
         advanceUntilIdle()
         org.junit.Assert.assertFalse(vm.uiState.value.canSend)
@@ -183,9 +183,11 @@ class ConversationDetailViewModelReplyTest {
         coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
         io.mockk.verify(exactly = 0) { mlsClient.getClientBridge() }
         assertNull(vm.uiState.value.replyTarget)
-        coEvery { requests.accept("convo-1") } throws IllegalStateException("Outcome unknown")
+        coEvery { requests.accept("convo-1", "did:plc:test") } throws IllegalStateException("Outcome unknown")
         vm.acceptDirectRequest()
         advanceUntilIdle()
+        coVerify(exactly = 1) { requests.refresh("convo-1", "did:plc:test") }
+        coVerify(exactly = 1) { requests.accept("convo-1", "did:plc:test") }
         org.junit.Assert.assertFalse(vm.uiState.value.canSend)
     }
 

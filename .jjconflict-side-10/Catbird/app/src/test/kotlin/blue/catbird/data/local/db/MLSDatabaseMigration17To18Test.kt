@@ -47,6 +47,45 @@ class MLSDatabaseMigration17To18Test {
     }
 
     @Test
+    fun `Room validates additive upgrade and preserves real conversation message and crypto binding`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val name = "request-upgrade-${java.util.UUID.randomUUID()}.db"
+        val owner = "did:plc:alice"
+        val conversation = "11111111-1111-4111-9111-111111111111"
+        val initial = Room.databaseBuilder(context, MLSDatabase::class.java, name).build()
+        initial.conversationDao().insertConversationAbort(blue.catbird.data.local.db.entity.ConversationEntity(
+            conversation, owner, ByteArray(32), 4, createdAt = java.util.Date(0), updatedAt = java.util.Date(0)))
+        initial.messageDao().insertMessage(blue.catbird.data.local.db.entity.MessageEntity(
+            messageID = "existing-message", currentUserDID = owner, conversationID = conversation, senderDID = owner,
+            sentAt = java.util.Date(0), epoch = 4, sequenceNumber = 8, payloadEncrypted = byteArrayOf(1, 7, 9),
+            cryptoBindingConversationID = "immutable-original-binding"))
+        initial.close()
+        // v18 changes only add these tables; retain every genuine preexisting Room table and row.
+        val helper = FrameworkSQLiteOpenHelperFactory().create(SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(name).callback(object : SupportSQLiteOpenHelper.Callback(18) {
+                override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            }).build())
+        try {
+            val raw = helper.writableDatabase
+            for (table in listOf("canonical_conversation_projections", "canonical_alias_proofs", "native_group_incarnations",
+                "push_registration_intents", "direct_request_drafts", "direct_request_views")) raw.execSQL("DROP TABLE $table")
+            raw.execSQL("PRAGMA user_version = 17")
+        } finally { helper.close() }
+        val upgraded = Room.databaseBuilder(context, MLSDatabase::class.java, name)
+            .addMigrations(MLSDatabase.MIGRATION_17_18).build()
+        try {
+            assertEquals(4L, upgraded.conversationDao().getConversation(conversation)?.epoch)
+            val message = requireNotNull(upgraded.messageDao().getMessage("existing-message"))
+            assertArrayEquals(byteArrayOf(1, 7, 9), message.payloadEncrypted)
+            assertEquals("immutable-original-binding", message.cryptoBindingConversationID)
+            upgraded.directRequestDao().insertDraft(DirectRequestDraftEntity(owner, "new-draft", "did:plc:bob", "intro", updatedAtMs = 1))
+            assertEquals("intro", upgraded.directRequestDao().draft(owner, "new-draft")?.text)
+            assertEquals(18, upgraded.openHelper.readableDatabase.version)
+        } finally { upgraded.close() }
+    }
+
+    @Test
     fun `unknown send freezes text and draft survives database reopen`() = runBlocking {
         val context = RuntimeEnvironment.getApplication() as Context
         val name = "request-draft-${java.util.UUID.randomUUID()}.db"
