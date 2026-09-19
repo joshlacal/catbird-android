@@ -43,6 +43,7 @@ import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParametersSupportedProtocolVersions
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationStateParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesParametersSupportedProtocolVersions
 import blue.catbird.petrel.generated.BlueCatbirdChatGetEntriesParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetBlobParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesParameters
@@ -1492,41 +1493,31 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun getWelcome(convoId: String): ByteArray = runBlocking {
         assertNotMain()
-        val actorDeviceId = currentDeviceUuidOrNull() ?: ""
-        val response = atProtoClient.blue.catbird.chat.getPendingWelcomes(
-            BlueCatbirdChatGetPendingWelcomesParameters(
-                actorDeviceId = actorDeviceId,
-                inventorySessionId = convoId,
-                limit = 1,
-            )
-        )
-
-        val code = response.responseCode
-        if (code != 200) {
-            Timber.w(
-                "getWelcome($convoId): HTTP $code — signalling ServerException to orchestrator",
-            )
-            throw OrchestratorBridgeException.ServerException(
-                code.toUShort(),
-                response.errorBody ?: "",
-            )
-        }
-
-        val welcomeBytes = response.data?.items?.firstOrNull()?.opaqueWelcome?.data
-        if (welcomeBytes == null || welcomeBytes.isEmpty()) {
-            Timber.i(
-                "getWelcome($convoId): no pending Welcome (server returned empty) — treating as 404",
-            )
-            throw OrchestratorBridgeException.ServerException(
-                404u,
-                "No welcome available for convo $convoId",
-            )
-        }
-
-        Timber.i(
-            "getWelcome($convoId): fetched ${welcomeBytes.size} byte Welcome from server",
-        )
-        welcomeBytes
+        val owner = securityTenantDid()
+        val actorDeviceId = currentDeviceUuidOrNull()
+            ?: throw OrchestratorBridgeException.Credential("Welcome lookup requires a current device")
+        lookupOrdinaryWelcome(convoId, owner, actorDeviceId,
+            requireCurrentOwner = {
+                if (securityTenantDid() != owner || currentDeviceUuidOrNull() != actorDeviceId) {
+                    throw OrchestratorBridgeException.Credential("Welcome account or device changed")
+                }
+            },
+            conversations = { cursor ->
+                val response = atProtoClient.blue.catbird.chat.getConversations(
+                    BlueCatbirdChatGetConversationsParameters(actorDeviceId, limit = 100, pageCursor = cursor,
+                        supportedProtocolVersions = listOf(
+                            BlueCatbirdChatGetConversationsParametersSupportedProtocolVersions.value_1,
+                            BlueCatbirdChatGetConversationsParametersSupportedProtocolVersions.value_2)))
+                requireMlsResponseData(response.responseCode, response.errorBody, response.data)
+            },
+            welcomes = { session, cursor ->
+                val response = atProtoClient.blue.catbird.chat.getPendingWelcomes(
+                    BlueCatbirdChatGetPendingWelcomesParameters(actorDeviceId, session, pageCursor = cursor, limit = 100,
+                        supportedProtocolVersions = listOf(
+                            BlueCatbirdChatGetPendingWelcomesParametersSupportedProtocolVersions.value_1,
+                            BlueCatbirdChatGetPendingWelcomesParametersSupportedProtocolVersions.value_2)))
+                requireMlsResponseData(response.responseCode, response.errorBody, response.data)
+            })
     }
 
     override fun getDeliveryStatus(

@@ -48,6 +48,7 @@ import java.security.KeyStore
         SequencerReceiptEntity::class,
         DirectRequestDraftEntity::class,
         DirectRequestEntity::class,
+        PushRegistrationIntentEntity::class,
     ],
     version = 18,
     exportSchema = false
@@ -68,6 +69,7 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun blueskyConversationDao(): BlueskyConversationDao
     abstract fun sequencerReceiptDao(): SequencerReceiptDao
     abstract fun directRequestDao(): DirectRequestDao
+    abstract fun pushRegistrationDao(): PushRegistrationDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
@@ -77,6 +79,16 @@ abstract class MLSDatabase : RoomDatabase() {
 
         val MIGRATION_17_18 = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `push_registration_intents` (
+                        `ownerUserDID` TEXT NOT NULL, `deviceID` TEXT NOT NULL, `provider` TEXT NOT NULL,
+                        `appID` TEXT NOT NULL, `registrationID` TEXT NOT NULL, `tokenGeneration` INTEGER NOT NULL,
+                        `keyID` TEXT NOT NULL, `authGeneration` INTEGER NOT NULL, `tokenDigest` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL, `bodyJSON` TEXT NOT NULL, `requestJSON` TEXT NOT NULL,
+                        `bindingDigest` TEXT NOT NULL, `phase` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`ownerUserDID`, `deviceID`, `provider`, `tokenGeneration`)
+                    )
+                """.trimIndent())
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS `direct_request_drafts` (
                         `ownerUserDID` TEXT NOT NULL, `draftID` TEXT NOT NULL,

@@ -192,6 +192,8 @@ class CanonicalSubscriptionClient(
                 queryItems = buildList {
                     add("actorDeviceId" to actorDeviceId)
                     add("inventorySessionId" to sessionId)
+                    add("supportedProtocolVersions" to "1")
+                    add("supportedProtocolVersions" to "2")
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
                 },
@@ -219,6 +221,8 @@ class CanonicalSubscriptionClient(
                 queryItems = buildList {
                     add("actorDeviceId" to actorDeviceId)
                     add("inventorySessionId" to sessionId)
+                    add("supportedProtocolVersions" to "1")
+                    add("supportedProtocolVersions" to "2")
                     add("limit" to "50")
                     pageCursor?.let { add("pageCursor" to it) }
                 },
@@ -262,6 +266,9 @@ class CanonicalSubscriptionClient(
             body = body.encodeToByteArray(),
         )
         return decode<BlueCatbirdChatGetSubscriptionTicketOutput>(response.body).also {
+            if (didProvider() != did || resolveDeviceId(did) != actorDeviceId) {
+                throw CanonicalChatRequestException("Subscription account or device changed during ticket mint")
+            }
             if (requireRequestScope(it.inventoryScope) != session.scope) {
                 throw CanonicalChatRequestException("Subscription ticket scope does not match inventory")
             }
