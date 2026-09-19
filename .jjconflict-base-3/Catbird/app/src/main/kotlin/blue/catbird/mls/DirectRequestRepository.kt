@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -91,6 +92,45 @@ class DirectRequestRepository @Inject constructor(
             }
         }
 
+    suspend fun createInvitationDraft(conversationID: String, recipientDID: String,
+        expectedOwner: String = owner()): DirectRequestDraftEntity = withContext(dispatcher) {
+        requireOwner(expectedOwner)
+        val reference = requireNotNull(guardFfi("getGroupInvitationReference") {
+            client.requestBridgeFor(expectedOwner).getGroupInvitationReference(conversationID, recipientDID)
+        }) { "A current group invitation could not be verified" }
+        require(reference.conversationId == conversationID && reference.recipientDid == recipientDID)
+        requireOwner(expectedOwner)
+        val draft = DirectRequestDraftEntity(expectedOwner, UUID.randomUUID().toString(), recipientDID, "",
+            updatedAtMs = System.currentTimeMillis(), invitationJSON = invitationReferenceJson(reference).toString())
+        databases.getDatabase(expectedOwner).directRequestDao().insertDraft(draft)
+        draft
+    }
+
+    /** Separate explicit send after ExistingDirect. Unknown ordinary sends never mint a retry ID. */
+    suspend fun sendInvitationNote(draftID: String, expectedOwner: String = owner()): String = withContext(dispatcher) {
+        requestMutations.withLock {
+            requireOwner(expectedOwner)
+            val db = databases.getDatabase(expectedOwner)
+            val draft = requireNotNull(db.directRequestDao().draft(expectedOwner, draftID))
+            check(draft.phase == "existing") { "Inspect the conversation before attempting this note again" }
+            val cid = requireNotNull(draft.conversationID)
+            val reference = parseInvitationReference(Json.parseToJsonElement(requireNotNull(draft.invitationJSON)))
+            check(ordinarySendAllowed(cid, expectedOwner)) { "This direct conversation is waiting for acceptance" }
+            val payload = invitationNotePayload(draft.text, reference)
+            requireOwner(expectedOwner)
+            check(db.directRequestDao().updateOutcome(expectedOwner, draftID, "noteUnknown", draft.requestID, cid, null,
+                null, System.currentTimeMillis()) == 1)
+            val sent = guardFfi("sendInvitationNotePayload") {
+                client.requestOrchestratorFor(expectedOwner).sendPayloadResultJson(cid, payload)
+            }.message
+            requireOwner(expectedOwner)
+            check(sent.conversationId == cid && sent.senderDid == expectedOwner)
+            check(db.directRequestDao().updateOutcome(expectedOwner, draftID, "sent", draft.requestID, cid, sent.id,
+                null, System.currentTimeMillis()) == 1)
+            cid
+        }
+    }
+
     suspend fun editDraft(draftID: String, text: String, expectedOwner: String = owner()) = withContext(dispatcher) {
         require(text.toByteArray(Charsets.UTF_8).size <= 16_384) { "Message is too long" }
         val owner = expectedOwner
@@ -121,7 +161,7 @@ class DirectRequestRepository @Inject constructor(
         }
         val result = guardFfi("startDirectRequest") {
             client.requestBridgeFor(owner).startDirectRequest(
-                DirectRequestInput(draftID, draft.recipientDID, draft.text, null),
+                DirectRequestInput(draftID, draft.recipientDID, draft.text, draft.invitationJSON?.let { parseInvitationReference(Json.parseToJsonElement(it)) }),
             )
         }
         requireOwner(owner)

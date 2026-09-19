@@ -8,6 +8,8 @@ import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.DirectRequestRepository
+import kotlinx.coroutines.CancellationException
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +29,7 @@ data class AddMemberUiState(
     val isAdding: Boolean = false,
     val error: String? = null,
     val didAdd: Boolean = false,
+    val noteDraftID: String? = null,
 )
 
 @HiltViewModel
@@ -36,8 +39,10 @@ class AddMemberViewModel @Inject constructor(
     private val memberDao: MemberDao,
     private val mlsClient: MLSClient,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val directRequests: DirectRequestRepository,
 ) : ViewModel() {
 
+    private val owner = directRequests.owner()
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
 
     private val _uiState = MutableStateFlow(AddMemberUiState())
@@ -101,16 +106,31 @@ class AddMemberViewModel @Inject constructor(
         )
     }
 
+    fun writeInvitationNote(recipientDID: String) {
+        if (!_uiState.value.didAdd || _uiState.value.isAdding) return
+        _uiState.value = _uiState.value.copy(isAdding = true)
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val draft = directRequests.createInvitationDraft(conversationId, recipientDID, expectedOwner = owner)
+                _uiState.value = _uiState.value.copy(noteDraftID = draft.draftID)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(error = "The invitation is sent, but its note could not be prepared. Try again.")
+            } finally { _uiState.value = _uiState.value.copy(isAdding = false) }
+        }
+    }
+
     fun addMembers() {
         val state = _uiState.value
-        if (state.selectedParticipants.isEmpty() || state.isAdding) return
+        if (state.selectedParticipants.isEmpty() || state.isAdding || state.didAdd) return
+        _uiState.value = state.copy(isAdding = true, error = null)
 
         // P0-1: bridge.addParticipants() is a sync UniFFI call that chains
         // into MLSPlatformLayer's runBlocking callbacks (HTTP). Off the Main thread.
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = state.copy(isAdding = true, error = null)
             try {
-                val bridge = mlsClient.getClientBridge()
+                val bridge = mlsClient.requestBridgeFor(owner)
                 val dids = state.selectedParticipants.map { it.did }
                 guardFfi("CatbirdClientBridge.addParticipants") {
                     bridge.addParticipants(conversationId, dids)

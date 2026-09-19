@@ -17,6 +17,11 @@ class PushRegistrationTranscriptTest {
         assertEquals(vector.getValue("digestHex").jsonPrimitive.content, PushRegistrationTranscript.hex(PushRegistrationTranscript.digest(bytes)))
         assertArrayEquals(PushRegistrationTranscript.digest(vector.getValue("testOnlyToken").jsonPrimitive.content.toByteArray()),
             PushRegistrationTranscript.decodeBytes(body.getValue("tokenSha256")))
+        val encodedPublicKey = fromHex("302a300506032b6570032100") + publicKey
+        val verifier = java.security.Signature.getInstance("Ed25519")
+        verifier.initVerify(java.security.KeyFactory.getInstance("Ed25519").generatePublic(java.security.spec.X509EncodedKeySpec(encodedPublicKey)))
+        verifier.update(bytes)
+        assertTrue(verifier.verify(fromHex(vector.getValue("signatureHex").jsonPrimitive.content)))
     }
 
     @Test fun `foreign domains noncanonical UUIDs and out of range generations are rejected`() {

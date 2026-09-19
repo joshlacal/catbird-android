@@ -457,6 +457,7 @@ fun CatbirdNavHost(
             AddMemberScreen(
                 onBack = { navController.popBackStack() },
                 onAdded = { navController.popBackStack() },
+                onWriteNote = { draftID -> navController.navigate(Routes.requestDraft(draftID)) },
             )
         }
 

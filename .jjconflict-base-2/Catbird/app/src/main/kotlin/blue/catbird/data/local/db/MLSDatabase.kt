@@ -94,7 +94,7 @@ abstract class MLSDatabase : RoomDatabase() {
                         `ownerUserDID` TEXT NOT NULL, `draftID` TEXT NOT NULL,
                         `recipientDID` TEXT NOT NULL, `text` TEXT NOT NULL,
                         `phase` TEXT NOT NULL, `requestID` TEXT, `conversationID` TEXT,
-                        `firstMessageID` TEXT, `errorCode` TEXT, `updatedAtMs` INTEGER NOT NULL,
+                        `firstMessageID` TEXT, `errorCode` TEXT, `updatedAtMs` INTEGER NOT NULL, `invitationJSON` TEXT,
                         PRIMARY KEY(`ownerUserDID`, `draftID`)
                     )
                 """.trimIndent())

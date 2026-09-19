@@ -190,7 +190,14 @@ fun NewConversationScreen(
                     )
                 }
 
-                if (uiState.selectedParticipants.isNotEmpty() || directDraft) {
+                if (uiState.invitationNote) {
+                    Text("Group invitation sent. This optional note is a separate encrypted message.", style = MaterialTheme.typography.bodySmall)
+                }
+                if (uiState.invitationNote && uiState.existingDirectId != null) {
+                    FilledTonalButton(onClick = viewModel::sendInvitationNote,
+                        enabled = !uiState.isCreating && !uiState.noteOutcomeUnknown) { Text("Send invitation note") }
+                    TextButton(onClick = viewModel::openExistingDirect) { Text("Check conversation") }
+                } else if (uiState.selectedParticipants.isNotEmpty() || directDraft) {
                     FilledTonalButton(
                         onClick = viewModel::createConversation,
                         enabled = !uiState.isCreating && !uiState.requestTerminal &&
