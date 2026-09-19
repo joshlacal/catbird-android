@@ -49,6 +49,9 @@ data class NewConversationUiState(
     val requestInputFrozen: Boolean = false,
     val requestOutcomeUnknown: Boolean = false,
     val requestTerminal: Boolean = false,
+    val invitationNote: Boolean = false,
+    val existingDirectId: String? = null,
+    val noteOutcomeUnknown: Boolean = false,
 )
 
 @HiltViewModel
@@ -87,7 +90,9 @@ class NewConversationViewModel @Inject constructor(
                     if (directRequests.owner() != draftOwner) return@launch
                     _uiState.update { it.copy(firstMessage = draft.text, requestDraftId = draft.draftID, requestRecipientDid = draft.recipientDID,
                         requestInputFrozen = draft.phase != "draft", requestOutcomeUnknown = draft.phase == "unknown",
-                        requestTerminal = draft.phase == "terminal") }
+                        requestTerminal = draft.phase == "terminal", invitationNote = draft.invitationJSON != null,
+                    existingDirectId = draft.conversationID?.takeIf { draft.phase in setOf("existing", "noteUnknown") },
+                    noteOutcomeUnknown = draft.phase == "noteUnknown") }
                     savedStateHandle["directRequestRecipientDid"] = draft.recipientDID
                 }
             } catch (cancelled: CancellationException) {
@@ -335,8 +340,13 @@ class NewConversationViewModel @Inject constructor(
                 _uiState.update { it.copy(requestInputFrozen = true) }
                 when (val outcome = directRequests.send(draftId, expectedOwner = draftOwner)) {
                     is DirectRequestOutcome.RequestSent -> _uiState.update { it.copy(createdConversationId = outcome.conversationId) }
-                    is DirectRequestOutcome.ExistingDirect -> _uiState.update { it.copy(createdConversationId = outcome.conversationId,
-                        error = "Opened your existing conversation. Your draft has been kept.") }
+                    is DirectRequestOutcome.ExistingDirect -> {
+                        val note = directRequests.draft(draftId, expectedOwner = draftOwner)?.invitationJSON != null
+                        _uiState.update { it.copy(createdConversationId = outcome.conversationId.takeUnless { note },
+                            invitationNote = note, existingDirectId = outcome.conversationId,
+                            error = if (note) "Your group invitation is sent. Send its note separately once this direct chat is accepted."
+                            else "Opened your existing conversation. Your draft has been kept.") }
+                    }
                     is DirectRequestOutcome.OutcomeUnknown -> _uiState.update { it.copy(requestOutcomeUnknown = true,
                         error = "Checking whether your request was sent. Retry safely to check again.") }
                     is DirectRequestOutcome.Retryable -> _uiState.update { it.copy(error = "Your request can be retried: ${outcome.code}") }
@@ -352,6 +362,29 @@ class NewConversationViewModel @Inject constructor(
                 _uiState.update { it.copy(isCreating = false) }
             }
         }
+    }
+
+    fun sendInvitationNote() {
+        val state = _uiState.value
+        val draftID = state.requestDraftId ?: return
+        if (!state.invitationNote || state.existingDirectId == null || state.noteOutcomeUnknown || state.isCreating) return
+        _uiState.update { it.copy(isCreating = true, error = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val cid = directRequests.sendInvitationNote(draftID, expectedOwner = draftOwner)
+                _uiState.update { it.copy(createdConversationId = cid) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                val unknown = runCatching { directRequests.draft(draftID, expectedOwner = draftOwner)?.phase == "noteUnknown" }.getOrDefault(true)
+                _uiState.update { it.copy(noteOutcomeUnknown = unknown,
+                    error = if (unknown) "The note may have been sent. Check the conversation; this attempt will not be sent again."
+                    else "The note cannot be sent yet. Your group invitation and note draft are kept.") }
+            } finally { _uiState.update { it.copy(isCreating = false) } }
+        }
+    }
+
+    fun openExistingDirect() {
+        _uiState.value.existingDirectId?.let { cid -> _uiState.update { it.copy(createdConversationId = cid) } }
     }
 
     fun cancelRequest() {

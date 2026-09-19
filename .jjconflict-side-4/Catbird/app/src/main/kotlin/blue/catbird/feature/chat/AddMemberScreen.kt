@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,12 +46,13 @@ import blue.catbird.domain.model.TypeaheadProfile
 fun AddMemberScreen(
     onBack: () -> Unit,
     onAdded: () -> Unit,
+    onWriteNote: (String) -> Unit,
     viewModel: AddMemberViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(uiState.didAdd) {
-        if (uiState.didAdd) onAdded()
+    LaunchedEffect(uiState.noteDraftID) {
+        uiState.noteDraftID?.let(onWriteNote)
     }
 
     Scaffold(
@@ -72,7 +74,16 @@ fun AddMemberScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (uiState.selectedParticipants.isNotEmpty()) {
+            if (uiState.didAdd) {
+                Text("Group invitation sent", style = MaterialTheme.typography.titleMedium)
+                Text("You can add a separate encrypted note. The invitation is already sent.")
+                uiState.selectedParticipants.forEach { participant ->
+                    TextButton(onClick = { viewModel.writeInvitationNote(participant.did) }, enabled = !uiState.isAdding) {
+                        Text("Write note to ${participant.displayName ?: participant.handle}")
+                    }
+                }
+                TextButton(onClick = onAdded) { Text("Done") }
+            } else if (uiState.selectedParticipants.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -105,6 +116,7 @@ fun AddMemberScreen(
             }
 
             OutlinedTextField(
+                enabled = !uiState.didAdd && !uiState.isAdding,
                 value = uiState.query,
                 onValueChange = viewModel::updateQuery,
                 label = { Text("Search people") },
@@ -122,7 +134,7 @@ fun AddMemberScreen(
                 )
             }
 
-            if (uiState.selectedParticipants.isNotEmpty()) {
+            if (uiState.selectedParticipants.isNotEmpty() && !uiState.didAdd) {
                 FilledTonalButton(
                     onClick = viewModel::addMembers,
                     enabled = !uiState.isAdding,

@@ -15,6 +15,7 @@ data class DirectRequestDraftEntity(
     val firstMessageID: String? = null,
     val errorCode: String? = null,
     val updatedAtMs: Long,
+    val invitationJSON: String? = null,
 )
 
 /** Encrypted by the account's Room/SQLCipher database; never used as consent authority. */
