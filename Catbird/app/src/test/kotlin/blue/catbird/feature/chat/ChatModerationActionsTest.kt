@@ -78,7 +78,8 @@ class ChatModerationActionsTest {
             blockCoordinator = blockCoordinator,
             moderationRepository = moderationRepository,
             ioDispatcher = Dispatchers.Unconfined,
-            applicationScope = CoroutineScope(Dispatchers.Unconfined)
+            applicationScope = CoroutineScope(Dispatchers.Unconfined),
+            directRequests = ordinaryConversationRequests()
         )
 
         viewModel.blockUser("did:alice")
@@ -119,7 +120,8 @@ class ChatModerationActionsTest {
             blockCoordinator = blockCoordinator,
             moderationRepository = moderationRepository,
             ioDispatcher = Dispatchers.Unconfined,
-            applicationScope = CoroutineScope(Dispatchers.Unconfined)
+            applicationScope = CoroutineScope(Dispatchers.Unconfined),
+            directRequests = ordinaryConversationRequests()
         )
 
         coEvery { moderationRepository.createReport(any<String>(), any<ReportSubject>(), any()) } returns Result.success(Unit)

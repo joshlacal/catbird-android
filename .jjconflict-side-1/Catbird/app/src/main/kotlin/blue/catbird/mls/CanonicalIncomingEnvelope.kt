@@ -56,6 +56,12 @@ internal fun canonicalIncomingEnvelope(
         )
     }
     return when (entry) {
+        // This legacy envelope callback cannot return verified request-control
+        // evidence. Keep its cursor stationary until shared dispatch consumes
+        // the control; point-preview verification alone is not cursor authority.
+        is BlueCatbirdChatDefsConversationEntry.DirectRequestEntry,
+        is BlueCatbirdChatDefsConversationEntry.DirectRequestAcceptanceEntry ->
+            invalidCanonicalEntry("request control requires shared verified dispatch")
         is BlueCatbirdChatDefsConversationEntry.ApplicationEntry -> {
             val row = entry.value
             val body = (row.signedRequest.body as? BlueCatbirdChatDefsSignedApplicationSendBodyUnion.ApplicationSendBody)?.value

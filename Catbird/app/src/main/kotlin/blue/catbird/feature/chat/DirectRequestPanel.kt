@@ -1,0 +1,70 @@
+package blue.catbird.feature.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import blue.catbird.data.local.db.entity.DirectRequestEntity
+
+@Composable
+internal fun DirectRequestPanel(
+    request: DirectRequestEntity,
+    policyLoaded: Boolean,
+    accepting: Boolean,
+    showIntroduction: Boolean,
+    onAccept: () -> Unit,
+    onRefresh: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("encrypted-request")) {
+        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(when (request.consent) {
+                "INCOMING_PENDING" -> "Encrypted message request"
+                "OUTGOING_PENDING" -> "Waiting for acceptance"
+                "CLOSED" -> "Closed message request"
+                else -> "First message"
+            }, style = MaterialTheme.typography.titleSmall)
+            if (showIntroduction && request.consent != "CLOSED") {
+                Text(request.previewText?.takeIf { request.canPreview } ?: "This device cannot display the first message yet.",
+                    modifier = Modifier.testTag("encrypted-request-introduction"))
+            }
+            if (request.invitationJSON != null) {
+                Text("This message includes a group invitation. Joining the group requires separate acceptance.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (!request.canSend && request.consent != "CLOSED") {
+                Text(if (request.consent == "INCOMING_PENDING")
+                    "Accept to reply. Viewing this message does not send a read receipt."
+                else "You can send more messages after this request is accepted.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Row {
+                if (request.canAccept) {
+                    FilledTonalButton(onClick = onAccept, enabled = policyLoaded && !accepting,
+                        modifier = Modifier.testTag("accept-encrypted-request")) {
+                        Text(if (accepting) "Accepting…" else "Accept")
+                    }
+                }
+                if (request.canClose) {
+                    TextButton(onClick = onClose, enabled = policyLoaded && !accepting,
+                        modifier = Modifier.testTag("close-encrypted-request")) { Text("Close request") }
+                }
+                TextButton(onClick = onRefresh, enabled = !accepting) { Text("Refresh") }
+            }
+        }
+    }
+}

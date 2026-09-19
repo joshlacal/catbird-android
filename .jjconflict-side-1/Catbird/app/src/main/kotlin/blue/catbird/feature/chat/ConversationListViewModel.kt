@@ -13,6 +13,9 @@ import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.DirectRequestRepository
+import blue.catbird.data.local.db.entity.DirectRequestEntity
+import blue.catbird.data.local.db.entity.DirectRequestDraftEntity
 import blue.catbird.mls.MLSSyncEngine
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
@@ -33,6 +36,8 @@ data class ConversationListUiState(
     val error: String? = null,
     val requestCount: Int = 0,
     val requestAvatars: List<String?> = emptyList(),
+    val encryptedRequests: List<DirectRequestEntity> = emptyList(),
+    val requestDrafts: List<DirectRequestDraftEntity> = emptyList(),
 )
 
 @HiltViewModel
@@ -48,6 +53,7 @@ class ConversationListViewModel @Inject constructor(
     private val mlsSyncEngine: MLSSyncEngine,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
+    private val directRequests: DirectRequestRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConversationListUiState())
@@ -58,7 +64,23 @@ class ConversationListViewModel @Inject constructor(
     init {
         observeConversations()
         observeRequests()
+        observeEncryptedRequests()
         refresh()
+    }
+
+    private fun observeEncryptedRequests() {
+        viewModelScope.launch(ioDispatcher) {
+            directRequests.observeDrafts().collect { drafts ->
+                _uiState.update { it.copy(requestDrafts = drafts) }
+            }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            directRequests.observeRequests().collect { requests ->
+                _uiState.update { it.copy(encryptedRequests = requests.filter { request ->
+                    request.consent == "INCOMING_PENDING" || request.consent == "OUTGOING_PENDING"
+                }) }
+            }
+        }
     }
 
     fun onResume() {
@@ -137,6 +159,7 @@ class ConversationListViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             try {
                 mlsSyncEngine.syncWithServer(fullSync = false)
+                directRequests.hydrate()
             } catch (e: MlsFfiPanicException) {
                 _uiState.update { it.copy(error = "Secure messaging engine error") }
             } catch (e: Exception) {

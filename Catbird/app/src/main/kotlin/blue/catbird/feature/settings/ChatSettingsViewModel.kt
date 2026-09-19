@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.AllowIncoming
 import blue.catbird.data.repository.ChatNotificationPrefs
 import blue.catbird.data.repository.ChatSettingsRepository
+import blue.catbird.mls.DirectRequestRepository
+import kotlinx.coroutines.CancellationException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +26,9 @@ data class ChatSettingsUiState(
     ),
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
+    val encryptedRequestDelivery: Boolean? = null,
+    val isSavingEncryptedRequests: Boolean = false,
+    val encryptedRequestError: String? = null,
     val error: String? = null,
     val snackbarMessage: String? = null,
 )
@@ -31,6 +36,7 @@ data class ChatSettingsUiState(
 @HiltViewModel
 class ChatSettingsViewModel @Inject constructor(
     private val repository: ChatSettingsRepository,
+    private val directRequests: DirectRequestRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatSettingsUiState())
@@ -38,6 +44,18 @@ class ChatSettingsViewModel @Inject constructor(
 
     init {
         loadSettings()
+        viewModelScope.launch {
+            directRequests.observeOwner().collect {
+                _uiState.update { it.copy(encryptedRequestDelivery = null, encryptedRequestError = null) }
+                try {
+                    val confirmed = directRequests.deliveryEnabled()
+                    _uiState.update { it.copy(encryptedRequestDelivery = confirmed) }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
+                    _uiState.update { it.copy(encryptedRequestError = "Encrypted request preference could not be verified.") }
+                }
+            }
+        }
     }
 
     fun loadSettings() {
@@ -62,6 +80,22 @@ class ChatSettingsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    fun setEncryptedRequestDelivery(enabled: Boolean) {
+        if (_uiState.value.isSavingEncryptedRequests) return
+        _uiState.update { it.copy(isSavingEncryptedRequests = true, encryptedRequestError = null) }
+        viewModelScope.launch {
+            try {
+                directRequests.setDeliveryEnabled(enabled)
+                _uiState.update { it.copy(encryptedRequestDelivery = enabled) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                // A timeout is not a negative acknowledgement. Native storage retains
+                // the exact revision and input for the next explicit attempt.
+                _uiState.update { it.copy(encryptedRequestError = "This change could not be confirmed. Retry the same choice.") }
+            } finally { _uiState.update { it.copy(isSavingEncryptedRequests = false) } }
         }
     }
 

@@ -89,7 +89,9 @@ object NotificationHelper {
         body: String,
         conversationId: String? = null,
         isBsky: Boolean = false,
-        messageId: String? = null
+        messageId: String? = null,
+        allowMessageActions: Boolean = true,
+        recipientAccount: String? = null,
     ) {
         if (!canPostNotifications(context)) {
             Log.i(TAG, "Skipping message notification because notifications are disabled or not permitted")
@@ -98,6 +100,7 @@ object NotificationHelper {
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            recipientAccount?.let { putExtra(EncryptedRequestPush.ACCOUNT_EXTRA, it) }
             if (conversationId != null) {
                 putExtra(EXTRA_CONVERSATION_ID, conversationId)
                 putExtra(EXTRA_IS_BSKY, isBsky)
@@ -147,7 +150,7 @@ object NotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
 
-        if (conversationId != null) {
+        if (conversationId != null && allowMessageActions) {
             // 1. Direct Reply action with RemoteInput
             val remoteInput = androidx.core.app.RemoteInput.Builder(KEY_TEXT_REPLY)
                 .setLabel("Reply...")

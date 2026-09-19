@@ -31,9 +31,11 @@ object Routes {
     const val PROFILE_FOLLOWERS = "profile/{did}/followers"
     const val PROFILE_FOLLOWING = "profile/{did}/following"
     const val PROFILE_KNOWN_FOLLOWERS = "profile/{did}/known_followers"
-    const val CONVERSATION_DETAIL = "conversation/{conversationId}"
+    const val CONVERSATION_DETAIL = "conversation/{conversationId}?requestHint={requestHint}"
     const val BSKY_CONVERSATION = "bsky_conversation/{convoId}?pendingEmbedUri={pendingEmbedUri}"
     const val NEW_CONVERSATION = "new_conversation"
+    const val NEW_CONVERSATION_ROUTE = "new_conversation?directRequestDraftId={directRequestDraftId}"
+    fun requestDraft(draftId: String) = "new_conversation?directRequestDraftId=${URLEncoder.encode(draftId, "UTF-8")}"
     const val GROUP_DETAIL = "group_detail/{conversationId}"
     const val ADD_MEMBER = "add_member/{conversationId}"
     const val MEMBER_HISTORY = "member_history/{conversationId}"
@@ -98,7 +100,8 @@ object Routes {
     fun profileFollowers(did: String) = "profile/$did/followers"
     fun profileFollowing(did: String) = "profile/$did/following"
     fun profileKnownFollowers(did: String) = "profile/$did/known_followers"
-    fun conversationDetail(conversationId: String) = "conversation/$conversationId"
+    fun conversationDetail(conversationId: String, requestHint: Boolean = false) =
+        "conversation/$conversationId" + if (requestHint) "?requestHint=true" else ""
     fun labelerLikedBy(did: String) = "profile/$did/labeler/liked-by"
     fun bskyConversation(convoId: String, pendingEmbedUri: String? = null): String {
         return if (pendingEmbedUri != null) {

@@ -82,12 +82,17 @@ object ChatWireContract {
 
     private fun post(nsid: String) = Endpoint(nsid, "POST", AuthClass.ORDINARY)
 
-    /** All 32 clean-chat endpoints, keyed by NSID. */
+    /** Canonical chat endpoints, including encrypted request wire version 2. */
     val ENDPOINTS: Map<String, Endpoint> = listOf(
         Endpoint("$NSID_PREFIX.enrollDevice", "POST", AuthClass.ENROLLMENT),
         Endpoint("$NSID_PREFIX.rebindDeviceAuthentication", "POST", AuthClass.REBIND),
         Endpoint("$NSID_PREFIX.subscribeEvents", null, AuthClass.TICKET_ONLY),
         post("$NSID_PREFIX.acceptConversation"),
+        post("$NSID_PREFIX.publishDirectRequestKeys"),
+        post("$NSID_PREFIX.prepareDirectRequest"),
+        post("$NSID_PREFIX.publishDirectRequest"),
+        get("$NSID_PREFIX.getDirectRequestOutcome"),
+        post("$NSID_PREFIX.cancelDirectRequestPreparation"),
         post("$NSID_PREFIX.acknowledgeWelcome"),
         post("$NSID_PREFIX.activateReset"),
         post("$NSID_PREFIX.cancelLeafRecovery"),

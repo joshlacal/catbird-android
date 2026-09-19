@@ -61,6 +61,7 @@ fun ConversationAdaptiveScaffold(
     onNavigateBack: () -> Unit = {},
     onNewConversation: () -> Unit = {},
     onRequestsClick: () -> Unit = {},
+    onRequestDraftClick: (String) -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
     onGroupDetailClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -112,6 +113,7 @@ fun ConversationAdaptiveScaffold(
                         }
                     },
                     onRequestsClick = onRequestsClick,
+                    onRequestDraftClick = onRequestDraftClick,
                     onNavigateToProfile = onNavigateToProfile,
                 )
             }

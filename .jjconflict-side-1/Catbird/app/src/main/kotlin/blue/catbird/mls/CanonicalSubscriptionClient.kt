@@ -12,6 +12,9 @@ import blue.catbird.petrel.generated.BlueCatbirdChatGetLeafRecoveryInboxOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetSubscriptionTicketInput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetSubscriptionTicketOutput
+import blue.catbird.petrel.generated.BlueCatbirdChatGetSubscriptionTicketInputSupportedProtocolVersions
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDirectRequestInventoryScope
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsProtocolVersion
 import blue.catbird.petrel.generated.BlueCatbirdChatSubscribeEventsMessage
 import blue.catbird.petrel.runtime.subscription.CborFrame
 import blue.catbird.petrel.runtime.subscription.parseBinaryFrame
@@ -82,7 +85,8 @@ class CanonicalSubscriptionClient(
         val did = didProvider()
             ?: throw CanonicalChatRequestException("No authenticated DID for the subscription ticket")
         var session = inventorySession
-        if (session == null || (resumeCursor != null && session.snapshotEventCursor != resumeCursor)) {
+        if (session == null || session.ownerDid != did || session.actorDeviceId != resolveDeviceId(did) ||
+            (resumeCursor != null && session.snapshotEventCursor != resumeCursor)) {
             session = acquireInventorySession(did)
         }
         return try {
@@ -138,6 +142,10 @@ class CanonicalSubscriptionClient(
         // 1. getConversations — first call creates the retained session.
         var pageCursor: String? = null
         var conversations: BlueCatbirdChatGetConversationsOutput? = null
+        var retainedScope: String? = null
+        var retainedSessionId: String? = null
+        var retainedEventCursor: String? = null
+        val seenCursors = mutableSetOf<String>()
         do {
             val response = canonicalClient.call(
                 did = did,
@@ -146,20 +154,36 @@ class CanonicalSubscriptionClient(
                 queryItems = buildList {
                     add("actorDeviceId" to actorDeviceId)
                     add("limit" to "50")
+                    add("supportedProtocolVersions" to "1")
+                    add("supportedProtocolVersions" to "2")
                     pageCursor?.let { add("pageCursor" to it) }
                 },
             )
             val page = decode<BlueCatbirdChatGetConversationsOutput>(response.body)
+            val scope = requireRequestScope(page.inventoryScope)
+            if (retainedScope != null && (scope != retainedScope ||
+                page.inventorySessionId != retainedSessionId || page.snapshotEventCursor != retainedEventCursor)) {
+                throw CanonicalChatRequestException("Conversation inventory scope changed between pages")
+            }
+            retainedScope = scope
+            retainedSessionId = page.inventorySessionId
+            retainedEventCursor = page.snapshotEventCursor
             conversations = page
+            if (page.hasMore != (page.nextPageCursor != null)) {
+                throw CanonicalChatRequestException("Inventory page has an inconsistent continuation")
+            }
             pageCursor = page.nextPageCursor
+            requireFreshPageCursor(seenCursors, pageCursor)
         } while (pageCursor != null && conversations?.hasMore == true)
         val first = conversations
             ?: throw CanonicalChatRequestException("getConversations returned no inventory session")
         val sessionId = first.inventorySessionId
         val snapshotCursor = first.snapshotEventCursor
+        val scope = requireRequestScope(first.inventoryScope)
 
         // 2. getPendingWelcomes — page until hasMore=false.
         pageCursor = null
+        seenCursors.clear()
         do {
             val response = canonicalClient.call(
                 did = did,
@@ -173,11 +197,20 @@ class CanonicalSubscriptionClient(
                 },
             )
             val page = decode<BlueCatbirdChatGetPendingWelcomesOutput>(response.body)
+            if (page.inventorySessionId != sessionId || page.snapshotEventCursor != snapshotCursor ||
+                requireRequestScope(page.inventoryScope) != scope) {
+                throw CanonicalChatRequestException("Welcome inventory does not match conversation scope")
+            }
+            if (page.hasMore != (page.nextPageCursor != null)) {
+                throw CanonicalChatRequestException("Inventory page has an inconsistent continuation")
+            }
             pageCursor = page.nextPageCursor
+            requireFreshPageCursor(seenCursors, pageCursor)
         } while (pageCursor != null)
 
         // 3. getLeafRecoveryInbox — page until hasMore=false.
         pageCursor = null
+        seenCursors.clear()
         do {
             val response = canonicalClient.call(
                 did = did,
@@ -191,20 +224,35 @@ class CanonicalSubscriptionClient(
                 },
             )
             val page = decode<BlueCatbirdChatGetLeafRecoveryInboxOutput>(response.body)
+            if (page.inventorySessionId != sessionId || page.snapshotEventCursor != snapshotCursor ||
+                requireRequestScope(page.inventoryScope) != scope) {
+                throw CanonicalChatRequestException("Recovery inventory does not match conversation scope")
+            }
+            if (page.hasMore != (page.nextPageCursor != null)) {
+                throw CanonicalChatRequestException("Inventory page has an inconsistent continuation")
+            }
             pageCursor = page.nextPageCursor
+            requireFreshPageCursor(seenCursors, pageCursor)
         } while (pageCursor != null)
 
-        return InventorySession(sessionId, snapshotCursor).also { inventorySession = it }
+        return InventorySession(sessionId, snapshotCursor, did, actorDeviceId, scope).also { inventorySession = it }
     }
 
     private suspend fun mintTicket(did: String, session: InventorySession): BlueCatbirdChatGetSubscriptionTicketOutput {
         val actorDeviceId = resolveDeviceId(did)
+        if (didProvider() != did || session.ownerDid != did || session.actorDeviceId != actorDeviceId) {
+            throw CanonicalChatRequestException("Subscription account or device changed")
+        }
         val body = json.encodeToString(
             BlueCatbirdChatGetSubscriptionTicketInput.serializer(),
             BlueCatbirdChatGetSubscriptionTicketInput(
                 actorDeviceId = actorDeviceId,
                 inventorySessionId = session.inventorySessionId,
                 eventCursor = session.snapshotEventCursor,
+                supportedProtocolVersions = listOf(
+                    BlueCatbirdChatGetSubscriptionTicketInputSupportedProtocolVersions.value_1,
+                    BlueCatbirdChatGetSubscriptionTicketInputSupportedProtocolVersions.value_2,
+                ),
             ),
         )
         val response = canonicalClient.call(
@@ -213,7 +261,25 @@ class CanonicalSubscriptionClient(
             method = "POST",
             body = body.encodeToByteArray(),
         )
-        return decode<BlueCatbirdChatGetSubscriptionTicketOutput>(response.body)
+        return decode<BlueCatbirdChatGetSubscriptionTicketOutput>(response.body).also {
+            if (requireRequestScope(it.inventoryScope) != session.scope) {
+                throw CanonicalChatRequestException("Subscription ticket scope does not match inventory")
+            }
+        }
+    }
+
+    private fun requireRequestScope(scope: BlueCatbirdChatDefsDirectRequestInventoryScope?): String {
+        if (scope == null || scope.scopeDigest.data.size != 32 || scope.supportedProtocolVersions != listOf(
+                BlueCatbirdChatDefsDefsProtocolVersion.value_1, BlueCatbirdChatDefsDefsProtocolVersion.value_2)) {
+            throw CanonicalChatRequestException("Encrypted request inventory scope is missing or incompatible")
+        }
+        return json.encodeToString(BlueCatbirdChatDefsDirectRequestInventoryScope.serializer(), scope)
+    }
+
+    private fun requireFreshPageCursor(seen: MutableSet<String>, cursor: String?) {
+        if (cursor != null && (!seen.add(cursor) || seen.size > 100)) {
+            throw CanonicalChatRequestException("Inventory pagination repeated or exceeded its limit")
+        }
     }
 
     private inline fun <reified T> decode(body: String): T =
@@ -222,6 +288,9 @@ class CanonicalSubscriptionClient(
     private data class InventorySession(
         val inventorySessionId: String,
         val snapshotEventCursor: String,
+        val ownerDid: String,
+        val actorDeviceId: String,
+        val scope: String,
     )
 }
 

@@ -9,8 +9,8 @@ import org.junit.Test
 class ChatWireContractTest {
 
     @Test
-    fun `the endpoint set is exactly the 32 protocol version 1 endpoints`() {
-        assertEquals(32, ChatWireContract.ENDPOINTS.size)
+    fun `the endpoint set is the legacy endpoints plus five encrypted request endpoints`() {
+        assertEquals(37, ChatWireContract.ENDPOINTS.size)
     }
 
     @Test
@@ -59,7 +59,7 @@ class ChatWireContractTest {
     }
 
     @Test
-    fun `exactly nine endpoints are GET, and they are these nine`() {
+    fun `ten endpoints are GET including immutable request outcome reads`() {
         // Pinned across platforms: nest enforces the method profile at its own edge, so
         // this list disagreeing with the gateway's is a 400 the delivery service never sees.
         val gets = ChatWireContract.ENDPOINTS.values
@@ -73,6 +73,7 @@ class ChatWireContractTest {
                 "blue.catbird.chat.getConversationState",
                 "blue.catbird.chat.getConversations",
                 "blue.catbird.chat.getDevices",
+                "blue.catbird.chat.getDirectRequestOutcome",
                 "blue.catbird.chat.getEntries",
                 "blue.catbird.chat.getLeafRecoveryInbox",
                 "blue.catbird.chat.getOwnDevices",

@@ -63,6 +63,23 @@ class MLSNotificationHandler : FirebaseMessagingService() {
 
         val type = data["type"]
         when (type) {
+            EncryptedRequestPush.TYPE -> {
+                val request = EncryptedRequestPush.parse(data) ?: return
+                val did = sessionManager.getGatewaySession()?.did
+                if (!request.belongsTo(did) || !settingsRepository.notifyDirectMessages) return
+                // Generic and cache-only: no decrypt, attachment fetch, receipt or reply action.
+                runBlocking {
+                    val retained = databaseProvider.getDatabase(requireNotNull(did))
+                        .directRequestDao().view(did, request.conversationId)
+                    if (retained?.consent == "CLOSED") return@runBlocking
+                    NotificationHelper.showMessageNotification(applicationContext,
+                        (request.recipientAccount + request.eventId).hashCode(),
+                        "New encrypted message request", "Open Catbird to view the request.",
+                        request.conversationId, messageId = request.messageId,
+                        allowMessageActions = false, recipientAccount = request.recipientAccount)
+                }
+            }
+
             TYPE_NEW_MESSAGE, LEGACY_TYPE_NEW_MESSAGE -> {
                 if (!settingsRepository.notifyDirectMessages) {
                     Log.i(TAG, "Suppressing MLS message notification due to user preference")
@@ -82,7 +99,7 @@ class MLSNotificationHandler : FirebaseMessagingService() {
                         handleSocialPush(payload)
                     }
                 } else {
-                    Log.w(TAG, "Unknown push type: $type, data: $data")
+                    Log.w(TAG, "Ignoring unknown push type")
                 }
             }
         }

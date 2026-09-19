@@ -80,7 +80,7 @@ class ConversationDetailViewModelReplyTest {
         sequenceNumber = 1L,
     )
 
-    private fun createViewModel(): ConversationDetailViewModel {
+    private fun createViewModel(requests: blue.catbird.mls.DirectRequestRepository = ordinaryConversationRequests()): ConversationDetailViewModel {
         every { messageDao.getRecentMessages(any(), any()) } returns flowOf(listOf(parentEntity()))
         val savedState = SavedStateHandle(mapOf("conversationId" to "convo-1"))
         return ConversationDetailViewModel(
@@ -98,6 +98,7 @@ class ConversationDetailViewModelReplyTest {
             moderationRepository = moderationRepository,
             ioDispatcher = testDispatcher,
             applicationScope = CoroutineScope(testDispatcher),
+            directRequests = requests,
         )
     }
 
@@ -153,4 +154,39 @@ class ConversationDetailViewModelReplyTest {
             messageProcessor.sendMessage("convo-1", "plain message", null)
         }
     }
+    @Test
+    fun `pending preview blocks reply receipts reactions and membership effects`() = runTest {
+        val requests = ordinaryConversationRequests()
+        val pending = blue.catbird.data.local.db.entity.DirectRequestEntity(
+            "did:plc:me", "convo-1", "first-message", "INCOMING_PENDING", "READY",
+            "First encrypted message", null, null, false,
+            true, true, true, false, false, false, 1, 1, 1)
+        val native = blue.catbird.mls.DirectRequestView("convo-1", "first-message",
+            blue.catbird.mls.RequestConsent.INCOMING_PENDING, blue.catbird.mls.RequestCrypto.READY,
+            blue.catbird.mls.RequestPreview.Ready("First encrypted message", null),
+            blue.catbird.mls.RequestCapabilities(true, true, true, false, false, false), 1uL, 1uL)
+        every { requests.observe("convo-1") } returns flowOf(pending)
+        coEvery { requests.hydrate() } returns listOf(native)
+        coEvery { requests.refresh("convo-1") } returns native
+        val vm = createViewModel(requests)
+        advanceUntilIdle()
+        org.junit.Assert.assertFalse(vm.uiState.value.canSend)
+        assertEquals("First encrypted message", vm.uiState.value.directRequest?.previewText)
+        vm.sendMessage("Forbidden reply")
+        vm.markAsRead()
+        vm.onComposerTextChanged("Typing")
+        vm.toggleReaction("first-message", "👍")
+        vm.leaveConversation()
+        vm.setReplyTarget("m1")
+        advanceUntilIdle()
+        coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
+        io.mockk.verify(exactly = 0) { mlsClient.getClientBridge() }
+        assertNull(vm.uiState.value.replyTarget)
+        coEvery { requests.accept("convo-1") } throws IllegalStateException("Outcome unknown")
+        vm.acceptDirectRequest()
+        advanceUntilIdle()
+        org.junit.Assert.assertFalse(vm.uiState.value.canSend)
+    }
+
 }

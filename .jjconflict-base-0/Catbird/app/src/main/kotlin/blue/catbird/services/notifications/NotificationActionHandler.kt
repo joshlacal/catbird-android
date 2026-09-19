@@ -28,6 +28,7 @@ class NotificationActionHandler @Inject constructor(
     private val mlsMessageProcessor: MLSMessageProcessor,
     private val blueskyConversationRepository: BlueskyConversationRepository,
     private val currentConvoTracker: CurrentConvoTracker,
+    private val directRequests: blue.catbird.mls.DirectRequestRepository,
     @blue.catbird.di.ApplicationScope private val applicationScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     var coroutineDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -68,6 +69,16 @@ class NotificationActionHandler @Inject constructor(
                 if (userDid.isNullOrBlank()) {
                     Timber.w("NotificationActionHandler: cannot handle $action without active session")
                     return@launch
+                }
+
+                if (!isBsky) {
+                    val retained = directRequests.hydrate().firstOrNull { it.conversationId == conversationId }
+                    val allowed = if (retained != null) {
+                        val current = directRequests.refresh(conversationId)
+                        if (action == NotificationHelper.ACTION_MARK_AS_READ) current.capabilities.canEmitReceipts
+                        else current.capabilities.canSend
+                    } else directRequests.ordinarySendAllowed(conversationId)
+                    if (!allowed || directRequests.owner() != userDid) return@launch
                 }
 
                 when (action) {

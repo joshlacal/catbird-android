@@ -273,6 +273,9 @@ class MainActivity : AppCompatActivity() {
 
                     // Process pending deep link once navController is ready
                     pendingDeepLink?.let { result ->
+                        if (result.requiredAccountHash?.let {
+                            !blue.catbird.services.notifications.EncryptedRequestPush.accountMatches(it, accountManager.currentDid.value)
+                        } == true) { pendingDeepLink = null; return@let }
                         result.route?.let { route ->
                             DeepLinkHandler.navigate(controller, route)
                         }
@@ -318,6 +321,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val result = DeepLinkHandler.parse(intent)
+        if (result.requiredAccountHash?.let {
+            !blue.catbird.services.notifications.EncryptedRequestPush.accountMatches(it, accountManager.currentDid.value)
+        } == true) return
 
         // OAuth callback — handle immediately
         result.oauthCallbackUrl?.let { callbackUrl ->

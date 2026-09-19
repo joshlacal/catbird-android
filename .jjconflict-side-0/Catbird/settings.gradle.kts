@@ -44,6 +44,9 @@ include(":app")
 include(":mlsffi")
 include(":baselineprofile")
 include(":petrel-kotlin")
-project(":petrel-kotlin").projectDir = file("../../Petrel/kotlin")
+val workspaceRoot = providers.gradleProperty("catbirdWorkspaceRoot").orNull
+project(":petrel-kotlin").projectDir = workspaceRoot?.let { file("$it/Petrel/kotlin") }
+    ?: file("../../Petrel/kotlin")
 include(":petrel-catbird-kotlin")
-project(":petrel-catbird-kotlin").projectDir = file("../../PetrelCatbird/kotlin")
+project(":petrel-catbird-kotlin").projectDir = workspaceRoot?.let { file("$it/PetrelCatbird/kotlin") }
+    ?: file("../../PetrelCatbird/kotlin")

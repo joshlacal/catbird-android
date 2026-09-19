@@ -30,6 +30,7 @@ import org.junit.Test
 class CanonicalSubscriptionClientTest {
 
     private val did = "did:plc:abcdefghijklmnopqrstuvwx"
+    private val requestScope = """{"supportedProtocolVersions":["1","2"],"scopeDigest":{"${'$'}bytes":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}"""
     private val deviceId = "e9a27f41-d4a6-4507-8687-b921733ec41a"
 
     private val ticket = SubscriptionTicket(
@@ -72,28 +73,28 @@ class CanonicalSubscriptionClientTest {
         200,
         emptyMap(),
         """{"items":[],"inventorySessionId":"session-1","snapshotEventCursor":"snapshot-cursor",
-            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z","inventoryScope":$requestScope}""",
     )
 
     private fun welcomesPage() = ChatGatewayResponse(
         200,
         emptyMap(),
         """{"items":[],"inventorySessionId":"session-1","snapshotEventCursor":"snapshot-cursor",
-            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z","inventoryScope":$requestScope}""",
     )
 
     private fun recoveryPage() = ChatGatewayResponse(
         200,
         emptyMap(),
         """{"items":[],"inventorySessionId":"session-1","snapshotEventCursor":"snapshot-cursor",
-            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z","inventoryScope":$requestScope}""",
     )
 
     private fun ticketResponse() = ChatGatewayResponse(
         200,
         emptyMap(),
         """{"ticket":"ticket","endpoint":"wss://ds.example/xrpc/blue.catbird.chat.subscribeEvents",
-            "expiresAt":"2026-08-16T12:00:00.000Z"}""",
+            "expiresAt":"2026-08-16T12:00:00.000Z","inventoryScope":$requestScope}""",
     )
 
     @Test
@@ -267,7 +268,7 @@ class CanonicalSubscriptionClientTest {
         200,
         emptyMap(),
         """{"items":[],"inventorySessionId":"session-2","snapshotEventCursor":"$cursor",
-            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z"}""",
+            "nextPageCursor":null,"hasMore":false,"snapshotExpiresAt":"2026-08-16T12:00:00.000Z","inventoryScope":$requestScope}""",
     )
 
     private fun welcomesPageWithCursor(cursor: String) = conversationsPageWithCursor(cursor)
@@ -275,6 +276,33 @@ class CanonicalSubscriptionClientTest {
     private fun recoveryPageWithCursor(cursor: String) = conversationsPageWithCursor(cursor)
 
     private fun ticketResponseWithCursor(cursor: String) = ticketResponse()
+
+
+    @Test
+    fun `missing request scope fails before minting a subscription ticket`() = runTest {
+        val legacy = conversationsPage().copy(body = conversationsPage().body.replace(",\"inventoryScope\":$requestScope", ""))
+        val gateway = FakeGateway(mutableListOf(legacy))
+        val error = runCatching { client(canonical(gateway)).fetchTicket() }.exceptionOrNull()
+        assertTrue(error is CanonicalChatRequestException)
+        assertEquals(1, gateway.calls.size)
+    }
+
+    @Test
+    fun `scope substitution in later inventory page fails before ticket mint`() = runTest {
+        val substituted = welcomesPage().copy(body = welcomesPage().body.replace("AAAAAAAA", "AQAAAAAA"))
+        val gateway = FakeGateway(mutableListOf(conversationsPage(), substituted))
+        val error = runCatching { client(canonical(gateway)).fetchTicket() }.exceptionOrNull()
+        assertTrue(error is CanonicalChatRequestException)
+        assertEquals(2, gateway.calls.size)
+    }
+
+    @Test
+    fun `ticket scope must match completed inventory`() = runTest {
+        val substituted = ticketResponse().copy(body = ticketResponse().body.replace("AAAAAAAA", "AQAAAAAA"))
+        val gateway = FakeGateway(mutableListOf(conversationsPage(), welcomesPage(), recoveryPage(), substituted))
+        val error = runCatching { client(canonical(gateway)).fetchTicket() }.exceptionOrNull()
+        assertTrue(error is CanonicalChatRequestException)
+    }
 
     private companion object {
         const val DEVICE_ID = "e9a27f41-d4a6-4507-8687-b921733ec41a"

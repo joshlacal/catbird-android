@@ -31,6 +31,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +112,7 @@ fun NewConversationScreen(
                 label = { Text("Search people") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                enabled = !uiState.requestInputFrozen && !uiState.isCreating,
                 shape = RoundedCornerShape(16.dp),
             )
 
@@ -170,11 +172,26 @@ fun NewConversationScreen(
                     )
                 }
 
-                // Create button
-                if (uiState.selectedParticipants.isNotEmpty()) {
+                val directDraft = uiState.selectedParticipants.size == 1 ||
+                    (uiState.selectedParticipants.isEmpty() && uiState.requestDraftId != null)
+                if (directDraft) {
+                    OutlinedTextField(
+                        value = uiState.firstMessage,
+                        onValueChange = viewModel::updateFirstMessage,
+                        label = { Text("First message") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        readOnly = uiState.requestInputFrozen,
+                        enabled = !uiState.isCreating,
+                        supportingText = { Text("Your encrypted message will appear in their requests.") },
+                    )
+                }
+
+                if (uiState.selectedParticipants.isNotEmpty() || directDraft) {
                     FilledTonalButton(
                         onClick = viewModel::createConversation,
-                        enabled = !uiState.isCreating,
+                        enabled = !uiState.isCreating && !uiState.requestTerminal &&
+                            (!directDraft || uiState.firstMessage.isNotBlank()),
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                     ) {
@@ -185,11 +202,20 @@ fun NewConversationScreen(
                             )
                         } else {
                             Text(
-                                if (uiState.selectedParticipants.size == 1) "Start Chat"
+                                if (directDraft && uiState.requestInputFrozen) "Check request"
+                                else if (directDraft) "Send message request"
                                 else "Create Group",
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
+                    }
+                    if (uiState.requestInputFrozen && !uiState.requestTerminal) {
+                        TextButton(onClick = viewModel::cancelRequest, enabled = !uiState.isCreating) {
+                            Text("Cancel request")
+                        }
+                    }
+                    if (uiState.requestTerminal) {
+                        TextButton(onClick = viewModel::newRequestAfterTerminal) { Text("Edit a new request") }
                     }
                 }
 
