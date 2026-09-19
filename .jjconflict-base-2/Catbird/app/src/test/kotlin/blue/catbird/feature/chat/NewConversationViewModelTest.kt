@@ -46,10 +46,10 @@ class NewConversationViewModelTest {
     bskyRepo = FakeBlueskyConversationRepository()
     mlsClient = mockk(relaxed = true)
     requests = ordinaryConversationRequests()
-    coEvery { requests.createDraft(any(), any()) } answers {
+    coEvery { requests.createDraft(any(), any(), any()) } answers {
       DirectRequestDraftEntity("did:plc:me", secondArg(), firstArg(), "", updatedAtMs = 1)
     }
-    coEvery { requests.editDraft(any(), any()) } returns Unit
+    coEvery { requests.editDraft(any(), any(), any()) } returns Unit
     vm = NewConversationViewModel(
       searchRepository = searchRepo,
       blueskyRepository = bskyRepo,
@@ -125,14 +125,14 @@ class NewConversationViewModelTest {
     vm.selectParticipant(TypeaheadProfile("did:plc:bob", "bob.test", "Bob", null))
     vm.updateFirstMessage("Encrypted introduction")
     advanceUntilIdle()
-    coVerify(exactly = 0) { requests.send(any()) }
+    coVerify(exactly = 0) { requests.send(any(), any()) }
     verify(exactly = 0) { mlsClient.getClientBridge() }
     assertFalse(vm.uiState.value.requestInputFrozen)
   }
 
   @Test
   fun `duplicate Send taps coalesce and unknown outcome keeps immutable draft`() = runTest {
-    coEvery { requests.send(any()) } returns DirectRequestOutcome.OutcomeUnknown("request-one")
+    coEvery { requests.send(any(), any()) } returns DirectRequestOutcome.OutcomeUnknown("request-one")
     vm.selectParticipant(TypeaheadProfile("did:plc:bob", "bob.test", "Bob", null))
     vm.updateFirstMessage("Exact original bytes")
     advanceUntilIdle()
@@ -140,7 +140,7 @@ class NewConversationViewModelTest {
     vm.createConversation()
     vm.createConversation()
     advanceUntilIdle()
-    coVerify(exactly = 1) { requests.send(draftId) }
+    coVerify(exactly = 1) { requests.send(draftId, "did:plc:test") }
     assertTrue(vm.uiState.value.requestOutcomeUnknown)
     vm.updateFirstMessage("Must not replace original")
     vm.selectParticipant(TypeaheadProfile("did:plc:eve", "eve.test", "Eve", null))
@@ -148,18 +148,18 @@ class NewConversationViewModelTest {
     assertEquals(1, vm.uiState.value.selectedParticipants.size)
     vm.createConversation()
     advanceUntilIdle()
-    coVerify(exactly = 2) { requests.send(draftId) }
+    coVerify(exactly = 2) { requests.send(draftId, "did:plc:test") }
     verify(exactly = 0) { mlsClient.getClientBridge() }
   }
 
   @Test
   fun `recreated composer restores frozen text and resumes the same operation`() = runTest {
     val id = "durable-draft"
-    coEvery { requests.draft(id) } returns DirectRequestDraftEntity("did:plc:me", id,
+    coEvery { requests.draft(id, "did:plc:test") } returns DirectRequestDraftEntity("did:plc:me", id,
       "did:plc:bob", "Kept after restart", phase = "unknown", requestID = "request-one", updatedAtMs = 1)
-    coEvery { requests.createDraft("did:plc:bob", id) } returns DirectRequestDraftEntity("did:plc:me", id,
+    coEvery { requests.createDraft("did:plc:bob", id, "did:plc:test") } returns DirectRequestDraftEntity("did:plc:me", id,
       "did:plc:bob", "Kept after restart", phase = "unknown", requestID = "request-one", updatedAtMs = 1)
-    coEvery { requests.send(id) } returns DirectRequestOutcome.RequestSent("conversation-one", "message-one", "request-one")
+    coEvery { requests.send(id, "did:plc:test") } returns DirectRequestOutcome.RequestSent("conversation-one", "message-one", "request-one")
     val restored = NewConversationViewModel(searchRepo, bskyRepo, mlsClient, testDispatcher,
       requests, SavedStateHandle(mapOf("directRequestDraftId" to id)))
     advanceUntilIdle()
@@ -167,8 +167,8 @@ class NewConversationViewModelTest {
     assertTrue(restored.uiState.value.requestInputFrozen)
     restored.createConversation()
     advanceUntilIdle()
-    coVerify(exactly = 1) { requests.send(id) }
-    coVerify(exactly = 0) { requests.editDraft(id, any()) }
+    coVerify(exactly = 1) { requests.send(id, "did:plc:test") }
+    coVerify(exactly = 0) { requests.editDraft(id, any(), any()) }
     assertEquals("conversation-one", restored.uiState.value.createdConversationId)
   }
 
@@ -176,9 +176,9 @@ class NewConversationViewModelTest {
     val id = "note-draft"
     val draft = DirectRequestDraftEntity("did:plc:test", id, "did:plc:bob", "Join our group",
       updatedAtMs = 1, invitationJSON = "{}")
-    coEvery { requests.draft(id) } returns draft
-    coEvery { requests.createDraft("did:plc:bob", id) } returns draft
-    coEvery { requests.send(id) } returns DirectRequestOutcome.ExistingDirect("existing-direct", false)
+    coEvery { requests.draft(id, "did:plc:test") } returns draft
+    coEvery { requests.createDraft("did:plc:bob", id, "did:plc:test") } returns draft
+    coEvery { requests.send(id, "did:plc:test") } returns DirectRequestOutcome.ExistingDirect("existing-direct", false)
     val restored = NewConversationViewModel(searchRepo, bskyRepo, mlsClient, testDispatcher,
       requests, SavedStateHandle(mapOf("directRequestDraftId" to id)))
     advanceUntilIdle()
@@ -191,14 +191,14 @@ class NewConversationViewModelTest {
     advanceUntilIdle()
     assertEquals(null, restored.uiState.value.createdConversationId)
     assertEquals("existing-direct", restored.uiState.value.existingDirectId)
-    coVerify(exactly = 0) { requests.sendInvitationNote(any()) }
-    coEvery { requests.sendInvitationNote(id) } throws IllegalStateException("Unknown outcome")
-    coEvery { requests.draft(id) } returns draft.copy(phase = "noteUnknown", conversationID = "existing-direct")
+    coVerify(exactly = 0) { requests.sendInvitationNote(any(), any()) }
+    coEvery { requests.sendInvitationNote(id, "did:plc:test") } throws IllegalStateException("Unknown outcome")
+    coEvery { requests.draft(id, "did:plc:test") } returns draft.copy(phase = "noteUnknown", conversationID = "existing-direct")
     restored.sendInvitationNote()
     advanceUntilIdle()
     restored.sendInvitationNote()
     advanceUntilIdle()
-    coVerify(exactly = 1) { requests.sendInvitationNote(id) }
+    coVerify(exactly = 1) { requests.sendInvitationNote(id, "did:plc:test") }
     assertTrue(restored.uiState.value.noteOutcomeUnknown)
     restored.openExistingDirect()
     assertEquals("existing-direct", restored.uiState.value.createdConversationId)

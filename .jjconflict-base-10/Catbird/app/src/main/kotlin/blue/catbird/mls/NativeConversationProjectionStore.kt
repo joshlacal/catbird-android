@@ -34,6 +34,16 @@ internal data class ProjectionCommitInput(val ownerUserDid: String, val mode: St
 class NativeConversationProjectionStore @Inject constructor(private val databases: DatabaseProvider) {
     private val json = Json { ignoreUnknownKeys = false }
 
+    internal suspend fun <T> withCallbackTransaction(owner: String, requireOwner: () -> Unit, action: suspend () -> T): T {
+        requireOwner()
+        return databases.getDatabase(owner).withTransaction {
+            requireOwner()
+            val result = action()
+            requireOwner()
+            result
+        }
+    }
+
     internal suspend fun canonical(owner: String, id: String): JsonObject? =
         databases.getDatabase(owner).canonicalProjectionDao().view(owner, id)?.let { json.parseToJsonElement(it.viewJSON).jsonObject }
 
@@ -48,7 +58,8 @@ class NativeConversationProjectionStore @Inject constructor(private val database
             db.canonicalProjectionDao().putNativeGroup(NativeGroupIncarnationEntity(owner, state.groupId,
                 state.conversationId, state.epoch.toLong(), JsonArray(state.members.map(::JsonPrimitive)).toString()))
             val row = db.conversationDao().getConversationForUser(state.conversationId, owner)
-            if (row != null && normalizedGroup(row) == state.groupId && row.epoch <= state.epoch.toLong()) {
+            if (row != null && ConversationIdentity.isCanonicalStableID(state.conversationId) &&
+                normalizedGroup(row) == state.groupId && row.epoch <= state.epoch.toLong()) {
                 check(db.conversationDao().updateConversationExact(row.copy(epoch = state.epoch.toLong(), updatedAt = Date())) == 1)
             }
             requireOwner()
@@ -192,7 +203,7 @@ class NativeConversationProjectionStore @Inject constructor(private val database
             (fence.generation == null || c?.long("generation") == fence.generation) &&
             (fence.stateVersion == null || c?.long("stateVersion") == fence.stateVersion) &&
             (fence.resetGeneration == null || row.resetGeneration == fence.resetGeneration) &&
-            (fence.resetPendingTargetGroupId == null || row.resetPendingTargetGroupId == fence.resetPendingTargetGroupId)
+            fence.resetPendingTargetGroupId == null
     }
     private fun normalizedGroup(row: ConversationEntity) = (if (row.groupId.size == 32) row.groupId else
         ConversationIdentity.canonicalizeStoredGroupID(row.groupId))?.let(ConversationIdentity::encodeGroupID)

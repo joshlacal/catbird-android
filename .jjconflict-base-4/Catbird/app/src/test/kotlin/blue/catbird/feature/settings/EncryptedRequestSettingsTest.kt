@@ -26,8 +26,8 @@ class EncryptedRequestSettingsTest {
         val requests = mockk<DirectRequestRepository> {
             every { owner() } returns "did:plc:alice"
             every { observeOwner() } returns flowOf("did:plc:alice")
-            coEvery { deliveryEnabled() } returns null
-            coEvery { setDeliveryEnabled(true) } throws IllegalStateException("Timeout after server write")
+            coEvery { deliveryEnabled("did:plc:alice") } returns null
+            coEvery { setDeliveryEnabled(true, "did:plc:alice") } throws IllegalStateException("Timeout after server write")
         }
         val vm = ChatSettingsViewModel(settings, requests)
         advanceUntilIdle()
@@ -37,9 +37,9 @@ class EncryptedRequestSettingsTest {
         advanceUntilIdle()
         assertNull(vm.uiState.value.encryptedRequestDelivery)
         assertNotNull(vm.uiState.value.encryptedRequestError)
-        coVerify(exactly = 1) { requests.setDeliveryEnabled(true) }
-        coVerify(exactly = 0) { requests.setDeliveryEnabled(false) }
-        coEvery { requests.setDeliveryEnabled(true) } returns Unit
+        coVerify(exactly = 1) { requests.setDeliveryEnabled(true, "did:plc:alice") }
+        coVerify(exactly = 0) { requests.setDeliveryEnabled(false, "did:plc:alice") }
+        coEvery { requests.setDeliveryEnabled(true, "did:plc:alice") } returns Unit
         vm.setEncryptedRequestDelivery(true)
         advanceUntilIdle()
         assertEquals(true, vm.uiState.value.encryptedRequestDelivery)

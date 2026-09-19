@@ -23,7 +23,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CanonicalSubscriptionCursorBoundaryTest {
     @Test
-    fun `rejected wire frame cannot advance persisted cursor or trigger sync`() = runTest {
+    fun `rejected wire frame cannot advance beyond reconciled ticket cursor or trigger additional sync`() = runTest {
         val did = "did:plc:abcdefghijklmnopqrstuvwx"
         val initialCursor = "persisted-before-invalid-frame"
         val cursors = mutableMapOf(did to initialCursor)
@@ -59,7 +59,8 @@ class CanonicalSubscriptionCursorBoundaryTest {
 
         assertTrue(failure is CanonicalSubscriptionProtocolException)
         assertEquals(initialCursor, cursors[did])
-        verify(exactly = 0) { credentialStore.saveEventStreamCursor(any(), any()) }
+        verify(exactly = 1) { credentialStore.saveEventStreamCursor(did, initialCursor) }
+        coVerify(exactly = 1) { syncEngine.syncWithServer(requiredOwner = did) }
         verify(exactly = 0) { credentialStore.clearEventStreamCursor(any()) }
         coVerify(exactly = 0) { syncEngine.triggerSync(any()) }
     }
