@@ -27,11 +27,17 @@ import java.util.concurrent.atomic.AtomicLong
 @Config(sdk = [33], application = Application::class)
 class AccountBoundMlsCallbacksTest {
     @Test fun delayedGeneratedStorageCallbackCannotWriteAfterAccountOrRuntimeGenerationChanges() {
-        for (switchAccount in listOf(true, false)) for (pauseAfterWrite in listOf(false, true)) {
+        for (change in listOf("account", "runtime", "session", "refresh")) for (pauseAfterWrite in listOf(false, true)) {
             val oldOwner = "did:plc:old"
             val newOwner = "did:plc:new"
             val owner = MutableStateFlow<String?>(oldOwner)
             val generation = AtomicLong(1)
+            val sessions = blue.catbird.data.auth.AndroidGatewaySessionStore {
+                RuntimeEnvironment.getApplication().getSharedPreferences("callback-session-$change-$pauseAfterWrite", 0)
+            }
+            runBlocking { sessions.saveSession(oldOwner, "original-confidential-session"); sessions.setCurrentDid(oldOwner) }
+            val strategy = Any()
+            val authorityCheck = captureGatewayRuntimeAuthority(oldOwner, sessions, { strategy }) { check(owner.value == oldOwner) }
             val first = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MLSDatabase::class.java).build()
             val second = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MLSDatabase::class.java).build()
             val provider = mockk<DatabaseProvider> {
@@ -63,6 +69,7 @@ class AccountBoundMlsCallbacksTest {
             }
             val fence = MlsCallbackAccountFence(oldOwner) {
                 check(owner.value == oldOwner && generation.get() == 1L) { "Runtime changed" }
+                authorityCheck()
             }
             val callback = accountBoundMlsCallback(OrchestratorStorageCallback::class.java, delegate, fence)
             val task = FutureTask { callback.ensureConversationExists(oldOwner, "11111111-1111-4111-9111-111111111111", "00".repeat(32)) }
@@ -73,13 +80,20 @@ class AccountBoundMlsCallbacksTest {
                     val cause = if (task.isDone) runCatching { task.get() }.exceptionOrNull() else null
                     throw AssertionError("Callback did not reach pause (afterWrite=$pauseAfterWrite)", cause)
                 }
-                if (switchAccount) owner.value = newOwner else generation.incrementAndGet()
+                when (change) {
+                    "account" -> owner.value = newOwner
+                    "runtime" -> generation.incrementAndGet()
+                    "session" -> runBlocking { sessions.saveSession(oldOwner, "replacement-confidential-session") }
+                    "refresh" -> runBlocking { sessions.saveSession(oldOwner, "original-confidential-session"); sessions.setCurrentDid(oldOwner) }
+                }
                 resume.countDown()
                 val failure = runCatching { task.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
-                assertTrue(failure is java.util.concurrent.ExecutionException)
-                assertTrue(failure?.cause is OrchestratorBridgeException.NotAuthenticated)
+                if (change == "refresh") assertNull(failure) else {
+                    assertTrue(failure is java.util.concurrent.ExecutionException)
+                    assertTrue(failure?.cause is OrchestratorBridgeException.NotAuthenticated)
+                }
                 runBlocking {
-                    assertTrue(first.conversationDao().getAllConversationsList(oldOwner).isEmpty())
+                    assertEquals(if (change == "refresh") 1 else 0, first.conversationDao().getAllConversationsList(oldOwner).size)
                     assertTrue(second.conversationDao().getAllConversationsList(newOwner).isEmpty())
                 }
             } finally { resume.countDown(); thread.join(5_000); first.close(); second.close() }

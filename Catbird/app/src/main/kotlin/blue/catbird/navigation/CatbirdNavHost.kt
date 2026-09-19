@@ -214,6 +214,7 @@ fun CatbirdNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onNewConversation = { navController.navigate(Routes.NEW_CONVERSATION) },
                 onRequestsClick = { navController.navigate(Routes.CHAT_REQUESTS) },
+                onRequestDraftClick = { draftId -> navController.navigate(Routes.requestDraft(draftId)) },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onGroupDetailClick = { id -> navController.navigate(Routes.groupDetail(id)) },
             )
@@ -379,12 +380,16 @@ fun CatbirdNavHost(
 
         composable(
             route = Routes.CONVERSATION_DETAIL,
-            arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
+            arguments = listOf(
+                navArgument("conversationId") { type = NavType.StringType },
+                navArgument("requestHint") { type = NavType.BoolType; defaultValue = false },
+            ),
         ) { backStackEntry ->
             val conversationId = backStackEntry.arguments?.getString("conversationId") ?: ""
             ConversationDetailScreen(
                 conversationId = conversationId,
                 onBack = { navController.popBackStack() },
+                onOpenGroupInvitation = { id -> navController.navigate(Routes.conversationDetail(id)) },
                 onGroupDetailClick = { id ->
                     navController.navigate(Routes.groupDetail(id))
                 },
@@ -413,9 +418,12 @@ fun CatbirdNavHost(
             )
         }
 
-        composable(Routes.NEW_CONVERSATION) {
+        composable(Routes.NEW_CONVERSATION_ROUTE, arguments = listOf(
+            navArgument("directRequestDraftId") { type = NavType.StringType; nullable = true; defaultValue = null },
+        )) {
             NewConversationScreen(
                 onBack = { navController.popBackStack() },
+                onInvitationNoteDraftCreated = { id -> navController.navigate(Routes.requestDraft(id)) },
                 onConversationCreated = { id ->
                     navController.navigate(Routes.conversationDetail(id)) {
                         popUpTo(Routes.CHATS)
@@ -455,6 +463,7 @@ fun CatbirdNavHost(
             AddMemberScreen(
                 onBack = { navController.popBackStack() },
                 onAdded = { navController.popBackStack() },
+                onWriteNote = { draftID -> navController.navigate(Routes.requestDraft(draftID)) },
             )
         }
 

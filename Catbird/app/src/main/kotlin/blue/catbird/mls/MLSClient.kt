@@ -95,14 +95,14 @@ class MLSClient @Inject constructor(
     val isInitialized: Boolean get() = clientBridge != null
 
     private data class RequestHandles(val owner: String, val context: MlsContext,
-        val client: CatbirdClientBridge, val orchestrator: OrchestratorBridge)
+        val client: CatbirdClientBridge, val orchestrator: OrchestratorBridge, val authorityCheck: () -> Unit)
 
     @Volatile private var requestHandles: RequestHandles? = null
     private val callbackGeneration = java.util.concurrent.atomic.AtomicLong(0)
 
     private fun requestHandlesFor(userDid: String): RequestHandles =
         requireNotNull(requestHandles?.takeIf { it.owner == userDid }) { "Secure messaging account changed" }
-            .also { MlsCallbackAccountContext.check(userDid) }
+            .also { MlsCallbackAccountContext.check(userDid); it.authorityCheck() }
 
     /** One immutable handle set prevents mixing account and context during a switch.
      * Callback reads stay lock-free while shutdown may wait for Rust work to finish. */
@@ -120,7 +120,7 @@ class MLSClient @Inject constructor(
         val generation = callbackGeneration.get()
         val fence = MlsCallbackAccountFence(handles.owner) {
             check(callbackGeneration.get() == generation && requestHandles === handles) { "MLS runtime changed" }
-            platformLayer.requireCallbackOwner(handles.owner)
+            handles.authorityCheck()
         }
         fence.check()
         return MlsAccountOperation(fence, handles.client, handles.orchestrator, handles.context)
@@ -140,7 +140,8 @@ class MLSClient @Inject constructor(
      */
     @Synchronized
     fun ensureContext(userDid: String): CatbirdClientBridge {
-        if (currentUserDid == userDid && clientBridge != null) {
+        if (currentUserDid == userDid && clientBridge != null &&
+            runCatching { requireNotNull(requestHandles).authorityCheck() }.isSuccess) {
             return clientBridge!!
         }
 
@@ -189,9 +190,10 @@ class MLSClient @Inject constructor(
         val capabilities = declaredSecurityStorageCapabilities()
 
         val generation = callbackGeneration.incrementAndGet()
+        val authorityCheck = platformLayer.captureRuntimeAuthority(userDid)
         val callbackFence = MlsCallbackAccountFence(userDid) {
             check(callbackGeneration.get() == generation) { "MLS callback runtime changed" }
-            platformLayer.requireCallbackOwner(userDid)
+            authorityCheck()
         }
         val storageCallbacks = accountBoundMlsCallback(OrchestratorStorageCallback::class.java, platformLayer, callbackFence)
         val apiCallbacks = accountBoundMlsCallback(OrchestratorApiCallback::class.java, platformLayer, callbackFence)
@@ -229,7 +231,7 @@ class MLSClient @Inject constructor(
         this.clientBridge = bridge
         this.orchestratorBridge = orchestrator
         this.currentUserDid = userDid
-        this.requestHandles = RequestHandles(userDid, context, bridge, orchestrator)
+        this.requestHandles = RequestHandles(userDid, context, bridge, orchestrator, authorityCheck)
 
         Timber.i("MLS context created for user ${didHash.take(8)}...")
 
