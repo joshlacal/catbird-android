@@ -31,7 +31,12 @@ class DirectRequestRepositoryTest {
             every { getDatabase("did:plc:bob") } returns second
         }
         val bridge = mockk<CatbirdClientBridge>()
-        val client = mockk<MLSClient> { every { requestBridgeFor("did:plc:alice") } returns bridge }
+        val client = mockk<MLSClient> {
+            every { requestBridgeFor("did:plc:alice") } returns bridge
+            every { captureAccountOperation("did:plc:alice") } returns testMlsAccountOperation("did:plc:alice", bridge) {
+                check(account.value == "did:plc:alice")
+            }
+        }
         every { bridge.startDirectRequest(any()) } answers {
             account.value = "did:plc:bob"
             DirectRequestOutcome.RequestSent("conversation", "first-message", "request")
@@ -40,7 +45,7 @@ class DirectRequestRepositoryTest {
         try {
             repository.createDraft("did:plc:recipient", "draft")
             repository.editDraft("draft", "Keep exactly this content")
-            assertTrue(runCatching { repository.send("draft") }.exceptionOrNull() is IllegalStateException)
+            assertTrue(runCatching { repository.send("draft") }.isFailure)
             val old = first.directRequestDao().draft("did:plc:alice", "draft")!!
             assertEquals("unknown", old.phase)
             assertEquals("Keep exactly this content", old.text)
@@ -63,6 +68,7 @@ class DirectRequestRepositoryTest {
         val client = mockk<MLSClient> {
             every { requestBridgeFor(owner) } returns bridge
             every { requestContextFor(owner) } returns crypto
+            every { captureAccountOperation(owner) } returns testMlsAccountOperation(owner, bridge, context = crypto)
         }
         val metadata = RequestIntroductionMetadata(peer, "sender-device", "2026-09-19T10:11:12.000Z", 0uL, 1uL)
         val accepted = DirectRequestView(metadata, cid, "first-message", RequestConsent.ACCEPTED,
@@ -114,6 +120,7 @@ class DirectRequestRepositoryTest {
         val client = mockk<MLSClient> {
             every { requestBridgeFor(owner) } returns bridge
             every { requestOrchestratorFor(owner) } returns orchestrator
+            every { captureAccountOperation(owner) } returns testMlsAccountOperation(owner, bridge, orchestrator)
         }
         val repository = DirectRequestRepository(accounts, databases, client, UnconfinedTestDispatcher(testScheduler))
         try {
@@ -131,6 +138,47 @@ class DirectRequestRepositoryTest {
             verify(exactly = 1) { bridge.getGroupInvitationReference(group, peer) }
             verify(exactly = 1) { bridge.startDirectRequest(match { it.invitation == reference }) }
         } finally { db.close() }
+    }
+
+    @Test fun `same account runtime replacement after native hydration prevents queued Room projection`() {
+        val owner = "did:plc:alice"
+        val generation = java.util.concurrent.atomic.AtomicLong(1)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val pauseNext = java.util.concurrent.atomic.AtomicBoolean(true)
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MLSDatabase::class.java)
+            .setTransactionExecutor { command -> executor.execute {
+                if (pauseNext.compareAndSet(true, false)) {
+                    entered.countDown()
+                    check(resume.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                }
+                command.run()
+            } }.build()
+        val accounts = mockk<AccountManager> { every { currentDid } returns MutableStateFlow<String?>(owner) }
+        val databases = mockk<DatabaseProvider> { every { getDatabase(owner) } returns db }
+        val view = DirectRequestView(null, "conversation", "first-message", RequestConsent.INCOMING_PENDING,
+            RequestCrypto.READY, RequestPreview.Ready("Old runtime content", null),
+            RequestCapabilities(true, true, true, false, false, false), 1uL, 1uL)
+        val bridge = mockk<CatbirdClientBridge> { every { listDirectRequestViews() } returns listOf(view) }
+        val operation = testMlsAccountOperation(owner, bridge) { check(generation.get() == 1L) }
+        val client = mockk<MLSClient> {
+            every { requestBridgeFor(owner) } returns bridge
+            every { captureAccountOperation(owner) } returns operation
+        }
+        val repository = DirectRequestRepository(accounts, databases, client, kotlinx.coroutines.Dispatchers.IO)
+        val task = java.util.concurrent.FutureTask { kotlinx.coroutines.runBlocking { repository.hydrate() } }
+        val worker = Thread(task, "queued-request-projection")
+        try {
+            worker.start()
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            verify(exactly = 1) { bridge.listDirectRequestViews() }
+            generation.incrementAndGet()
+            resume.countDown()
+            val failure = runCatching { task.get(5, java.util.concurrent.TimeUnit.SECONDS) }.exceptionOrNull()
+            assertTrue(failure?.cause is OrchestratorBridgeException.NotAuthenticated)
+            kotlinx.coroutines.runBlocking { assertNull(db.directRequestDao().view(owner, "conversation")) }
+        } finally { resume.countDown(); worker.join(5_000); db.close(); executor.shutdownNow() }
     }
 
 }

@@ -76,20 +76,42 @@ class MLSPushRegistrationRepositoryTest {
             assertTrue(runCatching { repository.sync(owner, "first-token") }.isFailure)
             assertArrayEquals(requests[0], requests[1])
             verify(exactly = 1) { platform.signCleanChatTranscript(any(), any(), any()) }
-            fail = false
+            // Simulate the process dying before its first POST ever reached the server.
+            // Retain the exact signed bytes, move the decision clock beyond their freshness window,
+            // and construct a fresh repository as a restarted worker would.
+            val agedNow = java.time.Instant.parse(Json.parseToJsonElement(unknown.bodyJSON).jsonObject
+                .getValue("signedAt").jsonPrimitive.content).plusSeconds(301)
+            val restarted = MLSPushRegistrationRepository(appContext, accounts, sessions, credentials, databases,
+                platform, UnconfinedTestDispatcher(testScheduler))
+            mockkStatic(java.time.Instant::class)
+            try {
+                every { java.time.Instant.now() } returns agedNow
+                assertTrue(runCatching { restarted.sync(owner, "first-token") }.isFailure)
+                val replacement = requireNotNull(db.pushRegistrationDao().latest(owner, device, "fcm"))
+                assertEquals(2L, replacement.tokenGeneration)
+                assertEquals(unknown.registrationID, replacement.registrationID)
+                assertEquals(unknown.tokenDigest, replacement.tokenDigest)
+                assertNotEquals(unknown.requestJSON, replacement.requestJSON)
+                db.openHelper.readableDatabase.query("SELECT phase, requestJSON FROM push_registration_intents WHERE tokenGeneration = 1").use {
+                    assertTrue(it.moveToFirst()); assertEquals("unknown", it.getString(0)); assertEquals(unknown.requestJSON, it.getString(1))
+                }
+                fail = false
+                restarted.sync(owner, "first-token")
+                assertArrayEquals(requests[2], requests[3])
+            } finally { unmockkStatic(java.time.Instant::class) }
             repository.sync(owner, "rotated-token")
             val confirmed = requireNotNull(db.pushRegistrationDao().latest(owner, device, "fcm"))
             assertEquals(unknown.registrationID, confirmed.registrationID)
-            assertEquals(2L, confirmed.tokenGeneration)
+            assertEquals(3L, confirmed.tokenGeneration)
             assertEquals("acknowledged", confirmed.phase)
             db.openHelper.readableDatabase.query("SELECT phase, requestJSON FROM push_registration_intents WHERE tokenGeneration = 1").use {
                 assertTrue(it.moveToFirst()); assertEquals("superseded", it.getString(0)); assertEquals(unknown.requestJSON, it.getString(1))
             }
             repository.sync(owner, "rotated-token")
-            assertEquals(3, requests.size)
+            assertEquals(5, requests.size)
             repository.sync(owner, null, enabled = false)
             val disabled = requireNotNull(db.pushRegistrationDao().latest(owner, device, "fcm"))
-            assertEquals(3L, disabled.tokenGeneration)
+            assertEquals(4L, disabled.tokenGeneration)
             assertFalse(disabled.enabled)
             assertFalse(Json.parseToJsonElement(disabled.requestJSON).jsonObject.containsKey("token"))
             assertEquals(PushRegistrationTranscript.hex(PushRegistrationTranscript.digest(byteArrayOf())), disabled.tokenDigest)

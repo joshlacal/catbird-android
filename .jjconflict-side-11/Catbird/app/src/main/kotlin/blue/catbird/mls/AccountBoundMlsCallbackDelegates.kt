@@ -2,6 +2,7 @@
 package blue.catbird.mls
 
 internal class AccountBoundOrchestratorStorageCallback(private val delegate: OrchestratorStorageCallback, private val fence: MlsCallbackAccountFence) : OrchestratorStorageCallback {
+    override fun `commitConversationProjectionJson`(`requestJson`: kotlin.String): kotlin.String = boundMlsCallback(fence) { delegate.`commitConversationProjectionJson`(`requestJson`) }
     override fun `ensureConversationExists`(`userDid`: kotlin.String, `conversationId`: kotlin.String, `groupId`: kotlin.String) = boundMlsCallback(fence) { delegate.`ensureConversationExists`(`userDid`, `conversationId`, `groupId`) }
     override fun `updateJoinInfo`(`conversationId`: kotlin.String, `userDid`: kotlin.String, `joinMethod`: kotlin.String, `joinEpoch`: kotlin.ULong) = boundMlsCallback(fence) { delegate.`updateJoinInfo`(`conversationId`, `userDid`, `joinMethod`, `joinEpoch`) }
     override fun `getConversation`(`userDid`: kotlin.String, `conversationId`: kotlin.String): FfiConversationView? = boundMlsCallback(fence) { delegate.`getConversation`(`userDid`, `conversationId`) }

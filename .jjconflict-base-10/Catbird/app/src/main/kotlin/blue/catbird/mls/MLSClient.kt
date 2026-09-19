@@ -102,6 +102,7 @@ class MLSClient @Inject constructor(
 
     private fun requestHandlesFor(userDid: String): RequestHandles =
         requireNotNull(requestHandles?.takeIf { it.owner == userDid }) { "Secure messaging account changed" }
+            .also { MlsCallbackAccountContext.check(userDid) }
 
     /** One immutable handle set prevents mixing account and context during a switch.
      * Callback reads stay lock-free while shutdown may wait for Rust work to finish. */
@@ -110,6 +111,20 @@ class MLSClient @Inject constructor(
     fun requestContextFor(userDid: String): MlsContext = requestHandlesFor(userDid).context
 
     fun requestOrchestratorFor(userDid: String): OrchestratorBridge = requestHandlesFor(userDid).orchestrator
+
+    /** Capture before queueing work; same-account runtime replacement also invalidates it. */
+    internal fun captureAccountOperation(userDid: String? = null): MlsAccountOperation {
+        val handles = requireNotNull(requestHandles) { "Secure messaging is not initialized" }
+        check(userDid == null || handles.owner == userDid) { "Secure messaging account changed" }
+        MlsCallbackAccountContext.check(handles.owner)
+        val generation = callbackGeneration.get()
+        val fence = MlsCallbackAccountFence(handles.owner) {
+            check(callbackGeneration.get() == generation && requestHandles === handles) { "MLS runtime changed" }
+            platformLayer.requireCallbackOwner(handles.owner)
+        }
+        fence.check()
+        return MlsAccountOperation(fence, handles.client, handles.orchestrator, handles.context)
+    }
 
     internal suspend fun pendingGroupInvitationFor(userDid: String, conversationID: String): Boolean {
         val handles = requestHandlesFor(userDid)

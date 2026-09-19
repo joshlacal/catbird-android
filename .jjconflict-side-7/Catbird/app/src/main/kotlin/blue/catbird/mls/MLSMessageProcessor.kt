@@ -37,21 +37,26 @@ class MLSMessageProcessor @Inject constructor(
      * (`docs/MLS_CHAT_REPLY_SCHEMA.md`). Plain sends (no reply) keep using the
      * simpler `bridge.sendMessage` FFI so behaviour is unchanged.
      */
+    suspend fun sendMessageFor(owner: String, conversationId: String, text: String, replyTo: MLSReplyRef? = null): ChatMessage =
+        mlsClient.captureAccountOperation(owner).run { sendMessage(conversationId, text, replyTo) }
+
     suspend fun sendMessage(
         conversationId: String,
         text: String,
         replyTo: MLSReplyRef? = null,
-    ): ChatMessage {
+    ): ChatMessage = mlsClient.captureAccountOperation().run {
         if (replyTo != null) {
-            return sendPayloadMessage(conversationId, text, replyTo)
+            return@run sendPayloadMessage(this, conversationId, text, replyTo)
         }
-        val bridge = mlsClient.getClientBridge()
+        val bridge = client
 
-        return try {
+        try {
+            check()
             val message = guardFfi("CatbirdClientBridge.sendMessage") {
                 bridge.sendMessage(conversationId, text)
             }
 
+            check()
             // Track as pending for self-dedup (spec §5.2)
             pendingMessageDao.insert(
                 PendingMessageEntity(
@@ -87,6 +92,7 @@ class MLSMessageProcessor @Inject constructor(
      * payload JSON (mirrors [MLSImageSender]).
      */
     private suspend fun sendPayloadMessage(
+        operation: MlsAccountOperation,
         conversationId: String,
         text: String,
         replyTo: MLSReplyRef?,
@@ -100,11 +106,13 @@ class MLSMessageProcessor @Inject constructor(
         val payloadJson = Json.encodeToString(MLSMessagePayload.serializer(), payload)
 
         return try {
-            val orchestrator = mlsClient.getOrchestrator()
+            operation.check()
+            val orchestrator = operation.orchestrator
             val result = guardFfi("Orchestrator.sendPayloadResultJson") {
                 orchestrator.sendPayloadResultJson(conversationId, payloadJson)
             }
             val ffi = result.message
+            operation.check()
 
             pendingMessageDao.insert(
                 PendingMessageEntity(

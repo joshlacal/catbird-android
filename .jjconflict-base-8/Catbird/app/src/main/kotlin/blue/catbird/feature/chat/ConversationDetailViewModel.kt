@@ -403,10 +403,11 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun markAsRead() {
         if (!ownsScreen() || !_uiState.value.canEmitReceipts) return
+        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             try {
                 if (!ownsScreen() || !_uiState.value.canEmitReceipts) return@launch
-                messageDao.markAllAsRead(conversationId)
+                operation.run { messageDao.markAllAsRead(conversationId) }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to mark all as read for $conversationId")
             }
@@ -449,6 +450,7 @@ class ConversationDetailViewModel @Inject constructor(
         // Snapshot + clear the reply target up-front so the composer bar
         // disappears immediately and a failed send doesn't silently re-target.
         val replyTarget = _uiState.value.replyTarget
+        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
         // P0-1: messageProcessor.sendMessage() suspends but its body calls
         // bridge.sendMessage() synchronously, which goes through
         // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
@@ -456,11 +458,10 @@ class ConversationDetailViewModel @Inject constructor(
             if (!ownsScreen() || !_uiState.value.canSend) return@launch
             _uiState.value = _uiState.value.copy(isSending = true, error = null, replyTarget = null)
             try {
-                messageProcessor.sendMessage(
-                    conversationId,
-                    text,
-                    replyTo = replyTarget?.let { MLSReplyRef(it.messageId) },
-                )
+                operation.run {
+                    messageProcessor.sendMessageFor(detailOwner, conversationId, text,
+                        replyTo = replyTarget?.let { MLSReplyRef(it.messageId) })
+                }
                 _uiState.value = _uiState.value.copy(isSending = false)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
@@ -513,6 +514,7 @@ class ConversationDetailViewModel @Inject constructor(
             return
         }
 
+        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             if (!ownsScreen() || !_uiState.value.canSend) return@launch
             _uiState.value = _uiState.value.copy(isSending = true, error = null)
@@ -581,14 +583,16 @@ class ConversationDetailViewModel @Inject constructor(
 
                 val finalBytes = compressedBytes ?: throw IllegalArgumentException("Failed to compress image to <= 1MB")
 
-                mlsImageSender.sendImage(
+                check(ownsScreen() && _uiState.value.canSend)
+                operation.run { mlsImageSender.sendImageFor(
+                    owner = detailOwner,
                     conversationId = conversationId,
                     imageBytes = finalBytes,
                     width = finalWidth,
                     height = finalHeight,
                     altText = altText,
                     caption = caption
-                )
+                ) }
 
                 _uiState.value = _uiState.value.copy(isSending = false)
             } catch (e: Exception) {
@@ -600,11 +604,13 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
-    suspend fun loadImageBytes(embed: MLSImageEmbedData): ByteArray = withContext(ioDispatcher) {
-        check(_uiState.value.canSend) { "Accept the message request before loading attachments" }
-        val keyBytes = MLSBlobCrypto.base64Decode(embed.key)
-        val ivBytes = MLSBlobCrypto.base64Decode(embed.iv)
-        mlsImageCache.getImageBytes(embed.blobId, keyBytes, ivBytes, embed.sha256)
+    suspend fun loadImageBytes(embed: MLSImageEmbedData): ByteArray = mlsClient.captureAccountOperation(detailOwner).run {
+        withContext(ioDispatcher) {
+            check(ownsScreen() && _uiState.value.canSend) { "Accept the message request before loading attachments" }
+            val keyBytes = MLSBlobCrypto.base64Decode(embed.key)
+            val ivBytes = MLSBlobCrypto.base64Decode(embed.iv)
+            mlsImageCache.getImageBytes(embed.blobId, keyBytes, ivBytes, embed.sha256)
+        }
     }
 
     /**
@@ -619,12 +625,15 @@ class ConversationDetailViewModel @Inject constructor(
      */
     fun userConfirmedManualReset() {
         if (!ownsScreen() || !_uiState.value.canAdminister) return
+        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
+            if (!ownsScreen() || !_uiState.value.canAdminister) return@launch
             _uiState.value = _uiState.value.copy(isResettingQuarantine = true, error = null)
             try {
-                val orchestrator = mlsClient.getOrchestrator()
-                guardFfi("Orchestrator.userConfirmedManualReset") {
-                    orchestrator.userConfirmedManualReset(conversationId)
+                operation.run {
+                    guardFfi("Orchestrator.userConfirmedManualReset") {
+                        orchestrator.userConfirmedManualReset(conversationId)
+                    }
                 }
                 _uiState.value = _uiState.value.copy(isResettingQuarantine = false)
             } catch (e: MlsFfiPanicException) {
@@ -693,12 +702,13 @@ class ConversationDetailViewModel @Inject constructor(
     /** Leave the conversation. Same FFI call for 1:1 and group (a 1:1 is a 2-member group). */
     fun leaveConversation() {
         if (!ownsScreen() || !_uiState.value.canAdminister) return
+        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
+            if (!ownsScreen() || !_uiState.value.canAdminister) return@launch
             _uiState.value = _uiState.value.copy(error = null)
             try {
-                val bridge = mlsClient.getClientBridge()
-                guardFfi("CatbirdClientBridge.leaveConversation") {
-                    bridge.leaveConversation(conversationId)
+                operation.run {
+                    guardFfi("CatbirdClientBridge.leaveConversation") { client.leaveConversation(conversationId) }
                 }
                 _uiState.value = _uiState.value.copy(didLeave = true)
             } catch (e: MlsFfiPanicException) {
@@ -714,10 +724,12 @@ class ConversationDetailViewModel @Inject constructor(
     }
 
     fun setMuted(mutedUntil: Long?) {
+        if (!ownsScreen()) return
+        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
         // applicationScope so the write survives sheet-dismiss + screen pop / process backgrounding.
         applicationScope.launch(ioDispatcher) {
             try {
-                conversationDao.updateMutedUntil(conversationId, mutedUntil)
+                operation.run { conversationDao.updateMutedUntil(conversationId, mutedUntil) }
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Failed to update mute state",
@@ -816,55 +828,32 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun toggleReaction(messageId: String, emoji: String) {
         if (!ownsScreen() || !_uiState.value.canSend) return
-        val userDid = sessionManager.getSession()?.did ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
-            val reactions = reactionDao.getReactionsForMessageSnapshot(messageId)
-            val ownReaction = reactions.find { it.senderDid == userDid && it.emoji == emoji }
-            val action = if (ownReaction != null) "remove" else "add"
-
-            val optimisticEntity = ReactionEntity(
-                messageId = messageId,
-                conversationId = conversationId,
-                senderDid = userDid,
-                emoji = emoji,
-                action = action,
-                createdAt = java.util.Date()
-            )
-
-            if (action == "add") {
-                reactionDao.insertReaction(optimisticEntity)
-            } else {
-                reactionDao.deleteReaction(messageId, userDid, emoji)
-            }
-
             try {
-                val bridge = mlsClient.getOrchestrator()
-                guardFfi("Orchestrator.sendReaction") {
-                    bridge.sendReaction(conversationId, messageId, emoji, action)
-                }
-            } catch (e: MlsFfiPanicException) {
-                if (action == "add") {
-                    reactionDao.deleteReaction(messageId, userDid, emoji)
-                } else {
-                    if (ownReaction != null) {
-                        reactionDao.insertReaction(ownReaction)
+                operation.run {
+                    check(ownsScreen() && _uiState.value.canSend)
+                    val reactions = reactionDao.getReactionsForMessageSnapshot(messageId)
+                    check()
+                    check(ownsScreen() && _uiState.value.canSend)
+                    val ownReaction = reactions.find { it.senderDid == owner && it.emoji == emoji }
+                    val action = if (ownReaction != null) "remove" else "add"
+                    guardFfi("Orchestrator.sendReaction") {
+                        orchestrator.sendReaction(conversationId, messageId, emoji, action)
+                    }
+                    check()
+                    // Publish local presentation only after send succeeds. Never compensate
+                    // through a dynamically selected account after a suspended operation fails.
+                    if (action == "add") {
+                        reactionDao.insertReaction(ReactionEntity(messageId = messageId, conversationId = conversationId,
+                            senderDid = owner, emoji = emoji, action = action, createdAt = java.util.Date()))
+                    } else {
+                        reactionDao.deleteReaction(messageId, owner, emoji)
                     }
                 }
-                _uiState.value = _uiState.value.copy(
-                    error = "Secure messaging engine error"
-                )
-            } catch (e: Exception) {
-                Timber.w(e, "FFI sendReaction failed for $messageId ($action)")
-                if (action == "add") {
-                    reactionDao.deleteReaction(messageId, userDid, emoji)
-                } else {
-                    if (ownReaction != null) {
-                        reactionDao.insertReaction(ownReaction)
-                    }
-                }
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to update reaction"
-                )
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (error: Exception) {
+                if (ownsScreen()) _uiState.update { it.copy(error = userFriendlySendError(error)) }
             }
         }
     }

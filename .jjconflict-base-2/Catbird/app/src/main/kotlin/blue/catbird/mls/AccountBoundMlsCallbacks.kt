@@ -14,7 +14,7 @@ internal class MlsCallbackAccountFence(val owner: String, private val requireCur
 internal object MlsCallbackAccountContext {
     private val active = ThreadLocal<MlsCallbackAccountFence?>()
     fun capture(): MlsCallbackAccountFence? = active.get()
-    fun coroutineContext(): CoroutineContext = active.asContextElement(active.get())
+    fun coroutineContext(fence: MlsCallbackAccountFence? = active.get()): CoroutineContext = active.asContextElement(fence)
     fun check(owner: String?) {
         active.get()?.let { fence ->
             fence.check()

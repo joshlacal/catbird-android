@@ -67,6 +67,7 @@ class PetrelCanonicalBlobUploader @Inject constructor(
     override suspend fun upload(request: CanonicalBlobUploadRequest): String {
         val did = sessionManager.getSession()?.did
             ?: throw IllegalStateException("Not authenticated")
+        MlsCallbackAccountContext.check(did)
         val deviceId = credentialStore.getServerDeviceId(did)
             ?: credentialStore.getDeviceUuid(did)
             ?: throw IllegalStateException("Device ID not registered")
@@ -86,6 +87,7 @@ class PetrelCanonicalBlobUploader @Inject constructor(
             append(",\"purpose\":\"attachment\"}")
         }.encodeToByteArray()
 
+        MlsCallbackAccountContext.check(did)
         val prepResponse = canonicalClient.callSigned(
             did = did,
             nsid = "blue.catbird.chat.prepareBlobUpload",
@@ -99,6 +101,7 @@ class PetrelCanonicalBlobUploader @Inject constructor(
         val uploadTicket = prepOutput.upload.uploadTicket
 
         // 2. Binary octet-stream POST to blue.catbird.chat.uploadBlob
+        MlsCallbackAccountContext.check(did)
         val uploadResponse = canonicalClient.call(
             did = did,
             nsid = "blue.catbird.chat.uploadBlob",
@@ -113,6 +116,7 @@ class PetrelCanonicalBlobUploader @Inject constructor(
             throw IllegalStateException("uploadBlob failed with HTTP ${uploadResponse.status}")
         }
 
+        MlsCallbackAccountContext.check(did)
         return blobId
     }
 }
@@ -124,6 +128,7 @@ class PetrelCanonicalBlobReader @Inject constructor(
 ) : CanonicalBlobReader {
     override suspend fun getBlob(blobId: String): ByteArray? {
         val did = client.getDid()?.takeIf { it.isNotBlank() } ?: return null
+        MlsCallbackAccountContext.check(did)
         val deviceId = credentialStore.getDeviceUuid(did)?.takeIf { it.isNotBlank() } ?: return null
         val endpoint = "${ChatWireContract.NSID_PREFIX}.getBlob"
         check(ChatWireContract.isKnownEndpoint(endpoint)) {
@@ -141,6 +146,7 @@ class PetrelCanonicalBlobReader @Inject constructor(
                 ChatWireContract.DEVICE_ID_HEADER to deviceId,
             ),
         )
+        MlsCallbackAccountContext.check(did)
         return response.data
     }
 }
