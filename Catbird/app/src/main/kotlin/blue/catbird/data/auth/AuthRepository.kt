@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
 import blue.catbird.mls.MLSCredentialStore
+import blue.catbird.mls.MLSPushRegistrationRepository
 import blue.catbird.mls.MLSSessionLifecycleEntryPoint
 import blue.catbird.petrel.auth.OAuthConfig
 import blue.catbird.petrel.auth.oauth.SessionState
@@ -24,6 +25,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -66,6 +68,19 @@ class AuthRepository(
             context.applicationContext,
             MLSCredentialCleanupEntryPoint::class.java,
         ).mlsCredentialStore()
+    }
+
+    private suspend fun disableMlsPushBeforeLogout(did: String?) {
+        if (did == null || sessionManager.getSession()?.did != did) return
+        // Best effort before session/key teardown. The gateway session-revocation
+        // fence remains authoritative if the device is offline or the acknowledgement is lost.
+        withTimeoutOrNull(5_000L) {
+            try {
+                EntryPointAccessors.fromApplication(context.applicationContext,
+                    MLSCredentialCleanupEntryPoint::class.java).mlsPushRegistrationRepository().sync(did, null, enabled = false)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { Log.w(TAG, "Signed MLS push disable was not confirmed before logout") }
+        }
     }
 
     private fun resetGatewayClient() {
@@ -178,6 +193,7 @@ class AuthRepository(
         val currentDid = (_authState.value as? AuthState.Authenticated)?.did
             ?: gatewaySessionStore.getCurrentDid()
         Log.i(TAG, "Logging out current account: $currentDid")
+        disableMlsPushBeforeLogout(currentDid)
         runCatching { cancelMLSWork() }
             .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
         runCatching { atProtoClient.gatewayLogoutViaStrategy() }
@@ -201,6 +217,7 @@ class AuthRepository(
      */
     suspend fun removeAccount(did: String) = withContext(Dispatchers.IO) {
         Log.i(TAG, "Removing account: $did")
+        disableMlsPushBeforeLogout(did)
         val token = FirebaseMessagingSupport.currentTokenOrNull(context)
         if (token != null) {
             val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
@@ -464,6 +481,7 @@ class AuthRepository(
             ?: gatewaySessionStore.getCurrentDid()
             ?: sessionManager.getGatewaySession()?.did
         Log.i(TAG, "Logging out user: $currentDid")
+        disableMlsPushBeforeLogout(currentDid)
         runCatching { cancelMLSWork() }
             .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
 
@@ -500,6 +518,7 @@ class AuthRepository(
 @InstallIn(SingletonComponent::class)
 interface MLSCredentialCleanupEntryPoint {
     fun mlsCredentialStore(): MLSCredentialStore
+    fun mlsPushRegistrationRepository(): MLSPushRegistrationRepository
 }
 
 sealed class AuthState {

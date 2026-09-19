@@ -65,7 +65,7 @@ object ChatWireContract {
      * An endpoint's canonical method, which the endpoint owns rather than the caller.
      * Nest binds the DPoP proof's `htm` to this value and enforces the profile at its
      * own edge, so a wrong verb is a 400 from the gateway that the delivery service
-     * never sees. Exactly 9 endpoints are GET; every other non-socket endpoint is POST,
+     * never sees. Exactly 11 endpoints are GET; every other non-socket endpoint is POST,
      * including `getSubscriptionTicket` despite its name.
      *
      * That strictness is also what makes a GET against the two POST-profile bootstrap
@@ -112,11 +112,13 @@ object ChatWireContract {
         post("$NSID_PREFIX.sendMessage"),
         post("$NSID_PREFIX.submitTransition"),
         post("$NSID_PREFIX.uploadBlob"),
+        post("$NSID_PREFIX.updatePushToken"),
         get("$NSID_PREFIX.getBlob"),
         get("$NSID_PREFIX.getBlobUsage"),
         get("$NSID_PREFIX.getConversationState"),
         get("$NSID_PREFIX.getConversations"),
         get("$NSID_PREFIX.getDevices"),
+        get("$NSID_PREFIX.getDeviceKey"),
         get("$NSID_PREFIX.getEntries"),
         get("$NSID_PREFIX.getLeafRecoveryInbox"),
         get("$NSID_PREFIX.getOwnDevices"),
@@ -138,7 +140,7 @@ object ChatWireContract {
             nsid.startsWith(NSID_PREFIX) &&
             nsid[NSID_PREFIX.length] == '.'
 
-    /** True only for one of the 32 endpoints in the closed set. */
+    /** True only for a declared endpoint in the closed set. */
     fun isKnownEndpoint(nsid: String): Boolean = ENDPOINTS.containsKey(nsid)
 
     fun endpoint(nsid: String): Endpoint? = ENDPOINTS[nsid]

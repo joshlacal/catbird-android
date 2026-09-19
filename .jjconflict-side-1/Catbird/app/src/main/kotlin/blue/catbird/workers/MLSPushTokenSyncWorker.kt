@@ -17,9 +17,10 @@ import blue.catbird.data.auth.GatewaySessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.mls.MLSCredentialStore
+import blue.catbird.mls.MLSPushRegistrationRepository
+import blue.catbird.mls.PushRegistrationHttpException
+import kotlinx.coroutines.CancellationException
 import blue.catbird.services.notifications.FirebaseMessagingSupport
-import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.client.gatewayRestoreSession
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
@@ -31,9 +32,9 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val sessionManager: SessionManager,
-    private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val settingsRepository: SettingsRepository,
+    private val registrations: MLSPushRegistrationRepository,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -62,35 +63,31 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
         }
 
         return try {
-            syncPushToken(session, deviceUuid, pushToken)
+            syncPushToken(session, pushToken)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
-            Timber.e(error, "Failed to synchronize MLS push token")
+            Timber.w("MLS push registration was not confirmed")
             retryOrTerminalFailure(
-                reason = error.message ?: error.javaClass.simpleName,
-                responseCode = null,
+                reason = "Signed push registration was not confirmed",
+                responseCode = (error as? PushRegistrationHttpException)?.status,
             )
         }
     }
 
     private suspend fun syncPushToken(
         session: GatewaySessionData,
-        deviceUuid: String,
         pushToken: String,
     ): Result {
-        atProtoClient.gatewayRestoreSession(session.did)
-            ?: throw IllegalStateException("No persisted gateway session for ${session.did}")
-        configureDefaultServiceDIDs()
+        // The active runtime owns session restoration. A worker must never switch
+        // the shared transport back to an account captured before a user switch.
+        registrations.sync(session.did, pushToken)
 
         settingsRepository.clearMlsPushTokenTerminalFailure()
-        Timber.i("Synchronized MLS push token for ${session.did.take(16)}...")
+        Timber.i("Acknowledged signed MLS push registration for ${session.did.take(16)}...")
         return Result.success()
     }
 
-    private fun configureDefaultServiceDIDs() {
-        atProtoClient.setServiceDID(BSKY_APPVIEW_DID, "app.bsky")
-        atProtoClient.setServiceDID(BSKY_CHAT_DID, "chat.bsky")
-        atProtoClient.setServiceDID(MLS_CHAT_DID, "blue.catbird.chat")
-    }
     private fun retryOrTerminalFailure(
         reason: String,
         responseCode: Int?,
@@ -111,9 +108,6 @@ class MLSPushTokenSyncWorker @AssistedInject constructor(
         const val UNIQUE_WORK_NAME = "mls_push_token_sync"
         private const val MAX_RUN_ATTEMPTS = 3
         private const val BACKOFF_SECONDS = 30L
-        private const val BSKY_APPVIEW_DID = "did:web:api.bsky.app#bsky_appview"
-        private const val BSKY_CHAT_DID = "did:web:api.bsky.chat#bsky_chat"
-        private const val MLS_CHAT_DID = "did:web:chat.catbird.blue#atproto_mls"
 
         fun enqueueSync(context: Context, pushToken: String? = null) {
             enqueueSync(WorkManager.getInstance(context), pushToken)

@@ -4,6 +4,7 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsConversationState
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsParticipantStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -82,4 +83,27 @@ class CanonicalConversationViewTest {
             state.toCanonicalFfiView(state.toCanonicalFfiView().copy(conversationId = "44444444-4444-4444-9444-444444444444"))
         }
     }
+    @Test
+    fun directRequestStateSurvivesHostProjectionWithoutBecomingAdmissionAuthority() {
+        val base = Json.parseToJsonElement(Json.encodeToString(
+            BlueCatbirdChatDefsConversationState.serializer(), fixture())).jsonObject
+        val request = Json.parseToJsonElement("""{
+            "requestId":"55555555-5555-4555-9555-555555555555",
+            "firstMessageId":"66666666-6666-4666-9666-666666666666",
+            "senderDid":"did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+            "recipientDid":"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb",
+            "consent":"incomingPending","importUntil":"2026-09-20T00:00:00.000Z",
+            "contextHash":{"${'$'}bytes":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+            "preparationDigest":{"${'$'}bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}
+        }""")
+        val state = Json.decodeFromJsonElement(BlueCatbirdChatDefsConversationState.serializer(),
+            JsonObject(base + ("directRequest" to request)))
+        val projected = state.toCanonicalFfiView()
+        val restored = Json.decodeFromString(BlueCatbirdChatDefsConversationState.serializer(),
+            requireNotNull(projected.canonicalStateJson))
+        assertEquals(state.directRequest, restored.directRequest)
+        assertEquals(state.participants, restored.participants)
+        assertEquals("66666666-6666-4666-9666-666666666666", restored.directRequest?.firstMessageId)
+    }
+
 }

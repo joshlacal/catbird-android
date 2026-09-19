@@ -36,7 +36,7 @@ internal fun buildCleanChatSigningAuthority(
     )
 }
 
-private fun deriveCleanChatKeyId(publicKey: ByteArray): String =
+internal fun deriveCleanChatKeyId(publicKey: ByteArray): String =
     Base64.getUrlEncoder().withoutPadding().encodeToString(
         MessageDigest.getInstance("SHA-256").digest(publicKey),
     )

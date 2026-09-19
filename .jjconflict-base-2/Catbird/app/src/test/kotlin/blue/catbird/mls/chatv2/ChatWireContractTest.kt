@@ -9,8 +9,8 @@ import org.junit.Test
 class ChatWireContractTest {
 
     @Test
-    fun `the endpoint set is the legacy endpoints plus five encrypted request endpoints`() {
-        assertEquals(37, ChatWireContract.ENDPOINTS.size)
+    fun `the endpoint set includes request publication key lookup and signed push registration`() {
+        assertEquals(39, ChatWireContract.ENDPOINTS.size)
     }
 
     @Test

@@ -94,7 +94,7 @@ class CanonicalChatClient(
         "blue.catbird.chat.publishDirectRequestKeys" -> CleanChatOperationFfi.PUBLISH_DIRECT_REQUEST_KEYS
         "blue.catbird.chat.prepareDirectRequest" -> CleanChatOperationFfi.PREPARE_DIRECT_REQUEST
         "blue.catbird.chat.publishDirectRequest" -> CleanChatOperationFfi.PUBLISH_DIRECT_REQUEST
-        "blue.catbird.chat.cancelDirectRequest" -> CleanChatOperationFfi.CANCEL_DIRECT_REQUEST
+        "blue.catbird.chat.cancelDirectRequestPreparation" -> CleanChatOperationFfi.CANCEL_DIRECT_REQUEST
         "blue.catbird.chat.acceptConversation" -> CleanChatOperationFfi.ACCEPT_CONVERSATION
         "blue.catbird.chat.acknowledgeWelcome" -> CleanChatOperationFfi.ACKNOWLEDGE_WELCOME
         "blue.catbird.chat.activateReset" -> CleanChatOperationFfi.ACTIVATE_RESET
