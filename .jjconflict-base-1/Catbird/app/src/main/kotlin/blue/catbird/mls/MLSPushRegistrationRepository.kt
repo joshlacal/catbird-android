@@ -60,14 +60,15 @@ class MLSPushRegistrationRepository @Inject constructor(
             val intent = db.withTransaction {
                 requireOwner(owner)
                 val prior = dao.latest(owner, device, provider)
+                val now = Instant.now()
                 if (prior != null && prior.appID == appID && prior.keyID == keyID && prior.authGeneration == authGeneration &&
-                    prior.tokenDigest == tokenDigestHex && prior.enabled == enabled) {
+                    prior.tokenDigest == tokenDigestHex && prior.enabled == enabled &&
+                    (prior.phase == "acknowledged" || !pushRegistrationNeedsFreshAttempt(prior, now))) {
                     prior
                 } else {
                     val generation = (prior?.tokenGeneration ?: 0L) + 1
                     require(generation in 1..PushRegistrationTranscript.MAX_GENERATION)
                     val registrationID = prior?.registrationID ?: UUID.randomUUID().toString()
-                    val now = Instant.now()
                     val body = buildJsonObject {
                         put("protocolVersion", "2"); put("signatureDomain", PushRegistrationTranscript.DOMAIN)
                         put("authorityDid", PushRegistrationTranscript.AUTHORITY); put("actorDid", owner)
@@ -132,4 +133,10 @@ internal fun validatePushRegistrationAcknowledgement(intent: PushRegistrationInt
         PushRegistrationTranscript.decodeBytes(device.getValue("signaturePublicKey")).contentEquals(publicKey)) {
         "Push registration acknowledgement device mismatch"
     }
+}
+
+/** Freshness is only a retry scheduling bound, never evidence that an old write did not commit. */
+internal fun pushRegistrationNeedsFreshAttempt(intent: PushRegistrationIntentEntity, now: Instant): Boolean {
+    val signedAt = Instant.parse(Json.parseToJsonElement(intent.bodyJSON).jsonObject.getValue("signedAt").jsonPrimitive.content)
+    return signedAt.isBefore(now.minusSeconds(300)) || signedAt.isAfter(now.plusSeconds(300))
 }

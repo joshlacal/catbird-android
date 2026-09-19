@@ -56,6 +56,7 @@ class ConversationDetailViewModelReplyTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        every { mlsClient.captureAccountOperation("did:plc:test") } returns blue.catbird.mls.testMlsAccountOperation("did:plc:test")
         every { sessionManager.getSession() } returns mockk(relaxed = true) {
             every { did } returns "did:plc:me"
         }
@@ -137,7 +138,7 @@ class ConversationDetailViewModelReplyTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
-            messageProcessor.sendMessage("convo-1", "My reply", MLSReplyRef("m1"))
+            messageProcessor.sendMessageFor("did:plc:test", "convo-1", "My reply", MLSReplyRef("m1"))
         }
         assertNull(vm.uiState.value.replyTarget)
     }
@@ -151,7 +152,7 @@ class ConversationDetailViewModelReplyTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
-            messageProcessor.sendMessage("convo-1", "plain message", null)
+            messageProcessor.sendMessageFor("did:plc:test", "convo-1", "plain message", null)
         }
     }
     @Test
@@ -179,7 +180,7 @@ class ConversationDetailViewModelReplyTest {
         vm.leaveConversation()
         vm.setReplyTarget("m1")
         advanceUntilIdle()
-        coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { messageProcessor.sendMessageFor(any(), any(), any(), any()) }
         coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
         io.mockk.verify(exactly = 0) { mlsClient.getClientBridge() }
         assertNull(vm.uiState.value.replyTarget)
@@ -215,9 +216,36 @@ class ConversationDetailViewModelReplyTest {
         vm.sendMessage("Must stay local")
         vm.markAsRead()
         advanceUntilIdle()
-        coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { messageProcessor.sendMessageFor(any(), any(), any(), any()) }
         coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
         coVerify(exactly = 0) { requests.hydrate(expectedOwner = "did:plc:second") }
+    }
+
+    @Test
+    fun `account switch while reaction lookup is suspended cannot select the new runtime or write a reaction`() = runTest {
+        val requests = ordinaryConversationRequests()
+        val owners = kotlinx.coroutines.flow.MutableStateFlow<String?>("did:plc:test")
+        every { requests.owner() } answers { requireNotNull(owners.value) }
+        every { requests.observeOwner() } returns owners
+        val reactionLookup = kotlinx.coroutines.CompletableDeferred<List<blue.catbird.data.local.db.entity.ReactionEntity>>()
+        coEvery { reactionDao.getReactionsForMessageSnapshot("m1") } coAnswers { reactionLookup.await() }
+        val oldRuntime = mockk<blue.catbird.mls.OrchestratorBridge>(relaxed = true)
+        val operation = blue.catbird.mls.testMlsAccountOperation("did:plc:test", orchestrator = oldRuntime) {
+            check(owners.value == "did:plc:test")
+        }
+        every { mlsClient.captureAccountOperation("did:plc:test") } returns operation
+        val vm = createViewModel(requests)
+        advanceUntilIdle()
+        vm.toggleReaction("m1", "👍")
+        advanceUntilIdle()
+        owners.value = "did:plc:second"
+        advanceUntilIdle()
+        reactionLookup.complete(emptyList())
+        advanceUntilIdle()
+        io.mockk.verify(exactly = 0) { oldRuntime.sendReaction(any(), any(), any(), any()) }
+        io.mockk.verify(exactly = 0) { mlsClient.getOrchestrator() }
+        coVerify(exactly = 0) { reactionDao.insertReaction(any()) }
+        coVerify(exactly = 0) { reactionDao.deleteReaction(any(), any(), any()) }
     }
 
 }

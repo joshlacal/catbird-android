@@ -89,6 +89,7 @@ class MLSDispatcherTest {
         val mlsClient = mockk<MLSClient>()
         val mockOrchestrator = mockk<OrchestratorBridge>()
         every { mlsClient.getOrchestrator() } returns mockOrchestrator
+        every { mlsClient.captureAccountOperation() } returns testMlsAccountOperation("did:plc:sender", orchestrator = mockOrchestrator)
 
         val mockResult = FfiSendResult(
             message = FfiMessage(
