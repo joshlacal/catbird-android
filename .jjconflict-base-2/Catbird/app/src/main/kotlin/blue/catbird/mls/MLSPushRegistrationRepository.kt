@@ -31,6 +31,7 @@ class MLSPushRegistrationRepository @Inject constructor(
     private val databases: DatabaseProvider,
     private val platform: MLSPlatformLayer,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
+    private val clock: PushRegistrationClock = PushRegistrationClock(),
 ) {
     private val mutations = Mutex()
 
@@ -60,7 +61,7 @@ class MLSPushRegistrationRepository @Inject constructor(
             val intent = db.withTransaction {
                 requireOwner(owner)
                 val prior = dao.latest(owner, device, provider)
-                val now = Instant.now()
+                val now = clock.now()
                 if (prior != null && prior.appID == appID && prior.keyID == keyID && prior.authGeneration == authGeneration &&
                     prior.tokenDigest == tokenDigestHex && prior.enabled == enabled &&
                     (prior.phase == "acknowledged" || !pushRegistrationNeedsFreshAttempt(prior, now))) {
@@ -135,8 +136,14 @@ internal fun validatePushRegistrationAcknowledgement(intent: PushRegistrationInt
     }
 }
 
-/** Freshness is only a retry scheduling bound, never evidence that an old write did not commit. */
+/** Retry scheduling leaves 60s inside the server's 300s freshness window.
+ * It is never evidence that an old write did not commit; only the higher acknowledgement fences it. */
 internal fun pushRegistrationNeedsFreshAttempt(intent: PushRegistrationIntentEntity, now: Instant): Boolean {
     val signedAt = Instant.parse(Json.parseToJsonElement(intent.bodyJSON).jsonObject.getValue("signedAt").jsonPrimitive.content)
-    return signedAt.isBefore(now.minusSeconds(300)) || signedAt.isAfter(now.plusSeconds(300))
+    return signedAt.isBefore(now.minusSeconds(240)) || signedAt.isAfter(now.plusSeconds(240))
+}
+
+/** Injectable wall clock keeps retry timing deterministic without changing platform time. */
+class PushRegistrationClock @Inject constructor() {
+    fun now(): Instant = Instant.now()
 }

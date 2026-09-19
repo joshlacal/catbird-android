@@ -80,13 +80,14 @@ class MLSPushRegistrationRepositoryTest {
             // Retain the exact signed bytes, move the decision clock beyond their freshness window,
             // and construct a fresh repository as a restarted worker would.
             val agedNow = java.time.Instant.parse(Json.parseToJsonElement(unknown.bodyJSON).jsonObject
-                .getValue("signedAt").jsonPrimitive.content).plusSeconds(301)
+                .getValue("signedAt").jsonPrimitive.content).plusSeconds(241)
             val restarted = MLSPushRegistrationRepository(appContext, accounts, sessions, credentials, databases,
-                platform, UnconfinedTestDispatcher(testScheduler))
-            mockkStatic(java.time.Instant::class)
-            try {
-                every { java.time.Instant.now() } returns agedNow
-                assertTrue(runCatching { restarted.sync(owner, "first-token") }.isFailure)
+                platform, UnconfinedTestDispatcher(testScheduler), mockk<PushRegistrationClock> {
+                    every { now() } returns agedNow
+                })
+            run {
+                val retryFailure = runCatching { restarted.sync(owner, "first-token") }.exceptionOrNull()
+                assertEquals("Expected the preserved transport failure; got $retryFailure", "response lost", retryFailure?.message)
                 val replacement = requireNotNull(db.pushRegistrationDao().latest(owner, device, "fcm"))
                 assertEquals(2L, replacement.tokenGeneration)
                 assertEquals(unknown.registrationID, replacement.registrationID)
@@ -98,7 +99,7 @@ class MLSPushRegistrationRepositoryTest {
                 fail = false
                 restarted.sync(owner, "first-token")
                 assertArrayEquals(requests[2], requests[3])
-            } finally { unmockkStatic(java.time.Instant::class) }
+            }
             repository.sync(owner, "rotated-token")
             val confirmed = requireNotNull(db.pushRegistrationDao().latest(owner, device, "fcm"))
             assertEquals(unknown.registrationID, confirmed.registrationID)
