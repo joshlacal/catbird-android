@@ -45,7 +45,9 @@ class NativeConversationProjectionStoreTest {
             db.conversationDao().insertConversationAbort(ConversationEntity(groupID, owner, group, 7, createdAt = Date(0), updatedAt = Date(0)))
             db.messageDao().insertMessage(MessageEntity(messageID = "kept-message", currentUserDID = owner, conversationID = groupID,
                 senderDID = owner, sentAt = Date(0), epoch = 7, sequenceNumber = 1, payloadEncrypted = byteArrayOf(9, 8, 7)))
-            store.setNativeState(owner, FfiGroupState(groupID, id, 9uL, listOf(owner))) {}
+            store.setNativeState(owner, FfiGroupState(groupID, groupID, 9uL, listOf(owner))) {}
+            assertEquals(7L, db.conversationDao().getConversation(groupID)?.epoch)
+            assertEquals(9uL, store.nativeState(owner, groupID)?.epoch)
             val retired = result(store.commit(owner, request(aliases = listOf(alias()))) {})
             assertEquals("retired", retired.getValue("type").jsonPrimitive.content)
             assertNull(db.conversationDao().getConversation(groupID))

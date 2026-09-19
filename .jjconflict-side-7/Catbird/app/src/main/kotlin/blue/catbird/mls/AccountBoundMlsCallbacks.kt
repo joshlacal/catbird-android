@@ -7,7 +7,10 @@ import kotlin.coroutines.CoroutineContext
 
 /** Captures the creating runtime, including same-account logout/relogin generations. */
 internal class MlsCallbackAccountFence(val owner: String, private val requireCurrent: () -> Unit) {
-    fun check() = requireCurrent()
+    fun check() {
+        try { requireCurrent() }
+        catch (_: IllegalStateException) { throw OrchestratorBridgeException.NotAuthenticated() }
+    }
 }
 
 internal object MlsCallbackAccountContext {
@@ -17,7 +20,7 @@ internal object MlsCallbackAccountContext {
     fun check(owner: String?) {
         active.get()?.let { fence ->
             fence.check()
-            check(owner == fence.owner) { "MLS callback account changed" }
+            if (owner != fence.owner) throw OrchestratorBridgeException.NotAuthenticated()
         }
     }
     fun <T> withFence(fence: MlsCallbackAccountFence, action: () -> T): T {
@@ -45,5 +48,5 @@ internal fun <T : Any> accountBoundMlsCallback(type: Class<T>, delegate: T, fenc
             result
         }
     }
-    return type.cast(proxy)
+    return requireNotNull(type.cast(proxy))
 }

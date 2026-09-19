@@ -168,20 +168,11 @@ class ChatDeviceSessionTest {
     }
 
     @Test
-    fun `a rotation preflight reads newDpopJkt`() = runBlocking {
-        val gateway = FakeGateway(
-            ChatGatewayResponse(
-                200,
-                emptyMap(),
-                """{"actorDid":"$did","deviceId":"d","newDpopJkt":"staged-xyz"}""",
-            )
-        )
-        val result = session(gateway = gateway).preflight(did, ChatRoute.KeySlot.ROTATION)
-        assertEquals("staged-xyz", result.jkt)
-        assertEquals(
-            "blue.catbird.chat.rebindDeviceAuthentication",
-            gateway.calls.single().nsid,
-        )
+    fun `retired rotation preflight cannot emit an HTTP request`() = runBlocking {
+        val gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}"))
+        val failure = runCatching { session(gateway = gateway).preflight(did, ChatRoute.KeySlot.ROTATION) }.exceptionOrNull()
+        assertTrue(failure is UnsupportedOperationException)
+        assertTrue(gateway.calls.isEmpty())
     }
 
     @Test

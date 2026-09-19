@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.flowOf
 internal fun ordinaryConversationRequests(): DirectRequestRepository = mockk(relaxed = true) {
     every { owner() } returns "did:plc:test"
     every { observeOwner() } returns flowOf("did:plc:test")
-    coEvery { ordinarySendAllowed(any()) } returns true
-    coEvery { hydrate() } returns emptyList()
+    coEvery { ordinarySendAllowed(any(), any()) } returns true
+    coEvery { hydrate(any()) } returns emptyList()
     every { observe(any()) } returns flowOf(null)
     every { observeRequests() } returns flowOf(emptyList())
     every { observeDrafts() } returns flowOf(emptyList())

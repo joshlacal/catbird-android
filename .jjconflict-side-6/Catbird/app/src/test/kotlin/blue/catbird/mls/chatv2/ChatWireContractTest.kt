@@ -59,7 +59,7 @@ class ChatWireContractTest {
     }
 
     @Test
-    fun `ten endpoints are GET including immutable request outcome reads`() {
+    fun `eleven endpoints are GET including exact historical key and request outcome reads`() {
         // Pinned across platforms: nest enforces the method profile at its own edge, so
         // this list disagreeing with the gateway's is a 400 the delivery service never sees.
         val gets = ChatWireContract.ENDPOINTS.values
@@ -72,6 +72,7 @@ class ChatWireContractTest {
                 "blue.catbird.chat.getBlobUsage",
                 "blue.catbird.chat.getConversationState",
                 "blue.catbird.chat.getConversations",
+                "blue.catbird.chat.getDeviceKey",
                 "blue.catbird.chat.getDevices",
                 "blue.catbird.chat.getDirectRequestOutcome",
                 "blue.catbird.chat.getEntries",

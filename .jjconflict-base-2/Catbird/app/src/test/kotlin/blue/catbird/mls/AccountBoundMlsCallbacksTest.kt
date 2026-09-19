@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicLong
 @Config(sdk = [33], application = Application::class)
 class AccountBoundMlsCallbacksTest {
     @Test fun delayedGeneratedStorageCallbackCannotWriteAfterAccountOrRuntimeGenerationChanges() {
-        for (switchAccount in listOf(true, false)) {
+        for (switchAccount in listOf(true, false)) for (pauseAfterWrite in listOf(false, true)) {
             val oldOwner = "did:plc:old"
             val newOwner = "did:plc:new"
             val owner = MutableStateFlow<String?>(oldOwner)
@@ -40,15 +40,25 @@ class AccountBoundMlsCallbacksTest {
             }
             val accounts = mockk<AccountManager> { every { currentDid } returns owner }
             val current = CurrentMlsDatabase(provider, accounts)
+            val projections = NativeConversationProjectionStore(provider)
             val entered = CountDownLatch(1)
             val resume = CountDownLatch(1)
             val delegate = object : OrchestratorStorageCallback by mockk(relaxed = true) {
                 override fun ensureConversationExists(userDid: String, conversationId: String, groupId: String) =
                     runBlocking(MlsCallbackAccountContext.coroutineContext()) {
-                        entered.countDown()
-                        check(resume.await(5, TimeUnit.SECONDS))
-                        current.require().conversationDao().insertConversationAbort(ConversationEntity(conversationId,
-                            userDid, ByteArray(32), 0, createdAt = Date(0), updatedAt = Date(0)))
+                        val captured = requireNotNull(MlsCallbackAccountContext.capture())
+                        projections.withCallbackTransaction(captured.owner, { captured.check() }) {
+                            if (!pauseAfterWrite) {
+                                entered.countDown()
+                                check(resume.await(5, TimeUnit.SECONDS))
+                            }
+                            current.require().conversationDao().insertConversationAbort(ConversationEntity(conversationId,
+                                userDid, ByteArray(32), 0, createdAt = Date(0), updatedAt = Date(0)))
+                            if (pauseAfterWrite) {
+                                entered.countDown()
+                                check(resume.await(5, TimeUnit.SECONDS))
+                            }
+                        }
                     }
             }
             val fence = MlsCallbackAccountFence(oldOwner) {
@@ -59,10 +69,15 @@ class AccountBoundMlsCallbacksTest {
             val thread = Thread(task, "delayed-mls-callback")
             try {
                 thread.start()
-                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                if (!entered.await(5, TimeUnit.SECONDS)) {
+                    val cause = if (task.isDone) runCatching { task.get() }.exceptionOrNull() else null
+                    throw AssertionError("Callback did not reach pause (afterWrite=$pauseAfterWrite)", cause)
+                }
                 if (switchAccount) owner.value = newOwner else generation.incrementAndGet()
                 resume.countDown()
-                assertTrue(runCatching { task.get(5, TimeUnit.SECONDS) }.isFailure)
+                val failure = runCatching { task.get(5, TimeUnit.SECONDS) }.exceptionOrNull()
+                assertTrue(failure is java.util.concurrent.ExecutionException)
+                assertTrue(failure?.cause is OrchestratorBridgeException.NotAuthenticated)
                 runBlocking {
                     assertTrue(first.conversationDao().getAllConversationsList(oldOwner).isEmpty())
                     assertTrue(second.conversationDao().getAllConversationsList(newOwner).isEmpty())
