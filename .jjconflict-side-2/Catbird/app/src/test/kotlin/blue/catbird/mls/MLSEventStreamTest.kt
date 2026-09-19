@@ -99,7 +99,7 @@ class MLSEventStreamTest {
         // Verify initial fetch used stored cursor
         coVerify { subscriptionClient.fetchTicket("initial-cursor-100") }
         // Verify syncEngine was triggered
-        coVerify { syncEngine.triggerSync(any()) }
+        coVerify { syncEngine.syncWithServer(requiredOwner = userDid) }
         // Verify updated cursor was persisted to store
         assertEquals("updated-cursor-101", cursors[userDid])
     }
@@ -208,7 +208,63 @@ class MLSEventStreamTest {
         stream.stop()
         testScope.advanceUntilIdle()
 
-        coVerify(exactly = 2) { syncEngine.triggerSync(any()) }
+        coVerify(exactly = 3) { syncEngine.syncWithServer(requiredOwner = userDid) }
         assertEquals("cursor-2", cursors[userDid])
     }
+    @Test fun `failed reconciliation does not persist event cursor`() = runTest {
+        val credentialStore = mockk<MLSCredentialStore>(relaxed = true) {
+            every { getEventStreamCursor(userDid) } returns "before"
+        }
+        val ticket = SubscriptionTicket("ticket", "wss://ds.example/events", "2026-09-20T00:00:00.000Z", "before")
+        val subscriptions = mockk<CanonicalSubscriptionClient>(relaxed = true) {
+            coEvery { fetchTicket(any()) } returns ticket
+            every { subscribe(ticket) } returns flowOf(BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope(
+                BlueCatbirdChatDefsEventEnvelope("before", "after",
+                    BlueCatbirdChatDefsProtocolEventPayload.MessageAvailableEvent(BlueCatbirdChatDefsMessageAvailableEvent("convo", 1)),
+                    BlueCatbirdChatDefsCanonicalDatetime("2026-09-19T00:00:00.000Z"))))
+        }
+        var syncs = 0
+        val sync = mockk<MLSSyncEngine> {
+            coEvery { syncWithServer(requiredOwner = userDid) } answers {
+                syncs++
+                if (syncs > 1) throw IllegalStateException("Verification failed")
+            }
+        }
+        val stream = mkStream(credentialStore, subscriptions, sync)
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        stream.start(scope); scope.runCurrent(); stream.stop(); scope.advanceUntilIdle()
+        verify(exactly = 0) { credentialStore.saveEventStreamCursor(any(), "after") }
+        verify { credentialStore.saveEventStreamCursor(userDid, "before") }
+    }
+
+    @Test fun `account switch during event reconciliation cannot store cursor for either account`() = runTest {
+        var active = userDid
+        val session = mockk<SessionManager> {
+            every { getSession() } answers { SessionData(did = active, email = null, handle = "test.bsky.social") }
+        }
+        val credentialStore = mockk<MLSCredentialStore>(relaxed = true) {
+            every { getEventStreamCursor(userDid) } returns "before"
+        }
+        val ticket = SubscriptionTicket("ticket", "wss://ds.example/events", "2026-09-20T00:00:00.000Z", "before")
+        val subscriptions = mockk<CanonicalSubscriptionClient>(relaxed = true) {
+            coEvery { fetchTicket(any()) } returns ticket
+            every { subscribe(ticket) } returns flowOf(BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope(
+                BlueCatbirdChatDefsEventEnvelope("before", "after",
+                    BlueCatbirdChatDefsProtocolEventPayload.MessageAvailableEvent(BlueCatbirdChatDefsMessageAvailableEvent("convo", 1)),
+                    BlueCatbirdChatDefsCanonicalDatetime("2026-09-19T00:00:00.000Z"))))
+        }
+        var syncs = 0
+        val sync = mockk<MLSSyncEngine> {
+            coEvery { syncWithServer(requiredOwner = userDid) } answers {
+                syncs++
+                if (syncs > 1) active = "did:plc:other"
+            }
+        }
+        val stream = MLSEventStream(sync, session, subscriptions, credentialStore)
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        stream.start(scope); scope.runCurrent(); stream.stop(); scope.advanceUntilIdle()
+        verify(exactly = 0) { credentialStore.saveEventStreamCursor(any(), "after") }
+        verify(exactly = 0) { credentialStore.saveEventStreamCursor("did:plc:other", any()) }
+    }
+
 }

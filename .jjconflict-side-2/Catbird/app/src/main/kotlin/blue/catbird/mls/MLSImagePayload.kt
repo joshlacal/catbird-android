@@ -2,7 +2,7 @@ package blue.catbird.mls
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -58,7 +58,7 @@ data class MLSImageEmbedData(
 )
 
 sealed class ParsedMlsMessage {
-    data class PlainText(val text: String) : ParsedMlsMessage()
+    data class PlainText(val text: String, val invitation: GroupInvitationReference? = null) : ParsedMlsMessage()
     data class ImageMessage(val embed: MLSImageEmbedData, val caption: String) : ParsedMlsMessage()
 }
 
@@ -164,6 +164,20 @@ fun parseMlsPayload(text: String): ParsedMlsPayload {
         return ParsedMlsPayload(ParsedMlsMessage.PlainText(text))
     }
     return try {
+        val objectValue = jsonParser.parseToJsonElement(text).jsonObject
+        val invitationEmbed = objectValue["embed"] as? JsonObject
+        if (invitationEmbed?.get("type")?.jsonPrimitive?.contentOrNull == "groupInvitation") {
+            val literal = objectValue["text"]?.jsonPrimitive?.contentOrNull ?: text
+            val invitation = runCatching {
+                require(objectValue.keys == setOf("version", "messageType", "text", "embed"))
+                require(objectValue["version"]?.jsonPrimitive?.intOrNull == 1)
+                require(objectValue["messageType"]?.jsonPrimitive?.content == "text")
+                require(literal.isNotBlank() && literal.toByteArray(Charsets.UTF_8).size <= 16_384)
+                require(invitationEmbed.keys == setOf("type", "data"))
+                parseInvitationReference(invitationEmbed.getValue("data"))
+            }.getOrNull()
+            return ParsedMlsPayload(ParsedMlsMessage.PlainText(literal, invitation))
+        }
         val payload = jsonParser.decodeFromString<MLSMessagePayload>(text)
         val embed = payload.embed
         val message = if (embed != null && embed.type == "image") {

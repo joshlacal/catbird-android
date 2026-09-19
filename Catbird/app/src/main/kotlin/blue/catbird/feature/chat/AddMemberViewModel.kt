@@ -64,6 +64,7 @@ class AddMemberViewModel @Inject constructor(
     }
 
     fun updateQuery(query: String) {
+        if (_uiState.value.isAdding || _uiState.value.didAdd) return
         _uiState.value = _uiState.value.copy(query = query)
         searchJob?.cancel()
         if (query.length < 2) {
@@ -91,6 +92,7 @@ class AddMemberViewModel @Inject constructor(
 
     fun selectParticipant(profile: TypeaheadProfile) {
         val current = _uiState.value
+        if (current.isAdding || current.didAdd) return
         if (current.selectedParticipants.any { it.did == profile.did }) return
         _uiState.value = current.copy(
             selectedParticipants = current.selectedParticipants + profile,
@@ -101,13 +103,15 @@ class AddMemberViewModel @Inject constructor(
 
     fun removeParticipant(did: String) {
         val current = _uiState.value
+        if (current.isAdding || current.didAdd) return
         _uiState.value = current.copy(
             selectedParticipants = current.selectedParticipants.filter { it.did != did },
         )
     }
 
     fun writeInvitationNote(recipientDID: String) {
-        if (!_uiState.value.didAdd || _uiState.value.isAdding) return
+        if (!_uiState.value.didAdd || _uiState.value.isAdding ||
+            _uiState.value.selectedParticipants.none { it.did == recipientDID }) return
         _uiState.value = _uiState.value.copy(isAdding = true)
         viewModelScope.launch(ioDispatcher) {
             try {
@@ -136,6 +140,7 @@ class AddMemberViewModel @Inject constructor(
                     bridge.addParticipants(conversationId, dids)
                 }
                 _uiState.value = _uiState.value.copy(isAdding = false, didAdd = true)
+            } catch (cancelled: CancellationException) { throw cancelled
             } catch (e: MlsFfiPanicException) {
                 _uiState.value = _uiState.value.copy(
                     isAdding = false,

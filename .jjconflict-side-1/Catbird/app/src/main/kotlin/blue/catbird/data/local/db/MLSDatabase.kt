@@ -49,6 +49,9 @@ import java.security.KeyStore
         DirectRequestDraftEntity::class,
         DirectRequestEntity::class,
         PushRegistrationIntentEntity::class,
+        CanonicalProjectionEntity::class,
+        CanonicalAliasProofEntity::class,
+        NativeGroupIncarnationEntity::class,
     ],
     version = 18,
     exportSchema = false
@@ -70,6 +73,7 @@ abstract class MLSDatabase : RoomDatabase() {
     abstract fun sequencerReceiptDao(): SequencerReceiptDao
     abstract fun directRequestDao(): DirectRequestDao
     abstract fun pushRegistrationDao(): PushRegistrationDao
+    abstract fun canonicalProjectionDao(): CanonicalProjectionDao
 
     companion object {
         private const val DATABASE_NAME = "mls_database"
@@ -79,6 +83,9 @@ abstract class MLSDatabase : RoomDatabase() {
 
         val MIGRATION_17_18 = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `canonical_conversation_projections` (`ownerUserDID` TEXT NOT NULL, `conversationID` TEXT NOT NULL, `viewJSON` TEXT NOT NULL, PRIMARY KEY(`ownerUserDID`, `conversationID`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `canonical_alias_proofs` (`ownerUserDID` TEXT NOT NULL, `aliasID` TEXT NOT NULL, `proofJSON` TEXT NOT NULL, PRIMARY KEY(`ownerUserDID`, `aliasID`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `native_group_incarnations` (`ownerUserDID` TEXT NOT NULL, `groupID` TEXT NOT NULL, `conversationID` TEXT NOT NULL, `epoch` INTEGER NOT NULL, `membersJSON` TEXT NOT NULL, `active` INTEGER NOT NULL, PRIMARY KEY(`ownerUserDID`, `groupID`))")
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS `push_registration_intents` (
                         `ownerUserDID` TEXT NOT NULL, `deviceID` TEXT NOT NULL, `provider` TEXT NOT NULL,

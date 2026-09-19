@@ -98,6 +98,7 @@ class MLSClient @Inject constructor(
         val client: CatbirdClientBridge, val orchestrator: OrchestratorBridge)
 
     @Volatile private var requestHandles: RequestHandles? = null
+    private val callbackGeneration = java.util.concurrent.atomic.AtomicLong(0)
 
     private fun requestHandlesFor(userDid: String): RequestHandles =
         requireNotNull(requestHandles?.takeIf { it.owner == userDid }) { "Secure messaging account changed" }
@@ -109,6 +110,14 @@ class MLSClient @Inject constructor(
     fun requestContextFor(userDid: String): MlsContext = requestHandlesFor(userDid).context
 
     fun requestOrchestratorFor(userDid: String): OrchestratorBridge = requestHandlesFor(userDid).orchestrator
+
+    internal suspend fun pendingGroupInvitationFor(userDid: String, conversationID: String): Boolean {
+        val handles = requestHandlesFor(userDid)
+        val pending = platformLayer.pendingGroupInvitation(userDid, conversationID)
+        check(requestHandlesFor(userDid) === handles) { "Secure messaging account changed" }
+        return pending
+    }
+
 
     /**
      * Create or retrieve the CatbirdClientBridge for a user.
@@ -164,21 +173,29 @@ class MLSClient @Inject constructor(
 
         val capabilities = declaredSecurityStorageCapabilities()
 
+        val generation = callbackGeneration.incrementAndGet()
+        val callbackFence = MlsCallbackAccountFence(userDid) {
+            check(callbackGeneration.get() == generation) { "MLS callback runtime changed" }
+            platformLayer.requireCallbackOwner(userDid)
+        }
+        val storageCallbacks = accountBoundMlsCallback(OrchestratorStorageCallback::class.java, platformLayer, callbackFence)
+        val apiCallbacks = accountBoundMlsCallback(OrchestratorApiCallback::class.java, platformLayer, callbackFence)
+        val credentialCallbacks = accountBoundMlsCallback(OrchestratorCredentialCallback::class.java, platformLayer, callbackFence)
         val bridge = CatbirdClientBridge(
             userDid = userDid,
             mlsContext = context,
-            storage = platformLayer,
-            apiClient = platformLayer,
-            credentials = platformLayer,
+            storage = storageCallbacks,
+            apiClient = apiCallbacks,
+            credentials = credentialCallbacks,
             capabilities = capabilities,
             config = config,
         )
 
         val orchestrator = OrchestratorBridge(
             mlsContext = context,
-            storage = platformLayer,
-            apiClient = platformLayer,
-            credentials = platformLayer,
+            storage = storageCallbacks,
+            apiClient = apiCallbacks,
+            credentials = credentialCallbacks,
             capabilities = capabilities,
             config = config,
         )
@@ -286,6 +303,7 @@ class MLSClient @Inject constructor(
 
     @Synchronized
     fun shutdown() {
+        callbackGeneration.incrementAndGet()
         requestHandles = null
         reconcileScope.coroutineContext.cancelChildren()
         try {

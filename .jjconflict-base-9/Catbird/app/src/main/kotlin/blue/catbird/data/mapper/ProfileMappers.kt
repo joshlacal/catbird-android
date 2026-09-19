@@ -1,0 +1,169 @@
+package blue.catbird.data.mapper
+
+import blue.catbird.domain.model.KnownFollowersPreview
+import blue.catbird.domain.model.LiveExternal
+import blue.catbird.domain.model.LiveStatus
+import blue.catbird.domain.model.ProfileAssociated
+import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.model.ProfileViewerState
+import blue.catbird.domain.model.VerificationState
+import blue.catbird.domain.model.VerificationView
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileAssociated
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewDetailed
+import blue.catbird.petrel.generated.AppBskyActorDefsStatusView
+import blue.catbird.petrel.generated.AppBskyActorDefsStatusViewEmbedUnion
+import blue.catbird.petrel.generated.AppBskyActorDefsViewerState
+import blue.catbird.petrel.generated.AppBskyEmbedExternalView as StandaloneExternalView
+import java.time.Instant
+
+fun AppBskyActorDefsProfileViewDetailed.toDomain(): ProfileDetailed {
+    return ProfileDetailed(
+        did = did.toString(),
+        handle = handle.toString(),
+        displayName = displayName,
+        description = description,
+        avatarUrl = avatar?.toString(),
+        bannerUrl = banner?.toString(),
+        followersCount = followersCount ?: 0,
+        followsCount = followsCount ?: 0,
+        postsCount = postsCount ?: 0,
+        createdAt = createdAt?.toString(),
+        viewer = viewer?.toDomain() ?: ProfileViewerState.EMPTY,
+        associated = associated?.toDomain() ?: ProfileAssociated.EMPTY,
+        knownFollowersPreview = viewer?.knownFollowers?.let { kf ->
+            KnownFollowersPreview(
+                count = kf.count ?: 0,
+                followers = kf.followers.map { it.toProfileView() }
+            )
+        },
+        pinnedPostUri = pinnedPost?.uri?.value,
+        pinnedPostCid = pinnedPost?.cid?.value,
+        verification = verification?.let { v ->
+            VerificationState(
+                verifications = v.verifications?.map { ver ->
+                    VerificationView(
+                        issuerDid = ver.issuer.toString(),
+                        issuerHandle = ver.issuerHandle?.toString(),
+                        uri = ver.uri.value,
+                        isValid = ver.isValid ?: true,
+                        createdAt = ver.createdAt.toString(),
+                    )
+                } ?: emptyList(),
+                verifiedStatus = v.verifiedStatus ?: "none",
+                trustedVerifierStatus = v.trustedVerifierStatus ?: "none",
+            )
+        },
+        labels = labels?.map { it.`val` } ?: emptyList(),
+        indexedAt = indexedAt?.toString(),
+        status = status?.toDomainLiveStatus(),
+    )
+}
+
+fun AppBskyActorDefsViewerState.toDomain(): ProfileViewerState {
+    return ProfileViewerState(
+        following = following?.value,
+        followedBy = followedBy?.value,
+        muted = muted == true,
+        mutedByList = mutedByList != null,
+        mutedOnlyReposts = false,
+        blocking = blocking?.value,
+        blockedBy = blockedBy == true,
+        blockingByList = blockingByList != null,
+        activitySubscription = activitySubscription?.let {
+            blue.catbird.domain.model.ActivitySubscription(post = it.post, reply = it.reply)
+        },
+    )
+}
+
+fun AppBskyActorDefsProfileAssociated.toDomain(): ProfileAssociated {
+    return ProfileAssociated(
+        listsCount = lists ?: 0,
+        feedgensCount = feedgens ?: 0,
+        starterPacksCount = starterPacks ?: 0,
+        isLabeler = labeler == true,
+        chatAllowIncoming = chat?.allowIncoming,
+        allowSubscriptions = activitySubscription?.allowSubscriptions,
+    )
+}
+
+fun AppBskyActorDefsProfileView.toProfileView(): ProfileView {
+    return ProfileView(
+        did = did.toString(),
+        handle = handle.toString(),
+        displayName = displayName,
+        avatarUrl = avatar?.toString(),
+        description = description,
+        isFollowing = viewer?.following != null,
+        followUri = viewer?.following?.value,
+        isFollowedBy = viewer?.followedBy != null,
+        followedBy = viewer?.followedBy?.value,
+        labels = labels?.map { it.`val` } ?: emptyList(),
+        status = status?.toDomainLiveStatus(),
+        activitySubscription = viewer?.activitySubscription?.let {
+            blue.catbird.domain.model.ActivitySubscription(post = it.post, reply = it.reply)
+        },
+    )
+}
+
+fun AppBskyActorDefsProfileViewDetailed.toProfileView(): ProfileView {
+    return ProfileView(
+        did = did.toString(),
+        handle = handle.toString(),
+        displayName = displayName,
+        avatarUrl = avatar?.toString(),
+        description = description,
+        isFollowing = viewer?.following != null,
+        followUri = viewer?.following?.value,
+        isFollowedBy = viewer?.followedBy != null,
+        followedBy = viewer?.followedBy?.value,
+        labels = labels?.map { it.`val` } ?: emptyList(),
+        status = status?.toDomainLiveStatus(),
+    )
+}
+
+fun AppBskyActorDefsProfileViewBasic.toProfileView(): ProfileView {
+    return ProfileView(
+        did = did.toString(),
+        handle = handle.toString(),
+        displayName = displayName,
+        avatarUrl = avatar?.toString(),
+        description = null,
+        isFollowing = viewer?.following != null,
+        followUri = viewer?.following?.value,
+        isFollowedBy = viewer?.followedBy != null,
+        followedBy = viewer?.followedBy?.value,
+        labels = labels?.map { it.`val` } ?: emptyList(),
+        status = status?.toDomainLiveStatus(),
+    )
+}
+
+fun AppBskyActorDefsStatusView.toDomainLiveStatus(): LiveStatus? {
+    if (status != "app.bsky.actor.status#live") return null
+    val ext = when (val embedValue = embed) {
+        is AppBskyActorDefsStatusViewEmbedUnion.View -> {
+            val ev = embedValue.value as? StandaloneExternalView
+            ev?.let {
+                LiveExternal(
+                    uri = it.external.uri.toString(),
+                    title = it.external.title,
+                    description = it.external.description,
+                    thumbUrl = it.external.thumb?.toString(),
+                )
+            }
+        }
+        else -> null
+    }
+    val parsedExpiresAt = expiresAt?.let {
+        runCatching { Instant.parse(it.toString()) }.getOrNull()
+    }
+    return LiveStatus(
+        uri = uri?.value,
+        cid = cid?.value,
+        expiresAt = parsedExpiresAt,
+        isDisabled = isDisabled == true,
+        external = ext,
+    )
+}

@@ -42,3 +42,12 @@ internal fun BlueCatbirdChatDefsConversationState.toCanonicalFfiView(
         canonicalStateJson = Json.encodeToString(BlueCatbirdChatDefsConversationState.serializer(), this),
     )
 }
+
+/** Server policy controls whether to offer consent; it never enables sending or imports a Welcome. */
+internal fun BlueCatbirdChatDefsConversationState.isPendingGroupInvitation(conversationID: String, owner: String): Boolean {
+    if (coordinates.conversationId != conversationID || coordinates.lifecycle.name != "value_active" ||
+        conversationKind.name != "value_group" || directRequest != null) return false
+    val participant = participants.singleOrNull { it.userDid.toString() == owner } ?: return false
+    return participant.status.name == "value_pending" && participant.role.name == "value_member" &&
+        participant.leafCount == 0 && participant.invitationProvenance != null
+}

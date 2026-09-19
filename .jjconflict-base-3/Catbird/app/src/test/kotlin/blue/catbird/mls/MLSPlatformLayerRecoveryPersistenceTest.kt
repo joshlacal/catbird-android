@@ -97,6 +97,7 @@ class MLSPlatformLayerRecoveryPersistenceTest {
         groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
         mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },
         requestReceiptResolver = mockk(relaxed = true),
+            nativeProjectionStore = mockk(relaxed = true),
     )
 
     @After

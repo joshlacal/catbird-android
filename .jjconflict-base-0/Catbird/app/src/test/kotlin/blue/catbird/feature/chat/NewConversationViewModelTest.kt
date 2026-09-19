@@ -8,13 +8,11 @@ import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.mls.MLSClient
 import io.mockk.coEvery
 import io.mockk.mockk
-import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.verify
 import blue.catbird.mls.DirectRequestRepository
 import blue.catbird.mls.DirectRequestOutcome
 import blue.catbird.data.local.db.entity.DirectRequestDraftEntity
-import blue.catbird.domain.model.TypeaheadProfile
 import androidx.lifecycle.SavedStateHandle
 import org.junit.Assert.assertFalse
 import kotlinx.coroutines.Dispatchers
@@ -172,6 +170,38 @@ class NewConversationViewModelTest {
     coVerify(exactly = 1) { requests.send(id) }
     coVerify(exactly = 0) { requests.editDraft(id, any()) }
     assertEquals("conversation-one", restored.uiState.value.createdConversationId)
+  }
+
+  @Test fun `invitation note keeps its recipient and existing direct requires separate send`() = runTest {
+    val id = "note-draft"
+    val draft = DirectRequestDraftEntity("did:plc:test", id, "did:plc:bob", "Join our group",
+      updatedAtMs = 1, invitationJSON = "{}")
+    coEvery { requests.draft(id) } returns draft
+    coEvery { requests.createDraft("did:plc:bob", id) } returns draft
+    coEvery { requests.send(id) } returns DirectRequestOutcome.ExistingDirect("existing-direct", false)
+    val restored = NewConversationViewModel(searchRepo, bskyRepo, mlsClient, testDispatcher,
+      requests, SavedStateHandle(mapOf("directRequestDraftId" to id)))
+    advanceUntilIdle()
+    restored.setKind(ChatKind.BLUESKY)
+    restored.selectParticipant(TypeaheadProfile("did:plc:eve", "eve.test", "Eve", null))
+    restored.removeParticipant("did:plc:bob")
+    assertEquals(ChatKind.MLS, restored.uiState.value.kind)
+    assertEquals("did:plc:bob", restored.uiState.value.requestRecipientDid)
+    restored.createConversation()
+    advanceUntilIdle()
+    assertEquals(null, restored.uiState.value.createdConversationId)
+    assertEquals("existing-direct", restored.uiState.value.existingDirectId)
+    coVerify(exactly = 0) { requests.sendInvitationNote(any()) }
+    coEvery { requests.sendInvitationNote(id) } throws IllegalStateException("Unknown outcome")
+    coEvery { requests.draft(id) } returns draft.copy(phase = "noteUnknown", conversationID = "existing-direct")
+    restored.sendInvitationNote()
+    advanceUntilIdle()
+    restored.sendInvitationNote()
+    advanceUntilIdle()
+    coVerify(exactly = 1) { requests.sendInvitationNote(id) }
+    assertTrue(restored.uiState.value.noteOutcomeUnknown)
+    restored.openExistingDirect()
+    assertEquals("existing-direct", restored.uiState.value.createdConversationId)
   }
 
 }

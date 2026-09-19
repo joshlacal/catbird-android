@@ -52,6 +52,7 @@ fun NewConversationScreen(
     onBack: () -> Unit,
     onConversationCreated: (String) -> Unit,
     onBlueskyConversationCreated: (String) -> Unit = {},
+    onInvitationNoteDraftCreated: (String) -> Unit = {},
     viewModel: NewConversationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -60,6 +61,10 @@ fun NewConversationScreen(
         uiState.createdConversationId?.let { id ->
             onConversationCreated(id)
         }
+    }
+
+    LaunchedEffect(uiState.invitationNoteDraftToOpen) {
+        uiState.invitationNoteDraftToOpen?.let(onInvitationNoteDraftCreated)
     }
 
     LaunchedEffect(uiState.createdBlueskyConvoId) {
@@ -91,6 +96,7 @@ fun NewConversationScreen(
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = uiState.kind == ChatKind.MLS,
+                    enabled = uiState.createdGroupId == null && !uiState.invitationNote && !uiState.requestInputFrozen && !uiState.isCreating,
                     onClick = { viewModel.setKind(ChatKind.MLS) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 ) {
@@ -98,6 +104,7 @@ fun NewConversationScreen(
                 }
                 SegmentedButton(
                     selected = uiState.kind == ChatKind.BLUESKY,
+                    enabled = uiState.createdGroupId == null && !uiState.invitationNote && !uiState.requestInputFrozen && !uiState.isCreating,
                     onClick = { viewModel.setKind(ChatKind.BLUESKY) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                 ) {
@@ -112,7 +119,7 @@ fun NewConversationScreen(
                 label = { Text("Search people") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                enabled = !uiState.requestInputFrozen && !uiState.isCreating,
+                enabled = uiState.createdGroupId == null && !uiState.invitationNote && !uiState.requestInputFrozen && !uiState.isCreating,
                 shape = RoundedCornerShape(16.dp),
             )
 
@@ -193,7 +200,16 @@ fun NewConversationScreen(
                 if (uiState.invitationNote) {
                     Text("Group invitation sent. This optional note is a separate encrypted message.", style = MaterialTheme.typography.bodySmall)
                 }
-                if (uiState.invitationNote && uiState.existingDirectId != null) {
+                if (uiState.createdGroupId != null) {
+                    Text("Group invitations sent", style = MaterialTheme.typography.titleMedium)
+                    Text("You can send a separate encrypted note with each invitation.", style = MaterialTheme.typography.bodySmall)
+                    uiState.selectedParticipants.forEach { participant ->
+                        TextButton(onClick = { viewModel.writeCreatedGroupNote(participant.did) }, enabled = !uiState.isCreating) {
+                            Text("Write note to ${participant.displayName ?: participant.handle}")
+                        }
+                    }
+                    FilledTonalButton(onClick = viewModel::openCreatedGroup) { Text("Open group") }
+                } else if (uiState.invitationNote && uiState.existingDirectId != null) {
                     FilledTonalButton(onClick = viewModel::sendInvitationNote,
                         enabled = !uiState.isCreating && !uiState.noteOutcomeUnknown) { Text("Send invitation note") }
                     TextButton(onClick = viewModel::openExistingDirect) { Text("Check conversation") }

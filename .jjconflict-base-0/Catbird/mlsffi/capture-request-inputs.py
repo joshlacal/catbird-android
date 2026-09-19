@@ -15,7 +15,7 @@ import subprocess
 
 
 def run(path, *args):
-    return subprocess.check_output(["jj", *args], cwd=path, text=True).strip()
+    return subprocess.check_output(["jj", "--config", "snapshot.auto-track=none()", *args], cwd=path, text=True).strip()
 
 
 def capture(path, revision):

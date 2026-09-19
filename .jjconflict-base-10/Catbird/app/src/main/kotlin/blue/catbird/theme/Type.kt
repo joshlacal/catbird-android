@@ -1,0 +1,199 @@
+@file:OptIn(ExperimentalTextApi::class)
+
+package blue.catbird.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import blue.catbird.R
+
+private const val DisplayWidth = 125f
+private const val DisplayWeight = 800
+private const val StandardWidth = 100f
+private const val StandardGrade = 0f
+
+private fun robotoFlex(
+    weight: Int,
+    width: Float = StandardWidth,
+    grade: Float = StandardGrade,
+    opticalSize: Float = 14f,
+): FontFamily {
+    fun settings(slant: Float) = FontVariation.Settings(
+        FontVariation.weight(weight),
+        FontVariation.width(width),
+        FontVariation.Setting("GRAD", grade),
+        FontVariation.Setting("opsz", opticalSize),
+        FontVariation.Setting("slnt", slant),
+    )
+
+    return FontFamily(
+        Font(
+            R.font.roboto_flex,
+            weight = FontWeight(weight),
+            style = FontStyle.Normal,
+            variationSettings = settings(slant = 0f),
+        ),
+        Font(
+            R.font.roboto_flex,
+            weight = FontWeight(weight),
+            style = FontStyle.Italic,
+            variationSettings = settings(slant = -10f),
+        ),
+    )
+}
+
+// Display family — extended width (125%) per the editorial-signature
+// intent in docs/brand/DESIGN_SYSTEM.md §5.2. Use this for page-level
+// titles only (Timeline, Following, Messages, Notifications, Search).
+private val DisplayLargeFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 40f)
+private val DisplayMediumFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 36f)
+private val DisplaySmallFamily = robotoFlex(weight = DisplayWeight, width = DisplayWidth, opticalSize = 34f)
+
+// Headline families — default width (100%) per the editorial-signature
+// intent. Reconciled from 140% to match the spec: only `display` gets
+// extended width; `headline` and below are normal width.
+private val HeadlineLargeFamily = robotoFlex(weight = 700, opticalSize = 32f)
+private val HeadlineMediumFamily = robotoFlex(weight = 700, opticalSize = 28f)
+private val HeadlineSmallFamily = robotoFlex(weight = 700, opticalSize = 24f)
+
+// Title families — standard width; page titles should use display styles.
+private val TitleLargeFamily = robotoFlex(weight = 600, opticalSize = 22f)
+private val TitleMediumFamily = robotoFlex(weight = 500, opticalSize = 16f)
+private val TitleSmallFamily = robotoFlex(weight = 500, opticalSize = 14f)
+private val TitleMediumEmphasizedFamily = robotoFlex(weight = 700, opticalSize = 16f)
+
+// Body families
+private val BodyLargeFamily = robotoFlex(weight = 400, opticalSize = 16f)
+private val BodyMediumFamily = robotoFlex(weight = 400, opticalSize = 14f)
+private val BodySmallFamily = robotoFlex(weight = 400, opticalSize = 12f)
+
+// Label families
+private val LabelLargeEmphasizedFamily = robotoFlex(weight = 600, opticalSize = 14f)
+private val LabelMediumFamily = robotoFlex(weight = 500, opticalSize = 12f)
+private val LabelSmallFamily = robotoFlex(weight = 500, opticalSize = 11f)
+
+/**
+ * Keeps the wide editorial title at ordinary text scales, then falls back to
+ * the compact title role before a fixed-height top app bar can clip it.
+ */
+@Composable
+fun expressiveTopAppBarTitleStyle(): TextStyle =
+    when {
+        LocalDensity.current.fontScale <= 1.3f -> MaterialTheme.typography.displaySmall
+        LocalDensity.current.fontScale <= 1.6f -> MaterialTheme.typography.titleLarge
+        else -> TitleMediumEmphasized
+    }
+
+val CatbirdTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = DisplayLargeFamily,
+        fontWeight = FontWeight(DisplayWeight),
+        fontSize = 40.sp,
+        lineHeight = 44.sp,
+        letterSpacing = (-0.02).em,
+    ),
+    displayMedium = TextStyle(
+        fontFamily = DisplayMediumFamily,
+        fontWeight = FontWeight(DisplayWeight),
+        fontSize = 36.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.02).em,
+    ),
+    displaySmall = TextStyle(
+        fontFamily = DisplaySmallFamily,
+        fontWeight = FontWeight(DisplayWeight),
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.02).em,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = HeadlineLargeFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = HeadlineMediumFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = HeadlineSmallFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = TitleLargeFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = TitleMediumFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = TitleSmallFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = BodyLargeFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = BodyMediumFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = BodySmallFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = LabelLargeEmphasizedFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = LabelMediumFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = LabelSmallFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+    ),
+)
+
+// Emphasized variant for use in specific components (unread, selected)
+val TitleMediumEmphasized = TextStyle(
+    fontFamily = TitleMediumEmphasizedFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 16.sp,
+    lineHeight = 24.sp,
+)
