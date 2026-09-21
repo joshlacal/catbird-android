@@ -146,10 +146,15 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideNetworkService(): NetworkService {
+    fun provideNetworkService(
+        httpClient: HttpClient,
+        json: Json,
+    ): NetworkService {
         return NetworkService(
             baseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
-            logLevel = if (blue.catbird.BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE
+            logLevel = if (blue.catbird.BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE,
+            client = httpClient,
+            json = json,
         )
     }
 
