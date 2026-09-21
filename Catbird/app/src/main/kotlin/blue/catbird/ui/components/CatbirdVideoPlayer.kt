@@ -61,6 +61,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -99,6 +100,7 @@ fun CatbirdVideoPlayer(
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var showControls by remember { mutableStateOf(!autoPlay) }
+    var currentAspectRatio by remember { mutableFloatStateOf(aspectRatio ?: (16f / 9f)) }
 
     // Initialize ExoPlayer instance
     val exoPlayer = remember(mediaUri) {
@@ -128,6 +130,20 @@ fun CatbirdVideoPlayer(
                 if (playing) {
                     hasStartedPlaying = true
                     errorMessage = null
+                }
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+                    if (ratio > 0f) {
+                        currentAspectRatio = ratio
+                        videoPipManager?.registerPlayer(
+                            player = exoPlayer,
+                            width = videoSize.width,
+                            height = videoSize.height,
+                        )
+                    }
                 }
             }
 
@@ -192,9 +208,9 @@ fun CatbirdVideoPlayer(
         }
     }
 
-    val boxModifier = if (aspectRatio != null && aspectRatio > 0f) {
+    val boxModifier = if (currentAspectRatio > 0f) {
         modifier
-            .aspectRatio(aspectRatio)
+            .aspectRatio(currentAspectRatio)
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black)
     } else {
@@ -244,7 +260,7 @@ fun CatbirdVideoPlayer(
             AsyncImage(
                 model = thumbnailUrl,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
         }
