@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +34,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.Color
 import blue.catbird.ui.icons.CatbirdIcons
+import blue.catbird.ui.adaptive.rememberResponsiveSingleImageMaxHeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1082,9 +1085,11 @@ private fun ImageEmbed(
                     .bitmapConfig(Bitmap.Config.RGB_565)
                     .build()
             }
+            val maxImageHeight = rememberResponsiveSingleImageMaxHeight()
             Box(
                 modifier = modifier
                     .fillMaxWidth()
+                    .heightIn(max = maxImageHeight)
                     .aspectRatio(ratio.coerceIn(0.5f, 3f))
                     .clip(shape)
                     .clickable {

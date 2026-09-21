@@ -15,6 +15,31 @@ class AdaptiveBoundsTest {
         assertEquals(680.dp, AdaptiveDimensions.MaxContentWidth)
         assertEquals(560.dp, AdaptiveDimensions.MaxDialogWidth)
         assertEquals(640.dp, AdaptiveDimensions.MaxSheetWidth)
+        assertEquals(480.dp, AdaptiveDimensions.MaxSingleImageHeight)
+    }
+
+    @Test
+    fun adaptiveSheetWidth_createsChainedModifier() {
+        val modifier = Modifier.adaptiveSheetWidth()
+        assertNotNull(modifier)
+        val elementCount = modifier.foldIn(0) { acc, _ -> acc + 1 }
+        assertTrue("Expected modifier chain with multiple layout elements", elementCount >= 3)
+    }
+
+    @Test
+    fun adaptiveDialogWidth_createsChainedModifier() {
+        val modifier = Modifier.adaptiveDialogWidth()
+        assertNotNull(modifier)
+        val elementCount = modifier.foldIn(0) { acc, _ -> acc + 1 }
+        assertTrue("Expected modifier chain with multiple layout elements", elementCount >= 3)
+    }
+
+    @Test
+    fun adaptiveSingleImageBounds_createsChainedModifier() {
+        val modifier = Modifier.adaptiveSingleImageBounds()
+        assertNotNull(modifier)
+        val elementCount = modifier.foldIn(0) { acc, _ -> acc + 1 }
+        assertTrue("Expected modifier chain with multiple layout elements", elementCount >= 2)
     }
 
     @Test
@@ -58,3 +83,4 @@ class AdaptiveBoundsTest {
         assertTrue("Expected modifier chain with multiple layout elements", elementCount >= 2)
     }
 }
+

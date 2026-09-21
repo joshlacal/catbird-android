@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 private data class ReportOption(val type: String, val label: String)
 
@@ -48,11 +52,14 @@ fun ReportMessageDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.adaptiveDialogWidth(),
     title = { Text(text = title) },
     text = {
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .imePadding()
           .selectableGroup(),
       ) {
         ReportOptions.forEach { option ->

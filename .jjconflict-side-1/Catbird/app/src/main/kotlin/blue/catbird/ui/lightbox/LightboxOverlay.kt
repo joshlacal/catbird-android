@@ -22,15 +22,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -78,6 +81,7 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
+import blue.catbird.ui.adaptive.AdaptiveDimensions
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
 import kotlin.math.abs
@@ -247,7 +251,8 @@ fun LightboxOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.TopCenter)
-                                .statusBarsPadding(),
+                                .statusBarsPadding()
+                                .displayCutoutPadding(),
                         ) {
                             LightboxHeader(
                                 pageCount = request.images.size,
@@ -273,6 +278,8 @@ fun LightboxOverlay(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .navigationBarsPadding()
+                                .displayCutoutPadding()
                                 .padding(20.dp),
                         ) {
                             Row(
@@ -396,7 +403,8 @@ fun LightboxOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .displayCutoutPadding(),
         ) {
             LightboxHeader(
                 pageCount = request.images.size,
@@ -421,44 +429,55 @@ fun LightboxOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
                     .padding(16.dp),
             ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val maxOverlayHeight = maxHeight / 2
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.Black.copy(alpha = 0.7f),
-                        contentColor = Color.White,
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .animateContentSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                expandedAlt = !expandedAlt
-                            },
+                            .widthIn(max = AdaptiveDimensions.MaxDialogWidth)
+                            .fillMaxWidth(),
                     ) {
-                        Column(
+                        val maxOverlayHeight = maxHeight / 2
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.Black.copy(alpha = 0.7f),
+                            contentColor = Color.White,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = maxOverlayHeight)
-                                .verticalScroll(rememberScrollState())
-                                .padding(12.dp),
+                                .animateContentSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    expandedAlt = !expandedAlt
+                                },
                         ) {
-                            Text(
-                                text = "ALT",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(bottom = 4.dp),
-                            )
-                            SelectionContainer {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = maxOverlayHeight)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(12.dp),
+                            ) {
                                 Text(
-                                    text = currentImage.alt,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
-                                    maxLines = if (expandedAlt) Int.MAX_VALUE else 3,
+                                    text = "ALT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.padding(bottom = 4.dp),
                                 )
+                                SelectionContainer {
+                                    Text(
+                                        text = currentImage.alt,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        maxLines = if (expandedAlt) Int.MAX_VALUE else 3,
+                                    )
+                                }
                             }
                         }
                     }

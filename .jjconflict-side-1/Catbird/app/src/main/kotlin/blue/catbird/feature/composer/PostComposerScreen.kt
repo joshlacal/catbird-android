@@ -12,14 +12,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,6 +83,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -104,7 +113,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PostComposerScreen(
     onClose: () -> Unit,
@@ -188,6 +197,9 @@ fun PostComposerScreen(
         }
     }
 
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     BackHandler(onBack = { handleBackPress() })
 
     Scaffold(
@@ -245,35 +257,20 @@ fun PostComposerScreen(
                         }
                     }
                 },
+                modifier = Modifier.displayCutoutPadding(),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            ComposerFooter(
-                activePost = uiState.activePost,
-                threadState = uiState.threadState,
-                requireAltText = uiState.requireAltText,
-                suggestedLanguage = uiState.suggestedLanguage,
-                onAddPost = { viewModel.dispatch(ComposerAction.AddPost) },
-                onOpenPhotos = {
-                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                onOpenVideo = {
-                    videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                },
-                onOpenGif = { showGifPicker = true },
-                onOpenInteractionSettings = { showInteractionSettings = true },
-                onOpenLanguages = { showLanguageSheet = true },
-                onOpenLabels = { showSelfLabelSheet = true },
-                onAcceptLanguage = viewModel::acceptSuggestedLanguage,
-                onDismissLanguage = viewModel::dismissSuggestedLanguage,
-            )
-        },
+        bottomBar = {},
+        contentWindowInsets = WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+        ),
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .imePadding(),
         ) {
             if (uiState.error != null) {
@@ -350,7 +347,8 @@ fun PostComposerScreen(
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .imeNestedScroll(),
             ) {
                 itemsIndexed(uiState.threadState.posts, key = { _, post -> post.id }) { index, post ->
                     val isActive = index == uiState.threadState.activePostIndex
@@ -358,6 +356,7 @@ fun PostComposerScreen(
                         post = post,
                         isActive = isActive,
                         isThread = uiState.threadState.isThread,
+                        isLandscape = isLandscape,
                         onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
                         onTextChange = { text, cursor -> viewModel.onTextChanged(post.id, text, cursor) },
                         onRemovePost = {
@@ -384,6 +383,28 @@ fun PostComposerScreen(
                     )
                 }
             }
+
+            // Footer docked directly above soft keyboard
+            ComposerFooter(
+                activePost = uiState.activePost,
+                threadState = uiState.threadState,
+                requireAltText = uiState.requireAltText,
+                suggestedLanguage = uiState.suggestedLanguage,
+                isLandscape = isLandscape,
+                onAddPost = { viewModel.dispatch(ComposerAction.AddPost) },
+                onOpenPhotos = {
+                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onOpenVideo = {
+                    videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                },
+                onOpenGif = { showGifPicker = true },
+                onOpenInteractionSettings = { showInteractionSettings = true },
+                onOpenLanguages = { showLanguageSheet = true },
+                onOpenLabels = { showSelfLabelSheet = true },
+                onAcceptLanguage = viewModel::acceptSuggestedLanguage,
+                onDismissLanguage = viewModel::dismissSuggestedLanguage,
+            )
         }
     }
 
@@ -510,13 +531,14 @@ private fun ComposerPostCard(
     onRemoveLink: (String) -> Unit,
     onRemoveQuote: () -> Unit,
     modifier: Modifier = Modifier,
+    isLandscape: Boolean = false,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (isActive) 1f else 0.5f)
             .clickable(enabled = !isActive, onClick = onFocus)
-            .padding(16.dp),
+            .padding(if (isLandscape) 8.dp else 16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -526,7 +548,7 @@ private fun ComposerPostCard(
             AvatarImage(
                 avatarUrl = null,
                 contentDescription = "Avatar",
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(if (isLandscape) 28.dp else 40.dp),
             )
 
             if (isThread && isActive) {
@@ -536,7 +558,7 @@ private fun ComposerPostCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 8.dp))
 
         var textFieldValue by rememberSaveable(post.id, stateSaver = TextFieldValue.Saver) {
             mutableStateOf(TextFieldValue(text = post.text, selection = TextRange(post.text.length)))
@@ -558,6 +580,7 @@ private fun ComposerPostCard(
                 onTextChange(newTfv.text, newTfv.selection.end)
             },
             placeholder = { Text("What's up?") },
+            minLines = 3,
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
                 unfocusedContainerColor = Color.Transparent,
@@ -770,134 +793,3 @@ private fun ComposerPostCard(
     }
 }
 
-@Composable
-private fun ComposerFooter(
-    activePost: ComposerPostDraft,
-    threadState: ComposerThreadState,
-    requireAltText: Boolean,
-    suggestedLanguage: LanguageSuggester.Suggestion?,
-    onAddPost: () -> Unit,
-    onOpenPhotos: () -> Unit,
-    onOpenVideo: () -> Unit,
-    onOpenGif: () -> Unit,
-    onOpenInteractionSettings: () -> Unit,
-    onOpenLanguages: () -> Unit,
-    onOpenLabels: () -> Unit,
-    onAcceptLanguage: (String) -> Unit,
-    onDismissLanguage: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        suggestedLanguage?.let { suggestion ->
-            val langName = java.util.Locale(suggestion.languageCode).displayLanguage.ifBlank { suggestion.languageCode }
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Are you writing in $langName?",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Row {
-                        TextButton(onClick = { onAcceptLanguage(suggestion.languageCode) }) {
-                            Text("Yes")
-                        }
-                        TextButton(onClick = onDismissLanguage) {
-                            Text("Dismiss")
-                        }
-                    }
-                }
-            }
-        }
-
-        HorizontalDivider()
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val hasMedia = activePost.hasMedia
-                IconButton(
-                    onClick = onOpenPhotos,
-                    enabled = activePost.video == null && activePost.gif == null && activePost.images.size < 10,
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = "Add image")
-                }
-
-                IconButton(
-                    onClick = onOpenVideo,
-                    enabled = activePost.images.isEmpty() && activePost.video == null && activePost.gif == null,
-                ) {
-                    Icon(Icons.Default.Videocam, contentDescription = "Add video")
-                }
-
-                IconButton(
-                    onClick = onOpenGif,
-                    enabled = !hasMedia,
-                ) {
-                    Icon(Icons.Default.Gif, contentDescription = "Add GIF")
-                }
-
-                if (activePost.hasMediaOrLink) {
-                    IconButton(onClick = onOpenLabels) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = "Content warnings",
-                            tint = if (activePost.labels.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                IconButton(onClick = onOpenLanguages) {
-                    Icon(Icons.Default.Language, contentDescription = "Languages")
-                }
-
-                IconButton(onClick = onOpenInteractionSettings) {
-                    val isLimited = threadState.threadgate.any { it !is ThreadgateSetting.Everybody } || threadState.quotesDisabled
-                    Icon(
-                        Icons.Default.Lock,
-                        contentDescription = "Interaction settings",
-                        tint = if (isLimited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val charCount = FacetDetector.shortenedGraphemeLength(activePost.text)
-                val remaining = 300 - charCount
-                Text(
-                    text = "$remaining",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                val canAddPost = !activePost.isEmpty
-                if (canAddPost) {
-                    FilledTonalButton(
-                        onClick = onAddPost,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add")
-                    }
-                }
-            }
-        }
-    }
-}
