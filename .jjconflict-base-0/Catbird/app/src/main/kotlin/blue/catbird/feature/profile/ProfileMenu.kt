@@ -30,8 +30,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.LocalContext
 import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.ui.components.BlockConfirmDialog
 import blue.catbird.util.ShareUtils
 
 @Composable
@@ -75,8 +81,17 @@ fun ProfileMenu(
     if (showShareWarningDialog) {
         AlertDialog(
             onDismissRequest = { showShareWarningDialog = false },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Note about sharing") },
-            text = { Text("This profile is only visible to logged-in users. People who aren't signed in won't be able to see it.") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text("This profile is only visible to logged-in users. People who aren't signed in won't be able to see it.")
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -96,33 +111,13 @@ fun ProfileMenu(
     }
 
     if (showBlockConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showBlockConfirmDialog = false },
-            title = { Text(if (isBlocked) "Unblock Account?" else "Block Account?") },
-            text = {
-                Text(
-                    if (isBlocked) {
-                        "The account will be able to interact with you after unblocking."
-                    } else {
-                        "Blocked accounts cannot reply to your posts, mention you, or view your profile."
-                    }
-                )
+        BlockConfirmDialog(
+            isBlocked = isBlocked,
+            onConfirm = {
+                showBlockConfirmDialog = false
+                onBlock()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showBlockConfirmDialog = false
-                        onBlock()
-                    }
-                ) {
-                    Text(if (isBlocked) "Unblock" else "Block")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBlockConfirmDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showBlockConfirmDialog = false },
         )
     }
 
