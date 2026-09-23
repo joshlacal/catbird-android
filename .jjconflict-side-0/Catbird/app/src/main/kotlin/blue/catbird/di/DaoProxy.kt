@@ -4,6 +4,7 @@ import blue.catbird.data.local.db.MLSDatabase
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.UndeclaredThrowableException
 import java.lang.reflect.Proxy
 
 /**
@@ -24,8 +25,8 @@ inline fun <reified T : Any> createDaoProxy(
             "hashCode" -> System.identityHashCode(proxy)
             "toString" -> "DynamicDaoProxy<${clazz.simpleName}>"
             else -> {
-                val target = currentDb.require().getDao()
                 try {
+                    val target = currentDb.require().getDao()
                     if (args == null) {
                         method.invoke(target)
                     } else {
@@ -33,6 +34,8 @@ inline fun <reified T : Any> createDaoProxy(
                     }
                 } catch (e: InvocationTargetException) {
                     throw e.targetException ?: e
+                } catch (e: UndeclaredThrowableException) {
+                    throw e.undeclaredThrowable ?: e
                 }
             }
         }
