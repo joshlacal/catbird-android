@@ -125,7 +125,11 @@ fun ConversationAdaptiveScaffold(
                         ConversationDetailScreen(
                             conversationId = active.conversationId,
                             showBackButton = showDetailBackButton,
-                            onOpenGroupInvitation = onConversationClick,
+                            onOpenGroupInvitation = { id ->
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SelectedConversation.Mls(id))
+                                }
+                            },
                             onBack = {
                                 coroutineScope.launch {
                                     if (navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange)) {
