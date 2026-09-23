@@ -92,7 +92,18 @@ object RequestFixtureTransport {
                     check(response.isSuccessful) { "Fixture document HTTP ${response.code}" }
                     val body = requireNotNull(response.body)
                     check(body.contentLength() <= maxBytes || body.contentLength() == -1L)
-                    val bytes = body.byteStream().use { it.readNBytes(maxBytes + 1) }
+                    val bytes = body.byteStream().use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(4096)
+                        var total = 0
+                        var r: Int
+                        while (stream.read(buf).also { r = it } != -1) {
+                            out.write(buf, 0, r)
+                            total += r
+                            if (total > maxBytes) break
+                        }
+                        out.toByteArray()
+                    }
                     check(bytes.size <= maxBytes) { "Fixture document exceeds bound" }
                     bytes
                 }
