@@ -40,7 +40,7 @@ def main():
     subprocess.run(adb + ["shell", "run-as", PACKAGE, "chmod", "700", "files/request-fixture"], check=True)
     for name, value in (("transport.json", config), ("sessions.json", sessions)):
         command = "umask 077; cat > " + shlex.quote("files/request-fixture/" + name) + "; chmod 600 " + shlex.quote("files/request-fixture/" + name)
-        subprocess.run(adb + ["exec-in", "run-as", PACKAGE, "sh", "-c", shlex.quote(command)],
+        subprocess.run(adb + ["shell", "run-as " + PACKAGE + " sh -c " + shlex.quote(command)],
                        input=json.dumps(value).encode(), check=True, stdout=subprocess.DEVNULL)
     print(f"Installed private fixture configuration into {PACKAGE} on {args.serial}; no OS trust changes.")
 

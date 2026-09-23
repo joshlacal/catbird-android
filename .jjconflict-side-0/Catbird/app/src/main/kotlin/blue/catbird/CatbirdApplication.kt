@@ -58,6 +58,10 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
 
         Timber.i("Catbird application initialized (version ${BuildConfig.VERSION_NAME})")
 
+        if (BuildConfig.REQUEST_FIXTURE_ENABLED) {
+            blue.catbird.fixture.RequestFixtureTransport.onApplicationCreate(this)
+        }
+
         restoreSession()
     }
 
