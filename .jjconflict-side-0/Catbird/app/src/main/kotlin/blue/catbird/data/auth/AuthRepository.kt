@@ -318,6 +318,8 @@ class AuthRepository(
                 gatewaySessionId = sessionId,
                 handle = sessionManager.getGatewaySession()?.handle
             )
+            accountManager.setCurrent(currentDid)
+            accountManager.refresh()
             configureDefaultServiceDIDs()
             initializeMLSCore(currentDid)
             _authState.value = AuthState.Authenticated(currentDid)

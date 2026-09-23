@@ -24,18 +24,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.UUID
 
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface EncryptedRequestRuntimeEntryPoint {
-    fun gatewayStore(): AndroidGatewaySessionStore
-    fun accounts(): AccountManager
-    fun auth(): AuthRepository
-    fun mls(): MLSClient
-    fun binding(): CanonicalDeviceAuthBinding
-    fun requests(): DirectRequestRepository
-    fun messages(): MLSMessageProcessor
-    fun databases(): DatabaseProvider
-}
 
 /** Opt-in real HTTPS gateway + installed app + packaged JNI. Never uses production credentials. */
 @RunWith(AndroidJUnit4::class)

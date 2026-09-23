@@ -17,9 +17,10 @@ class CurrentMlsDatabase @Inject constructor(
     private val accountManager: AccountManager,
 ) {
     fun require(): MLSDatabase {
-        val did = accountManager.currentDid.value ?: "anonymous"
-        blue.catbird.mls.MlsCallbackAccountContext.check(did)
-        val boundOwner = blue.catbird.mls.MlsCallbackAccountContext.capture()?.owner ?: did
+        val boundOwner = blue.catbird.mls.MlsCallbackAccountContext.capture()?.owner
+            ?: accountManager.currentDid.value
+            ?: "anonymous"
+        blue.catbird.mls.MlsCallbackAccountContext.check(boundOwner)
         return provider.getDatabase(boundOwner)
     }
 }

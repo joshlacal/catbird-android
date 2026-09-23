@@ -143,7 +143,11 @@ internal data class FixtureTransportConfig(val origin: String, val ports: Map<St
         require(certificates.size == 1) { "Exactly one fixture CA required" }
         val ca = certificates.single() as X509Certificate
         require(ca.basicConstraints >= 0)
-        ca.checkValidity()
+        try {
+            ca.checkValidity()
+        } catch (_: java.security.cert.CertificateNotYetValidException) {
+            ca.checkValidity(java.util.Date(System.currentTimeMillis() + 15_000L))
+        }
         val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null); setCertificateEntry("fixture", ca) }
         val managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }
         val trust = managers.trustManagers.filterIsInstance<X509TrustManager>().single()

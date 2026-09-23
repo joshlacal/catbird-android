@@ -451,10 +451,20 @@ class MLSPlatformLayer @Inject constructor(
         }
     } catch (error: OrchestratorBridgeException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        val rootCause = when (error) {
+            is java.lang.reflect.UndeclaredThrowableException -> error.undeclaredThrowable ?: error
+            is java.lang.reflect.InvocationTargetException -> error.targetException ?: error
+            else -> error
+        }
+        if (rootCause is OrchestratorBridgeException) {
+            throw rootCause
+        }
+        Timber.e(rootCause, "storageCallback failed: ${rootCause.javaClass.simpleName}: ${rootCause.message}")
         // Typed failure crosses UniFFI without exposing serialized private data
         // or turning a rolled-back Room/validation error into a callback panic.
-        throw OrchestratorBridgeException.Storage("The protected conversation transaction failed")
+        val detail = rootCause.javaClass.simpleName + (rootCause.message?.let { ": $it" } ?: "")
+        throw OrchestratorBridgeException.Storage("The protected conversation transaction failed: $detail")
     }
 
     // ── OrchestratorStorageCallback ─────────────────────────────────────
@@ -1642,6 +1652,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun getSigningKey(userDid: String): ByteArray? {
         assertNotMain()
         MlsCallbackAccountContext.check(userDid)
+        if (!credentialStore.hasCredentials(userDid)) return null
         return credentialStore.getSigningKey(userDid)
     }
 
@@ -1692,6 +1703,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun getMlsDid(userDid: String): String? {
         assertNotMain()
         MlsCallbackAccountContext.check(userDid)
+        if (!credentialStore.hasCredentials(userDid)) return null
         return credentialStore.getMlsDid(userDid)
     }
 
@@ -1704,6 +1716,7 @@ class MLSPlatformLayer @Inject constructor(
     override fun getDeviceUuid(userDid: String): String? {
         assertNotMain()
         MlsCallbackAccountContext.check(userDid)
+        if (!credentialStore.hasCredentials(userDid)) return null
         return credentialStore.getDeviceUuid(userDid)
     }
 
