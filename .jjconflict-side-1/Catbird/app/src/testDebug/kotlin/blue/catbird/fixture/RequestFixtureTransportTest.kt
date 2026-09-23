@@ -70,7 +70,7 @@ class RequestFixtureTransportTest {
     @Test fun unlistedHostAndCleartextAndNonLogicalPortFailBeforeNetwork() {
         val client = FixtureTransportConfig.parse(configuration(12345)).client()
         listOf("https://example.org/", "http://$host/", "https://$host:444/").forEach { url ->
-            assertThrows(RuntimeException::class.java) { client.newCall(Request.Builder().url(url).build()).execute().close() }
+            assertThrows(Exception::class.java) { client.newCall(Request.Builder().url(url).build()).execute().close() }
         }
     }
 
@@ -78,5 +78,29 @@ class RequestFixtureTransportTest {
         assertThrows(IllegalArgumentException::class.java) { FixtureTransportConfig.parse(configuration(12345).replace("127.0.0.1:12345", "8.8.8.8:443")) }
         assertThrows(IllegalArgumentException::class.java) { FixtureTransportConfig.parse(configuration(12345, targetHost = "example.org")) }
         assertThrows(IllegalArgumentException::class.java) { FixtureTransportConfig.parse(configuration(12345).replace("\"fixtureOnly\":true", "\"fixtureOnly\":false")) }
+    }
+
+    @Test fun unknownHostsAndPublicApiFailDnsLookup() {
+        val client = FixtureTransportConfig.parse(configuration(12345)).client()
+        val dns = client.dns
+        listOf("example.org", "public.api.bsky.app", "google.com", "other.request-fixture.catbird.blue").forEach { unlisted ->
+            assertThrows(java.net.UnknownHostException::class.java) {
+                dns.lookup(unlisted)
+            }
+        }
+        assertEquals(1, dns.lookup(host).size)
+        assertEquals(1, dns.lookup("chat.catbird.blue").size)
+    }
+
+    @Test fun releaseConfigExcludesFixtureTransport() {
+        val releaseFile = java.io.File("src/release/kotlin/blue/catbird/fixture/RequestFixtureTransport.kt")
+        assertTrue("Release source file must exist", releaseFile.exists())
+        val text = releaseFile.readText()
+        assertFalse("Release must not contain FixtureTransportConfig", text.contains("FixtureTransportConfig"))
+        assertFalse("Release must not contain custom SSLContext", text.contains("SSLContext"))
+        assertFalse("Release must not contain custom TrustManager", text.contains("TrustManager"))
+        assertFalse("Release must not contain caPem", text.contains("caPem"))
+        assertFalse("Release must not contain connectAddress", text.contains("connectAddress"))
+        assertFalse("Release must not parse JSON manifests", text.contains("Json.parseToJsonElement"))
     }
 }

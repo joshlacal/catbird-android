@@ -29,6 +29,39 @@ import javax.net.ssl.X509TrustManager
 
 /** Compiled only into debug. No OS trust changes, public DNS, redirects, or public fallback. */
 object RequestFixtureTransport {
+    fun onApplicationCreate(context: Context) {
+        if (!BuildConfig.REQUEST_FIXTURE_ENABLED) return
+        check(BuildConfig.APPLICATION_ID == "blue.catbird.requestst10") {
+            "Request fixture is restricted to blue.catbird.requestst10"
+        }
+        val file = File(context.filesDir, "request-fixture/transport.json")
+        check(file.isFile && file.length() in 1..1_048_576) {
+            "Explicit request fixture manifest configuration is required"
+        }
+        FixtureTransportConfig.parse(file.readText())
+        val sessionsFile = File(context.filesDir, "request-fixture/sessions.json")
+        check(sessionsFile.isFile && sessionsFile.length() in 1..1_048_576) {
+            "Explicit request fixture sessions configuration is required"
+        }
+        kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+            val store = blue.catbird.data.auth.AndroidGatewaySessionStore(context)
+            val accounts = Json.parseToJsonElement(sessionsFile.readText()).jsonObject.getValue("accounts").jsonArray.map { it.jsonObject }
+            var primaryDid: String? = null
+            for (acc in accounts) {
+                val did = acc.getValue("did").jsonPrimitive.content
+                val session = acc.getValue("session").jsonPrimitive.content
+                val label = acc["label"]?.jsonPrimitive?.content
+                store.saveSession(did, session)
+                if (label == "alice" || primaryDid == null) {
+                    primaryDid = did
+                }
+            }
+            if (primaryDid != null && store.getCurrentDid() == null) {
+                store.setCurrentDid(primaryDid)
+            }
+        }
+    }
+
     private fun load(context: Context): FixtureTransportConfig? {
         if (!BuildConfig.REQUEST_FIXTURE_ENABLED) return null
         check(BuildConfig.APPLICATION_ID == "blue.catbird.requestst10")
@@ -77,14 +110,16 @@ internal data class FixtureTransportConfig(val origin: String, val ports: Map<St
             val url = manifest.getValue("origin").jsonPrimitive.content.toHttpUrl()
             require(url.scheme == "https" && url.port == 443 && url.encodedPath == "/" && url.query == null && url.fragment == null && url.username.isEmpty() && url.password.isEmpty())
             require(url.host.endsWith(".request-fixture.catbird.blue"))
-            val ports = manifest.getValue("hosts").jsonObject.mapValues { (host, value) ->
-                require(host == host.lowercase() && (host.endsWith(".request-fixture.catbird.blue") || host == "chat.catbird.blue" || host == "public.api.bsky.app"))
-                require(host.toHttpUrlHost() == host)
-                val target = value.jsonPrimitive.content
-                require(target.matches(Regex("127\\.0\\.0\\.1:[0-9]{1,5}")))
-                target.substringAfter(':').toInt().also { require(it in 1..65535) }
-            }
-            require(ports.containsKey(url.host) && ports.size in 2..32)
+            val ports = manifest.getValue("hosts").jsonObject.entries
+                .filter { (host, _) -> host.endsWith(".request-fixture.catbird.blue") || host == "chat.catbird.blue" }
+                .associate { (host, value) ->
+                    require(host == host.lowercase())
+                    require(host.toHttpUrlHost() == host)
+                    val target = value.jsonPrimitive.content
+                    require(target.matches(Regex("127\\.0\\.0\\.1:[0-9]{1,5}")))
+                    host to target.substringAfter(':').toInt().also { require(it in 1..65535) }
+                }
+            require(ports.containsKey(url.host) && ports.containsKey("chat.catbird.blue") && ports.size in 2..32)
             val connect = root.getValue("connectAddress").jsonPrimitive.content
             require(connect in setOf("10.0.2.2", "127.0.0.1"))
             return FixtureTransportConfig(url.toString().removeSuffix("/"), ports, root.getValue("caPem").jsonPrimitive.content, connect)
@@ -107,7 +142,7 @@ internal data class FixtureTransportConfig(val origin: String, val ports: Map<St
             // Default OkHttp hostname verification remains enabled.
             .dns(object : Dns {
                 override fun lookup(hostname: String): List<InetAddress> {
-                    if (!ports.containsKey(hostname)) throw UnknownHostException("Host outside request fixture")
+                    if (!ports.containsKey(hostname)) throw UnknownHostException("Host outside request fixture: $hostname")
                     return listOf(InetAddress.getByAddress(connectAddress.split('.').map { it.toInt().toByte() }.toByteArray()))
                 }
             })
@@ -118,7 +153,7 @@ internal data class FixtureTransportConfig(val origin: String, val ports: Map<St
                 val request = chain.request()
                 val url = request.url
                 check(url.scheme == "https" && url.port == 443 && url.username.isEmpty() && url.password.isEmpty()) { "Fixture requires original HTTPS origin" }
-                val port = requireNotNull(ports[url.host]) { "Host outside request fixture" }
+                val port = ports[url.host] ?: throw UnknownHostException("Host outside request fixture: ${url.host}")
                 chain.proceed(request.newBuilder().url(url.newBuilder().port(port).build()).build())
             }.build()
     }
