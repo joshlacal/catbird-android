@@ -239,7 +239,6 @@ class Tier5AdversarialHardeningTest {
     // Domain 2: Cryptographic Key Corruption Recovery & Zeroization
     // =========================================================================
 
-    @org.junit.Ignore("Robolectric KeyStoreManager deadlock under cumulative test suite execution")
     @Test
     fun testADV2_1_MasterKeystoreKeyRotationRecovery() {
         val securePrefs = testContext.context.getSharedPreferences("test_catbird_secure_prefs", Context.MODE_PRIVATE)
