@@ -402,11 +402,12 @@ class MLSPlatformLayerRecoveryPersistenceTest {
     }
 
     @Test
-    fun `set state rejects missing and cross tenant rows for reads and writes`() = runTest {
+    fun `state writes reject missing rows, reads report absence, cross tenant rows fail closed`() = runTest {
         insertConversation()
 
         storageFailure { layer.setConversationState("missing", "active") }
-        storageFailure { layer.getConversationState("missing") }
+        // Sync reads state before projecting a conversation new to this device.
+        assertNull(offMain { layer.getConversationState("missing") })
 
         every { sessionManager.getSession() } returns session("did:plc:bob")
         storageFailure { layer.setConversationState("convo-1", "failed") }

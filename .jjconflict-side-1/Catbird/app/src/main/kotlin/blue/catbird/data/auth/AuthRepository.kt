@@ -101,7 +101,7 @@ class AuthRepository(
                 Log.i(TAG, "MLS initialized for $userDid")
             }
         } catch (e: Exception) {
-            Log.w(TAG, "MLS initialization failed for $userDid: ${e.message} — proceeding with Bluesky session")
+            Log.w(TAG, "MLS initialization failed for $userDid: ${e.javaClass.simpleName}: ${e.message} — proceeding with Bluesky session")
         }
     }
 
