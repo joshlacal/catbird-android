@@ -147,22 +147,9 @@ fun ConversationDetailScreen(
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
     onOpenGroupInvitation: (String) -> Unit = {},
-    viewModel: ConversationDetailViewModel = run {
-        val owner = checkNotNull(LocalViewModelStoreOwner.current)
-        val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
-        val extras = remember(conversationId) {
-            MutableCreationExtras(defaultExtras).apply {
-                if (conversationId.isNotBlank()) {
-                    set(DEFAULT_ARGS_KEY, bundleOf("conversationId" to conversationId))
-                }
-            }
-        }
-        viewModel(
-            viewModelStoreOwner = owner,
-            key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
-            extras = extras,
-        )
-    },
+    viewModel: ConversationDetailViewModel = hiltViewModel(
+        key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
+    ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
