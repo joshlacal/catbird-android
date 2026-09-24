@@ -113,6 +113,7 @@ class AndroidCliRuntimeTest {
                     put("messageCount", observed.size)
                 }.toString())
                 // Actual conversation screen for this conversation must render the decrypted reply.
+                blue.catbird.data.settings.SettingsRepository(context).onboardingCompleted = true
                 compose.activityRule.scenario.onActivity { activity ->
                     activity.startActivity(
                         android.content.Intent(activity, MainActivity::class.java)
