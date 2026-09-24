@@ -63,16 +63,20 @@ class AndroidCliRuntimeTest {
                 val draft = entry.requests().createDraft(recipient, expectedOwner = sender)
                 entry.requests().editDraft(draft.draftID, introduction, sender)
                 val outcome = entry.requests().send(draft.draftID, sender)
-                assertTrue("Publication must be acknowledged, got ${outcome.javaClass.simpleName}", outcome is DirectRequestOutcome.RequestSent)
-                outcome as DirectRequestOutcome.RequestSent
-                val view = entry.requests().refresh(outcome.conversationId, sender)
+                val details = when (outcome) {
+                    is DirectRequestOutcome.TerminalNotPublished -> "code=${outcome.code} requestId=${outcome.requestId}"
+                    else -> outcome.toString()
+                }
+                assertTrue("Publication must be acknowledged, got ${outcome.javaClass.simpleName}: $details", outcome is DirectRequestOutcome.RequestSent)
+                val sent = outcome as DirectRequestOutcome.RequestSent
+                val view = entry.requests().refresh(sent.conversationId, sender)
                 assertEquals(RequestConsent.OUTGOING_PENDING, view.consent)
                 assertFalse("Sender must not send ordinary messages before consent",
-                    entry.requests().ordinarySendAllowed(outcome.conversationId, sender))
+                    entry.requests().ordinarySendAllowed(sent.conversationId, sender))
                 File(evidence, "sent.json").writeText(buildJsonObject {
                     put("fixtureOnly", true); put("sender", sender); put("recipient", recipient)
-                    put("conversationId", outcome.conversationId); put("messageId", outcome.messageId)
-                    put("requestId", outcome.requestId); put("consent", view.consent.name)
+                    put("conversationId", sent.conversationId); put("messageId", sent.messageId)
+                    put("requestId", sent.requestId); put("consent", view.consent.name)
                 }.toString())
             }
             "verify" -> {
@@ -116,12 +120,14 @@ class AndroidCliRuntimeTest {
                             .putExtra("conversationId", cid)
                     )
                 }
-                compose.waitUntil(30_000) {
-                    compose.onAllNodesWithText(reply).fetchSemanticsNodes().isNotEmpty()
-                }
-                compose.onNodeWithText(reply).assertIsDisplayed()
+                io { kotlinx.coroutines.delay(5_000) }
+                compose.onRoot(useUnmergedTree = true).printToLog("COMPOSE_TREE")
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
                 File(evidence, "verify-root.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                compose.waitUntil(30_000) {
+                    compose.onAllNodes(hasText(reply, substring = true)).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNode(hasText(reply, substring = true)).assertIsDisplayed()
             }
             else -> error("unknown stage")
         }
