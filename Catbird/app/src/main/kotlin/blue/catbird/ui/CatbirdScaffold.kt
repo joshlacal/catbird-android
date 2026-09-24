@@ -56,6 +56,7 @@ fun calculateAdaptiveNavigationSuiteType(adaptiveInfo: WindowAdaptiveInfo): Navi
 fun CatbirdScaffold(
     navController: NavHostController = rememberNavController(),
     isAuthenticated: Boolean = false,
+    isUnauthenticated: Boolean = false,
     unreadChatCount: Int = 0,
     unreadNotificationCount: Int = 0,
     notificationBadgeLabel: String = if (unreadNotificationCount > 0) unreadNotificationCount.toString() else "",
@@ -88,10 +89,15 @@ fun CatbirdScaffold(
     val defaultLayoutType = calculateAdaptiveNavigationSuiteType(adaptiveInfo)
     val layoutType = if (showNavigationSuite) defaultLayoutType else NavigationSuiteType.None
 
-    LaunchedEffect(isAuthenticated, currentRoute) {
-        if (!isAuthenticated && currentRoute != null && currentRoute != Routes.LOGIN) {
+    LaunchedEffect(isAuthenticated, isUnauthenticated, currentRoute) {
+        if (isUnauthenticated && currentRoute != null && currentRoute != Routes.LOGIN) {
             navController.navigate(Routes.LOGIN) {
                 popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        } else if (isAuthenticated && currentRoute == Routes.LOGIN) {
+            navController.navigate(Routes.HOME) {
+                popUpTo(Routes.LOGIN) { inclusive = true }
                 launchSingleTop = true
             }
         }
