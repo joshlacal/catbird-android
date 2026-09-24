@@ -460,11 +460,13 @@ class MLSPlatformLayer @Inject constructor(
         if (rootCause is OrchestratorBridgeException) {
             throw rootCause
         }
-        Timber.e(rootCause, "storageCallback failed: ${rootCause.javaClass.simpleName}: ${rootCause.message}")
+        Timber.e(rootCause, "storageCallback failed: ${rootCause.javaClass.simpleName}")
         // Typed failure crosses UniFFI without exposing serialized private data
-        // or turning a rolled-back Room/validation error into a callback panic.
-        val detail = rootCause.javaClass.simpleName + (rootCause.message?.let { ": $it" } ?: "")
-        throw OrchestratorBridgeException.Storage("The protected conversation transaction failed: $detail")
+        // or turning a rolled-back Room/validation error into a callback panic:
+        // only the exception class name leaves this process boundary.
+        throw OrchestratorBridgeException.Storage(
+            "The protected conversation transaction failed: ${rootCause.javaClass.simpleName}",
+        )
     }
 
     // ── OrchestratorStorageCallback ─────────────────────────────────────
@@ -580,8 +582,11 @@ class MLSPlatformLayer @Inject constructor(
     override fun getConversationState(conversationId: String): FfiConversationState? = storageCallback {
         assertNotMain()
         val tenantDid = securityTenantDid()
+        // Absence is an authoritative "no persisted state": sync asks before it
+        // projects a server conversation new to this device (e.g. an incoming
+        // request), matching the Apple adapter. Foreign rows still fail closed.
         val anyConversation = conversationDao.getConversation(conversationId)
-            ?: storageFailure("Conversation is unavailable for the authenticated MLS tenant")
+            ?: return@storageCallback null
         if (anyConversation.currentUserDID != tenantDid) {
             storageFailure("Conversation tenant mismatch")
         }
