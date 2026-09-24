@@ -1,6 +1,8 @@
 package blue.catbird
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -107,18 +109,19 @@ class AndroidCliRuntimeTest {
                     put("messageCount", observed.size)
                 }.toString())
                 // Actual conversation screen for this conversation must render the decrypted reply.
-                val instrumentation = InstrumentationRegistry.getInstrumentation()
-                instrumentation.targetContext.startActivity(
-                    android.content.Intent(instrumentation.targetContext, MainActivity::class.java)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra("conversationId", cid))
-                val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
-                val shown = device.wait(androidx.test.uiautomator.Until.hasObject(
-                    androidx.test.uiautomator.By.text(reply)), 30_000)
-                instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
-                    File(evidence, "verify-root.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                compose.activityRule.scenario.onActivity { activity ->
+                    activity.startActivity(
+                        android.content.Intent(activity, MainActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .putExtra("conversationId", cid)
+                    )
                 }
-                assertTrue("Conversation screen must render the decrypted reply", shown == true)
+                compose.waitUntil(30_000) {
+                    compose.onAllNodesWithText(reply).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText(reply).assertIsDisplayed()
+                val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+                File(evidence, "verify-root.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             else -> error("unknown stage")
         }

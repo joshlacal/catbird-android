@@ -241,6 +241,7 @@ class MainActivity : AppCompatActivity() {
                     val controller = rememberNavController()
                     val authState by authRepository.authState.collectAsStateWithLifecycle()
                     val isAuthenticated = authState is AuthState.Authenticated
+                    val isUnauthenticated = authState is AuthState.Unauthenticated
                     val notificationBadgeLabel by unreadNotificationsManager.badgeLabel
                         .collectAsStateWithLifecycle(initialValue = "")
                     val unreadChatCounts by unreadCountsHolder.counts
@@ -260,6 +261,7 @@ class MainActivity : AppCompatActivity() {
                         CatbirdScaffold(
                             navController = controller,
                             isAuthenticated = isAuthenticated,
+                            isUnauthenticated = isUnauthenticated,
                             unreadChatCount = unreadChatCount,
                             notificationBadgeLabel = notificationBadgeLabel,
                         )
