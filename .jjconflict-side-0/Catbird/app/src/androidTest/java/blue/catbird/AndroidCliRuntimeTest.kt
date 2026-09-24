@@ -3,7 +3,8 @@ package blue.catbird
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.data.auth.AuthState
@@ -32,7 +33,9 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidCliRuntimeTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    // No activity is pre-launched: `verify` cold-launches MainActivity with the
+    // deep link in its launch intent, exactly like a notification tap.
+    @get:Rule val compose = createEmptyComposeRule()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val args get() = InstrumentationRegistry.getArguments()
     private val evidence get() = File(context.filesDir, "t17-android-cli").apply { mkdirs() }
@@ -41,6 +44,8 @@ class AndroidCliRuntimeTest {
 
     @Test fun stage() {
         check(BuildConfig.DEBUG && BuildConfig.REQUEST_FIXTURE_ENABLED && BuildConfig.APPLICATION_ID == "blue.catbird.requestst10")
+        // Fixture accounts are not exercising onboarding; keep post-login routing on HOME.
+        blue.catbird.data.settings.SettingsRepository(context).onboardingCompleted = true
         val manifest = Json.parseToJsonElement(File(context.filesDir, "request-fixture/transport.json").readText())
             .jsonObject.getValue("manifest").jsonObject
         check(manifest.getValue("fixtureOnly").jsonPrimitive.boolean)
@@ -113,22 +118,19 @@ class AndroidCliRuntimeTest {
                     put("messageCount", observed.size)
                 }.toString())
                 // Actual conversation screen for this conversation must render the decrypted reply.
-                blue.catbird.data.settings.SettingsRepository(context).onboardingCompleted = true
-                compose.activityRule.scenario.onActivity { activity ->
-                    activity.startActivity(
-                        android.content.Intent(activity, MainActivity::class.java)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            .putExtra("conversationId", cid)
-                    )
+                val launch = android.content.Intent(context, MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("conversationId", cid)
+                ActivityScenario.launch<MainActivity>(launch).use {
+                    compose.waitUntil(60_000) {
+                        compose.onAllNodes(hasText(reply, substring = true)).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    // onNode fails on zero OR multiple matches: each appears exactly once.
+                    compose.onNode(hasText(introduction, substring = true)).assertIsDisplayed()
+                    compose.onNode(hasText(reply, substring = true)).assertIsDisplayed()
+                    val rendered = compose.onRoot().captureToImage().asAndroidBitmap()
+                    File(evidence, "verify-rendered.png").outputStream().use { rendered.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }
-                io { kotlinx.coroutines.delay(5_000) }
-                compose.onRoot(useUnmergedTree = true).printToLog("COMPOSE_TREE")
-                val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
-                File(evidence, "verify-root.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                compose.waitUntil(30_000) {
-                    compose.onAllNodes(hasText(reply, substring = true)).fetchSemanticsNodes().isNotEmpty()
-                }
-                compose.onNode(hasText(reply, substring = true)).assertIsDisplayed()
             }
             else -> error("unknown stage")
         }

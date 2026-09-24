@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.settings.SettingsRepository
@@ -80,7 +82,8 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var videoPipManager: VideoPipManager
 
     private var navController: NavHostController? = null
-    private var pendingDeepLink: DeepLinkHandler.DeepLinkResult? = null
+    // Observable so the composition applies it once auth and post-login routing settle.
+    private var pendingDeepLink by androidx.compose.runtime.mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -273,15 +276,23 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // Process pending deep link once navController is ready
-                    pendingDeepLink?.let { result ->
+                    // Apply a deep link only after authentication resolves and the
+                    // login/onboarding hand-off has finished. Navigating earlier would
+                    // be popped by the post-login `popUpTo(LOGIN)` navigation.
+                    val backStackEntry by controller.currentBackStackEntryAsState()
+                    val currentRoute = backStackEntry?.destination?.route
+                    val deepLink = pendingDeepLink
+                    LaunchedEffect(deepLink, isAuthenticated, currentRoute) {
+                        val result = deepLink ?: return@LaunchedEffect
+                        if (!isAuthenticated || currentRoute == null ||
+                            currentRoute == blue.catbird.navigation.Routes.LOGIN ||
+                            currentRoute == blue.catbird.navigation.Routes.ONBOARDING
+                        ) return@LaunchedEffect
+                        pendingDeepLink = null
                         if (result.requiredAccountHash?.let {
                             !blue.catbird.services.notifications.EncryptedRequestPush.accountMatches(it, accountManager.currentDid.value)
-                        } == true) { pendingDeepLink = null; return@let }
-                        result.route?.let { route ->
-                            DeepLinkHandler.navigate(controller, route)
-                        }
-                        pendingDeepLink = null
+                        } == true) return@LaunchedEffect
+                        result.route?.let { route -> DeepLinkHandler.navigate(controller, route) }
                     }
                 }
             }
@@ -339,32 +350,21 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Navigation deep link — route via navController
+        // Navigation deep link — queued; the composition applies it once the
+        // account is authenticated and past login/onboarding routing.
         if (result.route != null) {
-            val controller = navController
             val requiredDid = result.requiredDid
-            val currentDid = accountManager.currentDid.value
-
-            if (requiredDid != null && requiredDid != currentDid) {
+            if (requiredDid != null && requiredDid != accountManager.currentDid.value) {
                 lifecycleScope.launch {
                     try {
                         authRepository.switchAccount(requiredDid)
                     } catch (e: Exception) {
                         Timber.e(e, "Failed to switch account for notification deep link")
                     }
-                    if (controller != null) {
-                        DeepLinkHandler.navigate(controller, result.route)
-                    } else {
-                        pendingDeepLink = result
-                    }
-                }
-            } else {
-                if (controller != null) {
-                    DeepLinkHandler.navigate(controller, result.route)
-                } else {
-                    // NavController not yet ready — defer
                     pendingDeepLink = result
                 }
+            } else {
+                pendingDeepLink = result
             }
         }
     }
