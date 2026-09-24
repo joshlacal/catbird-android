@@ -318,11 +318,12 @@ fun interface SubscriptionSocketFactory {
  * rejected as a protocol mismatch; malformed and unsupported frames fail the
  * stream before a message can reach downstream effects or cursor persistence.
  */
-class DefaultSubscriptionSocketFactory : SubscriptionSocketFactory {
+class DefaultSubscriptionSocketFactory(
+    /** A fresh client per socket; debug fixture builds pass their pinned transport. */
+    private val newClient: () -> HttpClient = { HttpClient(CIO) { install(WebSockets) } },
+) : SubscriptionSocketFactory {
     override fun open(url: String): Flow<BlueCatbirdChatSubscribeEventsMessage> = flow {
-        val client = HttpClient(CIO) {
-            install(WebSockets)
-        }
+        val client = newClient()
         try {
             client.webSocket(url) {
                 emitAll(decodeSubscriptionFrames(incoming.receiveAsFlow()))

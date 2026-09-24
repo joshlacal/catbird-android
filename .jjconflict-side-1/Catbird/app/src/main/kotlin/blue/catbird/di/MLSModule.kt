@@ -12,6 +12,7 @@ import blue.catbird.mls.MLSClient
 import blue.catbird.mls.CanonicalBlobReader
 import blue.catbird.mls.CanonicalBlobUploader
 import blue.catbird.mls.CanonicalSubscriptionClient
+import blue.catbird.mls.DefaultSubscriptionSocketFactory
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.PetrelCanonicalBlobReader
 import blue.catbird.mls.PetrelCanonicalBlobUploader
@@ -110,9 +111,9 @@ object MLSModule {
     @Singleton
     fun provideChatGatewayClient(
         client: ATProtoClient,
+        // The app client: fixture builds resolve fixture hosts through it like every other HTTP path.
+        httpClient: OkHttpClient,
     ): ChatGatewayClient = object : ChatGatewayClient {
-        private val httpClient = OkHttpClient()
-
         override suspend fun call(request: ChatGatewayRequest): ChatGatewayResponse =
             withContext(Dispatchers.IO) {
                 val network = client.networkService
@@ -198,6 +199,7 @@ object MLSModule {
         sessionManager: SessionManager,
         chatDeviceSession: ChatDeviceSession,
         credentialStore: MLSCredentialStore,
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
     ): CanonicalSubscriptionClient = CanonicalSubscriptionClient(
         canonicalClient = canonicalClient,
         didProvider = { sessionManager.getSession()?.did },
@@ -205,6 +207,11 @@ object MLSModule {
             runCatching { chatDeviceSession.deviceId(did) }.getOrNull()
                 ?: credentialStore.getServerDeviceId(did)
                 ?: credentialStore.getDeviceUuid(did)
+        },
+        socketFactory = if (blue.catbird.fixture.RequestFixtureTransport.okHttpClient(context) == null) {
+            DefaultSubscriptionSocketFactory()
+        } else {
+            DefaultSubscriptionSocketFactory { requireNotNull(blue.catbird.fixture.RequestFixtureTransport.httpClient(context)) }
         },
     )
 
