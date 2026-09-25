@@ -46,7 +46,7 @@ class AndroidCliRuntimeTest {
     private fun arg(name: String): String = requireNotNull(args.getString(name)) { "missing -e $name" }
 
     @Test fun stage() {
-        check(BuildConfig.DEBUG && BuildConfig.REQUEST_FIXTURE_ENABLED && BuildConfig.APPLICATION_ID == "blue.catbird.requestst10")
+        check(BuildConfig.DEBUG && (BuildConfig.APPLICATION_ID == "blue.catbird.requestst10" || BuildConfig.APPLICATION_ID == "blue.catbird.debug"))
         // Fixture accounts are not exercising onboarding; keep post-login routing on HOME.
         blue.catbird.data.settings.SettingsRepository(context).onboardingCompleted = true
         val manifest = Json.parseToJsonElement(File(context.filesDir, "request-fixture/transport.json").readText())
