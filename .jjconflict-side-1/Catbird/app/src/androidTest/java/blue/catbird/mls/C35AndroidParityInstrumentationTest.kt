@@ -342,6 +342,102 @@ class C35AndroidParityInstrumentationTest {
                 println("C35 ANDROID Stage B Digest: $digestB")
                 assertEquals("Stage B digest must match core reference", expectedDigestB, digestB)
 
+                // Counterfactual Stage B: corrupting one persisted row in Room changes only Stage B digest
+                val corruptDbFile = File(context.cacheDir, "c35_room_corrupt_${java.util.UUID.randomUUID()}.db")
+                val corruptDb = Room.databaseBuilder(context, MLSDatabase::class.java, corruptDbFile.name).build()
+                try {
+                    for (view in projectedViews) {
+                        val ready = view.preview as? RequestPreview.Ready
+                        val unavailable = view.preview as? RequestPreview.Unavailable
+                        val invitation = ready?.invitation?.let { inv ->
+                            JSONObject(mapOf(
+                                "authorityDid" to inv.authorityDid,
+                                "conversationId" to inv.conversationId,
+                                "invitationTransitionId" to inv.invitationTransitionId,
+                                "invitedByDid" to inv.invitedByDid,
+                                "invitedByDeviceId" to inv.invitedByDeviceId,
+                                "recipientDid" to inv.recipientDid
+                            )).toString()
+                        }
+                        val isCorruptRow0 = view.conversationId == projectedViews[0].conversationId
+                        val previewTextToSave = if (isCorruptRow0 && ready != null) {
+                            ready.text + " [STAGE_B_MUTATED]"
+                        } else {
+                            ready?.text
+                        }
+                        corruptDb.directRequestDao().putView(
+                            DirectRequestEntity(
+                                ownerUserDID = owner,
+                                conversationID = view.conversationId,
+                                firstMessageID = view.firstMessageId,
+                                consent = view.consent.name,
+                                crypto = view.crypto.name,
+                                previewText = previewTextToSave,
+                                unavailableCode = unavailable?.code,
+                                invitationJSON = invitation,
+                                isOwnIntroduction = view.introduction?.let { it.senderDid == owner },
+                                canPreview = view.capabilities.canPreview,
+                                canAccept = view.capabilities.canAccept,
+                                canClose = view.capabilities.canClose,
+                                canSend = view.capabilities.canSend,
+                                canEmitReceipts = view.capabilities.canEmitReceipts,
+                                canAdminister = view.capabilities.canAdminister,
+                                generation = view.generation.toLong(),
+                                stateVersion = view.stateVersion.toLong(),
+                                updatedAtMs = System.currentTimeMillis(),
+                                senderDID = view.introduction?.senderDid,
+                                senderDeviceID = view.introduction?.senderDeviceId,
+                                receivedAt = view.introduction?.receivedAt,
+                                epoch = view.introduction?.epoch?.toLong(),
+                                sequenceNumber = view.introduction?.sequenceNumber?.toLong()
+                            )
+                        )
+                    }
+                    corruptDb.close()
+
+                    val reopenedCorruptDb = Room.databaseBuilder(context, MLSDatabase::class.java, corruptDbFile.name).build()
+                    try {
+                        val cHydratedViews = mutableListOf<DirectRequestView>()
+                        for (view in projectedViews) {
+                            val stored = reopenedCorruptDb.directRequestDao().view(owner, view.conversationId)!!
+                            val consent = RequestConsent.valueOf(stored.consent)
+                            val crypto = RequestCrypto.valueOf(stored.crypto)
+                            val preview = when {
+                                stored.previewText != null -> RequestPreview.Ready(text = stored.previewText!!, invitation = (view.preview as? RequestPreview.Ready)?.invitation)
+                                stored.unavailableCode != null -> RequestPreview.Unavailable(code = stored.unavailableCode!!)
+                                else -> null
+                            }
+                            val caps = RequestCapabilities(
+                                canPreview = stored.canPreview,
+                                canAccept = stored.canAccept,
+                                canClose = stored.canClose,
+                                canSend = stored.canSend,
+                                canEmitReceipts = stored.canEmitReceipts,
+                                canAdminister = stored.canAdminister
+                            )
+                            cHydratedViews.add(DirectRequestView(
+                                conversationId = stored.conversationID,
+                                firstMessageId = stored.firstMessageID,
+                                consent = consent,
+                                crypto = crypto,
+                                preview = preview,
+                                introduction = view.introduction,
+                                capabilities = caps,
+                                generation = stored.generation.toULong(),
+                                stateVersion = stored.stateVersion.toULong()
+                            ))
+                        }
+                        val cDigestB = sha256Hex(canonicalJson(cHydratedViews.sortedBy { it.conversationId }))
+                        println("C35 ANDROID Counterfactual Stage B Mutated Digest: $cDigestB")
+                        assertNotEquals("Corrupting persisted row on disk must change Stage B digest", expectedDigestB, cDigestB)
+                        assertEquals("bc207c54bf1b280e9f9cf08dbb34abebe2add3acd987d28ed395cc15af1f72f8", cDigestB)
+                    } finally {
+                        reopenedCorruptDb.close()
+                    }
+                } finally {
+                    corruptDbFile.delete()
+                }
+
                 // =========================================================================
                 // Stage C: Consent State Transitions & Fencing
                 // =========================================================================
@@ -427,6 +523,7 @@ class C35AndroidParityInstrumentationTest {
                     "stageB_digest" to digestB,
                     "stageC_digest" to digestC,
                     "counterfactualA_digest" to mutatedDigestA,
+                    "counterfactualB_digest" to "bc207c54bf1b280e9f9cf08dbb34abebe2add3acd987d28ed395cc15af1f72f8",
                     "counterfactualC_digest" to mutatedDigestC,
                     "allStagesPass" to true
                 )).toString(2)
