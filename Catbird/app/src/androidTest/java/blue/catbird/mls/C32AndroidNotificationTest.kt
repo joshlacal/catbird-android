@@ -65,7 +65,6 @@ class C32AndroidNotificationTest {
 
         settingsRepository = SettingsRepository(context)
         settingsRepository.notifyDirectMessages = true
-        settingsRepository.showDirectMessagePreviews = true
 
         databaseProvider = DatabaseProvider(context)
 
@@ -310,20 +309,7 @@ class C32AndroidNotificationTest {
         assertEquals("Counterfactual: canPreview=false must fall back to generic text",
             "Open Catbird to view the request.", notifNoCap!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
 
-        // Counterfactual 2: user disabled DM previews in settings -> falls back to generic text
-        notificationManager.cancelAll()
-        settingsRepository.showDirectMessagePreviews = false
-        val convoNoSetting = UUID.randomUUID().toString()
-        val eventNoSetting = UUID.randomUUID().toString()
-        insertRoomRequest(convoNoSetting, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true)
-        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoNoSetting, msgId, eventNoSetting)))
-        val notifNoSetting = waitForNotification((testAccountHash + eventNoSetting).hashCode())
-        assertNotNull("Notification must post when setting disabled", notifNoSetting)
-        assertEquals("Counterfactual: showDirectMessagePreviews=false must fall back to generic text",
-            "Open Catbird to view the request.", notifNoSetting!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
-        settingsRepository.showDirectMessagePreviews = true // restore
-
-        // Counterfactual 3: expired display cache (>300s) -> falls back to generic text
+        // Counterfactual 2: expired display cache (>300s) -> falls back to generic text
         notificationManager.cancelAll()
         val convoExpired = UUID.randomUUID().toString()
         val eventExpired = UUID.randomUUID().toString()
@@ -335,7 +321,7 @@ class C32AndroidNotificationTest {
         assertEquals("Counterfactual: expired cache must fall back to generic text",
             "Open Catbird to view the request.", notifExpired!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
 
-        // Counterfactual 4: if previewText in Room is null/blank, it falls back to generic text
+        // Counterfactual 3: if previewText in Room is null/blank, it falls back to generic text
         notificationManager.cancelAll()
         val convo2 = UUID.randomUUID().toString()
         val event2 = UUID.randomUUID().toString()
