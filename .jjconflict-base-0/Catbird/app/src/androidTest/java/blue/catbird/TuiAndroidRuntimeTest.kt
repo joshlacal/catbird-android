@@ -174,6 +174,33 @@ class TuiAndroidRuntimeTest {
                     put("replyCount", observed.count { it == reply })
                 }.toString())
             }
+            "decline" -> {
+                val introduction = arg("introduction")
+                val cid = arg("conversationId")
+                io { activate() }
+                launchConversation(cid, requestPushFor = bob).use {
+                    waitForText(introduction)
+                    compose.onNodeWithTag("encrypted-request-introduction").assertTextEquals(introduction)
+                    compose.onNodeWithText("Encrypted message request").assertIsDisplayed()
+                    shoot("pre-decline.png")
+                    compose.waitUntil(30_000) {
+                        compose.onAllNodes(hasTestTag("close-encrypted-request") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithTag("close-encrypted-request").performClick()
+                    compose.waitUntil(30_000) {
+                        compose.onAllNodes(hasTestTag("close-encrypted-request")).fetchSemanticsNodes().isEmpty()
+                    }
+                    shoot("post-decline.png")
+                }
+                io {
+                    assertEquals(RequestConsent.CLOSED, entry.requests().refresh(cid, bob).consent)
+                    assertFalse(entry.requests().ordinarySendAllowed(cid, bob))
+                }
+                File(evidence, "declined.json").writeText(buildJsonObject {
+                    put("fixtureOnly", true); put("recipient", bob); put("sender", sender); put("conversationId", cid)
+                    put("consent", "CLOSED"); put("ordinarySendAllowed", false); put("declinedViaUi", true)
+                }.toString())
+            }
             "restart" -> {
                 val introduction = arg("introduction")
                 val reply = arg("reply")
