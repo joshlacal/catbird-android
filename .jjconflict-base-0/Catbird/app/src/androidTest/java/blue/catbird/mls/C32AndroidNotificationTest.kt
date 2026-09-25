@@ -35,6 +35,10 @@ class C32AndroidNotificationTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val notificationManager get() = context.getSystemService(NotificationManager::class.java)
 
+    companion object {
+        const val TEST_PREVIEW_TEXT = "Encrypted introduction: Catbird MLS request preview"
+    }
+
     private val testDid = "did:web:bob-c32.request-fixture.catbird.blue"
     private val testAccountHash = MessageDigest.getInstance("SHA-256")
         .digest(testDid.toByteArray(Charsets.UTF_8))
@@ -61,6 +65,7 @@ class C32AndroidNotificationTest {
 
         settingsRepository = SettingsRepository(context)
         settingsRepository.notifyDirectMessages = true
+        settingsRepository.showDirectMessagePreviews = true
 
         databaseProvider = DatabaseProvider(context)
 
@@ -104,7 +109,9 @@ class C32AndroidNotificationTest {
         convoId: String,
         firstMsgId: String,
         consent: String,
-        previewText: String?
+        previewText: String?,
+        canPreview: Boolean = true,
+        updatedAtMs: Long = System.currentTimeMillis()
     ) = runBlocking {
         val db = databaseProvider.getDatabase(testDid)
         db.directRequestDao().putView(
@@ -118,7 +125,7 @@ class C32AndroidNotificationTest {
                 unavailableCode = null,
                 invitationJSON = null,
                 isOwnIntroduction = false,
-                canPreview = true,
+                canPreview = canPreview,
                 canAccept = consent != "CLOSED",
                 canClose = consent != "CLOSED",
                 canSend = false,
@@ -126,7 +133,7 @@ class C32AndroidNotificationTest {
                 canAdminister = false,
                 generation = 1L,
                 stateVersion = 1L,
-                updatedAtMs = System.currentTimeMillis()
+                updatedAtMs = updatedAtMs
             )
         )
     }
@@ -193,7 +200,7 @@ class C32AndroidNotificationTest {
         val notifId = (testAccountHash + eventId).hashCode()
 
         // 1. Seed Room state with CLOSED consent
-        insertRoomRequest(convoId, msgId, consent = "CLOSED", previewText = "Secret introduction")
+        insertRoomRequest(convoId, msgId, consent = "CLOSED", previewText = TEST_PREVIEW_TEXT)
 
         // 2. Drive the REAL MLSNotificationHandler.onMessageReceived with FCM RemoteMessage
         val payload = makeValidPushPayload(convoId, msgId, eventId)
@@ -206,11 +213,10 @@ class C32AndroidNotificationTest {
         assertNull("CLOSED consent request MUST suppress notification", closedNotif)
 
         // 4. Counterfactual: flip consent to PENDING in Room; the exact same FCM message now posts
-        insertRoomRequest(convoId, msgId, consent = "PENDING", previewText = "Secret introduction")
+        insertRoomRequest(convoId, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT)
         handler.onMessageReceived(remoteMessage)
 
-        val activeAfterPending = notificationManager.activeNotifications
-        val pendingNotif = activeAfterPending.firstOrNull { it.id == notifId }
+        val pendingNotif = waitForNotification(notifId)
         assertNotNull("Counterfactual: when consent is not CLOSED, notification MUST be posted", pendingNotif)
     }
 
@@ -234,8 +240,8 @@ class C32AndroidNotificationTest {
 
         val extras = notif!!.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
-        assertTrue("Title must contain 'New encrypted message request', got: $title",
-            title.contains("New encrypted message request"))
+        assertEquals("Title must be exact 'New encrypted message request'",
+            "New encrypted message request", title)
 
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
         assertEquals("Text on cache miss must be generic call-to-action with no plaintext",
@@ -268,10 +274,9 @@ class C32AndroidNotificationTest {
         val msgId = UUID.randomUUID().toString()
         val eventId = UUID.randomUUID().toString()
         val notifId = (testAccountHash + eventId).hashCode()
-        val expectedPreview = "Encrypted introduction: Hi Bob, let's connect on Catbird!"
 
-        // Seed Room with PENDING request having decrypted previewText
-        insertRoomRequest(convoId, msgId, consent = "PENDING", previewText = expectedPreview)
+        // 1. Seed Room with PENDING request having decrypted previewText and canPreview=true
+        insertRoomRequest(convoId, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true)
 
         // Drive REAL MLSNotificationHandler.onMessageReceived
         val payload = makeValidPushPayload(convoId, msgId, eventId)
@@ -283,18 +288,54 @@ class C32AndroidNotificationTest {
 
         val extras = notif!!.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
-        assertTrue("Title must contain 'New encrypted message request', got: $title",
-            title.contains("New encrypted message request"))
+        assertEquals("Title must be exact 'New encrypted message request'",
+            "New encrypted message request", title)
 
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
         assertEquals("Text on cache hit must display the preview text from Room cache",
-            expectedPreview, text)
+            TEST_PREVIEW_TEXT, text)
 
         val actions = notif.notification.actions
         assertTrue("Actions must be suppressed on request preview notification",
             actions == null || actions.isEmpty())
 
-        // Counterfactual: if previewText in Room is null/blank, it falls back to generic text
+        // Counterfactual 1: Rust capability canPreview=false -> falls back to generic text
+        notificationManager.cancelAll()
+        val convoNoCap = UUID.randomUUID().toString()
+        val eventNoCap = UUID.randomUUID().toString()
+        insertRoomRequest(convoNoCap, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = false)
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoNoCap, msgId, eventNoCap)))
+        val notifNoCap = waitForNotification((testAccountHash + eventNoCap).hashCode())
+        assertNotNull("Notification must post when canPreview=false", notifNoCap)
+        assertEquals("Counterfactual: canPreview=false must fall back to generic text",
+            "Open Catbird to view the request.", notifNoCap!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+
+        // Counterfactual 2: user disabled DM previews in settings -> falls back to generic text
+        notificationManager.cancelAll()
+        settingsRepository.showDirectMessagePreviews = false
+        val convoNoSetting = UUID.randomUUID().toString()
+        val eventNoSetting = UUID.randomUUID().toString()
+        insertRoomRequest(convoNoSetting, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true)
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoNoSetting, msgId, eventNoSetting)))
+        val notifNoSetting = waitForNotification((testAccountHash + eventNoSetting).hashCode())
+        assertNotNull("Notification must post when setting disabled", notifNoSetting)
+        assertEquals("Counterfactual: showDirectMessagePreviews=false must fall back to generic text",
+            "Open Catbird to view the request.", notifNoSetting!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        settingsRepository.showDirectMessagePreviews = true // restore
+
+        // Counterfactual 3: expired display cache (>300s) -> falls back to generic text
+        notificationManager.cancelAll()
+        val convoExpired = UUID.randomUUID().toString()
+        val eventExpired = UUID.randomUUID().toString()
+        val tenMinutesAgo = System.currentTimeMillis() - 600_000L
+        insertRoomRequest(convoExpired, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true, updatedAtMs = tenMinutesAgo)
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoExpired, msgId, eventExpired)))
+        val notifExpired = waitForNotification((testAccountHash + eventExpired).hashCode())
+        assertNotNull("Notification must post when cache expired", notifExpired)
+        assertEquals("Counterfactual: expired cache must fall back to generic text",
+            "Open Catbird to view the request.", notifExpired!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+
+        // Counterfactual 4: if previewText in Room is null/blank, it falls back to generic text
         notificationManager.cancelAll()
         val convo2 = UUID.randomUUID().toString()
         val event2 = UUID.randomUUID().toString()
@@ -383,10 +424,9 @@ class C32AndroidNotificationTest {
         val msgId = UUID.randomUUID().toString()
         val eventId = UUID.randomUUID().toString()
         val notifId = (testAccountHash + eventId).hashCode()
-        val preview = "Encrypted introduction: Catbird MLS request preview"
 
         // Execute Clause 8 CLOSED suppression
-        insertRoomRequest(convoId, msgId, consent = "CLOSED", previewText = preview)
+        insertRoomRequest(convoId, msgId, consent = "CLOSED", previewText = TEST_PREVIEW_TEXT)
         handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoId, msgId, eventId)))
         val closedNotifCount = notificationManager.activeNotifications.count { it.id == notifId }
         assertEquals(0, closedNotifCount)
@@ -406,7 +446,7 @@ class C32AndroidNotificationTest {
         val convoHit = UUID.randomUUID().toString()
         val eventHit = UUID.randomUUID().toString()
         val notifHitId = (testAccountHash + eventHit).hashCode()
-        insertRoomRequest(convoHit, msgId, consent = "PENDING", previewText = preview)
+        insertRoomRequest(convoHit, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT)
         handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoHit, msgId, eventHit)))
         val hitNotif = waitForNotification(notifHitId)
         assertNotNull(hitNotif)
@@ -429,9 +469,9 @@ class C32AndroidNotificationTest {
 
         // Derive pass/fail status strictly from observations
         val clause8ClosedPass = closedNotifCount == 0
-        val clause8MissPass = missTitle.contains("New encrypted message request") &&
+        val clause8MissPass = missTitle == "New encrypted message request" &&
             missText == "Open Catbird to view the request." && missActionsCount == 0
-        val clause8HitPass = hitTitle.contains("New encrypted message request") && hitText == preview
+        val clause8HitPass = hitTitle == "New encrypted message request" && hitText == TEST_PREVIEW_TEXT
         val clause9TapPass = routeWithHint == "conversation/$convoHit?requestHint=true" &&
             accountMatches && plainRoute == "conversation/$convoHit"
 

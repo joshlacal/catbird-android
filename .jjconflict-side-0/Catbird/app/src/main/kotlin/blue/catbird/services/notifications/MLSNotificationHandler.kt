@@ -89,7 +89,12 @@ class MLSNotificationHandler : FirebaseMessagingService() {
                     val retained = databaseProvider.getDatabase(requireNotNull(did))
                         .directRequestDao().view(did, request.conversationId)
                     if (retained?.consent == "CLOSED") return@runBlocking
-                    val body = retained?.previewText?.takeIf { it.isNotBlank() } ?: "Open Catbird to view the request."
+                    val isPermittedPreview = settingsRepository.showDirectMessagePreviews &&
+                        retained != null &&
+                        retained.canPreview &&
+                        !retained.previewText.isNullOrBlank() &&
+                        (System.currentTimeMillis() - retained.updatedAtMs) <= PREVIEW_CACHE_EXPIRY_MS
+                    val body = if (isPermittedPreview) retained!!.previewText!! else "Open Catbird to view the request."
                     NotificationHelper.showMessageNotification(applicationContext,
                         (request.recipientAccount + request.eventId).hashCode(),
                         "New encrypted message request", body,
@@ -237,5 +242,6 @@ class MLSNotificationHandler : FirebaseMessagingService() {
         private const val LEGACY_TYPE_NEW_MESSAGE = "newMessage"
         private const val TYPE_KEY_PACKAGE_LOW = "key_package_replenish_request"
         private const val LEGACY_TYPE_KEY_PACKAGE_LOW = "keyPackageLowInventory"
+        const val PREVIEW_CACHE_EXPIRY_MS = 300_000L
     }
 }
