@@ -82,14 +82,16 @@ class MLSNotificationHandler : FirebaseMessagingService() {
         when (type) {
             EncryptedRequestPush.TYPE -> {
                 val request = EncryptedRequestPush.parse(data) ?: return
-                val did = sessionManager.getGatewaySession()?.did
-                if (!request.belongsTo(did) || !settingsRepository.notifyDirectMessages) return
+                val did = resolveRecipientDID(request.recipientAccount) ?: return
+                if (!settingsRepository.notifyDirectMessages) return
                 // Generic and cache-only: no decrypt, attachment fetch, receipt or reply action.
                 runBlocking {
-                    val retained = databaseProvider.getDatabase(requireNotNull(did))
+                    val retained = databaseProvider.getDatabase(did)
                         .directRequestDao().view(did, request.conversationId)
                     if (retained?.consent == "CLOSED") return@runBlocking
                     val isPermittedPreview = retained != null &&
+                        retained.consent == "INCOMING_PENDING" &&
+                        retained.firstMessageID == request.messageId &&
                         retained.canPreview &&
                         !retained.previewText.isNullOrBlank() &&
                         (System.currentTimeMillis() - retained.updatedAtMs) <= PREVIEW_CACHE_EXPIRY_MS
@@ -233,6 +235,19 @@ class MLSNotificationHandler : FirebaseMessagingService() {
             title = "Refreshing security keys",
             body = "Catbird is refreshing chat security keys in the background."
         )
+    }
+
+    private fun resolveRecipientDID(accountHash: String): String? {
+        val activeDid = sessionManager.getGatewaySession()?.did
+        if (activeDid != null && EncryptedRequestPush.accountMatches(accountHash, activeDid)) {
+            return activeDid
+        }
+        for (did in sessionManager.getAccountsMetadata().keys) {
+            if (EncryptedRequestPush.accountMatches(accountHash, did)) {
+                return did
+            }
+        }
+        return null
     }
 
     companion object {
