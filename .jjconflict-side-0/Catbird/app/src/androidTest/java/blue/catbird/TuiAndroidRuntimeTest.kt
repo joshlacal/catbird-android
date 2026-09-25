@@ -85,6 +85,11 @@ class TuiAndroidRuntimeTest {
         val entry = EntryPointAccessors.fromApplication(context.applicationContext, EncryptedRequestRuntimeEntryPoint::class.java)
         fun io(block: suspend () -> Unit) = runBlocking(Dispatchers.IO) { withTimeout(600_000) { block() } }
         suspend fun activate() {
+            val session = Json.parseToJsonElement(File(context.filesDir, "request-fixture/sessions.json").readText())
+                .jsonObject.getValue("accounts").jsonArray.map { it.jsonObject }
+                .single { it.getValue("did").jsonPrimitive.content == bob }.getValue("session").jsonPrimitive.content
+            entry.gatewayStore().saveSession(bob, session)
+            entry.accounts().refresh()
             entry.auth().switchAccount(bob).getOrThrow()
             assertEquals(AuthState.Authenticated(bob), entry.auth().authState.value)
             entry.mls().ensureContext(bob)
