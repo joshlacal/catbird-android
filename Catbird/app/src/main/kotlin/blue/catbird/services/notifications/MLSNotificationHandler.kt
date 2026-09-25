@@ -1,6 +1,8 @@
 package blue.catbird.services.notifications
 
+import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.DatabaseProvider
@@ -39,6 +41,21 @@ class MLSNotificationHandler : FirebaseMessagingService() {
 
     @Inject
     lateinit var notificationPrefsRepository: blue.catbird.data.repository.NotificationPrefsRepository
+
+    @VisibleForTesting
+    fun attachForTesting(
+        context: Context,
+        sessionManager: SessionManager,
+        databaseProvider: DatabaseProvider,
+        settingsRepository: SettingsRepository,
+    ) {
+        if (baseContext == null) {
+            attachBaseContext(context)
+        }
+        this.sessionManager = sessionManager
+        this.databaseProvider = databaseProvider
+        this.settingsRepository = settingsRepository
+    }
     override fun onNewToken(token: String) {
         super.onNewToken(token)
 
@@ -72,9 +89,10 @@ class MLSNotificationHandler : FirebaseMessagingService() {
                     val retained = databaseProvider.getDatabase(requireNotNull(did))
                         .directRequestDao().view(did, request.conversationId)
                     if (retained?.consent == "CLOSED") return@runBlocking
+                    val body = retained?.previewText?.takeIf { it.isNotBlank() } ?: "Open Catbird to view the request."
                     NotificationHelper.showMessageNotification(applicationContext,
                         (request.recipientAccount + request.eventId).hashCode(),
-                        "New encrypted message request", "Open Catbird to view the request.",
+                        "New encrypted message request", body,
                         request.conversationId, messageId = request.messageId,
                         allowMessageActions = false, recipientAccount = request.recipientAccount)
                 }

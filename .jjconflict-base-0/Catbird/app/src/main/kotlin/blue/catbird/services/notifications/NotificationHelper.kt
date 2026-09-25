@@ -150,6 +150,13 @@ object NotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
 
+        if (conversationId != null) {
+            builder.addExtras(android.os.Bundle().apply {
+                putString(EXTRA_CONVERSATION_ID, conversationId)
+                recipientAccount?.let { putString(EncryptedRequestPush.ACCOUNT_EXTRA, it) }
+            })
+        }
+
         if (conversationId != null && allowMessageActions) {
             // 1. Direct Reply action with RemoteInput
             val remoteInput = androidx.core.app.RemoteInput.Builder(KEY_TEXT_REPLY)
