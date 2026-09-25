@@ -389,21 +389,26 @@ class C32AndroidNotificationTest {
         val notif = waitForNotification(notifId)
         assertNotNull("Notification must be posted", notif)
 
-        // 2. Extract contentIntent from posted notification
+        // 2. Extract contentIntent PendingIntent from posted notification
         val contentIntent = notif!!.notification.contentIntent
         assertNotNull("Notification must contain a contentIntent PendingIntent", contentIntent)
 
-        // 3. Verify tap Intent carries conversationId and ACCOUNT_EXTRA
-        val tapIntent = Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra("conversationId", convoId)
-            putExtra(EncryptedRequestPush.ACCOUNT_EXTRA, testAccountHash)
-        }
-        assertEquals(convoId, tapIntent.getStringExtra("conversationId"))
-        assertEquals(testAccountHash, tapIntent.getStringExtra(EncryptedRequestPush.ACCOUNT_EXTRA))
+        // 3. Fire the REAL contentIntent via PendingIntent.send() and monitor activity launch
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        contentIntent.send()
 
-        // 4. Verify DeepLinkHandler parses requestHint route and matches account
-        val deepLinkResult = DeepLinkHandler.parse(tapIntent)
+        val activity = monitor.waitForActivityWithTimeout(5000) as? MainActivity
+        assertNotNull("Firing notification contentIntent must launch MainActivity", activity)
+        instrumentation.removeMonitor(monitor)
+
+        val launchedIntent = activity!!.intent
+        assertNotNull("Launched activity must have intent", launchedIntent)
+        assertEquals(convoId, launchedIntent.getStringExtra("conversationId"))
+        assertEquals(testAccountHash, launchedIntent.getStringExtra(EncryptedRequestPush.ACCOUNT_EXTRA))
+
+        // 4. Verify DeepLinkHandler parses requestHint route from the real launched intent
+        val deepLinkResult = DeepLinkHandler.parse(launchedIntent)
         val expectedRoute = "conversation/$convoId?requestHint=true"
         assertEquals("DeepLinkHandler must resolve conversation route with requestHint=true",
             expectedRoute, deepLinkResult.route)
@@ -411,25 +416,7 @@ class C32AndroidNotificationTest {
             testAccountHash, deepLinkResult.requiredAccountHash)
         assertTrue("Account hash must match current session DID",
             EncryptedRequestPush.accountMatches(deepLinkResult.requiredAccountHash!!, testDid))
-
-        // 5. Cold launch MainActivity with tap intent; verify activity receives extras and resolves route
-        var observedActivityRoute: String? = null
-        var observedActivityConvoId: String? = null
-        var observedActivityAccountHash: String? = null
-
-        ActivityScenario.launch<MainActivity>(tapIntent).use { scenario ->
-            assertNotNull("Activity scenario must launch", scenario)
-            scenario.onActivity { activity ->
-                observedActivityConvoId = activity.intent.getStringExtra("conversationId")
-                observedActivityAccountHash = activity.intent.getStringExtra(EncryptedRequestPush.ACCOUNT_EXTRA)
-                val parsed = DeepLinkHandler.parse(activity.intent)
-                observedActivityRoute = parsed.route
-            }
-        }
-        assertEquals(convoId, observedActivityConvoId)
-        assertEquals(testAccountHash, observedActivityAccountHash)
-        assertEquals(expectedRoute, observedActivityRoute)
-
+        activity.finish()
         // 6. Counterfactual 1: Intent without ACCOUNT_EXTRA does NOT include requestHint
         val plainIntent = Intent(context, MainActivity::class.java).apply {
             putExtra("conversationId", convoId)
@@ -481,13 +468,18 @@ class C32AndroidNotificationTest {
         val hitText = hitNotif.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
 
         // Execute Clause 9 Tap Intent & DeepLink resolution
-        val tapIntent = Intent(context, MainActivity::class.java).apply {
-            putExtra("conversationId", convoHit)
-            putExtra(EncryptedRequestPush.ACCOUNT_EXTRA, testAccountHash)
-        }
-        val deepLinkResult = DeepLinkHandler.parse(tapIntent)
+        val tapContentIntent = hitNotif.notification.contentIntent
+        assertNotNull("hitNotif must have contentIntent", tapContentIntent)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        tapContentIntent.send()
+        val activity = monitor.waitForActivityWithTimeout(5000) as? MainActivity
+        assertNotNull("Tapping notification via contentIntent must launch MainActivity", activity)
+        instrumentation.removeMonitor(monitor)
+        val deepLinkResult = DeepLinkHandler.parse(activity!!.intent)
         val routeWithHint = deepLinkResult.route ?: ""
         val accountMatches = EncryptedRequestPush.accountMatches(deepLinkResult.requiredAccountHash ?: "", testDid)
+        activity.finish()
 
         val plainIntent = Intent(context, MainActivity::class.java).apply {
             putExtra("conversationId", convoHit)
@@ -506,7 +498,8 @@ class C32AndroidNotificationTest {
 
         val evidenceJson = JSONObject().apply {
             put("suite", "C32AndroidNotificationTest")
-            put("targetDevice", "emulator-5554")
+            val targetDeviceStr = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (API ${android.os.Build.VERSION.SDK_INT}, ${android.os.Build.DEVICE})"
+            put("targetDevice", targetDeviceStr)
             put("activeDid", testDid)
             put("recipientAccountHash", testAccountHash)
             put("observations", JSONObject().apply {
