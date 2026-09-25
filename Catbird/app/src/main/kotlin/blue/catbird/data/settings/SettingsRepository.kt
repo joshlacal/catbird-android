@@ -247,6 +247,10 @@ class SettingsRepository(context: Context) {
     get() = prefs.getBoolean(KEY_NOTIFY_DMS, true)
     set(value) = prefs.edit().putBoolean(KEY_NOTIFY_DMS, value).apply()
 
+  var showDirectMessagePreviews: Boolean
+    get() = prefs.getBoolean(KEY_SHOW_DM_PREVIEWS, true)
+    set(value) = prefs.edit().putBoolean(KEY_SHOW_DM_PREVIEWS, value).apply()
+
   fun observeNotifyLikes(): Flow<Boolean> = observeKey(KEY_NOTIFY_LIKES) { notifyLikes }
   fun observeNotifyReposts(): Flow<Boolean> = observeKey(KEY_NOTIFY_REPOSTS) { notifyReposts }
   fun observeNotifyFollows(): Flow<Boolean> = observeKey(KEY_NOTIFY_FOLLOWS) { notifyFollows }
@@ -254,6 +258,7 @@ class SettingsRepository(context: Context) {
   fun observeNotifyReplies(): Flow<Boolean> = observeKey(KEY_NOTIFY_REPLIES) { notifyReplies }
   fun observeNotifyQuotes(): Flow<Boolean> = observeKey(KEY_NOTIFY_QUOTES) { notifyQuotes }
   fun observeNotifyDirectMessages(): Flow<Boolean> = observeKey(KEY_NOTIFY_DMS) { notifyDirectMessages }
+  fun observeShowDirectMessagePreviews(): Flow<Boolean> = observeKey(KEY_SHOW_DM_PREVIEWS) { showDirectMessagePreviews }
 
   val mlsPushTokenTerminalFailureNotice: MLSPushTokenTerminalFailureNotice?
     get() {
@@ -611,6 +616,7 @@ class SettingsRepository(context: Context) {
     private const val KEY_NOTIFY_REPLIES = "notify_replies"
     private const val KEY_NOTIFY_QUOTES = "notify_quotes"
     private const val KEY_NOTIFY_DMS = "notify_dms"
+    private const val KEY_SHOW_DM_PREVIEWS = "show_dm_previews"
 
     private const val KEY_MLS_PUSH_TOKEN_FAILURE_PRESENT = "mls_push_token_failure_present"
     private const val KEY_MLS_PUSH_TOKEN_FAILURE_RESPONSE_CODE = "mls_push_token_failure_response_code"

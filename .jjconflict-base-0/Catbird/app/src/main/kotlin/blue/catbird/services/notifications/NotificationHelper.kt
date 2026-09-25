@@ -134,7 +134,6 @@ object NotificationHelper {
             .build()
 
         val messagingStyle = NotificationCompat.MessagingStyle(userPerson)
-            .setConversationTitle(title)
             .setGroupConversation(false)
             .addMessage(body, System.currentTimeMillis(), senderPerson)
 
