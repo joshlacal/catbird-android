@@ -21,8 +21,8 @@ class C35AndroidParityInstrumentationTest {
     private val expectedDigestA = "f678197895ffba15f7694f4daeaf25ee95536cf4f04218287a3e2fa0ec8eac3d"
     private val expectedDigestB = "f678197895ffba15f7694f4daeaf25ee95536cf4f04218287a3e2fa0ec8eac3d"
     private val expectedDigestC = "c18e2f54cd3b23f79ed2271d3902f4ae548a8f02491283a67807f01883eca208"
-    private val expectedPackagedArm64Sha = "394d19cfdb085e5768ede0dd140a27f0cba7cb4da4cf835c568c2b9807eb6263"
-    private val expectedSourceArm64Sha = "bce70ed6e7e504f6124afe7f6eacf518900ed45150d0e51735ff7478f7554001"
+    private val expectedPackagedArm64Sha = "8e631af8e9849b7eb307f4a46a9b55bced579ae242b2a42109c3c5671d841264"
+    private val expectedSourceArm64Sha = "6ecd6997ab8b0103c6b7a3eb1906d97c1107c097b8d697f014f14010ed6791cd"
 
     private fun File.sha256(): String {
         val digest = MessageDigest.getInstance("SHA-256")
