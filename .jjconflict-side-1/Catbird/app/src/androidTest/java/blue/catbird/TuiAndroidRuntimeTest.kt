@@ -73,7 +73,7 @@ class TuiAndroidRuntimeTest {
     }
 
     @Test fun stage() {
-        check(BuildConfig.DEBUG && BuildConfig.REQUEST_FIXTURE_ENABLED && BuildConfig.APPLICATION_ID == "blue.catbird.requestst10")
+        check(BuildConfig.DEBUG && (BuildConfig.APPLICATION_ID == "blue.catbird.requestst10" || BuildConfig.APPLICATION_ID == "blue.catbird.debug"))
         blue.catbird.data.settings.SettingsRepository(context).onboardingCompleted = true
         val manifest = Json.parseToJsonElement(File(context.filesDir, "request-fixture/transport.json").readText())
             .jsonObject.getValue("manifest").jsonObject
