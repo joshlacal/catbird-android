@@ -110,12 +110,13 @@ class C32AndroidNotificationTest {
         consent: String,
         previewText: String?,
         canPreview: Boolean = true,
-        updatedAtMs: Long = System.currentTimeMillis()
+        updatedAtMs: Long = System.currentTimeMillis(),
+        ownerDid: String = testDid
     ) = runBlocking {
-        val db = databaseProvider.getDatabase(testDid)
+        val db = databaseProvider.getDatabase(ownerDid)
         db.directRequestDao().putView(
             DirectRequestEntity(
-                ownerUserDID = testDid,
+                ownerUserDID = ownerDid,
                 conversationID = convoId,
                 firstMessageID = firstMsgId,
                 consent = consent,
@@ -212,7 +213,7 @@ class C32AndroidNotificationTest {
         assertNull("CLOSED consent request MUST suppress notification", closedNotif)
 
         // 4. Counterfactual: flip consent to PENDING in Room; the exact same FCM message now posts
-        insertRoomRequest(convoId, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT)
+        insertRoomRequest(convoId, msgId, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT)
         handler.onMessageReceived(remoteMessage)
 
         val pendingNotif = waitForNotification(notifId)
@@ -274,8 +275,8 @@ class C32AndroidNotificationTest {
         val eventId = UUID.randomUUID().toString()
         val notifId = (testAccountHash + eventId).hashCode()
 
-        // 1. Seed Room with PENDING request having decrypted previewText and canPreview=true
-        insertRoomRequest(convoId, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true)
+        // 1. Seed Room with INCOMING_PENDING request having decrypted previewText and canPreview=true
+        insertRoomRequest(convoId, msgId, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true)
 
         // Drive REAL MLSNotificationHandler.onMessageReceived
         val payload = makeValidPushPayload(convoId, msgId, eventId)
@@ -298,40 +299,80 @@ class C32AndroidNotificationTest {
         assertTrue("Actions must be suppressed on request preview notification",
             actions == null || actions.isEmpty())
 
-        // Counterfactual 1: Rust capability canPreview=false -> falls back to generic text
+        // Counterfactual 1: consent == ACCEPTED (already accepted) -> falls back to generic text
+        notificationManager.cancelAll()
+        val convoAcc = UUID.randomUUID().toString()
+        val eventAcc = UUID.randomUUID().toString()
+        insertRoomRequest(convoAcc, msgId, consent = "ACCEPTED", previewText = TEST_PREVIEW_TEXT, canPreview = true)
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoAcc, msgId, eventAcc)))
+        val notifAcc = waitForNotification((testAccountHash + eventAcc).hashCode())
+        assertNotNull("Notification must post when consent=ACCEPTED", notifAcc)
+        assertEquals("Counterfactual: consent=ACCEPTED must fall back to generic text",
+            "Open Catbird to view the request.", notifAcc!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+
+        // Counterfactual 2: message_id mismatch (pushed messageId != firstMessageID) -> falls back to generic text
+        notificationManager.cancelAll()
+        val convoMismatchMsg = UUID.randomUUID().toString()
+        val eventMismatchMsg = UUID.randomUUID().toString()
+        insertRoomRequest(convoMismatchMsg, msgId, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true)
+        val differentMsgId = UUID.randomUUID().toString()
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoMismatchMsg, differentMsgId, eventMismatchMsg)))
+        val notifMismatchMsg = waitForNotification((testAccountHash + eventMismatchMsg).hashCode())
+        assertNotNull("Notification must post when messageId mismatches", notifMismatchMsg)
+        assertEquals("Counterfactual: message_id mismatch must fall back to generic text",
+            "Open Catbird to view the request.", notifMismatchMsg!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+
+        // Counterfactual 3: Rust capability canPreview=false -> falls back to generic text
         notificationManager.cancelAll()
         val convoNoCap = UUID.randomUUID().toString()
         val eventNoCap = UUID.randomUUID().toString()
-        insertRoomRequest(convoNoCap, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = false)
+        insertRoomRequest(convoNoCap, msgId, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = false)
         handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoNoCap, msgId, eventNoCap)))
         val notifNoCap = waitForNotification((testAccountHash + eventNoCap).hashCode())
         assertNotNull("Notification must post when canPreview=false", notifNoCap)
         assertEquals("Counterfactual: canPreview=false must fall back to generic text",
             "Open Catbird to view the request.", notifNoCap!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
 
-        // Counterfactual 2: expired display cache (>300s) -> falls back to generic text
+        // Counterfactual 4: expired display cache (>300s) -> falls back to generic text
         notificationManager.cancelAll()
         val convoExpired = UUID.randomUUID().toString()
         val eventExpired = UUID.randomUUID().toString()
         val tenMinutesAgo = System.currentTimeMillis() - 600_000L
-        insertRoomRequest(convoExpired, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true, updatedAtMs = tenMinutesAgo)
+        insertRoomRequest(convoExpired, msgId, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true, updatedAtMs = tenMinutesAgo)
         handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoExpired, msgId, eventExpired)))
         val notifExpired = waitForNotification((testAccountHash + eventExpired).hashCode())
         assertNotNull("Notification must post when cache expired", notifExpired)
         assertEquals("Counterfactual: expired cache must fall back to generic text",
             "Open Catbird to view the request.", notifExpired!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
 
-        // Counterfactual 3: if previewText in Room is null/blank, it falls back to generic text
+        // Counterfactual 5: if previewText in Room is null/blank, it falls back to generic text
         notificationManager.cancelAll()
-        val convo2 = UUID.randomUUID().toString()
-        val event2 = UUID.randomUUID().toString()
-        insertRoomRequest(convo2, msgId, consent = "PENDING", previewText = null)
-        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convo2, msgId, event2)))
-        val notif2 = waitForNotification((testAccountHash + event2).hashCode())
-        assertNotNull("Counterfactual notification must be posted", notif2)
-        val text2 = notif2!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+        val convoNull = UUID.randomUUID().toString()
+        val eventNull = UUID.randomUUID().toString()
+        insertRoomRequest(convoNull, msgId, consent = "INCOMING_PENDING", previewText = null)
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoNull, msgId, eventNull)))
+        val notifNull = waitForNotification((testAccountHash + eventNull).hashCode())
+        assertNotNull("Counterfactual notification must be posted for null preview", notifNull)
         assertEquals("Counterfactual: null previewText must fall back to generic call-to-action",
-            "Open Catbird to view the request.", text2)
+            "Open Catbird to view the request.", notifNull!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+
+        // Counterfactual 6: multi-account resolution resolves background local account
+        notificationManager.cancelAll()
+        val secondDid = "did:web:alice-c32.request-fixture.catbird.blue"
+        val secondHash = MessageDigest.getInstance("SHA-256")
+            .digest(secondDid.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        sessionManager.setAccountMetadata(secondDid, "alice.test", null)
+        val convoSecond = UUID.randomUUID().toString()
+        val eventSecond = UUID.randomUUID().toString()
+        val msgSecond = UUID.randomUUID().toString()
+        insertRoomRequest(convoSecond, msgSecond, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT, canPreview = true, ownerDid = secondDid)
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoSecond, msgSecond, eventSecond, accountHash = secondHash)))
+        val notifSecond = waitForNotification((secondHash + eventSecond).hashCode())
+        assertNotNull("Notification must post for background local account", notifSecond)
+        assertEquals("Background local account must display preview text",
+            TEST_PREVIEW_TEXT, notifSecond!!.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        sessionManager.removeAccountMetadata(secondDid)
     }
 
     @Test
@@ -432,7 +473,7 @@ class C32AndroidNotificationTest {
         val convoHit = UUID.randomUUID().toString()
         val eventHit = UUID.randomUUID().toString()
         val notifHitId = (testAccountHash + eventHit).hashCode()
-        insertRoomRequest(convoHit, msgId, consent = "PENDING", previewText = TEST_PREVIEW_TEXT)
+        insertRoomRequest(convoHit, msgId, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT)
         handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoHit, msgId, eventHit)))
         val hitNotif = waitForNotification(notifHitId)
         assertNotNull(hitNotif)
