@@ -1,11 +1,11 @@
 {
   "format": 1,
   "qualification": "unreviewed-candidate",
-  "createdAt": "2026-09-26T02:20:50.741440+00:00",
+  "createdAt": "2026-09-26T13:38:11.370628+00:00",
   "inputs": {
     "catbird-mls": {
-      "commit": "3a01a43f826526330ca9a9e7c4bfd7709510da15",
-      "sha256": "5eb1f0887fc62ac97dffc395bb8e8b15ea7c6d0d9ff6e17458d41d547006ed4e",
+      "commit": "75b55ecabb9379d04276ffaad042fe84df7e6fa3",
+      "sha256": "7963eceb238b9e26a7d2f93a3831c60f2f6950adeb79dccd42581ab9fded08ef",
       "files": {
         ".cargo/config.toml": "a1e1646ff2006eba63cf65a03f6f690ba5d42dbbbaf4126531ac5170fa784d6a",
         ".github/workflows/claude-code-review.yml": "3239479c1fb9fa854fa421f87a471aa172dd410afeb5e9fbd9b5c597cda7a5f3",
@@ -135,10 +135,10 @@
         "src/orchestrator/account_removal.rs": "5e48d31af7c27b83e6d4eab458991118584cc64983a72da33dbdf8308af755ff",
         "src/orchestrator/admission.rs": "d8e51abbfb5d1a9c4a3e54836294c0565fc1e01d08f7d65ad802bf8e3fdde0aa",
         "src/orchestrator/api_client.rs": "a49cabd1b9296fc959fe7b173fb2f818cc7dbdadff256682b8a4946451459e87",
-        "src/orchestrator/authenticated_inventory.rs": "b19ecfc80ec97cf8b1fe819b976b7a47b3f67433e31a91a7ff9a628183df338b",
+        "src/orchestrator/authenticated_inventory.rs": "c560a88778cfb6f652aa9abc48c0ce2ef7a27944dcd6f2f009991de6f7d0b3d2",
         "src/orchestrator/canonical_transport.rs": "13f3b93e7bd42c9c4655195ffa9efd40fc1cee2973ab01aae7930e395ced578f",
         "src/orchestrator/canonical_transport_tests.rs": "f50dcbc0f1fd34569a9821954823e9606f46cbf924cf194231cdb1353219d0a9",
-        "src/orchestrator/constants.rs": "f76fd5c7ff99478781d0ed195071de50302215c6dc7734d0e9f67362a37e69d6",
+        "src/orchestrator/constants.rs": "7ef3182950fbe2b8dd71ef2bfcd784421d380c364505f8352608c2052ae6aba8",
         "src/orchestrator/control_journal.rs": "c229499dbc66416cfff9c9f1e596dc607e9d1e406e78ea5a9cc3e6e464d3fa73",
         "src/orchestrator/control_journal_resume_tests.rs": "d08495ef1d2af344cc0be09bb4b53895315faa18250e502c932d983951e5310d",
         "src/orchestrator/credential_binding.rs": "c04235b05d35f848067c741333740e9b80dc9661d6f7a312fa700d506a4746c0",
@@ -184,7 +184,7 @@
         "src/orchestrator/reset_flow.rs": "7182a9ff37f091cc9a54c28d98f06690846c99ed5f31b4a0fd46f102764d4f90",
         "src/orchestrator/staged_commit.rs": "d023fe95aed1fa38fa87bc256e62fd5d1edc148c8b4055e36f500fb740147d59",
         "src/orchestrator/storage.rs": "3d5f6c36609758dce6ef0bd6a1c7313bb8ffe06d18eeefd7d3e08f81d5eb4deb",
-        "src/orchestrator/subscription.rs": "262e45acb97aa3e9a87f8a62d468729c9c3876386f7c9b20a830473ed6b69587",
+        "src/orchestrator/subscription.rs": "a7aa77d8a06b6ef4439ece6b82196d9e176e25a4fab28b5af4538d1205fdc956",
         "src/orchestrator/sync.rs": "0e3da3579a4168c27f2b48878bc8b553cb01bafc28194721e809dbc0d05b92e2",
         "src/orchestrator/terminal_lifecycle.rs": "27d7e1a081f69bd5931102b28d1f89b3a302553655f543908271342bfe026c5d",
         "src/orchestrator/types.rs": "a561f3d2f3919be1f33501ac3de66c7ee6445a08b049a1fce85fa68acecc3a8f",
@@ -294,7 +294,7 @@
       }
     },
     "catbird-atproto": {
-      "commit": "f013fe91352dadc96667fa1a6c675f2e5832b8b0",
+      "commit": "cf3cc62317a47c70560e5f5850a7fee9933e503d",
       "sha256": "7680839c8a713078d436faf82ab75a0e6af89fb4aead10afc69c8cfebc1cb66f",
       "files": {
         ".dockerignore": "3f103c3b9246837a7a25cfae18ca55ab7e69ca8543236a02b73ce9562f4c75c0",
@@ -909,29 +909,29 @@
     "generate-callback-delegates.py": "da43e5675a5df0d227dd38b99ee0fc1f3212e955469dc15cbe4b034ff2468945"
   },
   "artifacts": {
+    "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
+      "sha256": "3b790a21df09e74cd81ddb879181dd2d690989ee8cb4e5f3f70fb9a0704e3e29",
+      "bytes": 848865
+    },
     "src/main/jniLibs/arm64-v8a/libcatbird_mls.so": {
-      "bytes": 42625272,
-      "sha256": "44ecd7fb45a2a37067076f5df299d2d01e489b57d3397ae8d4b668ad140bc3bf"
+      "sha256": "53c50ad377966626c59f1a3fec8c22a72b1d2253510fe1a2de3ef203719be66b",
+      "bytes": 42624592
     },
     "src/main/jniLibs/armeabi-v7a/libcatbird_mls.so": {
-      "bytes": 31752856,
-      "sha256": "e78f6bc2703f23d2436a094829ce0512986be3cc936f5dfc2df4ed59ca854f9f"
+      "sha256": "eece93b4a2a8cdf217c9b9a9740c056e541487e1f4e345a7af5454fd9680f4b6",
+      "bytes": 31751940
     },
     "src/main/jniLibs/x86/libcatbird_mls.so": {
-      "bytes": 49279792,
-      "sha256": "74250fb00d1502554c629ad166818ad163799b31d1736ad765083c21f73e211c"
+      "sha256": "cf4f8dc32dc94bed43609255188fd2933d8df3cbc1c0afd6da55a5511bdec3c9",
+      "bytes": 49281816
     },
     "src/main/jniLibs/x86_64/libcatbird_mls.so": {
-      "bytes": 45854224,
-      "sha256": "7029e22a25b5edc43707607893132d63d39383e39f4561462c3a189f7df6ce66"
-    },
-    "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
-      "bytes": 848865,
-      "sha256": "3b790a21df09e74cd81ddb879181dd2d690989ee8cb4e5f3f70fb9a0704e3e29"
+      "sha256": "aa45b90adffe39848fca7dbfac36254aa9f0598048e233372cad6beb1521d786",
+      "bytes": 45853952
     },
     "src/generated/kotlin/blue/catbird/mls/CatbirdMlsContractVersion.kt": {
-      "bytes": 1434,
-      "sha256": "a055a35513e9f49538acdea563a941df41b6c6222ef852422ef0eb0e52aa066d"
+      "sha256": "7e0c2e6daad8331c06364aa506c05737b93fe76788bf9e2079ec9b6e86bb43a7",
+      "bytes": 1434
     }
   },
   "sourceOrigins": null,
@@ -945,5 +945,5 @@
     "i686-linux-android",
     "x86_64-linux-android"
   ],
-  "staging": "/var/folders/f6/7_1t6xsd07j6601z9xpxxbdw0000gn/T/catbird-android-request-bindings-9noglfce"
+  "staging": "/var/folders/f6/7_1t6xsd07j6601z9xpxxbdw0000gn/T/catbird-android-request-bindings-bndcntgq"
 }

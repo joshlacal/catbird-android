@@ -2,7 +2,7 @@
 // Emitted by mlsffi/emit-contract-version.sh from catbird-mls
 // src/bridge_mappers.rs (SECURITY_STORAGE_CAPABILITIES_VERSION).
 //
-// Source: catbird-mls @ 3a01a43f
+// Source: catbird-mls @ 5e555fcd
 //
 // Exists so :app unit tests can pin MLSClient's hand-declared capabilities
 // version against the library this module actually ships, without loading the
@@ -14,15 +14,15 @@ package blue.catbird.mls
 const val CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION: Int = 3
 
 /** The catbird-mls revision the artifacts in this module were built from. */
-const val CATBIRD_MLS_SOURCE_REVISION: String = "3a01a43f"
+const val CATBIRD_MLS_SOURCE_REVISION: String = "5e555fcd"
 
 /** SHA-256 of the catbird_mls.kt this invocation generated. */
 const val CATBIRD_MLS_BINDINGS_SHA256: String = "3b790a21df09e74cd81ddb879181dd2d690989ee8cb4e5f3f70fb9a0704e3e29"
 
 /** One "<abi> <size> <sha256>" line per packaged native library. */
 const val CATBIRD_MLS_JNILIBS_MANIFEST: String = """
-arm64-v8a 42625272 44ecd7fb45a2a37067076f5df299d2d01e489b57d3397ae8d4b668ad140bc3bf
-armeabi-v7a 31752856 e78f6bc2703f23d2436a094829ce0512986be3cc936f5dfc2df4ed59ca854f9f
-x86 49279792 74250fb00d1502554c629ad166818ad163799b31d1736ad765083c21f73e211c
-x86_64 45854224 7029e22a25b5edc43707607893132d63d39383e39f4561462c3a189f7df6ce66
+arm64-v8a 42624592 53c50ad377966626c59f1a3fec8c22a72b1d2253510fe1a2de3ef203719be66b
+armeabi-v7a 31751940 eece93b4a2a8cdf217c9b9a9740c056e541487e1f4e345a7af5454fd9680f4b6
+x86 49281816 cf4f8dc32dc94bed43609255188fd2933d8df3cbc1c0afd6da55a5511bdec3c9
+x86_64 45853952 aa45b90adffe39848fca7dbfac36254aa9f0598048e233372cad6beb1521d786
 """
