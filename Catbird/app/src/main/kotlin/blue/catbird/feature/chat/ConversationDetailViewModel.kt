@@ -276,8 +276,7 @@ class ConversationDetailViewModel @Inject constructor(
                 val requests = directRequests.hydrate(expectedOwner = owner)
                 val knownRequest = requestHint || requests.any { it.conversationId == conversationId }
                 val ordinaryAllowed = if (knownRequest) {
-                    directRequests.refresh(conversationId, expectedOwner = owner)
-                    false
+                    directRequests.refresh(conversationId, expectedOwner = owner).capabilities.canSend
                 } else directRequests.ordinarySendAllowed(conversationId, expectedOwner = owner)
                 val groupPending = !knownRequest && !ordinaryAllowed &&
                     directRequests.pendingGroupInvitation(conversationId, expectedOwner = owner)
@@ -325,6 +324,7 @@ class ConversationDetailViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             try {
                 directRequests.accept(conversationId, expectedOwner = currentOwner)
+                if (ownsScreen()) refreshDirectRequest()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {

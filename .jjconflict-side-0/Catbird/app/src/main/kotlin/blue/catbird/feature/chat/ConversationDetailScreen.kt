@@ -406,7 +406,7 @@ fun ConversationDetailScreen(
                         TextButton(onClick = viewModel::refreshDirectRequest) { Text("Refresh") }
                     }
                 }
-                uiState.directRequest?.let { request ->
+                uiState.directRequest?.takeIf { it.consent != "ACCEPTED" }?.let { request ->
                     DirectRequestPanel(
                         request = request,
                         policyLoaded = uiState.requestPolicyLoaded,

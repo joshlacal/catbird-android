@@ -188,4 +188,31 @@ class ConversationDetailViewModelDirectRequestTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { requests.accept("convo-1", "did:plc:test") }
     }
+
+    @Test
+    fun `accepted request follows native send capability before the Room projection emits`() = runTest {
+        val requests = ordinaryConversationRequests()
+        val requestFlow = MutableStateFlow<DirectRequestEntity?>(null)
+        every { requests.observe("convo-1") } returns requestFlow
+        val accepted = requestView(canAccept = false).copy(
+            consent = RequestConsent.ACCEPTED,
+            capabilities = RequestCapabilities(true, false, true, true, true, true),
+        )
+        coEvery { requests.hydrate("did:plc:test") } returns listOf(accepted)
+        coEvery { requests.refresh("convo-1", "did:plc:test") } returns accepted
+        coEvery { requests.ordinarySendAllowed(any(), any()) } returns false
+
+        val vm = createViewModel(requests)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.requestPolicyLoaded)
+        assertTrue("Accepted native request allows the composer before Room emits", vm.uiState.value.canSend)
+        coVerify(exactly = 0) { requests.ordinarySendAllowed(any(), any()) }
+
+        coEvery { requests.refresh("convo-1", "did:plc:test") } returns accepted.copy(
+            capabilities = RequestCapabilities(true, false, true, false, false, false),
+        )
+        vm.refreshDirectRequest()
+        advanceUntilIdle()
+        assertFalse("Native denial closes the composer", vm.uiState.value.canSend)
+    }
 }
