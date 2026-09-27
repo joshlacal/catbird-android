@@ -411,6 +411,8 @@ fun ConversationDetailScreen(
                         request = request,
                         policyLoaded = uiState.requestPolicyLoaded,
                         accepting = uiState.isAcceptingRequest,
+                        canAccept = uiState.canAcceptRequest,
+                        canClose = uiState.canCloseRequest,
                         showIntroduction = uiState.messages.none { it.id == request.firstMessageID },
                         onAccept = viewModel::acceptDirectRequest,
                         onRefresh = viewModel::refreshDirectRequest,

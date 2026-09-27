@@ -134,10 +134,13 @@ data class ConversationDetailUiState(
     val ordinaryMessagingAllowed: Boolean = false,
     val isAcceptingRequest: Boolean = false,
     val pendingGroupInvitation: Boolean = false,
+    val isScreenOwner: Boolean = true,
 ) {
-    val canSend: Boolean get() = requestPolicyLoaded && (directRequest?.canSend ?: ordinaryMessagingAllowed)
-    val canEmitReceipts: Boolean get() = requestPolicyLoaded && (directRequest?.canEmitReceipts ?: ordinaryMessagingAllowed)
-    val canAdminister: Boolean get() = requestPolicyLoaded && (directRequest?.canAdminister ?: ordinaryMessagingAllowed)
+    val canSend: Boolean get() = isScreenOwner && requestPolicyLoaded && (directRequest?.canSend ?: ordinaryMessagingAllowed)
+    val canEmitReceipts: Boolean get() = isScreenOwner && requestPolicyLoaded && (directRequest?.canEmitReceipts ?: ordinaryMessagingAllowed)
+    val canAdminister: Boolean get() = isScreenOwner && requestPolicyLoaded && (directRequest?.canAdminister ?: ordinaryMessagingAllowed)
+    val canAcceptRequest: Boolean get() = isScreenOwner && requestPolicyLoaded && !isAcceptingRequest && (directRequest?.canAccept == true)
+    val canCloseRequest: Boolean get() = isScreenOwner && requestPolicyLoaded && !isAcceptingRequest && (directRequest?.canClose == true)
 }
 
 @HiltViewModel
@@ -177,8 +180,13 @@ class ConversationDetailViewModel @Inject constructor(
 
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
     private val restoredReplyTarget: ReplyTarget? = savedStateHandle[KEY_REPLY_TARGET]
-    private val detailOwner = directRequests.owner()
-    private fun ownsScreen(): Boolean = runCatching { directRequests.owner() == detailOwner }.getOrDefault(false)
+    private var detailOwner: String? = runCatching { directRequests.owner() }.getOrNull()
+    private val currentOwner: String get() = detailOwner ?: directRequests.owner()
+    private fun ownsScreen(): Boolean {
+        val current = runCatching { directRequests.owner() }.getOrNull() ?: return false
+        val expected = detailOwner ?: current.also { detailOwner = it }
+        return current == expected
+    }
     private val requestHint: Boolean = savedStateHandle["requestHint"] ?: false
 
     private val _uiState = MutableStateFlow(
@@ -232,13 +240,17 @@ class ConversationDetailViewModel @Inject constructor(
     private fun observeDirectRequest() {
         viewModelScope.launch(ioDispatcher) {
             directRequests.observeOwner().collect { owner ->
+                if (detailOwner == null && owner != null) {
+                    detailOwner = owner
+                }
                 if (owner != detailOwner) {
                     plaintextCache.clear()
                     senderNames.clear()
                     _uiState.value = ConversationDetailUiState(conversationId = conversationId, isLoading = false,
+                        isScreenOwner = false,
                         error = "Your account changed. Open Chats again to view this conversation.")
-                } else {
-                    _uiState.update { it.copy(directRequest = null, requestPolicyLoaded = false, ordinaryMessagingAllowed = false) }
+                } else if (owner != null) {
+                    _uiState.update { it.copy(isScreenOwner = true) }
                     refreshDirectRequest()
                 }
             }
@@ -246,29 +258,32 @@ class ConversationDetailViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             directRequests.observe(conversationId).collect { request ->
                 if (!ownsScreen()) return@collect
-                // Cached capabilities are presentation only. Hydration below
-                // must succeed before they can enable any ordinary effect.
-                _uiState.update { it.copy(directRequest = request) }
+                val prevRequest = _uiState.value.directRequest
+                _uiState.update { it.copy(directRequest = request, isScreenOwner = true) }
+                if (prevRequest != null && prevRequest.canAccept != request?.canAccept) {
+                    refreshDirectRequest()
+                }
             }
         }
     }
 
     fun refreshDirectRequest() {
         if (!ownsScreen()) return
+        val owner = detailOwner ?: return
         viewModelScope.launch(ioDispatcher) {
             try {
                 if (!ownsScreen()) return@launch
-                val requests = directRequests.hydrate(expectedOwner = detailOwner)
+                val requests = directRequests.hydrate(expectedOwner = owner)
                 val knownRequest = requestHint || requests.any { it.conversationId == conversationId }
                 val ordinaryAllowed = if (knownRequest) {
-                    directRequests.refresh(conversationId, expectedOwner = detailOwner)
+                    directRequests.refresh(conversationId, expectedOwner = owner)
                     false
-                } else directRequests.ordinarySendAllowed(conversationId, expectedOwner = detailOwner)
+                } else directRequests.ordinarySendAllowed(conversationId, expectedOwner = owner)
                 val groupPending = !knownRequest && !ordinaryAllowed &&
-                    directRequests.pendingGroupInvitation(conversationId, expectedOwner = detailOwner)
+                    directRequests.pendingGroupInvitation(conversationId, expectedOwner = owner)
                 if (!ownsScreen()) return@launch
                 _uiState.update { it.copy(requestPolicyLoaded = true, ordinaryMessagingAllowed = ordinaryAllowed,
-                    pendingGroupInvitation = groupPending) }
+                    pendingGroupInvitation = groupPending, isScreenOwner = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -280,11 +295,11 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun acceptGroupInvitation() {
         val state = _uiState.value
-        if (!ownsScreen() || !state.requestPolicyLoaded || !state.pendingGroupInvitation || state.isAcceptingRequest) return
+        if (!state.requestPolicyLoaded || !state.pendingGroupInvitation || state.isAcceptingRequest) return
         _uiState.update { it.copy(isAcceptingRequest = true) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                directRequests.acceptGroupInvitation(conversationId, expectedOwner = detailOwner)
+                directRequests.acceptGroupInvitation(conversationId, expectedOwner = currentOwner)
                 if (ownsScreen()) refreshDirectRequest()
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
@@ -294,12 +309,22 @@ class ConversationDetailViewModel @Inject constructor(
     }
 
     fun acceptDirectRequest() {
-        if (!ownsScreen() || !_uiState.value.requestPolicyLoaded || _uiState.value.isAcceptingRequest ||
-            _uiState.value.directRequest?.canAccept != true) return
+        if (!ownsScreen()) {
+            _uiState.update { it.copy(error = "Your account changed. Open Chats again to view this conversation.") }
+            return
+        }
+        if (!_uiState.value.canAcceptRequest) {
+            if (!_uiState.value.requestPolicyLoaded) {
+                _uiState.update { it.copy(error = "Message status is still loading. Try again.") }
+            } else if (_uiState.value.directRequest?.canAccept != true) {
+                _uiState.update { it.copy(error = "This request cannot be accepted.") }
+            }
+            return
+        }
         _uiState.update { it.copy(isAcceptingRequest = true) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                directRequests.accept(conversationId, expectedOwner = detailOwner)
+                directRequests.accept(conversationId, expectedOwner = currentOwner)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -310,18 +335,30 @@ class ConversationDetailViewModel @Inject constructor(
     }
 
     fun closeDirectRequest() {
-        if (!ownsScreen() || !_uiState.value.requestPolicyLoaded || _uiState.value.isAcceptingRequest ||
-            _uiState.value.directRequest?.canClose != true) return
+        if (!ownsScreen()) {
+            _uiState.update { it.copy(error = "Your account changed. Open Chats again to view this conversation.") }
+            return
+        }
+        if (!_uiState.value.canCloseRequest) {
+            if (!_uiState.value.requestPolicyLoaded) {
+                _uiState.update { it.copy(error = "Message status is still loading. Try again.") }
+            } else if (_uiState.value.directRequest?.canClose != true) {
+                _uiState.update { it.copy(error = "This request cannot be closed.") }
+            }
+            return
+        }
         _uiState.update { it.copy(isAcceptingRequest = true) }
         viewModelScope.launch(ioDispatcher) {
-            try { directRequests.close(conversationId, expectedOwner = detailOwner) }
-            catch (cancelled: CancellationException) { throw cancelled }
+            try {
+                directRequests.close(conversationId, expectedOwner = currentOwner)
+            } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (!ownsScreen()) return@launch
                 _uiState.update { it.copy(error = "Closing this request could not be confirmed. Try again.") }
             } finally { _uiState.update { it.copy(isAcceptingRequest = false) } }
         }
     }
+
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeMessages() {
@@ -428,7 +465,7 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun markAsRead() {
         if (!ownsScreen() || !_uiState.value.canEmitReceipts) return
-        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(currentOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             try {
                 if (!ownsScreen() || !_uiState.value.canEmitReceipts) return@launch
@@ -492,7 +529,7 @@ class ConversationDetailViewModel @Inject constructor(
         // Snapshot + clear the reply target up-front so the composer bar
         // disappears immediately and a failed send doesn't silently re-target.
         val replyTarget = _uiState.value.replyTarget
-        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(currentOwner) }.getOrNull() ?: return
         // P0-1: messageProcessor.sendMessage() suspends but its body calls
         // bridge.sendMessage() synchronously, which goes through
         // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
@@ -501,7 +538,7 @@ class ConversationDetailViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isSending = true, error = null, replyTarget = null)
             try {
                 operation.run {
-                    messageProcessor.sendMessageFor(detailOwner, conversationId, text,
+                    messageProcessor.sendMessageFor(currentOwner, conversationId, text,
                         replyTo = replyTarget?.let { MLSReplyRef(it.messageId) })
                 }
                 _uiState.value = _uiState.value.copy(isSending = false)
@@ -557,7 +594,7 @@ class ConversationDetailViewModel @Inject constructor(
             return
         }
 
-        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(currentOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             if (!ownsScreen() || !_uiState.value.canSend) return@launch
             _uiState.value = _uiState.value.copy(isSending = true, error = null)
@@ -628,7 +665,7 @@ class ConversationDetailViewModel @Inject constructor(
 
                 check(ownsScreen() && _uiState.value.canSend)
                 operation.run { mlsImageSender.sendImageFor(
-                    owner = detailOwner,
+                    owner = currentOwner,
                     conversationId = conversationId,
                     imageBytes = finalBytes,
                     width = finalWidth,
@@ -647,7 +684,7 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
-    suspend fun loadImageBytes(embed: MLSImageEmbedData): ByteArray = mlsClient.captureAccountOperation(detailOwner).run {
+    suspend fun loadImageBytes(embed: MLSImageEmbedData): ByteArray = mlsClient.captureAccountOperation(currentOwner).run {
         withContext(ioDispatcher) {
             check(ownsScreen() && _uiState.value.canSend) { "Accept the message request before loading attachments" }
             val keyBytes = MLSBlobCrypto.base64Decode(embed.key)
@@ -668,7 +705,7 @@ class ConversationDetailViewModel @Inject constructor(
      */
     fun userConfirmedManualReset() {
         if (!ownsScreen() || !_uiState.value.canAdminister) return
-        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(currentOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             if (!ownsScreen() || !_uiState.value.canAdminister) return@launch
             _uiState.value = _uiState.value.copy(isResettingQuarantine = true, error = null)
@@ -745,7 +782,7 @@ class ConversationDetailViewModel @Inject constructor(
     /** Leave the conversation. Same FFI call for 1:1 and group (a 1:1 is a 2-member group). */
     fun leaveConversation() {
         if (!ownsScreen() || !_uiState.value.canAdminister) return
-        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(currentOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             if (!ownsScreen() || !_uiState.value.canAdminister) return@launch
             _uiState.value = _uiState.value.copy(error = null)
@@ -768,7 +805,7 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun setMuted(mutedUntil: Long?) {
         if (!ownsScreen()) return
-        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(currentOwner) }.getOrNull() ?: return
         // applicationScope so the write survives sheet-dismiss + screen pop / process backgrounding.
         applicationScope.launch(ioDispatcher) {
             try {
@@ -871,7 +908,7 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun toggleReaction(messageId: String, emoji: String) {
         if (!ownsScreen() || !_uiState.value.canSend) return
-        val operation = runCatching { mlsClient.captureAccountOperation(detailOwner) }.getOrNull() ?: return
+        val operation = runCatching { mlsClient.captureAccountOperation(currentOwner) }.getOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             try {
                 operation.run {
