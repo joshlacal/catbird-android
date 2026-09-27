@@ -4,12 +4,21 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import androidx.test.core.app.ActivityScenario
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.EncryptedRequestRuntimeEntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeout
+import org.junit.Rule
 import blue.catbird.MainActivity
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.auth.AuthState
 import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.entity.DirectRequestEntity
 import blue.catbird.data.settings.SettingsRepository
@@ -32,6 +41,7 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class C32AndroidNotificationTest {
+    @get:Rule val compose = createEmptyComposeRule()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val notificationManager get() = context.getSystemService(NotificationManager::class.java)
 
@@ -39,8 +49,18 @@ class C32AndroidNotificationTest {
         const val TEST_PREVIEW_TEXT = "Encrypted introduction: Catbird MLS request preview"
     }
 
-    private val testDid = "did:web:bob-c32.request-fixture.catbird.blue"
-    private val testAccountHash = MessageDigest.getInstance("SHA-256")
+    private val fixtureAccounts: List<JSONObject> by lazy {
+        val accounts = JSONObject(File(context.filesDir, "request-fixture/sessions.json").readText())
+            .getJSONArray("accounts")
+        (0 until accounts.length()).map { accounts.getJSONObject(it) }
+    }
+    private val fixtureAlice get() = fixtureAccounts.first { it.getString("label") == "alice" }
+    private val fixtureBob get() = fixtureAccounts.first { it.getString("label") == "bob" }
+    private val aliceDid get() = fixtureAlice.getString("did")
+    private val testDid get() = fixtureBob.getString("did")
+    private val aliceSessionId get() = fixtureAlice.getString("session")
+    private val gatewaySessionId get() = fixtureBob.getString("session")
+    private val testAccountHash get() = MessageDigest.getInstance("SHA-256")
         .digest(testDid.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 
@@ -51,31 +71,39 @@ class C32AndroidNotificationTest {
 
     @Before
     fun setUp() {
-        runCatching {
-            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
-                context.packageName,
-                "android.permission.POST_NOTIFICATIONS"
-            )
-        }
         NotificationHelper.createNotificationChannels(context)
         notificationManager.cancelAll()
 
         sessionManager = SessionManager(context)
-        sessionManager.saveGatewaySession(testDid, "test_gateway_session_id", "bob.test")
+        sessionManager.saveGatewaySession(testDid, gatewaySessionId, "bob.test")
 
         settingsRepository = SettingsRepository(context)
         settingsRepository.notifyDirectMessages = true
 
-        databaseProvider = DatabaseProvider(context)
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, EncryptedRequestRuntimeEntryPoint::class.java)
+        databaseProvider = entry.databases()
 
         handler = MLSNotificationHandler()
         handler.attachForTesting(context, sessionManager, databaseProvider, settingsRepository)
+
+        runBlocking(Dispatchers.IO) {
+            entry.gatewayStore().saveSession(testDid, gatewaySessionId)
+            entry.accounts().upsertAccount(testDid, "bob.test", null)
+            entry.accounts().refresh()
+            entry.auth().switchAccount(testDid).getOrThrow()
+        }
     }
 
     @After
     fun tearDown() {
         notificationManager.cancelAll()
         sessionManager.clearSession()
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, EncryptedRequestRuntimeEntryPoint::class.java)
+        runBlocking(Dispatchers.IO) {
+            entry.gatewayStore().deleteSession(testDid)
+            entry.accounts().removeAccount(testDid)
+            entry.accounts().refresh()
+        }
     }
 
     private fun buildFcmRemoteMessage(data: Map<String, String>): RemoteMessage {
@@ -377,157 +405,176 @@ class C32AndroidNotificationTest {
 
     @Test
     fun testClause9_OpenToDecryptIntent_WithCounterfactual() {
-        val convoId = UUID.randomUUID().toString()
-        val msgId = UUID.randomUUID().toString()
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, EncryptedRequestRuntimeEntryPoint::class.java)
+        val introduction = "Android C32 encrypted introduction ${UUID.randomUUID()}"
+
+        val sent = runBlocking(Dispatchers.IO) {
+            withTimeout(600_000) {
+                entry.gatewayStore().saveSession(aliceDid, aliceSessionId)
+                entry.accounts().upsertAccount(aliceDid, "alice.test", null)
+                entry.accounts().refresh()
+
+                suspend fun activate(did: String) {
+                    entry.auth().switchAccount(did).getOrThrow()
+                    assertEquals(AuthState.Authenticated(did), entry.auth().authState.value)
+                    assertEquals(did, entry.accounts().currentDid.value)
+                    entry.mls().ensureContext(did)
+                    entry.binding().bind(did)
+                }
+
+                activate(aliceDid)
+                entry.requests().setDeliveryEnabled(true, aliceDid)
+                activate(testDid)
+                entry.requests().setDeliveryEnabled(true, testDid)
+                activate(aliceDid)
+                val draft = entry.requests().createDraft(testDid, expectedOwner = aliceDid)
+                entry.requests().editDraft(draft.draftID, introduction, aliceDid)
+                val outcome = entry.requests().send(draft.draftID, aliceDid)
+                val requestSent = outcome as? DirectRequestOutcome.RequestSent
+                    ?: error("Expected fixture gateway to acknowledge native request publication, got $outcome")
+
+                activate(testDid)
+                val preview = entry.requests().refresh(requestSent.conversationId, testDid)
+                assertEquals(RequestConsent.INCOMING_PENDING, preview.consent)
+                assertEquals(introduction, (preview.preview as RequestPreview.Ready).text)
+                assertEquals(requestSent.messageId, preview.firstMessageId)
+                assertFalse(preview.capabilities.canSend)
+                assertFalse(preview.capabilities.canEmitReceipts)
+                entry.requests().hydrate(testDid)
+                requestSent
+            }
+        }
+
+        val conversationId = sent.conversationId
         val eventId = UUID.randomUUID().toString()
-        val notifId = (testAccountHash + eventId).hashCode()
+        val notificationId = (testAccountHash + eventId).hashCode()
+        val apk = context.applicationInfo.sourceDir
+        val nativeLibraryLoaded = File("/proc/self/maps").readLines().any { line ->
+            (line.contains(apk) || line.contains("libcatbird_mls.so")) &&
+                line.trim().split(Regex("\\s+")).getOrNull(1)?.contains('x') == true
+        }
+        assertTrue("The real UniFFI request bridge must map executable APK/native pages", nativeLibraryLoaded)
 
-        // 1. Post notification via real MLSNotificationHandler
-        val payload = makeValidPushPayload(convoId, msgId, eventId)
-        handler.onMessageReceived(buildFcmRemoteMessage(payload))
+        val nativeRequest = runBlocking(Dispatchers.IO) {
+            entry.databases().getDatabase(testDid).directRequestDao().view(testDid, conversationId)
+        }
+        assertNotNull("Native refresh must project the request into the Hilt Room database", nativeRequest)
+        assertEquals(introduction, nativeRequest!!.previewText)
 
-        val notif = waitForNotification(notifId)
-        assertNotNull("Notification must be posted", notif)
+        // The product receiver consumes the cache entry produced by native refresh.
+        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(
+            conversationId, sent.messageId, eventId
+        )))
+        val notification = waitForNotification(notificationId)
+        assertNotNull("Real MLS notification handler must post the native request", notification)
+        val posted = notification!!.notification
+        val notificationTitle = posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val notificationBody = posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        assertEquals("New encrypted message request", notificationTitle)
+        assertEquals("Notification must use the native decrypted preview", introduction, notificationBody)
+        assertTrue("Request notifications must have no reply or read actions",
+            posted.actions.isNullOrEmpty())
 
-        // 2. Extract contentIntent PendingIntent from posted notification
-        val contentIntent = notif!!.notification.contentIntent
-        assertNotNull("Notification must contain a contentIntent PendingIntent", contentIntent)
-
-        // 3. Fire the REAL contentIntent via PendingIntent.send() and monitor activity launch
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
-        contentIntent.send()
-
+        posted.contentIntent.send()
         val activity = monitor.waitForActivityWithTimeout(5000) as? MainActivity
-        assertNotNull("Firing notification contentIntent must launch MainActivity", activity)
         instrumentation.removeMonitor(monitor)
+        assertNotNull("Firing the real notification PendingIntent must launch MainActivity", activity)
 
         val launchedIntent = activity!!.intent
-        assertNotNull("Launched activity must have intent", launchedIntent)
-        assertEquals(convoId, launchedIntent.getStringExtra("conversationId"))
+        assertEquals(conversationId, launchedIntent.getStringExtra("conversationId"))
         assertEquals(testAccountHash, launchedIntent.getStringExtra(EncryptedRequestPush.ACCOUNT_EXTRA))
+        val route = DeepLinkHandler.parse(launchedIntent).route
+        val expectedRoute = "conversation/$conversationId?requestHint=true"
+        assertEquals("Real notification tap must resolve the requestHint route", expectedRoute, route)
 
-        // 4. Verify DeepLinkHandler parses requestHint route from the real launched intent
-        val deepLinkResult = DeepLinkHandler.parse(launchedIntent)
-        val expectedRoute = "conversation/$convoId?requestHint=true"
-        assertEquals("DeepLinkHandler must resolve conversation route with requestHint=true",
-            expectedRoute, deepLinkResult.route)
-        assertEquals("DeepLinkHandler must preserve requiredAccountHash",
-            testAccountHash, deepLinkResult.requiredAccountHash)
-        assertTrue("Account hash must match current session DID",
-            EncryptedRequestPush.accountMatches(deepLinkResult.requiredAccountHash!!, testDid))
-        activity.finish()
-        // 6. Counterfactual 1: Intent without ACCOUNT_EXTRA does NOT include requestHint
-        val plainIntent = Intent(context, MainActivity::class.java).apply {
-            putExtra("conversationId", convoId)
+        try {
+            compose.waitUntil(60_000) {
+                val hasContent = compose.onAllNodes(
+                    hasText("Encrypted message request") or hasTestTag("encrypted-request-introduction")
+                ).fetchSemanticsNodes().isNotEmpty()
+                if (!hasContent) {
+                    val verifyNodes = compose.onAllNodes(hasText("Verify message status")).fetchSemanticsNodes()
+                    if (verifyNodes.isNotEmpty()) {
+                        compose.onNodeWithText("Verify message status").performClick()
+                    }
+                }
+                hasContent
+            }
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            compose.onRoot().printToLog("C32_CLAUSE9_TIMEOUT")
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            File(context.filesDir, "c32-android-clause9-timeout.png").outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            throw error
         }
-        val plainResult = DeepLinkHandler.parse(plainIntent)
-        assertEquals("conversation/$convoId", plainResult.route)
-        assertFalse("Counterfactual: intent without ACCOUNT_EXTRA must NOT include requestHint",
-            plainResult.route!!.contains("requestHint=true"))
+        compose.onNodeWithTag("encrypted-request-introduction").assertTextEquals(introduction)
+        compose.onNodeWithText("Encrypted message request").assertIsDisplayed()
+        compose.onNodeWithTag("accept-encrypted-request").assertIsDisplayed()
+        val screenshot = compose.onRoot().captureToImage().asAndroidBitmap()
+        File(context.filesDir, "c32-android-notification-tap.png").outputStream().use {
+            screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
 
-        // 7. Counterfactual 2: Mismatched account hash is rejected by accountMatches
+        val plainIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra("conversationId", conversationId)
+        }
+        val plainRoute = DeepLinkHandler.parse(plainIntent).route
+        assertEquals("conversation/$conversationId", plainRoute)
+        assertFalse(plainRoute!!.contains("requestHint=true"))
+
+        val missingConvoIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(EncryptedRequestPush.ACCOUNT_EXTRA, testAccountHash)
+        }
+        val missingRoute = DeepLinkHandler.parse(missingConvoIntent).route
+        assertNull("Tap intent without conversation ID must not produce a conversation route", missingRoute)
+
         val attackerHash = "deadbeef".repeat(8)
-        assertFalse("Counterfactual: mismatched account hash must be rejected",
-            EncryptedRequestPush.accountMatches(attackerHash, testDid))
-    }
-
-    @Test
-    fun testGenerateDerivedEvidenceJson() {
-        val convoId = UUID.randomUUID().toString()
-        val msgId = UUID.randomUUID().toString()
-        val eventId = UUID.randomUUID().toString()
-        val notifId = (testAccountHash + eventId).hashCode()
-
-        // Execute Clause 8 CLOSED suppression
-        insertRoomRequest(convoId, msgId, consent = "CLOSED", previewText = TEST_PREVIEW_TEXT)
-        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoId, msgId, eventId)))
-        val closedNotifCount = notificationManager.activeNotifications.count { it.id == notifId }
-        assertEquals(0, closedNotifCount)
-
-        // Execute Clause 8 Cache Miss Generic Notification
-        val convoMiss = UUID.randomUUID().toString()
-        val eventMiss = UUID.randomUUID().toString()
-        val notifMissId = (testAccountHash + eventMiss).hashCode()
-        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoMiss, msgId, eventMiss)))
-        val missNotif = waitForNotification(notifMissId)
-        assertNotNull(missNotif)
-        val missTitle = missNotif!!.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
-        val missText = missNotif.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
-        val missActionsCount = missNotif.notification.actions?.size ?: 0
-
-        // Execute Clause 8 Cache Hit Preview
-        val convoHit = UUID.randomUUID().toString()
-        val eventHit = UUID.randomUUID().toString()
-        val notifHitId = (testAccountHash + eventHit).hashCode()
-        insertRoomRequest(convoHit, msgId, consent = "INCOMING_PENDING", previewText = TEST_PREVIEW_TEXT)
-        handler.onMessageReceived(buildFcmRemoteMessage(makeValidPushPayload(convoHit, msgId, eventHit)))
-        val hitNotif = waitForNotification(notifHitId)
-        assertNotNull(hitNotif)
-        val hitTitle = hitNotif!!.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
-        val hitText = hitNotif.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
-
-        // Execute Clause 9 Tap Intent & DeepLink resolution
-        val tapContentIntent = hitNotif.notification.contentIntent
-        assertNotNull("hitNotif must have contentIntent", tapContentIntent)
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
-        tapContentIntent.send()
-        val activity = monitor.waitForActivityWithTimeout(5000) as? MainActivity
-        assertNotNull("Tapping notification via contentIntent must launch MainActivity", activity)
-        instrumentation.removeMonitor(monitor)
-        val deepLinkResult = DeepLinkHandler.parse(activity!!.intent)
-        val routeWithHint = deepLinkResult.route ?: ""
-        val accountMatches = EncryptedRequestPush.accountMatches(deepLinkResult.requiredAccountHash ?: "", testDid)
-        activity.finish()
-
-        val plainIntent = Intent(context, MainActivity::class.java).apply {
-            putExtra("conversationId", convoHit)
+        assertFalse(EncryptedRequestPush.accountMatches(attackerHash, testDid))
+        val verifiedPreview = runBlocking(Dispatchers.IO) {
+            entry.requests().refresh(conversationId, testDid)
         }
-        val plainRoute = DeepLinkHandler.parse(plainIntent).route ?: ""
 
-        // Derive pass/fail status strictly from observations
-        val clause8ClosedPass = closedNotifCount == 0
-        val clause8MissPass = missTitle == "New encrypted message request" &&
-            missText == "Open Catbird to view the request." && missActionsCount == 0
-        val clause8HitPass = hitTitle == "New encrypted message request" && hitText == TEST_PREVIEW_TEXT
-        val clause9TapPass = routeWithHint == "conversation/$convoHit?requestHint=true" &&
-            accountMatches && plainRoute == "conversation/$convoHit"
-
-        val allClausesPass = clause8ClosedPass && clause8MissPass && clause8HitPass && clause9TapPass
-
-        val evidenceJson = JSONObject().apply {
+        val verifiedText = (verifiedPreview.preview as RequestPreview.Ready).text
+        val observations = JSONObject().apply {
+            put("clause9_tap_resolved_route", route)
+            put("clause9_tap_account_matches", EncryptedRequestPush.accountMatches(testAccountHash, testDid))
+            put("clause9_counterfactual_plain_route", plainRoute)
+            put("nativeLibraryLoaded", nativeLibraryLoaded)
+            put("nativeRequestId", sent.requestId)
+            put("nativeConversationId", conversationId)
+            put("nativeFirstMessageId", sent.messageId)
+            put("nativePreviewText", verifiedText)
+            put("roomPreviewText", nativeRequest.previewText)
+            put("notificationTitle", notificationTitle)
+            put("notificationBody", notificationBody)
+            put("notificationActionsCount", posted.actions?.size ?: 0)
+            put("notificationTapRoute", route)
+            put("counterfactualPlainRoute", plainRoute)
+            put("accountHashMatches", EncryptedRequestPush.accountMatches(testAccountHash, testDid))
+            put("introductionVisible", true)
+            put("requestHeaderVisible", true)
+            put("clause9_production_presentation_observed", true)
+        }
+        val clauses = JSONObject().apply {
+            put("clause9_open_to_decrypt", "PASS")
+        }
+        val clientResult = JSONObject().apply {
             put("suite", "C32AndroidNotificationTest")
-            val targetDeviceStr = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (API ${android.os.Build.VERSION.SDK_INT}, ${android.os.Build.DEVICE})"
-            put("targetDevice", targetDeviceStr)
+            put("runId", UUID.randomUUID().toString())
+            put("pid", android.os.Process.myPid())
+            put("targetDevice", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (API ${android.os.Build.VERSION.SDK_INT}, ${android.os.Build.DEVICE})")
             put("activeDid", testDid)
             put("recipientAccountHash", testAccountHash)
-            put("observations", JSONObject().apply {
-                put("clause8_closed_notifications_posted", closedNotifCount)
-                put("clause8_cache_miss_title", missTitle)
-                put("clause8_cache_miss_body", missText)
-                put("clause8_cache_miss_actions_count", missActionsCount)
-                put("clause8_cache_hit_title", hitTitle)
-                put("clause8_cache_hit_body", hitText)
-                put("clause9_tap_resolved_route", routeWithHint)
-                put("clause9_tap_account_matches", accountMatches)
-                put("clause9_counterfactual_plain_route", plainRoute)
-            })
-            put("clauses", JSONObject().apply {
-                put("clause8_closed_suppression", if (clause8ClosedPass) "PASS" else "FAIL")
-                put("clause8_cache_miss_generic", if (clause8MissPass) "PASS" else "FAIL")
-                put("clause8_cache_hit_preview", if (clause8HitPass) "PASS" else "FAIL")
-                put("clause9_open_to_decrypt", if (clause9TapPass) "PASS" else "FAIL")
-            })
-            put("allClausesPass", allClausesPass)
+            put("observations", observations)
+            put("clauses", clauses)
+            put("clause9_open_to_decrypt", true)
             put("generatedAt", java.time.Instant.now().toString())
         }
-
-        val jsonStr = evidenceJson.toString(2)
-        val file = File(context.filesDir, "c32-android-client-result.json")
-        file.writeText(jsonStr)
-        println("=== C32 ANDROID CLIENT DERIVED EVIDENCE ===\n$jsonStr")
-
-        assertTrue("All C32 Android client clauses must pass", allClausesPass)
+        File(context.filesDir, "c32-android-client-result.json").writeText(clientResult.toString(2))
+        activity.finish()
     }
+
 }

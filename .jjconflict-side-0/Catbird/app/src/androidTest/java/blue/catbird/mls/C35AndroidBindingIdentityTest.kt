@@ -1,5 +1,16 @@
 package blue.catbird.mls
 
+import android.os.Build
+import android.os.Process
+import android.util.Log
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.zip.ZipFile
+import org.json.JSONObject
+
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -49,5 +60,48 @@ class C35AndroidBindingIdentityTest {
             // Proven: real native validation rejection crossed the JNI boundary
             assertNotNull("Rejection exception must provide diagnostic detail", e.message)
         }
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val apk = target.applicationInfo.sourceDir
+        val nativeEntry = "lib/${Build.SUPPORTED_ABIS[0]}/libcatbird_mls.so"
+        val packagedNativeSha = ZipFile(apk).use { zip ->
+            val entry = zip.getEntry(nativeEntry)
+            assertNotNull("installed app APK must contain its native binding", entry)
+            sha256(zip.getInputStream(entry))
+        }
+        // Android maps uncompressed JNI entries from base.apk; a separate .so path is optional.
+        val mappings = File("/proc/self/maps").readLines().filter { line ->
+            (line.contains(apk) || line.contains("libcatbird_mls.so")) &&
+                line.trim().split(Regex("\\s+")).getOrNull(1)?.contains('x') == true
+        }
+        assertTrue("instrumented process must map executable pages from the APK it called", mappings.isNotEmpty())
+        val receipt = JSONObject()
+            .put("runId", UUID.randomUUID().toString())
+            .put("timestampMs", System.currentTimeMillis())
+            .put("pid", Process.myPid())
+            .put("targetPackage", target.packageName)
+            .put("sourceApk", apk)
+            .put("sourceApkSha256", File(apk).inputStream().use(::sha256))
+            .put("mappedNative", mappings.first().trim())
+            .put("packagedNativeSha256", packagedNativeSha)
+            .put("buildInfo", getFfiBuildInfo())
+            .put("storageCapabilitiesVersion", securityStorageCapabilitiesVersion().toInt())
+            .put("validIdentifierAccepted", true)
+            .put("invalidIdentifierRejected", true)
+        target.openFileOutput("c35-native-runtime-receipt.json", 0).bufferedWriter().use {
+            it.write(receipt.toString())
+        }
+        Log.i("C35NativeRuntime", receipt.toString())
+    }
+
+
+    private fun sha256(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

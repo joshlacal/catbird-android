@@ -86,6 +86,8 @@ internal enum class DeviceRecordFailure {
 internal class DeviceRecordSecurityException(
     val failure: DeviceRecordFailure,
     cause: Throwable? = null,
+    val httpStatus: Int? = null,
+    val httpBody: ByteArray? = null,
 ) : Exception("Authorized device record operation failed: ${failure.name}", cause)
 
 interface AuthorizedDeviceKeyResolver {
@@ -278,6 +280,28 @@ private class OkHttpPinnedExecutor : PublicHttpExecutor {
         }
 }
 
+/** Canonical DID-document URL shared by device-key and request-receipt verification. */
+internal fun didDocumentUrl(did: String): HttpUrl {
+    if (PLC_DEVICE_RECORD_DID.matches(did)) {
+        return HttpUrl.Builder().scheme("https").host("plc.directory").addPathSegment(did).build()
+    }
+    if (!isCanonicalDeviceRecordDid(did)) {
+        throw DeviceRecordSecurityException(DeviceRecordFailure.INVALID_DID)
+    }
+    val parts = did.split(':')
+    return try {
+        HttpUrl.Builder().scheme("https").host(parts[2]).apply {
+            val path = parts.drop(3)
+            if (path.isEmpty()) addPathSegments(".well-known/did.json") else {
+                path.forEach(::addPathSegment)
+                addPathSegment("did.json")
+            }
+        }.build()
+    } catch (error: IllegalArgumentException) {
+        throw DeviceRecordSecurityException(DeviceRecordFailure.INVALID_DID, error)
+    }
+}
+
 @Singleton
 class HardenedDeviceRecordHttpTransport internal constructor(
     private val hostResolver: HostAddressResolver,
@@ -300,11 +324,17 @@ class HardenedDeviceRecordHttpTransport internal constructor(
                 REQUEST_DEADLINE_MS,
             ),
         )
-        if (response.status in 300..399) throw DeviceRecordSecurityException(DeviceRecordFailure.REDIRECT)
-        if (response.status !in 200..299) throw DeviceRecordSecurityException(DeviceRecordFailure.HTTP_STATUS)
         if ((response.declaredLength != null && response.declaredLength > maxBytes) ||
             response.body.size > maxBytes
         ) throw DeviceRecordSecurityException(DeviceRecordFailure.RESPONSE_TOO_LARGE)
+        if (response.status in 300..399) throw DeviceRecordSecurityException(DeviceRecordFailure.REDIRECT)
+        if (response.status !in 200..299) {
+            throw DeviceRecordSecurityException(
+                DeviceRecordFailure.HTTP_STATUS,
+                httpStatus = response.status,
+                httpBody = response.body,
+            )
+        }
         return response.body
     }
 
@@ -326,6 +356,41 @@ class AndroidAuthorizedDeviceKeyResolver @Inject constructor(
     } catch (error: TimeoutCancellationException) {
         throw DeviceRecordSecurityException(DeviceRecordFailure.DEADLINE, error)
     }
+
+    suspend fun getChatDeclarationAuthority(userDid: String): String? =
+        withTimeout(TOTAL_DEADLINE_MS) {
+            val document = parseDidDocument(
+                transport.get(didDocumentUrl(userDid), MAX_DID_DOCUMENT_BYTES),
+                userDid,
+            )
+            val pds = PublicEndpointPolicy.validateAuthoritativeOrigin(document)
+            val url = pds.newBuilder()
+                .addPathSegments("xrpc/com.atproto.repo.getRecord")
+                .addQueryParameter("repo", userDid)
+                .addQueryParameter("collection", "blue.catbird.chat.declaration")
+                .addQueryParameter("rkey", "self")
+                .build()
+            val body = try {
+                transport.get(url, MAX_PAGE_BYTES)
+            } catch (error: DeviceRecordSecurityException) {
+                if (error.httpStatus !in listOf(400, 404) ||
+                    error.httpBody?.let { parseObject(it, DeviceRecordFailure.INVALID_RESPONSE).string("error") } != "RecordNotFound"
+                ) throw error
+                return@withTimeout null
+            }
+            val envelope = parseObject(body, DeviceRecordFailure.INVALID_RESPONSE)
+            if (envelope.string("uri") != "at://$userDid/blue.catbird.chat.declaration/self") {
+                throw DeviceRecordSecurityException(DeviceRecordFailure.RECORD_BINDING)
+            }
+            val value = envelope["value"] as? JsonObject
+                ?: throw DeviceRecordSecurityException(DeviceRecordFailure.INVALID_RESPONSE)
+            val authority = value.string("deliveryService")
+                ?: throw DeviceRecordSecurityException(DeviceRecordFailure.INVALID_RESPONSE)
+            if (value.string("${'$'}type") != "blue.catbird.chat.declaration" ||
+                !isCanonicalDeviceRecordDid(authority)
+            ) throw DeviceRecordSecurityException(DeviceRecordFailure.RECORD_BINDING)
+            authority
+        }
 
     private suspend fun fetchDeviceKeys(rootDid: String, pdsOrigin: HttpUrl): List<ByteArray> {
         val keys = linkedMapOf<String, ByteArray>()
@@ -363,26 +428,6 @@ class AndroidAuthorizedDeviceKeyResolver @Inject constructor(
         throw DeviceRecordSecurityException(DeviceRecordFailure.PAGE_BUDGET)
     }
 
-    private fun didDocumentUrl(did: String): HttpUrl {
-        if (PLC_DEVICE_RECORD_DID.matches(did)) {
-            return HttpUrl.Builder().scheme("https").host("plc.directory").addPathSegment(did).build()
-        }
-        if (!isCanonicalDeviceRecordDid(did)) {
-            throw DeviceRecordSecurityException(DeviceRecordFailure.INVALID_DID)
-        }
-        val parts = did.split(':')
-        return try {
-            HttpUrl.Builder().scheme("https").host(parts[2]).apply {
-                val path = parts.drop(3)
-                if (path.isEmpty()) addPathSegments(".well-known/did.json") else {
-                    path.forEach(::addPathSegment)
-                    addPathSegment("did.json")
-                }
-            }.build()
-        } catch (error: IllegalArgumentException) {
-            throw DeviceRecordSecurityException(DeviceRecordFailure.INVALID_DID, error)
-        }
-    }
 
     private fun parseDidDocument(data: ByteArray, did: String): String {
         val root = parseObject(data, DeviceRecordFailure.INVALID_DID_DOCUMENT)
