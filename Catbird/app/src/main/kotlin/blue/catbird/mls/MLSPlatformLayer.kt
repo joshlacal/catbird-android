@@ -244,6 +244,7 @@ class MLSPlatformLayer @Inject constructor(
     private val atProtoClient: ATProtoClient,
     private val credentialStore: MLSCredentialStore,
     private val authorizedDeviceKeyResolver: AuthorizedDeviceKeyResolver,
+    private val chatDeclarationResolver: AndroidAuthorizedDeviceKeyResolver,
     private val androidDeviceRecordPublisher: AndroidDeviceRecordPublisher,
     private val profileRepository: ProfileRepository,
     private val groupMetadataResolver: MLSGroupMetadataResolver,
@@ -1661,11 +1662,25 @@ class MLSPlatformLayer @Inject constructor(
         return credentialStore.getSigningKey(userDid)
     }
 
-    override fun directRequestReceiptAuthorityDocument(): ByteArray? = runBlocking(MlsCallbackAccountContext.coroutineContext()) {
-        assertNotMain()
-        securityTenantDid()
-        requestReceiptResolver.document()
-    }
+    override fun directRequestReceiptAuthorityDocument(expectedAuthorityDid: String): ByteArray? =
+        runBlocking(MlsCallbackAccountContext.coroutineContext()) {
+            assertNotMain()
+            securityTenantDid()
+            requestReceiptResolver.document(expectedAuthorityDid)
+        }
+
+    override fun getChatDeclarationAuthority(userDid: String): String? =
+        runBlocking(MlsCallbackAccountContext.coroutineContext()) {
+            assertNotMain()
+            securityTenantDid()
+            try {
+                chatDeclarationResolver.getChatDeclarationAuthority(userDid)
+            } catch (error: DeviceRecordSecurityException) {
+                throw OrchestratorBridgeException.Credential(
+                    "Chat declaration resolution failed: ${error.failure.name}",
+                )
+            }
+        }
 
     /**
      * Sign the exact transcript while the initialized Rust MLS context retains

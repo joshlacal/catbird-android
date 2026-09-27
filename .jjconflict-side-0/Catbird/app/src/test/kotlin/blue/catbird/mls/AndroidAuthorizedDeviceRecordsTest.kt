@@ -43,6 +43,33 @@ class AndroidAuthorizedDeviceRecordsTest {
     }
 
     @Test
+    fun `chat declaration binds requested repo and distinguishes absent from forged`() = runTest {
+        val declared = "did:web:peer.example"
+        var record = """{"uri":"at://$did/blue.catbird.chat.declaration/self","value":{"${'$'}type":"blue.catbird.chat.declaration","deliveryService":"$declared"}}"""
+        val transport = ScriptedTransport { url, _ ->
+            if (url.host == "plc.directory") didDocument(did, pds) else record.toByteArray()
+        }
+        val resolver = AndroidAuthorizedDeviceKeyResolver(transport)
+        assertEquals(declared, resolver.getChatDeclarationAuthority(did))
+        val request = transport.requests.last().url
+        assertEquals(did, request.queryParameter("repo"))
+        assertEquals("self", request.queryParameter("rkey"))
+        record = record.replace("at://$did/", "at://did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/")
+        assertEquals(DeviceRecordFailure.RECORD_BINDING, assertThrows(DeviceRecordSecurityException::class.java) {
+            kotlinx.coroutines.runBlocking { resolver.getChatDeclarationAuthority(did) }
+        }.failure)
+        val missing = ScriptedTransport { url, _ ->
+            if (url.host == "plc.directory") didDocument(did, pds) else {
+                throw DeviceRecordSecurityException(
+                    DeviceRecordFailure.HTTP_STATUS, httpStatus = 404,
+                    httpBody = """{"error":"RecordNotFound"}""".toByteArray(),
+                )
+            }
+        }
+        assertEquals(null, AndroidAuthorizedDeviceKeyResolver(missing).getChatDeclarationAuthority(did))
+    }
+
+    @Test
     fun `authoritative empty collection is an empty set not unsupported`() = runTest {
         assertTrue(AndroidAuthorizedDeviceKeyResolver(standardTransport(listRecords(emptyList()))).resolve(did).isEmpty())
     }
