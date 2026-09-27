@@ -731,39 +731,42 @@ internal interface UniffiCallbackInterfaceOrchestratorApiCallbackMethod12 : com.
     fun callback(`uniffiHandle`: Long,`convoId`: RustBuffer.ByValue,`groupIdHex`: RustBuffer.ByValue,`blobLocator`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`expectedAuthorityDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`transcript`: RustBuffer.ByValue,`keyId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`transcript`: RustBuffer.ByValue,`keyId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uuid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uuid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod12 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOrchestratorEventCallbackMethod0 : com.sun.jna.Callback {
@@ -1042,40 +1045,43 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorApiCallback(
     }
 
 }
-@Structure.FieldOrder("directRequestReceiptAuthorityDocument", "storeSigningKey", "getSigningKey", "signCleanChatTranscript", "deleteSigningKey", "storeMlsDid", "getMlsDid", "storeDeviceUuid", "getDeviceUuid", "hasCredentials", "clearAll", "getAuthorizedDeviceKeys", "uniffiFree")
+@Structure.FieldOrder("directRequestReceiptAuthorityDocument", "getChatDeclarationAuthority", "storeSigningKey", "getSigningKey", "signCleanChatTranscript", "deleteSigningKey", "storeMlsDid", "getMlsDid", "storeDeviceUuid", "getDeviceUuid", "hasCredentials", "clearAll", "getAuthorizedDeviceKeys", "uniffiFree")
 internal open class UniffiVTableCallbackInterfaceOrchestratorCredentialCallback(
     @JvmField internal var `directRequestReceiptAuthorityDocument`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0? = null,
-    @JvmField internal var `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
-    @JvmField internal var `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
-    @JvmField internal var `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
-    @JvmField internal var `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
-    @JvmField internal var `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
-    @JvmField internal var `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
-    @JvmField internal var `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
-    @JvmField internal var `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
-    @JvmField internal var `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
-    @JvmField internal var `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
-    @JvmField internal var `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11? = null,
+    @JvmField internal var `getChatDeclarationAuthority`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
+    @JvmField internal var `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
+    @JvmField internal var `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
+    @JvmField internal var `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
+    @JvmField internal var `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
+    @JvmField internal var `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
+    @JvmField internal var `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
+    @JvmField internal var `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
+    @JvmField internal var `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
+    @JvmField internal var `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
+    @JvmField internal var `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11? = null,
+    @JvmField internal var `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod12? = null,
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
         `directRequestReceiptAuthorityDocument`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0? = null,
-        `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
-        `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
-        `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
-        `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
-        `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
-        `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
-        `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
-        `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
-        `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
-        `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
-        `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11? = null,
+        `getChatDeclarationAuthority`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1? = null,
+        `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2? = null,
+        `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3? = null,
+        `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4? = null,
+        `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5? = null,
+        `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6? = null,
+        `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7? = null,
+        `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8? = null,
+        `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9? = null,
+        `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10? = null,
+        `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11? = null,
+        `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod12? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceOrchestratorCredentialCallback(`directRequestReceiptAuthorityDocument`,`storeSigningKey`,`getSigningKey`,`signCleanChatTranscript`,`deleteSigningKey`,`storeMlsDid`,`getMlsDid`,`storeDeviceUuid`,`getDeviceUuid`,`hasCredentials`,`clearAll`,`getAuthorizedDeviceKeys`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceOrchestratorCredentialCallback(`directRequestReceiptAuthorityDocument`,`getChatDeclarationAuthority`,`storeSigningKey`,`getSigningKey`,`signCleanChatTranscript`,`deleteSigningKey`,`storeMlsDid`,`getMlsDid`,`storeDeviceUuid`,`getDeviceUuid`,`hasCredentials`,`clearAll`,`getAuthorizedDeviceKeys`,`uniffiFree`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceOrchestratorCredentialCallback) {
         `directRequestReceiptAuthorityDocument` = other.`directRequestReceiptAuthorityDocument`
+        `getChatDeclarationAuthority` = other.`getChatDeclarationAuthority`
         `storeSigningKey` = other.`storeSigningKey`
         `getSigningKey` = other.`getSigningKey`
         `signCleanChatTranscript` = other.`signCleanChatTranscript`
@@ -1246,6 +1252,7 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
     }
 
 }
+
 
 
 
@@ -2953,6 +2960,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_direct_request_receipt_authority_document(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_chat_declaration_authority(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_signing_key(
@@ -3816,40 +3825,43 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorapicallback_get_group_metadata_blob() != 51954.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_direct_request_receipt_authority_document() != 17821.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_direct_request_receipt_authority_document() != 45119.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key() != 6966.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_chat_declaration_authority() != 5598.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_signing_key() != 38112.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_signing_key() != 56185.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_sign_clean_chat_transcript() != 48192.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_signing_key() != 46305.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_delete_signing_key() != 10047.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_sign_clean_chat_transcript() != 47109.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_mls_did() != 52579.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_delete_signing_key() != 37606.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_mls_did() != 30369.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_mls_did() != 16244.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_device_uuid() != 46989.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_mls_did() != 44480.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_device_uuid() != 13207.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_store_device_uuid() != 50333.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_has_credentials() != 3398.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_device_uuid() != 38649.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_clear_all() != 30816.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_has_credentials() != 46254.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_authorized_device_keys() != 26302.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_clear_all() != 21594.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorcredentialcallback_get_authorized_device_keys() != 10106.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratoreventcallback_on_conversation_quarantined() != 58743.toShort()) {
@@ -17336,10 +17348,19 @@ public object FfiConverterTypeOrchestratorAPICallback: FfiConverterCallbackInter
 public interface OrchestratorCredentialCallback {
     
     /**
-     * Authenticated resolution of did:web:chat.catbird.blue only. Rust checks
-     * the receipt method and persists the trusted historical method.
+     * Authenticated resolution of the expected authority DID document.
+     * Rust checks the receipt method and persists the trusted historical method.
      */
-    fun `directRequestReceiptAuthorityDocument`(): kotlin.ByteArray?
+    fun `directRequestReceiptAuthorityDocument`(`expectedAuthorityDid`: kotlin.String): kotlin.ByteArray?
+    
+    /**
+     * Resolve verified account-home chat declaration for an actor DID from authenticated PDS.
+     * Returns:
+     * - Ok(Some(did)) if verified blue.catbird.chat.declaration/self declares deliveryService: did
+     * - Ok(None) ONLY when verified getRecord returns 404 RecordNotFound
+     * - Err(Credential) if declaration resolution is unavailable or failed (FAIL-CLOSED)
+     */
+    fun `getChatDeclarationAuthority`(`userDid`: kotlin.String): kotlin.String?
     
     fun `storeSigningKey`(`userDid`: kotlin.String, `keyData`: kotlin.ByteArray)
     
@@ -17378,10 +17399,11 @@ public interface OrchestratorCredentialCallback {
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
     internal object `directRequestReceiptAuthorityDocument`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod0 {
-        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`expectedAuthorityDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`directRequestReceiptAuthorityDocument`(
+                    FfiConverterString.lift(`expectedAuthorityDid`),
                 )
             }
             val writeReturn = { value: kotlin.ByteArray? -> uniffiOutReturn.setValue(FfiConverterOptionalByteArray.lower(value)) }
@@ -17393,7 +17415,24 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1 {
+    internal object `getChatDeclarationAuthority`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod1 {
+        override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`getChatDeclarationAuthority`(
+                    FfiConverterString.lift(`userDid`),
+                )
+            }
+            val writeReturn = { value: kotlin.String? -> uniffiOutReturn.setValue(FfiConverterOptionalString.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: OrchestratorBridgeException -> FfiConverterTypeOrchestratorBridgeError.lower(e) }
+            )
+        }
+    }
+    internal object `storeSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`keyData`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17411,7 +17450,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod2 {
+    internal object `getSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17428,7 +17467,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod3 {
+    internal object `signCleanChatTranscript`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`transcript`: RustBuffer.ByValue,`keyId`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17447,7 +17486,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod4 {
+    internal object `deleteSigningKey`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17464,7 +17503,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod5 {
+    internal object `storeMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`mlsDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17482,7 +17521,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod6 {
+    internal object `getMlsDid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17499,7 +17538,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod7 {
+    internal object `storeDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uuid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17517,7 +17556,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod8 {
+    internal object `getDeviceUuid`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17534,7 +17573,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod9 {
+    internal object `hasCredentials`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17551,7 +17590,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod10 {
+    internal object `clearAll`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17568,7 +17607,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
             )
         }
     }
-    internal object `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod11 {
+    internal object `getAuthorizedDeviceKeys`: UniffiCallbackInterfaceOrchestratorCredentialCallbackMethod12 {
         override fun callback(`uniffiHandle`: Long,`userDid`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOrchestratorCredentialCallback.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -17594,6 +17633,7 @@ internal object uniffiCallbackInterfaceOrchestratorCredentialCallback {
 
     internal var vtable = UniffiVTableCallbackInterfaceOrchestratorCredentialCallback.UniffiByValue(
         `directRequestReceiptAuthorityDocument`,
+        `getChatDeclarationAuthority`,
         `storeSigningKey`,
         `getSigningKey`,
         `signCleanChatTranscript`,

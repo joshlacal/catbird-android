@@ -59,7 +59,8 @@ internal class AccountBoundOrchestratorApiCallback(private val delegate: Orchest
 }
 
 internal class AccountBoundOrchestratorCredentialCallback(private val delegate: OrchestratorCredentialCallback, private val fence: MlsCallbackAccountFence) : OrchestratorCredentialCallback {
-    override fun `directRequestReceiptAuthorityDocument`(): kotlin.ByteArray? = boundMlsCallback(fence) { delegate.`directRequestReceiptAuthorityDocument`() }
+    override fun `directRequestReceiptAuthorityDocument`(`expectedAuthorityDid`: kotlin.String): kotlin.ByteArray? = boundMlsCallback(fence) { delegate.`directRequestReceiptAuthorityDocument`(`expectedAuthorityDid`) }
+    override fun `getChatDeclarationAuthority`(`userDid`: kotlin.String): kotlin.String? = boundMlsCallback(fence) { delegate.`getChatDeclarationAuthority`(`userDid`) }
     override fun `storeSigningKey`(`userDid`: kotlin.String, `keyData`: kotlin.ByteArray) = boundMlsCallback(fence) { delegate.`storeSigningKey`(`userDid`, `keyData`) }
     override fun `getSigningKey`(`userDid`: kotlin.String): kotlin.ByteArray? = boundMlsCallback(fence) { delegate.`getSigningKey`(`userDid`) }
     override fun `signCleanChatTranscript`(`userDid`: kotlin.String, `transcript`: kotlin.ByteArray, `keyId`: kotlin.String): CleanChatSigningAuthorityFfi? = boundMlsCallback(fence) { delegate.`signCleanChatTranscript`(`userDid`, `transcript`, `keyId`) }

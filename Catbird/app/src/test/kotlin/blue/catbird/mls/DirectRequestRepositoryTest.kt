@@ -7,6 +7,7 @@ import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.di.DatabaseProvider
 import io.mockk.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -179,6 +180,151 @@ class DirectRequestRepositoryTest {
             assertTrue(failure?.cause is OrchestratorBridgeException.NotAuthenticated)
             kotlinx.coroutines.runBlocking { assertNull(db.directRequestDao().view(owner, "conversation")) }
         } finally { resume.countDown(); worker.join(5_000); db.close(); executor.shutdownNow() }
+    }
+    @Test fun `c30 process restart and account switch preserves drafts in protected storage and isolates foreign accounts`() = runTest {
+        // Note: checks disk Room persistence across close and reopen; on-device SQLCipher keying is covered in EncryptedRequestValidationTest.
+        val context = RuntimeEnvironment.getApplication()
+        val alice = "did:plc:alice"
+        val bob = "did:plc:bob"
+        val aliceDbName = "c30-alice-${java.util.UUID.randomUUID()}.db"
+        val bobDbName = "c30-bob-${java.util.UUID.randomUUID()}.db"
+
+        var aliceDb = Room.databaseBuilder(context, MLSDatabase::class.java, aliceDbName)
+            .allowMainThreadQueries().build()
+        var bobDb = Room.databaseBuilder(context, MLSDatabase::class.java, bobDbName)
+            .allowMainThreadQueries().build()
+
+        val currentDidFlow = MutableStateFlow<String?>(alice)
+        val accounts = mockk<AccountManager> { every { currentDid } returns currentDidFlow }
+        val databases = mockk<DatabaseProvider>()
+        every { databases.getDatabase(alice) } answers { aliceDb }
+        every { databases.getDatabase(bob) } answers { bobDb }
+
+        val aliceBridge = mockk<CatbirdClientBridge>()
+        val bobBridge = mockk<CatbirdClientBridge>()
+        val aliceContext = mockk<MlsContext> {
+            every { encryptMessagePayload(any(), any()) } returns byteArrayOf(1, 2, 3)
+            every { computeMessageHmac(any(), any(), any(), any()) } returns ByteArray(32) { 7 }
+        }
+        val bobContext = mockk<MlsContext> {
+            every { encryptMessagePayload(any(), any()) } returns byteArrayOf(4, 5, 6)
+            every { computeMessageHmac(any(), any(), any(), any()) } returns ByteArray(32) { 9 }
+        }
+        val client = mockk<MLSClient> {
+            every { requestBridgeFor(alice) } returns aliceBridge
+            every { requestBridgeFor(bob) } returns bobBridge
+            every { requestContextFor(alice) } returns aliceContext
+            every { requestContextFor(bob) } returns bobContext
+            every { captureAccountOperation(alice) } returns testMlsAccountOperation(alice, aliceBridge, context = aliceContext) {
+                check(currentDidFlow.value == alice) { "Alice runtime check" }
+            }
+            every { captureAccountOperation(bob) } returns testMlsAccountOperation(bob, bobBridge, context = bobContext) {
+                check(currentDidFlow.value == bob) { "Bob runtime check" }
+            }
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        var repo = DirectRequestRepository(accounts, databases, client, dispatcher)
+        try {
+            // 1. Alice creates draft and updates outcome to unknown (retained outbound attempt)
+            repo.createDraft("did:plc:recipient", "alice-draft-1", expectedOwner = alice)
+            repo.editDraft("alice-draft-1", "Alice secret introduction", expectedOwner = alice)
+            aliceDb.directRequestDao().updateOutcome(alice, "alice-draft-1", "unknown", "req-1", null, null, null, 100L)
+
+            // 2. Alice receives and hydrates an incoming pending request and an accepted request
+            val introMeta = RequestIntroductionMetadata("did:plc:sender", "device-1", "2026-09-27T00:00:00Z", 0uL, 1uL)
+            val aliceViews = listOf(
+                DirectRequestView(null, "convo-pending", "msg-p", RequestConsent.INCOMING_PENDING,
+                    RequestCrypto.READY, RequestPreview.Ready("Pending text", null),
+                    RequestCapabilities(true, true, true, false, false, false), 1uL, 1uL),
+                DirectRequestView(introMeta, "convo-accepted", "msg-a", RequestConsent.ACCEPTED,
+                    RequestCrypto.READY, RequestPreview.Ready("Accepted intro", null),
+                    RequestCapabilities(true, false, true, true, true, true), 2uL, 1uL)
+            )
+            every { aliceBridge.listDirectRequestViews() } returns aliceViews
+            aliceDb.conversationDao().insertConversation(blue.catbird.data.local.db.entity.ConversationEntity(
+                conversationID = "convo-accepted", currentUserDID = alice, groupId = ByteArray(32), epoch = 0,
+                createdAt = java.util.Date(0), updatedAt = java.util.Date(0)))
+            repo.hydrate(expectedOwner = alice)
+
+            // Verify Alice's local state is populated in Alice's disk DB
+            val aliceDraft = aliceDb.directRequestDao().draft(alice, "alice-draft-1")
+            assertNotNull("Alice draft must exist in Alice store", aliceDraft)
+            assertEquals("unknown", aliceDraft!!.phase)
+            assertEquals("Alice secret introduction", aliceDraft.text)
+            assertEquals(2, aliceDb.directRequestDao().views(alice).first().size)
+
+            // 3. Switch account to Bob
+            currentDidFlow.value = bob
+
+            // Bob's disk store must contain ZERO of Alice's drafts or request views
+            assertNull("Bob must not see Alice draft under Bob DID", bobDb.directRequestDao().draft(bob, "alice-draft-1"))
+            assertNull("Bob must not see Alice draft under Alice DID", bobDb.directRequestDao().draft(alice, "alice-draft-1"))
+            assertTrue("Bob views must be empty", bobDb.directRequestDao().views(bob).first().isEmpty())
+            assertTrue("Bob drafts must be empty", bobDb.directRequestDao().drafts(bob).first().isEmpty())
+
+            // Bob cannot resume, edit, or read Alice's request through repository
+            assertTrue(runCatching { repo.draft("alice-draft-1", expectedOwner = alice) }.exceptionOrNull() is IllegalStateException)
+            assertTrue(runCatching { repo.editDraft("alice-draft-1", "Hacked", expectedOwner = alice) }.exceptionOrNull() is IllegalStateException)
+            assertTrue(runCatching { repo.send("alice-draft-1", expectedOwner = alice) }.exceptionOrNull() is IllegalStateException)
+            assertNull("Querying draft as Bob returns null", repo.draft("alice-draft-1", expectedOwner = bob))
+
+            // 4. Bob creates their own request independently
+            repo.createDraft("did:plc:bob-recipient", "bob-draft-1", expectedOwner = bob)
+            repo.editDraft("bob-draft-1", "Bob distinct message", expectedOwner = bob)
+            val bobDraft = bobDb.directRequestDao().draft(bob, "bob-draft-1")
+            assertNotNull("Bob draft must exist in Bob store", bobDraft)
+            assertEquals("Bob distinct message", bobDraft!!.text)
+
+            // Alice store must NOT contain Bob's draft
+            assertNull("Alice store must not contain Bob draft", aliceDb.directRequestDao().draft(bob, "bob-draft-1"))
+            assertNull("Alice store must not contain Bob draft under Alice DID", aliceDb.directRequestDao().draft(alice, "bob-draft-1"))
+
+            // 5. Simulate real process restart: close both databases, recreate from disk files, and instantiate new repository
+            aliceDb.close()
+            bobDb.close()
+
+            aliceDb = Room.databaseBuilder(context, MLSDatabase::class.java, aliceDbName)
+                .allowMainThreadQueries().build()
+            bobDb = Room.databaseBuilder(context, MLSDatabase::class.java, bobDbName)
+                .allowMainThreadQueries().build()
+
+            // Reopen under Bob first: Bob's reopened disk database still has Bob's draft and none of Alice's
+            assertNull("Reopened Bob DB contains no Alice draft", bobDb.directRequestDao().draft(bob, "alice-draft-1"))
+            assertNull("Reopened Bob DB contains no Alice draft under Alice DID", bobDb.directRequestDao().draft(alice, "alice-draft-1"))
+            val reopenedBobDraft = bobDb.directRequestDao().draft(bob, "bob-draft-1")
+            assertNotNull("Reopened Bob DB retains Bob draft", reopenedBobDraft)
+            assertEquals("Bob distinct message", reopenedBobDraft!!.text)
+            assertTrue("Reopened Bob DB has no request views", bobDb.directRequestDao().views(bob).first().isEmpty())
+
+            // Switch active account back to Alice and create fresh repository instance
+            currentDidFlow.value = alice
+            val repoRestored = DirectRequestRepository(accounts, databases, client, dispatcher)
+
+            // Alice's retained draft survives real disk close and reopen with intact text, unknown phase, and requestID
+            val restoredDraft = repoRestored.draft("alice-draft-1", expectedOwner = alice)
+            assertNotNull("Alice draft must survive process restart", restoredDraft)
+            assertEquals("unknown", restoredDraft!!.phase)
+            assertEquals("Alice secret introduction", restoredDraft.text)
+            assertEquals("req-1", restoredDraft.requestID)
+
+            // Reopened Alice DB must NOT contain Bob's draft
+            assertNull("Reopened Alice DB contains no Bob draft", aliceDb.directRequestDao().draft(alice, "bob-draft-1"))
+            assertNull("Reopened Alice DB contains no Bob draft under Bob DID", aliceDb.directRequestDao().draft(bob, "bob-draft-1"))
+
+            // Alice's accepted and incoming pending views survive restart in Alice's disk store
+            val restoredPending = aliceDb.directRequestDao().view(alice, "convo-pending")
+            assertNotNull("Pending view must survive disk restart", restoredPending)
+            assertEquals("INCOMING_PENDING", restoredPending!!.consent)
+            val restoredAccepted = aliceDb.directRequestDao().view(alice, "convo-accepted")
+            assertNotNull("Accepted view must survive disk restart", restoredAccepted)
+            assertEquals("ACCEPTED", restoredAccepted!!.consent)
+            assertEquals(1, aliceDb.messageDao().getMessageCount("convo-accepted"))
+        } finally {
+            aliceDb.close()
+            bobDb.close()
+            context.deleteDatabase(aliceDbName)
+            context.deleteDatabase(bobDbName)
+        }
     }
 
 }
