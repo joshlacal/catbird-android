@@ -26,6 +26,8 @@ internal fun DirectRequestPanel(
     request: DirectRequestEntity,
     policyLoaded: Boolean,
     accepting: Boolean,
+    canAccept: Boolean = policyLoaded && !accepting && request.canAccept,
+    canClose: Boolean = policyLoaded && !accepting && request.canClose,
     showIntroduction: Boolean,
     onAccept: () -> Unit,
     onRefresh: () -> Unit,
@@ -64,14 +66,14 @@ internal fun DirectRequestPanel(
                     style = MaterialTheme.typography.bodySmall)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (request.canAccept) {
-                    FilledTonalButton(onClick = onAccept, enabled = policyLoaded && !accepting,
+                if (request.canAccept || request.consent == "INCOMING_PENDING") {
+                    FilledTonalButton(onClick = onAccept, enabled = canAccept,
                         modifier = Modifier.testTag("accept-encrypted-request")) {
                         Text(if (accepting) "Accepting…" else "Accept")
                     }
                 }
-                if (request.canClose) {
-                    TextButton(onClick = onClose, enabled = policyLoaded && !accepting,
+                if (request.canClose || request.consent != "CLOSED") {
+                    TextButton(onClick = onClose, enabled = canClose,
                         modifier = Modifier.testTag("close-encrypted-request")) { Text("Close request") }
                 }
                 TextButton(onClick = onRefresh, enabled = !accepting) { Text("Refresh") }
