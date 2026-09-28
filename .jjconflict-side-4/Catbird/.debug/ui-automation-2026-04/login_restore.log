@@ -1,0 +1,912 @@
+--------- beginning of system
+03-25 19:08:05.519 W/ActivityTaskManager(  662): callingPackage for (uid=2000, pid=24615) has no WPC
+03-25 19:08:05.519 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 0 task=null activity=null display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 task null, skipping
+03-25 19:08:05.519 V/WindowManager(  662): TaskLaunchParamsModifier:phase=0 task=null activity=null display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522
+03-25 19:08:05.519 D/CompatChangeReporter(  662): Compat change id reported: 151861875; UID 10238; state: ENABLED
+--------- beginning of main
+03-25 19:08:05.520 V/GrammaticalInflectionUtils(  662): AttributionSource: android.content.AttributionSource@da931ad8 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+03-25 19:08:05.521 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 0 task=null activity=ActivityRecord{77957437 u0 blue.catbird.debug/blue.catbird.MainActivity display-area-from-current-params=null display-area-for-record=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 task null, skipping
+03-25 19:08:05.521 V/WindowManager(  662): TaskLaunchParamsModifier:phase=0 task=null activity=ActivityRecord{77957437 u0 blue.catbird.debug/blue.catbird.MainActivity t-1} display-area-from-current-params=null display-area-for-record=DefaultTaskDisplayArea@85840522 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522
+03-25 19:08:05.521 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 3 task=Task{654bdd4 #72 type=standard A=10238:blue.catbird.debug} activity=ActivityRecord{77957437 u0 blue.catbird.debug/blue.catbird.MainActivity t-1} display-from-task=0 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 not entering desktop mode, skipping
+03-25 19:08:05.521 V/WindowManager(  662): TaskLaunchParamsModifier:phase=3 task=Task{654bdd4 #72 type=standard A=10238:blue.catbird.debug} activity=ActivityRecord{77957437 u0 blue.catbird.debug/blue.catbird.MainActivity t-1} display-from-task=0 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 inherit-from-task=fullscreen non-freeform-task-display-area display-area=DefaultTaskDisplayArea@85840522 skip-bounds-fullscreen
+03-25 19:08:05.521 V/WindowManager(  662): DesktopModeLaunchParamsModifier: phase= 3 task=Task{654bdd4 #72 type=standard A=10238:blue.catbird.debug} activity=ActivityRecord{77957437 u0 blue.catbird.debug/blue.catbird.MainActivity t-1} display-from-task=0 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 not entering desktop mode, skipping
+03-25 19:08:05.521 V/WindowManager(  662): TaskLaunchParamsModifier:phase=3 task=Task{654bdd4 #72 type=standard A=10238:blue.catbird.debug} activity=ActivityRecord{77957437 u0 blue.catbird.debug/blue.catbird.MainActivity t-1} display-from-task=0 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea@85840522 inherit-from-task=fullscreen non-freeform-task-display-area display-area=DefaultTaskDisplayArea@85840522 skip-bounds-fullscreen
+03-25 19:08:05.522 I/libbinder.BpBinder(  534): onLastStrongRef automatically unlinking death recipients for descriptor: '(not cached)'
+03-25 19:08:05.527 D/CompatChangeReporter(  662): Compat change id reported: 309578419; UID 10238; state: ENABLED
+03-25 19:08:05.535 V/WindowManagerShell(  907): Transition requested (#131): android.os.BinderProxy@62dfa0b TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=72 effectiveUid=10238 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} topActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=1 lastActiveTime=30808838 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@cf142a4} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{34500e8 blue.catbird.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 131 }
+03-25 19:08:05.536 D/ShellSplitScreen(  907): logExit: no-op, mLoggerSessionId is null
+03-25 19:08:05.536 V/ShellDesktopMode(  907): DesktopTasksController: handleRequest request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=72 effectiveUid=10238 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} topActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=1 lastActiveTime=30808838 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.os.BinderProxy@cf142a4} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{34500e8 blue.catbird.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 131 }
+03-25 19:08:05.536 V/ShellDesktopMode(  907): DesktopTasksController: skipping handleRequest reason=triggerTask's display doesn't support desktop mode
+03-25 19:08:05.537 I/ActivityTaskManager(  662): START u0 {act=android.intent.action.VIEW dat=blue.catbird://oauth/... flg=0x10000000 xflg=0x4 pkg=blue.catbird.debug cmp=blue.catbird.debug/blue.catbird.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (com.android.shell) (BAL_ALLOW_PERMISSION) result code=2
+03-25 19:08:05.541 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 19:08:05.541 I/cr_VideoPersist(22270): Attempted picture-in-picture with result: 8
+03-25 19:08:05.542 D/WindowManagerShell(  907): onActivityRestartAttempt: topActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity}, wasVisible=false, displayId=0, pipDisplayLayoutState#displayId=0
+03-25 19:08:05.568 I/cr_MessagesMetrics(22270): Triggered message stacking animation type 4.
+03-25 19:08:05.591 D/ActivityManager(  662): quick sync unfreeze 23986 for 1
+03-25 19:08:05.608 D/VRI[debug](  907): visibilityChanged oldVisibility=false newVisibility=true
+03-25 19:08:05.609 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:08:05.622 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:08:05.623 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:08:05.624 D/ActivityManager(  662): sync unfroze 23986 blue.catbird.debug for 1
+03-25 19:08:05.625 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:08:05.757 D/ViewRootImpl(23986): Skipping stats log for color mode
+03-25 19:08:05.758 V/WindowManager(  662): Sent Transition (#131) createdAt=03-25 19:08:05.520 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=72 effectiveUid=10238 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=blue.catbird.debug/blue.catbird.MainActivity } baseActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} topActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} origActivity=null realActivity=ComponentInfo{blue.catbird.debug/blue.catbird.MainActivity} numActivities=1 lastActiveTime=30808838 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{ec38988 Task{654bdd4 #72 type=standard A=10238:blue.catbird.debug}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{4592f21 blue.catbird.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=null capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false isLeafTask= true eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatMode=undefinedundefined} topNonResizableActivityAspectRatio=-1.0} topActivityMainWindowFrame=null isAppBubble=false}, pipChange = null, remoteTransition = null, displayChange = null, requestedLocation = null, userChange = null, windowingLayerChange = null, flags = 0, debugId = 131 }
+03-25 19:08:05.759 V/WindowManager(  662):     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+03-25 19:08:05.759 V/WindowManager(  662):     info={id=131 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 19:08:05.759 V/WindowManager(  662):         {WCT{RemoteToken{ec38988 Task{654bdd4 #72 type=standard A=10238:blue.catbird.debug}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=72#2040)/@0x3eb5da5 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 19:08:05.759 V/WindowManager(  662):         {WCT{RemoteToken{c92d137 Task{20c21e3 #62 type=standard A=10162:com.android.chrome}}} m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0xce5a56a sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 19:08:05.759 V/WindowManager(  662):     ]}
+03-25 19:08:05.789 V/WindowManagerShell(  907): onTransitionReady(transaction=2843268367244)
+03-25 19:08:05.789 W/ProcessStats(  662): Tracking association SourceState{ee16bac com.android.chrome/10162 BTop #16960} whose proc state 2 is better than process ProcessState{9d2d5a com.google.android.gms/10155 pkg=com.google.android.gms} proc state 14 (23 skipped)
+03-25 19:08:05.808 D/b/417220811( 1049): invalidateLoadedTasks - previous requestLoadId: -1
+03-25 19:08:05.826 V/WindowManagerShell(  907): onTransitionReady (#131) android.os.BinderProxy@62dfa0b: {id=131 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+03-25 19:08:05.826 V/WindowManagerShell(  907):         {m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=72#2040)/@0x87d237e sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},
+03-25 19:08:05.826 V/WindowManagerShell(  907):         {m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0xf8cb0df sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}
+03-25 19:08:05.826 V/WindowManagerShell(  907):     ]}
+03-25 19:08:05.832 V/WindowManagerShell(  907): Playing animation for (#131) android.os.BinderProxy@62dfa0b@0
+03-25 19:08:05.841 V/ShellRecents(  907): RecentsTransitionHandler.startAnimation: no controller found
+03-25 19:08:05.842 V/ShellDesktopMode(  907): DesktopMixedTransitionHandler: No pending desktop transition
+03-25 19:08:05.849 V/WindowManagerShell(  907): Transition doesn't have explicit remote, search filters for match for {id=131 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=72#2040)/@0x87d237e sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0xf8cb0df sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 19:08:05.849 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=undefined independent=true modes=[CLOSE,TO_BACK] flags=IN_TASK_WITH_EMBEDDED_ACTIVITY mustBeTask=false order=ANY topActivity=null launchCookie=null taskFragmentToken=android.os.BinderProxy@6fac699 windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@49f5d5e, appThread = android.app.IApplicationThread$Stub$Proxy@b01953f, debugName = overlayBackTransition }}
+03-25 19:08:05.850 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=dream independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=home independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@8dfee0c, appThread = android.app.IApplicationThread$Stub$Proxy@b283355, debugName = LauncherToDream }}
+03-25 19:08:05.850 V/WindowManagerShell(  907):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity} launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined isCrossDisplayMove=false},{NOT atype=undefined independent=true modes=[] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null customAnim=true windowingMode=undefined isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@87ff16a, appThread = android.app.IApplicationThread$Stub$Proxy@c04465b, debugName = QuickstepLaunchHome }}
+03-25 19:08:05.850 V/WindowManagerShell(  907):  Checking filter Pair{{types=[OPEN,TO_FRONT] flags=0x0] notFlags=0x0 checks=[{atype=standard independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null windowingMode=freeform isCrossDisplayMove=false}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@c0e615a, appThread = null, debugName = DesktopWindowLimitUnminimize }}
+03-25 19:08:05.851 W/AiAiVC  ( 1464): Unexpected capture event type: 11
+03-25 19:08:05.851 V/WindowManagerShell(  907):  Delegate animation for (#131) to null
+03-25 19:08:05.851 V/WindowManagerShell(  907): start default transition animation, info = {id=131 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=72#2040)/@0x87d237e sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0},{m=TO_BACK f=NONE leash=Surface(name=Task=62#1562)/@0xf8cb0df sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1 winMode=1 userId=0}]}
+03-25 19:08:05.852 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@cf02456 animAttr=0x9 type=OPEN isEntrance=false
+03-25 19:08:05.876 V/WindowManagerShell(  907): loadAnimation: anim=android.view.animation.AnimationSet@2622fe2 animAttr=0x8 type=OPEN isEntrance=true
+03-25 19:08:05.892 V/WindowManagerShell(  907):  animated by com.android.wm.shell.transition.DefaultTransitionHandler@cf29e45
+03-25 19:08:06.054 I/GFXSTREAM(23986): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+03-25 19:08:06.055 I/GFXSTREAM(23986): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+03-25 19:08:06.058 W/HWUI    (23986): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+03-25 19:08:06.074 W/HWUI    (23986): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+03-25 19:08:06.436 V/WindowManagerShell(  907): Transition animation finished (aborted=false), notifying core (#131) android.os.BinderProxy@62dfa0b@0
+03-25 19:08:06.458 V/WindowManagerShell(  907): Track 0 became idle
+03-25 19:08:06.459 V/WindowManagerShell(  907): All active transition animations finished
+03-25 19:08:06.465 D/VRI[ChromeTabbedActivity](22270): visibilityChanged oldVisibility=true newVisibility=false
+03-25 19:08:06.466 V/WindowManager(  662): Finish Transition (#131): created at 03-25 19:08:05.520 collect-started=0.074ms request-sent=9.784ms started=19.562ms ready=104.566ms sent=218.264ms commit=161.607ms finished=935.33ms
+03-25 19:08:06.484 E/cr_CompositorSurfaceMgr(22270): surfaceDestroyed format : -3
+03-25 19:08:06.508 I/ImeTracker(  662): blue.catbird.debug:c4e2f126: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+03-25 19:08:06.521 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onFinishInput():2057 
+03-25 19:08:06.523 I/ImeTracker(  662): system_server:d3e1f22b: onRequestHide at ORIGIN_SERVER reason IME_REQUESTED_CHANGED_LISTENER fromUser false
+03-25 19:08:06.526 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 0, locked = false
+03-25 19:08:06.536 I/GoogleInputMethodService( 8001): GoogleInputMethodService.onStartInput():1318 onStartInput(EditorInfo{EditorInfo{packageName=blue.catbird.debug, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+03-25 19:08:06.551 I/ImeTracker(  662): system_server:d3e1f22b: onCancelled at PHASE_SERVER_SHOULD_HIDE
+03-25 19:08:06.551 I/Module  ( 8001): DeviceLockedStatusModuleProvider$Module.updateDeviceLockedStatus():100 repeatCheckTimes = 1, locked = false
+03-25 19:08:06.552 W/ImageReader_JNI(  662): Unable to acquire a buffer item, very likely client tried to acquire more than maxImages buffers
+03-25 19:08:06.557 W/NotificationCenter( 8001): NotificationCenter$NotificationQueue.notifyPendingNotificationsOnExecutor():877 Heavy notify work detected on UI thread: [ltj->jtc, ltj->ngp, ltj->jtc, ltj->guu, ltj->jtc, ltj->hlv, ltj->kya, ltj->jup, ltj->lse, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->jtc, ltj->fum, ltj->jtc, ltj->lfm, ltj->lsn, ltj->jtc] takes 21ms
+03-25 19:08:06.564 W/PackageConfigPersister(  662): App-specific configuration not found for packageName: blue.catbird.debug and userId: 0
+03-25 19:08:06.641 I/ImeTracker(22270): com.android.chrome:2e443491: onRequestHide at ORIGIN_CLIENT reason HIDE_WINDOW_LOST_FOCUS fromUser false
+03-25 19:08:06.642 D/InsetsController(22270): hide(ime())
+03-25 19:08:06.649 D/InsetsController(23986): hide(ime())
+03-25 19:08:06.653 I/ImeTracker(22270): com.android.chrome:2e443491: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+03-25 19:08:06.655 I/ImeTracker(23986): blue.catbird.debug:c4e2f126: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+03-25 19:08:06.676 W/AiAiVC  ( 1464): Unexpected capture event type: 11
+03-25 19:08:06.704 W/FrameTracker(  907): Missed App frame:UNKNOWN: 3, 1849953, 26140635, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.704 W/FrameTracker(  907): Missed SF frame:UNKNOWN: 3, 1849953, 26140635, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.704 W/FrameTracker(  907): Missed App frame:UNKNOWN: 3, 1849968, 40217719, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.704 W/FrameTracker(  907): Missed SF frame:UNKNOWN: 3, 1849968, 40217719, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.704 W/FrameTracker(  907): Missed App frame:UNKNOWN: 3, 1849976, 56882803, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:UNKNOWN: 3, 1849976, 56882803, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:JANK_COMPOSER, 1849990, 66169554, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed App frame:UNKNOWN: 3, 1849998, 70358679, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:UNKNOWN: 3, 1849998, 70358679, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:JANK_COMPOSER, 1850035, 44334347, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:JANK_COMPOSER, 1850065, 31951807, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed App frame:UNKNOWN: 3, 1850088, 39523267, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:UNKNOWN: 3, 1850088, 39523267, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:JANK_COMPOSER, 1850117, 30399017, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:JANK_COMPOSER, 1850132, 48386810, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:JANK_COMPOSER, 1850140, 50197310, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed App frame:UNKNOWN: 3, 1850155, 61637144, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:UNKNOWN: 3, 1850155, 61637144, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 W/FrameTracker(  907): Missed SF frame:JANK_COMPOSER, 1850178, 47452604, CUJ=J<SPLASHSCREEN_EXIT_ANIM>
+03-25 19:08:06.705 D/WindowOnBackDispatcher(22270): setTopOnBackInvokedCallback (unwrapped): android.app.Activity$$ExternalSyntheticLambda0@52885d8
+03-25 19:08:06.708 D/CoreBackPreview(  662): Window{3f74f64 u0 com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@a2e6cc7, mPriority=-1, mIsAnimationCallback=false, mOverrideBehavior=0}
+03-25 19:08:06.850 D/StrictMode(23986): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 19:08:06.850 D/StrictMode(23986): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 19:08:06.850 D/StrictMode(23986): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 19:08:06.850 D/StrictMode(23986): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 19:08:06.850 D/StrictMode(23986): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 19:08:06.850 D/StrictMode(23986): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 19:08:06.850 D/StrictMode(23986): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 19:08:06.850 D/StrictMode(23986): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 19:08:06.850 D/StrictMode(23986): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 19:08:06.850 D/StrictMode(23986): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 19:08:06.850 D/StrictMode(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 19:08:06.868 I/cr_BindingManager(22270): onTrimMemory: level=20, size=3
+03-25 19:08:06.917 D/BackgroundInstallControlService(  662): Package event received: 0
+03-25 19:08:07.036 W/e.catbird.debug(23986): Verification of void io.ktor.network.selector.InterestSuspensionsMap.<clinit>() took 121.032ms (1074.09 bytecodes/s) (0B arena alloc)
+03-25 19:08:08.173 I/MLSCoreManager(23986): 🚀 Initializing MLS Core Manager for user: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:08.174 I/MLSCoreManager(23986): ✅ Room Database initialized (Encrypted)
+03-25 19:08:08.174 I/MLSCoreManager(23986): ✅ API Client initialized
+03-25 19:08:08.340 D/SatelliteController( 1045): iisInCarrierRoamingNbIotNtn: satellite is disabled
+03-25 19:08:08.340 D/SatelliteController( 1045): getCarrierRoamingNtnConnectType: Falling back to global carrier config connect type: 0
+03-25 19:08:08.350 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 19:08:08.355 I/MLSDeviceManager(23986): MLSDeviceManager initialized with 0 cached devices
+03-25 19:08:08.358 I/MLSClient(23986): MLSClient configured with API client, device manager, and persistence
+03-25 19:08:08.358 I/MLSCoreManager(23986): ✅ MLS Client (FFI) initialized and configured
+03-25 19:08:08.359 I/MLSCoreManager(23986): ✅ Key Package Manager initialized
+03-25 19:08:08.379 D/SoftKeymaster(  220): system/keymaster/km_openssl/certificate_utils.cpp, Line 148: Using TAG_CERTIFICATE_NOT_BEFORE: 0
+03-25 19:08:08.379 D/SoftKeymaster(  220): system/keymaster/km_openssl/certificate_utils.cpp, Line 154: Using TAG_CERTIFICATE_NOT_AFTER: 2461449600000
+03-25 19:08:08.379 D/SoftKeymaster(  220): system/keymaster/km_openssl/certificate_utils.cpp, Line 159: Got certificate date params:  NotBefore = 0, NotAfter = 2461449600000
+03-25 19:08:08.380 D/SoftKeymaster(  220): system/keymaster/km_openssl/certificate_utils.cpp, Line 273: Setting notBefore to 0
+03-25 19:08:08.380 D/SoftKeymaster(  220): system/keymaster/km_openssl/certificate_utils.cpp, Line 282: Setting notAfter to 2461449600
+03-25 19:08:08.389 W/MLSDeviceManager(23986): Failed to generate AndroidKeyStore Ed25519 device key
+03-25 19:08:08.389 W/MLSDeviceManager(23986): StorageError(message=Unexpected Ed25519 public key length: 91, cause=null)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.services.mls.MLSDeviceManager.extractEd25519PublicKey(MLSDeviceManager.kt:522)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.services.mls.MLSDeviceManager.generateKeystoreEd25519PublicKey(MLSDeviceManager.kt:488)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.services.mls.MLSDeviceManager.getOrCreateSignaturePublicKey(MLSDeviceManager.kt:457)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.services.mls.MLSDeviceManager.ensureDeviceRegistered(MLSDeviceManager.kt:142)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.services.mls.MLSClient.ensureDeviceRegistered(MLSClient.kt:73)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.services.mls.MLSClient.ensureDeviceRegistered$default(MLSClient.kt:68)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.services.mls.MLSCoreManager.initialize(MLSCoreManager.kt:90)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.data.auth.AuthRepository.initializeMLSCore(AuthRepository.kt:56)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.data.auth.AuthRepository.access$initializeMLSCore(AuthRepository.kt:34)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at blue.catbird.data.auth.AuthRepository$completeGatewayLogin$2.invokeSuspend(AuthRepository.kt:161)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 19:08:08.389 W/MLSDeviceManager(23986): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 19:08:08.390 W/MLSDeviceManager(23986): AndroidKeyStore Ed25519 unavailable on API 36; using persisted 32-byte MLS device signature identifier
+03-25 19:08:08.392 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:08.392 D/MLSClient(23986): Creating new MLS context for: did:plc:oq3qa6f332er...
+03-25 19:08:08.398 I/MLSClient(23986): Using SQLite storage at: /data/user/0/blue.catbird.debug/files/mls-state/ZGlkOnBsYzpvcTNxYTZmMzMyZXJna2xwajJkdmQzdXA.db
+03-25 19:08:08.438 D/MLSEpochSecretStorage(23986): Initializing epoch secret storage for user: did:plc:oq3qa6f332er...
+03-25 19:08:08.588 I/MLSEpochSecretStorage(23986): Epoch secret storage initialized successfully
+03-25 19:08:08.653 D/nativeloader(23986): Load /data/app/~~LtkgHTWWxyVIKKDbFW-WkQ==/blue.catbird.debug-1Oo2X9tmwE9r8S2kPEUTMw==/base.apk!/lib/arm64-v8a/libjnidispatch.so using class loader ns clns-9 (caller=/data/app/~~LtkgHTWWxyVIKKDbFW-WkQ==/blue.catbird.debug-1Oo2X9tmwE9r8S2kPEUTMw==/base.apk!classes23.dex): ok
+03-25 19:08:08.909 I/e.catbird.debug(23986): Background young concurrent mark compact GC freed 3514KB AllocSpace bytes, 48(1952KB) LOS objects, 34% free, 6559KB/9940KB, paused 15.743ms,6.852ms total 483.933ms
+03-25 19:08:10.391 I/MLSClient(23986): Created MlsContext with SQLite storage
+03-25 19:08:10.401 I/MLS:MLSFFI(23986): [MLS-FFI] set_epoch_secret_storage: Setting epoch secret storage backend
+03-25 19:08:10.403 I/MLS:MLSFFI(23986): [MLS-FFI] set_epoch_secret_storage: Complete
+03-25 19:08:10.406 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:10.408 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE]   Calling new_keys.store()...
+03-25 19:08:10.408 I/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Creating NEW signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:10.409 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE]   New signer PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:10.455 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE]   store() completed without error
+03-25 19:08:10.490 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE]   Registered signer mapping
+03-25 19:08:10.522 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:10.538 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:10.557 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:10.585 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:10.609 D/MLSClient(23986): Bundle count after creation: 1
+03-25 19:08:10.609 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:10.614 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE]   VERIFIED: Signer can be loaded back from storage
+03-25 19:08:10.624 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:10.642 D/MLS:MLSFFI(23986): [MLS-CONTEXT] Registered signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:10.657 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:10.672 D/MLS:MLSFFI(23986): [MLS-CONTEXT] 📋 Updated signer manifest, now tracking 1 identities
+03-25 19:08:10.673 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:10.674 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 2564fa0d040b612ad7bc1ad878506c7235c87a976cd550303ad7a537a0a43fa4)
+03-25 19:08:10.692 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 2564fa0d040b612ad7bc1ad878506c7235c87a976cd550303ad7a537a0a43fa4
+03-25 19:08:10.706 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:10.706 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 1 bundles
+03-25 19:08:10.722 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 1 bundles
+03-25 19:08:10.725 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:10.738 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 1
+03-25 19:08:10.740 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:10.742 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:10.755 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 1 bundles in cache
+03-25 19:08:10.767 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:10.783 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:10.808 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:10.821 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:10.856 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:10.883 D/MLSClient(23986): Bundle count after creation: 2
+03-25 19:08:10.883 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:10.884 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:10.892 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:10.895 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:10.904 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 9bfa3b4099f2b148f8425eb5fadc1e0a82b74f547761e199fe679bf4e62fe3f2
+03-25 19:08:10.905 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:10.906 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 2
+03-25 19:08:10.909 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 9bfa3b4099f2b148f8425eb5fadc1e0a82b74f547761e199fe679bf4e62fe3f2)
+03-25 19:08:10.921 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 2 bundles
+03-25 19:08:10.923 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:10.938 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:10.940 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:10.942 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 2 bundles in cache
+03-25 19:08:10.955 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 2 bundles
+03-25 19:08:10.965 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:10.983 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:11.024 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:11.042 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:11.053 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:11.057 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:11.057 W/e.catbird.debug(23986): Suspending all threads took: 18.272ms
+03-25 19:08:11.085 W/e.catbird.debug(23986): Weak pointer dereference blocked for 16 milliseconds.
+03-25 19:08:11.086 W/e.catbird.debug(23986): Weak pointer dereference blocked for 17 milliseconds.
+03-25 19:08:11.089 D/MLSClient(23986): Bundle count after creation: 3
+03-25 19:08:11.109 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:11.117 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:11.119 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 18d87174350091cc00ea743eea399e5cb099c5414a2e6c9b1ee64f39a1611bda
+03-25 19:08:11.141 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 18d87174350091cc00ea743eea399e5cb099c5414a2e6c9b1ee64f39a1611bda)
+03-25 19:08:11.141 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:11.185 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:11.191 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:11.198 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 3
+03-25 19:08:11.202 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 3 bundles
+03-25 19:08:11.204 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 3 bundles
+03-25 19:08:11.206 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:11.224 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:11.240 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:11.241 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 3 bundles in cache
+03-25 19:08:11.248 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:11.250 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:11.284 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:11.308 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:11.356 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 19:08:11.389 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:11.390 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:11.407 W/libbinder.BackendUnifiedServiceManager(24644): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: package
+03-25 19:08:11.474 D/MLSClient(23986): Bundle count after creation: 4
+03-25 19:08:11.540 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:11.541 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:11.569 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/base.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 19:08:11.581 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_CronetDynamite_installtime.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 19:08:11.589 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteLoader_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:08:11.597 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesA_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:08:11.602 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesC_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:08:11.614 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_GoogleCertificates_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:08:11.616 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MapsDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:08:11.617 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MeasurementDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:08:11.618 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_all_locale_splits.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 19:08:11.621 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000d/dl-PlayCloudSearch.optional_253434100000.apk has no usable artifacts
+03-25 19:08:11.624 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:11.627 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000013/dl-VisionOcr.optional_260834100000.apk has no usable artifacts
+03-25 19:08:11.630 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000c/dl-Appsearch.optional_253434100400.apk has no usable artifacts
+03-25 19:08:11.633 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk has no usable artifacts
+03-25 19:08:11.633 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.apk has no usable artifacts
+03-25 19:08:11.635 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000011/dl-MlkitOcrCommon.optional_260834100400.apk has no usable artifacts
+03-25 19:08:11.639 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.apk has no usable artifacts
+03-25 19:08:11.641 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000009/dl-TfliteDynamiteDynamite.integ_252130102100400.apk has no usable artifacts
+03-25 19:08:11.654 I/artd    ( 2536): GetBestInfo: /data/user/0/com.google.android.gms/app_dg_cache/5F3BE511026BE02395273329794ABD31B995290B/the.apk has no usable artifacts
+03-25 19:08:11.665 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:11.667 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 4654d6e46445d0843bd53b5c1d411b8e683309504d6fe599e78bf360a9b00d71)
+03-25 19:08:11.667 I/artd    ( 2536): GetBestInfo: vdex next to the dex file (/data/user/0/com.google.android.gms/app_dg_cache/B6402974DF4684369D814F4D7E0A178D1E5CD2F5/oat/arm64/the.vdex) is kOatUpToDate with filter 'verify' executable 'false'
+03-25 19:08:11.669 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000e/dl-MlkitBarcodeUi.optional_253434100400.apk has no usable artifacts
+03-25 19:08:11.669 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000015/dl-Appsearch.optional_260834100400.apk has no usable artifacts
+03-25 19:08:11.670 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000012/dl-MlkitBarcodeUi.optional_260834100400.apk has no usable artifacts
+03-25 19:08:11.671 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000007/MeasurementDynamite.apk has no usable artifacts
+03-25 19:08:11.673 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000014/dl-PlayCloudSearch.optional_260834100000.apk has no usable artifacts
+03-25 19:08:11.722 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:11.725 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 4
+03-25 19:08:11.735 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 4 bundles
+03-25 19:08:11.737 I/e.catbird.debug(23986): Background concurrent mark compact GC freed 5737KB AllocSpace bytes, 10(392KB) LOS objects, 49% free, 9325KB/18MB, paused 28.635ms,7.118ms total 1.326s
+03-25 19:08:11.742 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 4654d6e46445d0843bd53b5c1d411b8e683309504d6fe599e78bf360a9b00d71
+03-25 19:08:11.758 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:11.775 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:11.822 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:08:11.822 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 4 bundles
+03-25 19:08:11.824 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:08:11.825 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10216} in 3ms
+03-25 19:08:11.834 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:08:11.836 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:08:11.837 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={20216} in 3ms
+03-25 19:08:11.840 D/InetDiagMessage(  662): Destroyed 2 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:08:11.841 D/InetDiagMessage(  662): Destroyed 4 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:08:11.841 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={10162} in 4ms
+03-25 19:08:11.842 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+03-25 19:08:11.842 D/InetDiagMessage(  662): Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+03-25 19:08:11.842 D/InetDiagMessage(  662): Destroyed live tcp sockets for uids={20162} in 1ms
+03-25 19:08:11.859 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 4 bundles in cache
+03-25 19:08:11.874 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:11.909 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:11.939 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:11.969 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:11.975 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:11.980 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:11.985 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.002 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:12.004 D/MLSClient(23986): Bundle count after creation: 5
+03-25 19:08:12.004 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:12.006 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:12.039 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:12.041 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 5
+03-25 19:08:12.055 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: dc44dde11e4da69fa5172fc2c8a297e6c686dac1dee75d1e91035ab93cac7a29)
+03-25 19:08:12.066 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 5 bundles
+03-25 19:08:12.069 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 5 bundles
+03-25 19:08:12.071 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = dc44dde11e4da69fa5172fc2c8a297e6c686dac1dee75d1e91035ab93cac7a29
+03-25 19:08:12.074 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:12.077 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:12.079 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 5 bundles in cache
+03-25 19:08:12.082 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:12.104 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:12.116 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:12.125 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.209 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:12.238 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.241 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.256 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.286 D/MLSClient(23986): Bundle count after creation: 6
+03-25 19:08:12.308 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:12.326 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:12.336 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:12.338 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:12.339 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:12.340 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: aa6cf55f70985395c2652f1e7ae558de77ceb96396f424ee993b804582d1a62a)
+03-25 19:08:12.343 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 6
+03-25 19:08:12.352 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:12.357 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = aa6cf55f70985395c2652f1e7ae558de77ceb96396f424ee993b804582d1a62a
+03-25 19:08:12.357 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 6 bundles
+03-25 19:08:12.358 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:12.372 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:12.374 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 6 bundles
+03-25 19:08:12.392 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:12.405 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 6 bundles in cache
+03-25 19:08:12.417 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.475 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.487 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:12.523 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:12.554 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.587 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:12.589 D/MLSClient(23986): Bundle count after creation: 7
+03-25 19:08:12.589 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:12.590 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:12.591 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.593 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = db0c81a1159947f8bf7221ecb6a682885eedd7fcea9f14909a454ddde65125d5
+03-25 19:08:12.604 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: db0c81a1159947f8bf7221ecb6a682885eedd7fcea9f14909a454ddde65125d5)
+03-25 19:08:12.605 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 7 bundles
+03-25 19:08:12.606 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 7 bundles
+03-25 19:08:12.606 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:12.608 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:12.617 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 7
+03-25 19:08:12.620 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:12.621 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:12.623 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 7 bundles in cache
+03-25 19:08:12.623 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:12.624 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.637 I/e.catbird.debug(23986): Background young concurrent mark compact GC freed 6175KB AllocSpace bytes, 6(216KB) LOS objects, 53% free, 8728KB/18MB, paused 2.546ms,8.096ms total 636.338ms
+03-25 19:08:12.651 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:12.665 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:12.689 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.692 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:12.701 D/MLSClient(23986): Bundle count after creation: 8
+03-25 19:08:12.721 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:12.732 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.740 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: adb6e54c1aed7633aadfee4083135e1605b268cbef92eb796cf32c9706d8c444)
+03-25 19:08:12.742 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 8
+03-25 19:08:12.751 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 8 bundles
+03-25 19:08:12.756 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:12.756 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:12.757 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.768 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = adb6e54c1aed7633aadfee4083135e1605b268cbef92eb796cf32c9706d8c444
+03-25 19:08:12.769 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:12.770 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 8 bundles
+03-25 19:08:12.773 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:12.774 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:12.789 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 8 bundles in cache
+03-25 19:08:12.790 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:12.791 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.809 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.821 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:12.836 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:12.837 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:12.850 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:12.851 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:12.874 D/MLSClient(23986): Bundle count after creation: 9
+03-25 19:08:12.874 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:12.876 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:12.883 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 9 bundles
+03-25 19:08:12.933 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:12.936 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: d627875bccb9164f05da58fc59e4ba2f67e6eecee15c4eb712d711ffa5fea881)
+03-25 19:08:12.939 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = d627875bccb9164f05da58fc59e4ba2f67e6eecee15c4eb712d711ffa5fea881
+03-25 19:08:12.941 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 9
+03-25 19:08:12.957 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 9 bundles
+03-25 19:08:12.959 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:12.971 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 9 bundles in cache
+03-25 19:08:12.975 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:12.990 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:13.006 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:13.008 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.053 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:13.055 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:13.058 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.065 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.091 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.107 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:13.131 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:13.150 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 9177dfa0a2a381ea8ef1bb303e01974c0ced13153548916c2cd0137d65498409
+03-25 19:08:13.172 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 10
+03-25 19:08:13.173 D/MLSClient(23986): Bundle count after creation: 10
+03-25 19:08:13.173 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:13.174 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:13.176 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 9177dfa0a2a381ea8ef1bb303e01974c0ced13153548916c2cd0137d65498409)
+03-25 19:08:13.189 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:13.189 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 10 bundles
+03-25 19:08:13.191 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 10 bundles
+03-25 19:08:13.206 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:13.218 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:13.219 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:13.220 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 10 bundles in cache
+03-25 19:08:13.222 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.243 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.255 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:13.273 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.324 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:13.348 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:13.350 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: f565d096cf77a1acd7a766a65a87d45f34c119d504551c65aba697a82eea1d75)
+03-25 19:08:13.372 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:13.374 D/MLSClient(23986): Bundle count after creation: 11
+03-25 19:08:13.388 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:13.391 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:13.405 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 11 bundles
+03-25 19:08:13.406 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 11
+03-25 19:08:13.407 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = f565d096cf77a1acd7a766a65a87d45f34c119d504551c65aba697a82eea1d75
+03-25 19:08:13.408 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:13.437 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 11 bundles
+03-25 19:08:13.438 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.441 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:13.455 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:13.465 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:13.486 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 11 bundles in cache
+03-25 19:08:13.488 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.509 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.581 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.592 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:13.640 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:13.671 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 12 bundles
+03-25 19:08:13.692 D/MLSClient(23986): Bundle count after creation: 12
+03-25 19:08:13.718 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:13.723 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:13.754 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:13.755 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:13.756 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 3c971f8000f092c6901abb6a837c24b88fd8f699dc7cbe38197d07b47b023b7b
+03-25 19:08:13.757 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:13.758 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 3c971f8000f092c6901abb6a837c24b88fd8f699dc7cbe38197d07b47b023b7b)
+03-25 19:08:13.759 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 12
+03-25 19:08:13.766 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 12 bundles
+03-25 19:08:13.786 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.788 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:13.793 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 12 bundles in cache
+03-25 19:08:13.807 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:13.808 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.808 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:13.856 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.868 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:13.886 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:13.935 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:13.938 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:13.957 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:13.961 D/MLSClient(23986): Bundle count after creation: 13
+03-25 19:08:13.970 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:13.972 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 7717f7c2059e18189a0f250bb08baba0319bec983913987c485849e468616c43
+03-25 19:08:13.980 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:13.985 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 7717f7c2059e18189a0f250bb08baba0319bec983913987c485849e468616c43)
+03-25 19:08:13.999 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:14.006 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:14.009 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 13
+03-25 19:08:14.018 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 13 bundles
+03-25 19:08:14.039 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:14.042 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 13 bundles
+03-25 19:08:14.051 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:14.054 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 13 bundles in cache
+03-25 19:08:14.058 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:14.073 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:14.098 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:14.132 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:14.133 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 3184985f072d0130c1013441dcf74c3529417fd4de219c67779bae8dd38aa8ee)
+03-25 19:08:14.136 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:14.140 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:14.141 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:14.153 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 14
+03-25 19:08:14.154 D/MLSClient(23986): Bundle count after creation: 14
+03-25 19:08:14.158 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:14.169 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:14.172 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 14 bundles
+03-25 19:08:14.174 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:14.184 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 3184985f072d0130c1013441dcf74c3529417fd4de219c67779bae8dd38aa8ee
+03-25 19:08:14.202 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:14.226 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:14.234 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 14 bundles
+03-25 19:08:14.257 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:14.272 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 14 bundles in cache
+03-25 19:08:14.273 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:14.275 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:14.365 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 19:08:14.369 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:14.450 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:14.474 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:14.476 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:14.506 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:14.509 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:14.518 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:14.591 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:14.624 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 9c118f154f76570fa0249d1ae398bfd94bec80f1935455044b1aae167dc29ccd)
+03-25 19:08:14.625 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 9c118f154f76570fa0249d1ae398bfd94bec80f1935455044b1aae167dc29ccd
+03-25 19:08:14.642 D/MLSClient(23986): Bundle count after creation: 15
+03-25 19:08:14.642 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:14.650 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:14.656 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 15 bundles
+03-25 19:08:14.658 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 15 bundles
+03-25 19:08:14.667 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:14.675 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 15
+03-25 19:08:14.689 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:14.709 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:14.738 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:14.771 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 15 bundles in cache
+03-25 19:08:14.773 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:14.800 I/e.catbird.debug(23986): Background concurrent mark compact GC freed 11MB AllocSpace bytes, 14(504KB) LOS objects, 49% free, 10113KB/19MB, paused 1.919ms,8.135ms total 1.574s
+03-25 19:08:14.823 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:14.869 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:14.950 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:14.988 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 16 bundles
+03-25 19:08:15.028 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:15.090 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:15.192 D/MLSClient(23986): Bundle count after creation: 16
+03-25 19:08:15.192 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:15.208 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 16
+03-25 19:08:15.267 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 4551ede967995c941fd3d56ac78304ec319ee9a25808b92f192ffe7e534dea24
+03-25 19:08:15.308 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:15.322 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:15.420 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:15.422 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:15.503 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:15.524 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 16 bundles
+03-25 19:08:15.569 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 16 bundles in cache
+03-25 19:08:15.637 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 4551ede967995c941fd3d56ac78304ec319ee9a25808b92f192ffe7e534dea24)
+03-25 19:08:15.656 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:15.664 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:15.671 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:15.789 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:15.791 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:15.835 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:15.841 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:15.842 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:15.855 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:15.858 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:15.869 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 5d39af0c5bb5ec2cc3fac9428e1636d04ec32343d3536cbbbda581a5252882a8)
+03-25 19:08:15.874 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 5d39af0c5bb5ec2cc3fac9428e1636d04ec32343d3536cbbbda581a5252882a8
+03-25 19:08:15.876 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 17
+03-25 19:08:15.890 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:15.901 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 17 bundles
+03-25 19:08:15.903 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 17 bundles
+03-25 19:08:15.909 D/MLSClient(23986): Bundle count after creation: 17
+03-25 19:08:15.918 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:15.919 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:15.920 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:15.921 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:15.922 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 17 bundles in cache
+03-25 19:08:15.930 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:15.939 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:15.951 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:15.957 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:15.958 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:15.970 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:15.980 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:15.981 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 1537f8c1f4aea30b948dbdfbe78a9a350355395fa6810278aae26af3b3184f95
+03-25 19:08:15.990 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:15.991 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:15.992 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 18 bundles
+03-25 19:08:15.998 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:16.004 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 18
+03-25 19:08:16.005 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 18 bundles
+03-25 19:08:16.006 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 1537f8c1f4aea30b948dbdfbe78a9a350355395fa6810278aae26af3b3184f95)
+03-25 19:08:16.033 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:16.040 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:16.051 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:16.052 D/MLSClient(23986): Bundle count after creation: 18
+03-25 19:08:16.053 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:16.054 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:16.067 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 18 bundles in cache
+03-25 19:08:16.069 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:16.090 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:16.107 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:16.117 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:16.143 I/e.catbird.debug(23986): Background young concurrent mark compact GC freed 7491KB AllocSpace bytes, 8(288KB) LOS objects, 61% free, 7832KB/19MB, paused 1.777ms,1.273ms total 215.477ms
+03-25 19:08:16.152 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:16.154 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:16.174 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:16.203 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 2c2eb6fed84f59f6ef029ddd00a711ff095e1629bc6c14e11d98f45c1eae7caa)
+03-25 19:08:16.207 D/MLSClient(23986): Bundle count after creation: 19
+03-25 19:08:16.208 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:16.209 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:16.240 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 2c2eb6fed84f59f6ef029ddd00a711ff095e1629bc6c14e11d98f45c1eae7caa
+03-25 19:08:16.241 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:16.255 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 19
+03-25 19:08:16.256 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:16.270 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 19 bundles
+03-25 19:08:16.273 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:16.282 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 19 bundles
+03-25 19:08:16.290 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:16.291 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 19 bundles in cache
+03-25 19:08:16.292 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:16.307 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:16.337 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:16.387 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:16.453 W/libbinder.BackendUnifiedServiceManager(24647): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: activity
+03-25 19:08:16.475 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:16.484 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:16.536 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:16.553 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: e45f3ce4fc92802770d7f7174a63e71ac0f227144bbcf88a9f203e9f6d9398e2)
+03-25 19:08:16.605 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 20
+03-25 19:08:16.607 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:16.624 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:16.626 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:16.639 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = e45f3ce4fc92802770d7f7174a63e71ac0f227144bbcf88a9f203e9f6d9398e2
+03-25 19:08:16.659 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 20 bundles
+03-25 19:08:16.676 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 20 bundles
+03-25 19:08:16.690 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:16.691 D/MLSClient(23986): Bundle count after creation: 20
+03-25 19:08:16.691 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:16.692 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:16.698 W/libbinder.BackendUnifiedServiceManager(24652): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: SurfaceFlingerAIDL
+03-25 19:08:16.699 W/libbinder.BpBinder(24652): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+03-25 19:08:16.699 W/libbinder.ProcessState(24652): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+03-25 19:08:16.714 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:16.726 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 20 bundles in cache
+03-25 19:08:16.736 I/cr_BindingManager(22270): Release visible connections: 3
+03-25 19:08:16.751 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:16.807 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:16.972 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:17.007 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:17.038 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:17.071 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:17.086 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:17.087 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:17.096 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:17.107 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 21
+03-25 19:08:17.125 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 21 bundles
+03-25 19:08:17.172 D/MLSClient(23986): Bundle count after creation: 21
+03-25 19:08:17.218 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:17.219 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:17.288 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 50a97e15a444ed00e1783ad8f81d97b96d5a6cabaca4083aeb38ea39547dc010)
+03-25 19:08:17.290 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 50a97e15a444ed00e1783ad8f81d97b96d5a6cabaca4083aeb38ea39547dc010
+03-25 19:08:17.291 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:17.304 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 21 bundles
+03-25 19:08:17.306 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:17.372 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 19:08:17.376 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:17.434 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:17.504 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 21 bundles in cache
+03-25 19:08:17.533 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:17.671 D/AndroidRuntime(24654): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+03-25 19:08:17.691 I/AndroidRuntime(24654): Using default boot image
+03-25 19:08:17.696 I/AndroidRuntime(24654): Leaving lock profiling enabled
+03-25 19:08:17.707 I/app_process(24654): Using CollectorTypeCMC GC.
+03-25 19:08:17.789 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:17.936 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:18.073 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:18.172 D/nativeloader(24654): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+03-25 19:08:18.176 I/MLS:MLSFFI(23986):    ⚠️  All KeyPackages and messages will use THIS SAME KEY
+03-25 19:08:18.229 D/nativeloader(24654): Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 19:08:18.230 D/app_process(24654): u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/9/icu") succeeded. 
+03-25 19:08:18.230 D/app_process(24654): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt76l.dat
+03-25 19:08:18.232 D/nativeloader(24654): Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 19:08:18.233 D/nativeloader(24654): Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 19:08:18.234 I/app_process(24654): Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+03-25 19:08:18.235 W/app_process(24654): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]} | PCL[])
+03-25 19:08:18.235 W/app_process(24654): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*3527284906]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]}#PCL[/system/framework/android.test.base.jar*1947731759]} | PCL[/system/framework/android.test.runner.jar*3527284906])
+03-25 19:08:18.305 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:18.336 D/SatelliteController( 1045): iisInCarrierRoamingNbIotNtn: satellite is disabled
+03-25 19:08:18.338 D/SatelliteController( 1045): getCarrierRoamingNtnConnectType: Falling back to global carrier config connect type: 0
+03-25 19:08:18.353 D/nativeloader(24654): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+03-25 19:08:18.356 D/AndroidRuntime(24654): Calling main entry com.android.commands.uiautomator.Launcher
+03-25 19:08:18.386 I/AconfigPackage(24654): android.media.swcodec.flags is mapped to com.android.media.swcodec
+03-25 19:08:18.397 I/AconfigPackage(24654): com.android.permission.flags is mapped to com.android.permission
+03-25 19:08:18.403 I/AconfigPackage(24654): com.android.permissioncontroller.flags is mapped to com.android.permission
+03-25 19:08:18.403 I/AconfigPackage(24654): com.android.icu is mapped to com.android.i18n
+03-25 19:08:18.404 I/AconfigPackage(24654): com.android.appsearch.flags is mapped to com.android.appsearch
+03-25 19:08:18.405 I/AconfigPackage(24654): android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+03-25 19:08:18.405 I/AconfigPackage(24654): com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+03-25 19:08:18.405 I/AconfigPackage(24654): android.provider.flags is mapped to com.android.configinfrastructure
+03-25 19:08:18.405 I/AconfigPackage(24654): com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+03-25 19:08:18.405 I/AconfigPackage(24654): com.android.art.flags is mapped to com.android.art
+03-25 19:08:18.405 I/AconfigPackage(24654): com.android.art.rw.flags is mapped to com.android.art
+03-25 19:08:18.405 I/AconfigPackage(24654): com.android.libcore is mapped to com.android.art
+03-25 19:08:18.405 I/AconfigPackage(24654): com.android.telephony.flags is mapped to com.android.telephonycore
+03-25 19:08:18.406 I/AconfigPackage(24654): com.android.media.extractor.flags is mapped to com.android.media
+03-25 19:08:18.406 I/AconfigPackage(24654): com.android.media.mainline.flags is mapped to com.android.media
+03-25 19:08:18.406 I/AconfigPackage(24654): com.android.wifi.flags is mapped to com.android.wifi
+03-25 19:08:18.406 I/AconfigPackage(24654): com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+03-25 19:08:18.406 I/AconfigPackage(24654): com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+03-25 19:08:18.406 I/AconfigPackage(24654): com.android.healthfitness.flags is mapped to com.android.healthfitness
+03-25 19:08:18.406 I/AconfigPackage(24654): com.android.ipsec.flags is mapped to com.android.ipsec
+03-25 19:08:18.407 I/AconfigPackage(24654): com.android.nfc.module.flags is mapped to com.android.nfcservices
+03-25 19:08:18.407 I/AconfigPackage(24654): com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+03-25 19:08:18.407 I/AconfigPackage(24654): com.android.adbd.flags is mapped to com.android.adbd
+03-25 19:08:18.407 I/AconfigPackage(24654): com.android.bluetooth.flags is mapped to com.android.bt
+03-25 19:08:18.407 I/AconfigPackage(24654): com.android.devicelock.flags is mapped to com.android.devicelock
+03-25 19:08:18.416 I/AconfigPackage(24654): android.os.profiling is mapped to com.android.profiling
+03-25 19:08:18.416 I/AconfigPackage(24654): android.os.profiling.anomaly.flags is mapped to com.android.profiling
+03-25 19:08:18.416 I/AconfigPackage(24654): com.android.os.statsd.flags is mapped to com.android.os.statsd
+03-25 19:08:18.419 I/AconfigPackage(24654): com.android.rkpd.flags is mapped to com.android.rkpd
+03-25 19:08:18.420 I/AconfigPackage(24654): com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+03-25 19:08:18.421 I/AconfigPackage(24654): com.android.adservices.flags is mapped to com.android.adservices
+03-25 19:08:18.421 I/AconfigPackage(24654): com.android.sdksandbox.flags is mapped to com.android.adservices
+03-25 19:08:18.421 I/AconfigPackage(24654): com.android.uwb.flags is mapped to com.android.uwb
+03-25 19:08:18.421 I/AconfigPackage(24654): com.android.ranging.flags is mapped to com.android.uwb
+03-25 19:08:18.421 I/AconfigPackage(24654): android.graphics.pdf.flags is mapped to com.android.mediaprovider
+03-25 19:08:18.421 I/AconfigPackage(24654): com.android.providers.media.flags is mapped to com.android.mediaprovider
+03-25 19:08:18.421 I/AconfigPackage(24654): android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+03-25 19:08:18.421 I/AconfigPackage(24654): com.android.tethering.mainline.beta is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): android.net.http is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): com.android.tethering.readonly.flags is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): android.net.vcn is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): com.android.net.flags is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): com.android.tethering.beta.test is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): com.android.nearby.flags is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): com.android.net.ct.flags is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): com.android.net.thread.flags is mapped to com.android.tethering
+03-25 19:08:18.422 I/AconfigPackage(24654): com.android.system.virtualmachine.flags is mapped to com.android.virt
+03-25 19:08:18.423 E/FeatureFlagsImplExport(24654): android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+03-25 19:08:18.445 D/UiAutomationConnection(24654): Created on user UserHandle{0}
+03-25 19:08:18.445 I/UiAutomation(24654): Initialized for user 0 on display 0
+03-25 19:08:18.445 W/UiAutomation(24654): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+03-25 19:08:18.447 D/AccessibilityManagerService(  662): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+03-25 19:08:18.448 I/UiAutomationManager(  662): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation, flags=0x0) when called by user 0
+03-25 19:08:18.448 V/AccessibilityManagerService(  662): onUserStateChangedLocked for userId: 0, forceUpdate: false
+03-25 19:08:18.450 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+03-25 19:08:18.450 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+03-25 19:08:18.450 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+03-25 19:08:18.450 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+03-25 19:08:18.450 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+03-25 19:08:18.450 W/MagnificationConnectionManager(  662): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+03-25 19:08:18.451 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 Key package CREATED: hash_ref = 0182851b8d297ea6f6f9dbf12c270282fe0fe87e0824bddd4091dea44dfb6b5e
+03-25 19:08:18.452 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.456 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.456 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.456 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.456 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.456 V/AccessibilityManagerService(  662): onUserStateChangedLocked for userId: 0, forceUpdate: false
+03-25 19:08:18.457 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+03-25 19:08:18.465 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+03-25 19:08:18.467 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+03-25 19:08:18.467 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+03-25 19:08:18.468 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+03-25 19:08:18.468 W/MagnificationConnectionManager(  662): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+03-25 19:08:18.471 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.474 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.474 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.491 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.493 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.493 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.494 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.494 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.494 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.495 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:18.495 D/BatterySaverPolicy(  662): accessibility changed to true, updating policy.
+03-25 19:08:18.514 D/AccessibilityManagerService(  662): .getAccessibilityShortcutTargets {shortcutType=32, userId=0}
+03-25 19:08:18.516 I/AiAiEcho( 1464): Settings changed for uri: content://settings/secure/accessibility_enabled
+03-25 19:08:18.520 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:18.520 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:18.520 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:18.520 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:18.521 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:18.521 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:18.522 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:18.522 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:18.522 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:18.522 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:18.522 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:18.522 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:18.522 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:18.522 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:18.522 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:18.612 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+03-25 19:08:18.616 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+03-25 19:08:18.620 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+03-25 19:08:18.621 W/SsPagerDots(  907): Total number of pages invalid: 0. Assuming 1 page.
+03-25 19:08:18.621 I/AiAiEcho( 1464): Settings changed for uri: content://settings/secure/accessibility_enabled
+03-25 19:08:18.632 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:18.632 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:18.632 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:18.632 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:18.636 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:18.636 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:18.636 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:18.636 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:18.636 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:18.636 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:18.636 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:18.636 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:18.636 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:18.636 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:18.636 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:18.638 I/AmbientCueRepository(  907): Receiving SmartSpace targets # 0
+03-25 19:08:18.638 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+03-25 19:08:18.639 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+03-25 19:08:18.640 I/AmbientCueRepository(  907): Receiving SmartSpace targets # 0
+03-25 19:08:18.640 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+03-25 19:08:18.640 W/SsPagerDots(  907): Total number of pages invalid: 0. Assuming 1 page.
+03-25 19:08:18.658 I/MLS:MLSFFI(23986):    Identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:18.683 I/MLS:MLSFFI(23986): [HYBRID-STORAGE] write_key_package called
+03-25 19:08:18.689 D/MLS:MLSFFI(23986): [MLS-FFI] Bundle cached successfully, cache now has 22 bundles
+03-25 19:08:18.706 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 0182851b8d297ea6f6f9dbf12c270282fe0fe87e0824bddd4091dea44dfb6b5e)
+03-25 19:08:18.708 I/MLS:MLSFFI(23986): [MLS-FFI] ✍️ Persisting key package bundle to custom storage...
+03-25 19:08:18.784 D/MLS:MLSFFI(23986): [MLS-FFI] 📋 Updated bundle manifest, now tracking 22 bundles
+03-25 19:08:19.148 I/MLS:MLSFFI(23986): [MLS-WELCOME-DEBUG] 📦 OpenMLS internal key_packages count after build(): 22
+03-25 19:08:19.150 D/MLSClient(23986): Bundle count after creation: 22
+03-25 19:08:19.150 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes
+03-25 19:08:19.183 I/MLSClient(23986): createKeyPackage START - user: did:plc:oq3qa6f332er, identity: did:plc:oq3qa6f332ergklpj2dvd3
+03-25 19:08:19.185 W/AppOps  (  662): Noting op not finished: uid 10155 pkg com.google.android.gms code 79 startTime of in progress event=1774479284753
+03-25 19:08:19.270 W/AppOps  (  662): Noting op not finished: uid 10155 pkg com.google.android.gms code 113 startTime of in progress event=1774479284753
+03-25 19:08:19.273 W/ocessService0:8(24583): userfaultfd: MOVE ioctl seems unsupported: Connection timed out
+03-25 19:08:19.421 D/MLS:MLSFFI(23986): [MANIFEST-STORAGE] ✅ Database checkpoint (PASSIVE) completed
+03-25 19:08:19.452 I/ActivityScheduler( 1271): nextTriggerTime: 31282560, in 238100ms, detectorType: 39, FULL_TYPE alarmWindowMillis: 80000
+03-25 19:08:19.457 I/MLS:MLSFFI(23986): [MLS-FFI] ✅ Key package bundle persisted successfully
+03-25 19:08:19.536 D/MLS:MLSFFI(23986): [MLS-FFI] get_key_package_bundle_count: 22 bundles in cache
+03-25 19:08:19.618 D/MLS:MLSFFI(23986): [MLS-FFI] ✅ Database flushed after bundle creation
+03-25 19:08:19.619 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Looking for signer for identity: did:plc:oq3qa6f332ergklpj2dvd3up
+03-25 19:08:19.717 W/MediaProvider( 1440): isAppCloneUserPair for user 0: false
+03-25 19:08:19.786 W/AccessibilityNodeInfoDumper(24654): Fetch time: 96ms
+03-25 19:08:19.791 V/AccessibilityManagerService(  662): onUserStateChangedLocked for userId: 0, forceUpdate: false
+03-25 19:08:19.806 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+03-25 19:08:19.806 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+03-25 19:08:19.806 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+03-25 19:08:19.806 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+03-25 19:08:19.806 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+03-25 19:08:19.806 W/MagnificationConnectionManager(  662): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+03-25 19:08:19.806 D/AccessibilityManagerService(  662): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+03-25 19:08:19.806 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.806 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 19:08:19.807 D/BatterySaverPolicy(  662): accessibility changed to false, updating policy.
+03-25 19:08:19.817 I/AiAiEcho( 1464): Settings changed for uri: content://settings/secure/accessibility_enabled
+03-25 19:08:19.824 W/libbinder.IPCThreadState(24654): call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+03-25 19:08:19.825 W/libbinder.IPCThreadState(24654): call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+03-25 19:08:19.825 W/libbinder.IPCThreadState(24654): call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+03-25 19:08:19.825 D/AndroidRuntime(24654): Shutting down VM
+03-25 19:08:19.841 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:19.896 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:19.896 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:19.896 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:19.898 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:19.899 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:19.902 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:19.902 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:19.902 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:19.903 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:19.903 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 19:08:19.903 I/AiAiEcho( 1464): EchoTargets: 
+03-25 19:08:19.903 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 19:08:19.903 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 19:08:19.904 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 19:08:19.908 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+03-25 19:08:19.935 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+03-25 19:08:19.936 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+03-25 19:08:19.940 W/SsPagerDots(  907): Total number of pages invalid: 0. Assuming 1 page.
+03-25 19:08:19.941 I/AmbientCueRepository(  907): Receiving SmartSpace targets # 0
+03-25 19:08:19.969 D/MLS:MLSFFI(23986): [CREATE-KEY-PACKAGE] Reusing existing signer, PK: 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:20.170 I/MLS:MLSFFI(23986):    Public Signature Key (32 bytes): 55038e4002c50c25164669ec08dac3db934d69985329b637840ea731ad7afcb0
+03-25 19:08:20.217 W/AppOps  (  662): Noting op not finished: uid 10155 pkg com.google.android.gms code 113 startTime of in progress event=1774479284753
+03-25 19:08:20.239 I/MLS:MLSFFI(23986):    ⚠️  This is the PERSISTENT identity key for this user
+03-25 19:08:20.317 I/NetworkScheduler.Stats( 1271): (REDACTED) Task %s/%s started execution. cause:%s exec_start_elapsed_seconds: %s
+03-25 19:08:20.437 I/MLS:MLSFFI(23986): 🔑 [SIGNATURE KEY FORENSICS - KeyPackage Creation]
+03-25 19:08:20.450 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 19:08:20.455 I/NetworkScheduler.Stats( 1271): (REDACTED) Task %s/%s finished executing. cause:%s result: %s elapsed_millis: %s uptime_millis: %s exec_start_elapsed_seconds: %s
+03-25 19:08:20.577 D/MLS:MLSFFI(23986): [MLS-FFI] Storing key package bundle in cache (hash_ref: 7951969c3f1e87e3a1dd3bf7029a3481fbdbb8c10c24b4826d65af743be261ba)
+03-25 19:08:20.738 D/MLSClient(23986): Bundle count after creation: 23
+03-25 19:08:20.904 I/MLSClient(23986): createKeyPackage SUCCESS - 2684 bytes

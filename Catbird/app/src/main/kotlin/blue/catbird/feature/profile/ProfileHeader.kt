@@ -63,6 +63,7 @@ import blue.catbird.feature.profile.verification.VerificationBadge
 import blue.catbird.feature.profile.verification.VerificationsDialog
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationDecision
+import blue.catbird.ui.components.BlockConfirmDialog
 import blue.catbird.ui.components.ImageLightbox
 import blue.catbird.ui.components.KnownFollowersRow
 import blue.catbird.ui.components.LiveAvatar
@@ -171,25 +172,13 @@ fun ProfileHeader(
     }
 
     if (showUnblockConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showUnblockConfirmDialog = false },
-            title = { Text("Unblock Account?") },
-            text = { Text("The account will be able to interact with you after unblocking.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showUnblockConfirmDialog = false
-                        onUnblock()
-                    }
-                ) {
-                    Text("Unblock")
-                }
+        BlockConfirmDialog(
+            isBlocked = true,
+            onConfirm = {
+                showUnblockConfirmDialog = false
+                onUnblock()
             },
-            dismissButton = {
-                TextButton(onClick = { showUnblockConfirmDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showUnblockConfirmDialog = false },
         )
     }
 

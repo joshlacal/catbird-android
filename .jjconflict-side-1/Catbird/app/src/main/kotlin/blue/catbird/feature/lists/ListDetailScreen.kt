@@ -12,13 +12,18 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -399,8 +404,17 @@ fun ListDetailScreen(
     if (showBlockConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showBlockConfirmDialog = false },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Block accounts on this list?") },
-            text = { Text("Blocking is public. Accounts on this list won't be able to view your posts or interact with you.") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text("Blocking is public. Accounts on this list won't be able to view your posts or interact with you.")
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -840,12 +854,14 @@ private fun ListAddRemoveMemberDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.adaptiveDialogWidth(),
         title = { Text("Add People to List") },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(360.dp)
+                    .heightIn(max = 360.dp)
+                    .imePadding()
             ) {
                 OutlinedTextField(
                     value = searchQuery,

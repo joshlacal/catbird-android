@@ -1,0 +1,591 @@
+package blue.catbird.ui.lightbox
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import coil.imageLoader
+import coil.request.ImageRequest
+import kotlinx.coroutines.launch
+import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
+import me.saket.telephoto.zoomable.rememberZoomableImageState
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.TabletopContainer
+import blue.catbird.ui.adaptive.currentDevicePosture
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+object LightboxPrefetcher {
+    fun prefetch(context: Context, uris: List<String>) {
+        val loader = context.imageLoader
+        for (uri in uris) {
+            if (uri.isNotBlank()) {
+                loader.enqueue(
+                    ImageRequest.Builder(context)
+                        .data(uri)
+                        .build()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LightboxHost(
+    controller: LightboxController = LocalLightboxController.current,
+    viewModel: LightboxViewModel = hiltViewModel(),
+) {
+    val currentRequest by controller.current.collectAsStateWithLifecycle()
+    val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+
+    if (currentRequest != null) {
+        val request = currentRequest!!
+        LightboxOverlay(
+            request = request,
+            onClose = { controller.close() },
+            onSave = { uri -> viewModel.saveImage(uri) },
+            onShare = { uri -> viewModel.shareImage(uri) },
+            onShowPermissionError = {
+                viewModel.showMessage("Images cannot be saved unless permission is granted.")
+            },
+            snackbarMessage = snackbarMessage,
+            onConsumeSnackbar = { viewModel.consumeSnackbar() },
+        )
+    }
+}
+
+@Composable
+fun LightboxOverlay(
+    request: LightboxRequest,
+    onClose: () -> Unit,
+    onSave: (String) -> Unit,
+    onShare: (String) -> Unit,
+    onShowPermissionError: () -> Unit = {},
+    snackbarMessage: String? = null,
+    onConsumeSnackbar: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    val pagerState = rememberPagerState(
+        initialPage = request.initialIndex.coerceIn(0, (request.images.size - 1).coerceAtLeast(0)),
+    ) { request.images.size }
+
+    var chromeVisible by remember { mutableStateOf(true) }
+    var expandedAlt by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+
+    val offsetYAnim = remember { Animatable(0f) }
+    var currentDragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(snackbarMessage) {
+        if (snackbarMessage != null) {
+            snackbarHostState.showSnackbar(snackbarMessage)
+            onConsumeSnackbar()
+        }
+    }
+
+    // Permission launcher for saving on Android < 29
+    var pendingSaveUri by remember { mutableStateOf<String?>(null) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            pendingSaveUri?.let { onSave(it) }
+        } else {
+            onShowPermissionError()
+        }
+        pendingSaveUri = null
+    }
+
+    fun handleSave(uri: String) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            onSave(uri)
+        } else {
+            pendingSaveUri = uri
+            permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
+    // System bars control
+    DisposableEffect(chromeVisible) {
+        if (activity != null) {
+            val window = activity.window
+            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+            insetsController.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (!chromeVisible) {
+                insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            if (activity != null) {
+                val insetsController = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    BackHandler(enabled = true) {
+        onClose()
+    }
+
+    val posture = currentDevicePosture()
+    val dismissDistancePx = with(density) { 120.dp.toPx() }
+    val currentDragOffset = if (isDragging) currentDragOffsetY else offsetYAnim.value
+    val scrimAlpha = (1f - (abs(currentDragOffset) / (dismissDistancePx * 2f))).coerceIn(0.2f, 1f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = scrimAlpha)),
+    ) {
+        if (posture.isTabletop) {
+            val currentImage = request.images.getOrNull(pagerState.currentPage)
+            TabletopContainer(
+                posture = posture,
+                topContent = {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { pageIndex ->
+                            val image = request.images.getOrNull(pageIndex) ?: return@HorizontalPager
+                            val zoomableState = rememberZoomableImageState()
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ZoomableAsyncImage(
+                                    model = image.fullsizeUri,
+                                    contentDescription = image.alt ?: "Image viewer",
+                                    state = zoomableState,
+                                    onClick = { chromeVisible = !chromeVisible },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = chromeVisible,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .displayCutoutPadding(),
+                        ) {
+                            LightboxHeader(
+                                pageCount = request.images.size,
+                                currentPage = pagerState.currentPage,
+                                onClose = onClose,
+                                onShare = {
+                                    request.images.getOrNull(pagerState.currentPage)?.let { onShare(it.fullsizeUri) }
+                                },
+                                onSave = {
+                                    request.images.getOrNull(pagerState.currentPage)?.let { handleSave(it.fullsizeUri) }
+                                },
+                            )
+                        }
+                    }
+                },
+                bottomContent = {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .displayCutoutPadding()
+                                .padding(20.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Image ${pagerState.currentPage + 1} of ${request.images.size}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                if (request.images.size > 1) {
+                                    PagerDots(
+                                        pageCount = request.images.size,
+                                        currentPage = pagerState.currentPage,
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            if (!currentImage?.alt.isNullOrBlank()) {
+                                Text(
+                                    text = "ALT TEXT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = currentImage!!.alt!!,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState()),
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "No description provided for this image.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        } else {
+            HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxSize()
+                .offset { IntOffset(0, currentDragOffset.roundToInt()) },
+        ) { pageIndex ->
+            val image = request.images.getOrNull(pageIndex) ?: return@HorizontalPager
+            val zoomableState = rememberZoomableImageState()
+            val zoomFraction = zoomableState.zoomableState.zoomFraction ?: 0f
+
+            LaunchedEffect(zoomFraction) {
+                if (zoomFraction > 0f && chromeVisible) {
+                    chromeVisible = false
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(zoomFraction) {
+                        if (zoomFraction == 0f) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    isDragging = true
+                                    currentDragOffsetY = 0f
+                                },
+                                onDragEnd = {
+                                    isDragging = false
+                                    if (abs(currentDragOffsetY) > dismissDistancePx) {
+                                        onClose()
+                                    } else {
+                                        scope.launch {
+                                            offsetYAnim.snapTo(currentDragOffsetY)
+                                            offsetYAnim.animateTo(0f)
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    scope.launch {
+                                        offsetYAnim.snapTo(currentDragOffsetY)
+                                        offsetYAnim.animateTo(0f)
+                                    }
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    currentDragOffsetY += dragAmount
+                                }
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                ZoomableAsyncImage(
+                    model = image.fullsizeUri,
+                    contentDescription = image.alt ?: "Image viewer",
+                    state = zoomableState,
+                    onClick = {
+                        chromeVisible = !chromeVisible
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        // Header Chrome
+        AnimatedVisibility(
+            visible = chromeVisible && !isDragging,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .displayCutoutPadding(),
+        ) {
+            LightboxHeader(
+                pageCount = request.images.size,
+                currentPage = pagerState.currentPage,
+                onClose = onClose,
+                onShare = {
+                    request.images.getOrNull(pagerState.currentPage)?.let { onShare(it.fullsizeUri) }
+                },
+                onSave = {
+                    request.images.getOrNull(pagerState.currentPage)?.let { handleSave(it.fullsizeUri) }
+                },
+            )
+        }
+
+        // Footer Alt text
+        val currentImage = request.images.getOrNull(pagerState.currentPage)
+        if (currentImage != null && !currentImage.alt.isNullOrBlank()) {
+            AnimatedVisibility(
+                visible = chromeVisible && !isDragging,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(16.dp),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .widthIn(max = AdaptiveDimensions.MaxDialogWidth)
+                            .fillMaxWidth(),
+                    ) {
+                        val maxOverlayHeight = maxHeight / 2
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.Black.copy(alpha = 0.7f),
+                            contentColor = Color.White,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateContentSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    expandedAlt = !expandedAlt
+                                },
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = maxOverlayHeight)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(12.dp),
+                            ) {
+                                Text(
+                                    text = "ALT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = currentImage.alt,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        maxLines = if (expandedAlt) Int.MAX_VALUE else 3,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 80.dp),
+        )
+    }
+}
+
+@Composable
+private fun LightboxHeader(
+    pageCount: Int,
+    currentPage: Int,
+    onClose: () -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Close",
+                tint = Color.White,
+            )
+        }
+
+        if (pageCount > 1) {
+            PagerDots(
+                pageCount = pageCount,
+                currentPage = currentPage,
+            )
+        } else {
+            Spacer(modifier = Modifier.width(48.dp))
+        }
+
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "Image options",
+                    tint = Color.White,
+                )
+            }
+
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Share image") },
+                    onClick = {
+                        menuExpanded = false
+                        onShare()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Save image") },
+                    onClick = {
+                        menuExpanded = false
+                        onSave()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PagerDots(
+    pageCount: Int,
+    currentPage: Int,
+    modifier: Modifier = Modifier,
+) {
+    val maxVisibleDots = 10
+    val effectiveCount = pageCount.coerceAtMost(maxVisibleDots)
+
+    Row(
+        modifier = modifier.padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 0 until effectiveCount) {
+            val isActive = i == currentPage.coerceAtMost(maxVisibleDots - 1)
+            Box(
+                modifier = Modifier
+                    .size(if (isActive) 8.dp else 6.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isActive) Color.White else Color.White.copy(alpha = 0.4f)
+                    ),
+            )
+        }
+    }
+}

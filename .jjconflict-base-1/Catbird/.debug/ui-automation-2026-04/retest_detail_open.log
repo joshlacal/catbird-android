@@ -1,0 +1,780 @@
+--------- beginning of main
+03-25 18:33:27.000 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.001 D/MLSEventStream(18169): Message event: 13f0dbfa-ac3a-4d0c-96dd-04e76b8834e2
+03-25 18:33:27.001 D/ConversationDetailVM(18169): Received real-time message: 13f0dbfa-ac3a-4d0c-96dd-04e76b8834e2
+03-25 18:33:27.002 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.006 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:27.013 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:27.013 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:27.013 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:27.013 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:27.013 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:27.013 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:27.013 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:27.013 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:27.013 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:27.013 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:27.013 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:27.099 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.100 D/MLSEventStream(18169): Message event: 3cfd573f-de3e-4977-80ab-c2046e96ae56
+03-25 18:33:27.102 D/ConversationDetailVM(18169): Received real-time message: 3cfd573f-de3e-4977-80ab-c2046e96ae56
+03-25 18:33:27.104 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.106 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:27.200 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.201 D/MLSEventStream(18169): Message event: 3c9e38fa-29ae-4e52-bfec-11e763cdabb0
+03-25 18:33:27.202 D/ConversationDetailVM(18169): Received real-time message: 3c9e38fa-29ae-4e52-bfec-11e763cdabb0
+03-25 18:33:27.206 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.208 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:27.303 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.304 D/MLSEventStream(18169): Message event: b947c474-a4e3-4f51-b69d-0abe55170dd8
+03-25 18:33:27.304 D/ConversationDetailVM(18169): Received real-time message: b947c474-a4e3-4f51-b69d-0abe55170dd8
+03-25 18:33:27.305 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.306 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:27.475 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.478 D/MLSEventStream(18169): Message event: cee90b2c-0a6f-4e6a-8dc1-17f5061ef9b8
+03-25 18:33:27.478 D/ConversationDetailVM(18169): Received real-time message: cee90b2c-0a6f-4e6a-8dc1-17f5061ef9b8
+03-25 18:33:27.479 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.480 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:27.577 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.578 D/MLSEventStream(18169): Message event: b2ed0aa2-3ea8-4de1-9958-bda7e9e37189
+03-25 18:33:27.578 D/ConversationDetailVM(18169): Received real-time message: b2ed0aa2-3ea8-4de1-9958-bda7e9e37189
+03-25 18:33:27.580 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.581 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:27.693 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.695 D/MLSEventStream(18169): Message event: bc180fc8-18a2-4b09-b53d-0a80b15eb1b9
+03-25 18:33:27.696 D/ConversationDetailVM(18169): Received real-time message: bc180fc8-18a2-4b09-b53d-0a80b15eb1b9
+03-25 18:33:27.698 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.703 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:27.961 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:27.962 D/MLSEventStream(18169): Message event: cefe2dc8-03e9-44f6-9861-1ebc95e571e3
+03-25 18:33:27.963 D/ConversationDetailVM(18169): Received real-time message: cefe2dc8-03e9-44f6-9861-1ebc95e571e3
+03-25 18:33:27.967 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:27.970 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:28.070 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:28.072 D/MLSEventStream(18169): Message event: 635e9f9b-25da-46f2-803e-e23ed478072b
+03-25 18:33:28.073 D/ConversationDetailVM(18169): Received real-time message: 635e9f9b-25da-46f2-803e-e23ed478072b
+03-25 18:33:28.076 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:28.077 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:28.083 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:28.083 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:28.083 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:28.083 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:28.083 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:28.083 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:28.083 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:28.083 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:28.083 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:28.083 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:28.083 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:28.169 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:28.169 D/MLSEventStream(18169): Message event: a9eb673c-fa87-4271-b988-085eadb5aa7b
+03-25 18:33:28.170 D/ConversationDetailVM(18169): Received real-time message: a9eb673c-fa87-4271-b988-085eadb5aa7b
+03-25 18:33:28.172 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:28.202 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:28.346 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:28.347 D/MLSEventStream(18169): Message event: afc698f3-038c-469a-a435-76df9ce3a8cf
+03-25 18:33:28.347 D/ConversationDetailVM(18169): Received real-time message: afc698f3-038c-469a-a435-76df9ce3a8cf
+03-25 18:33:28.350 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:28.353 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:28.522 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:28.524 D/MLSEventStream(18169): Message event: ac9cb577-e603-4635-adaf-326ba526967e
+03-25 18:33:28.525 D/ConversationDetailVM(18169): Received real-time message: ac9cb577-e603-4635-adaf-326ba526967e
+03-25 18:33:28.528 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:28.531 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:28.661 I/e.catbird.debug(18169): Background young concurrent mark compact GC freed 9468KB AllocSpace bytes, 94(2872KB) LOS objects, 65% free, 9321KB/26MB, paused 195us,9.661ms total 136.211ms
+03-25 18:33:28.694 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:28.695 D/MLSEventStream(18169): Message event: ac9cb577-e603-4635-adaf-326ba526967e
+03-25 18:33:28.695 D/ConversationDetailVM(18169): Received real-time message: ac9cb577-e603-4635-adaf-326ba526967e
+03-25 18:33:28.697 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:28.701 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:29.056 D/MLSAPIClient(18169): Fetching messages for conversation: b32753d34193ddbbf052aab2d25fec09, sinceSeq: 56
+03-25 18:33:29.419 D/MLSAPIClient(18169): Fetched 17 messages, lastSeq: 56
+03-25 18:33:29.420 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:29.421 D/MLSEventStream(18169): Message event: 899ba888-bb91-49dc-a47a-2d803c13b84a
+03-25 18:33:29.421 D/ConversationDetailVM(18169): Received real-time message: 899ba888-bb91-49dc-a47a-2d803c13b84a
+03-25 18:33:29.422 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:29.441 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 18:33:29.456 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:29.464 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:29.464 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:29.464 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:29.464 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:29.464 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:29.464 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:29.464 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:29.464 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:29.464 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:29.464 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:29.464 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:29.628 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:29.629 D/MLSEventStream(18169): Message event: 3dcdb746-d3db-471d-9675-f29812e4c999
+03-25 18:33:29.629 D/ConversationDetailVM(18169): Received real-time message: 3dcdb746-d3db-471d-9675-f29812e4c999
+03-25 18:33:29.631 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:29.636 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:29.747 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:29.747 D/MLSEventStream(18169): Message event: 1211a088-e967-437c-b333-d8db02fb58e6
+03-25 18:33:29.747 D/ConversationDetailVM(18169): Received real-time message: 1211a088-e967-437c-b333-d8db02fb58e6
+03-25 18:33:29.748 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:29.750 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:29.849 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:29.850 D/MLSEventStream(18169): Message event: e5ebc464-2927-42fd-9ca3-a26e5e5dca0d
+03-25 18:33:29.850 D/ConversationDetailVM(18169): Received real-time message: e5ebc464-2927-42fd-9ca3-a26e5e5dca0d
+03-25 18:33:29.853 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:29.858 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:29.958 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:29.961 D/MLSEventStream(18169): Message event: 692a7505-3e31-4607-a00e-1b101bc7a6aa
+03-25 18:33:29.961 D/ConversationDetailVM(18169): Received real-time message: 692a7505-3e31-4607-a00e-1b101bc7a6aa
+03-25 18:33:29.964 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:29.967 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:30.138 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:30.139 D/MLSEventStream(18169): Message event: 13f0dbfa-ac3a-4d0c-96dd-04e76b8834e2
+03-25 18:33:30.139 D/ConversationDetailVM(18169): Received real-time message: 13f0dbfa-ac3a-4d0c-96dd-04e76b8834e2
+03-25 18:33:30.142 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:30.143 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:30.246 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:30.248 D/MLSEventStream(18169): Message event: 3cfd573f-de3e-4977-80ab-c2046e96ae56
+03-25 18:33:30.248 D/ConversationDetailVM(18169): Received real-time message: 3cfd573f-de3e-4977-80ab-c2046e96ae56
+03-25 18:33:30.249 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:30.251 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:30.347 I/MLSAPIClient(18169): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 18:33:30.348 D/MLSAPIClient(18169): 📍 [getConversations] Calling API...
+03-25 18:33:30.355 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:30.356 D/MLSEventStream(18169): Message event: 3c9e38fa-29ae-4e52-bfec-11e763cdabb0
+03-25 18:33:30.356 D/ConversationDetailVM(18169): Received real-time message: 3c9e38fa-29ae-4e52-bfec-11e763cdabb0
+03-25 18:33:30.362 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:30.365 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:30.487 I/MLSAPIClient(18169): ✅ [getConversations] SUCCESS - 4 conversations, nextCursor: none
+03-25 18:33:30.487 I/MLSSyncEngine(18169): 📦 [Sync] Fetched 4 conversations from server
+03-25 18:33:30.495 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:30.496 D/MLSEventStream(18169): Message event: b947c474-a4e3-4f51-b69d-0abe55170dd8
+03-25 18:33:30.497 D/ConversationDetailVM(18169): Received real-time message: b947c474-a4e3-4f51-b69d-0abe55170dd8
+03-25 18:33:30.500 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:30.504 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:30.505 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:30.517 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:30.517 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:30.517 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:30.517 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:30.517 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:30.517 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:30.517 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:30.517 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:30.517 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:30.517 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:30.517 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:30.523 D/ConversationDetailVM(18169): Loaded conversation: Test
+03-25 18:33:30.541 D/ConversationDetailVM(18169): Loaded conversation: Test
+03-25 18:33:30.548 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:30.554 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:30.572 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:30.574 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:30.615 D/ConversationDetailVM(18169): Loaded conversation: Test
+03-25 18:33:30.627 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:30.662 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:30.781 D/ConversationDetailVM(18169): Loaded conversation: Test
+03-25 18:33:30.783 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:30.787 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:30.800 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:30.800 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:30.810 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:30.810 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping 3e6c89c975502c7a0943bc7a7f6cae16 because it is marked needsRejoin
+03-25 18:33:30.810 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping 7c3453057bfe309e477e922c945a76f2 because it is marked needsRejoin
+03-25 18:33:30.810 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b8d41e6d1184050ea5501b766f1c2cfe because it is marked needsRejoin
+03-25 18:33:30.812 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:30.830 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:30.839 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:30.948 D/SatelliteController( 1045): iisInCarrierRoamingNbIotNtn: satellite is disabled
+03-25 18:33:30.949 D/SatelliteController( 1045): getCarrierRoamingNtnConnectType: Falling back to global carrier config connect type: 0
+03-25 18:33:31.022 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:31.023 D/MLSEventStream(18169): Message event: cee90b2c-0a6f-4e6a-8dc1-17f5061ef9b8
+03-25 18:33:31.030 D/ConversationDetailVM(18169): Received real-time message: cee90b2c-0a6f-4e6a-8dc1-17f5061ef9b8
+03-25 18:33:31.057 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:31.105 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:31.366 W/libbinder.BackendUnifiedServiceManager(18523): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: package
+03-25 18:33:31.465 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/base.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 18:33:31.470 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_CronetDynamite_installtime.odex) is kOatUpToDate with filter 'speed-profile' executable 'false'
+03-25 18:33:31.471 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:31.472 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteLoader_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 18:33:31.475 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesA_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 18:33:31.476 D/MLSEventStream(18169): Message event: b2ed0aa2-3ea8-4de1-9958-bda7e9e37189
+03-25 18:33:31.476 D/ConversationDetailVM(18169): Received real-time message: b2ed0aa2-3ea8-4de1-9958-bda7e9e37189
+03-25 18:33:31.479 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_DynamiteModulesC_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 18:33:31.483 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_GoogleCertificates_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 18:33:31.487 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MapsDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 18:33:31.493 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_MeasurementDynamite_installtime.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 18:33:31.496 I/artd    ( 2536): GetBestInfo: odex next to the dex file (/data/app/~~OjmOp3Gdj59d7zm9N0hVcQ==/com.google.android.gms-e9eBpsQI8pO6qqtjqI69EA==/oat/arm64/split_all_locale_splits.odex) is kOatUpToDate with filter 'speed' executable 'false'
+03-25 18:33:31.498 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000d/dl-PlayCloudSearch.optional_253434100000.apk has no usable artifacts
+03-25 18:33:31.501 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000013/dl-VisionOcr.optional_260834100000.apk has no usable artifacts
+03-25 18:33:31.505 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000c/dl-Appsearch.optional_253434100400.apk has no usable artifacts
+03-25 18:33:31.506 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk has no usable artifacts
+03-25 18:33:31.506 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.apk has no usable artifacts
+03-25 18:33:31.507 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:31.508 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000011/dl-MlkitOcrCommon.optional_260834100400.apk has no usable artifacts
+03-25 18:33:31.508 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.apk has no usable artifacts
+03-25 18:33:31.510 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000009/dl-TfliteDynamiteDynamite.integ_252130102100400.apk has no usable artifacts
+03-25 18:33:31.515 I/artd    ( 2536): GetBestInfo: /data/user/0/com.google.android.gms/app_dg_cache/5F3BE511026BE02395273329794ABD31B995290B/the.apk has no usable artifacts
+03-25 18:33:31.518 I/artd    ( 2536): GetBestInfo: vdex next to the dex file (/data/user/0/com.google.android.gms/app_dg_cache/B6402974DF4684369D814F4D7E0A178D1E5CD2F5/oat/arm64/the.vdex) is kOatUpToDate with filter 'verify' executable 'false'
+03-25 18:33:31.522 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/0000000e/dl-MlkitBarcodeUi.optional_253434100400.apk has no usable artifacts
+03-25 18:33:31.525 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000015/dl-Appsearch.optional_260834100400.apk has no usable artifacts
+03-25 18:33:31.526 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000012/dl-MlkitBarcodeUi.optional_260834100400.apk has no usable artifacts
+03-25 18:33:31.529 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000007/MeasurementDynamite.apk has no usable artifacts
+03-25 18:33:31.530 I/artd    ( 2536): GetBestInfo: /data/user_de/0/com.google.android.gms/app_chimera/m/00000014/dl-PlayCloudSearch.optional_260834100000.apk has no usable artifacts
+03-25 18:33:31.531 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:31.540 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:31.540 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:31.540 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:31.540 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:31.540 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:31.540 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:31.540 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:31.540 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:31.540 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:31.540 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:31.540 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:31.691 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:31.692 D/MLSEventStream(18169): Message event: bc180fc8-18a2-4b09-b53d-0a80b15eb1b9
+03-25 18:33:31.693 D/ConversationDetailVM(18169): Received real-time message: bc180fc8-18a2-4b09-b53d-0a80b15eb1b9
+03-25 18:33:31.693 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:31.694 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:31.803 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:31.803 D/MLSEventStream(18169): Message event: cefe2dc8-03e9-44f6-9861-1ebc95e571e3
+03-25 18:33:31.805 D/ConversationDetailVM(18169): Received real-time message: cefe2dc8-03e9-44f6-9861-1ebc95e571e3
+03-25 18:33:31.807 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:31.808 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:31.832 I/e.catbird.debug(18169): Background concurrent mark compact GC freed 14MB AllocSpace bytes, 78(2508KB) LOS objects, 49% free, 9628KB/18MB, paused 402us,3.404ms total 105.158ms
+03-25 18:33:31.906 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:31.907 D/MLSEventStream(18169): Message event: 635e9f9b-25da-46f2-803e-e23ed478072b
+03-25 18:33:31.907 D/ConversationDetailVM(18169): Received real-time message: 635e9f9b-25da-46f2-803e-e23ed478072b
+03-25 18:33:31.913 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:31.914 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:32.007 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:32.010 D/MLSEventStream(18169): Message event: a9eb673c-fa87-4271-b988-085eadb5aa7b
+03-25 18:33:32.010 D/ConversationDetailVM(18169): Received real-time message: a9eb673c-fa87-4271-b988-085eadb5aa7b
+03-25 18:33:32.011 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:32.019 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:32.200 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:32.201 D/MLSEventStream(18169): Message event: afc698f3-038c-469a-a435-76df9ce3a8cf
+03-25 18:33:32.201 D/ConversationDetailVM(18169): Received real-time message: afc698f3-038c-469a-a435-76df9ce3a8cf
+03-25 18:33:32.203 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:32.208 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:32.321 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:32.322 D/MLSEventStream(18169): Message event: ac9cb577-e603-4635-adaf-326ba526967e
+03-25 18:33:32.322 D/ConversationDetailVM(18169): Received real-time message: ac9cb577-e603-4635-adaf-326ba526967e
+03-25 18:33:32.324 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:32.325 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:32.445 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 18:33:32.670 D/MLSAPIClient(18169): Fetching messages for conversation: b32753d34193ddbbf052aab2d25fec09, sinceSeq: 56
+03-25 18:33:32.675 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:32.675 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:32.675 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:32.675 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:32.675 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:32.675 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:32.675 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:32.675 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:32.675 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:32.675 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:32.675 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:33.097 D/MLSAPIClient(18169): Fetched 17 messages, lastSeq: 56
+03-25 18:33:33.097 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:33.098 D/MLSEventStream(18169): Message event: 899ba888-bb91-49dc-a47a-2d803c13b84a
+03-25 18:33:33.098 D/ConversationDetailVM(18169): Received real-time message: 899ba888-bb91-49dc-a47a-2d803c13b84a
+03-25 18:33:33.104 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:33.105 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:33.192 W/libbinder.BackendUnifiedServiceManager(18531): Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: SurfaceFlingerAIDL
+03-25 18:33:33.193 W/libbinder.BpBinder(18531): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+03-25 18:33:33.193 W/libbinder.ProcessState(18531): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+03-25 18:33:33.350 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:33.351 D/MLSEventStream(18169): Message event: 3dcdb746-d3db-471d-9675-f29812e4c999
+03-25 18:33:33.356 D/ConversationDetailVM(18169): Received real-time message: 3dcdb746-d3db-471d-9675-f29812e4c999
+03-25 18:33:33.358 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:33.409 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:33.637 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:33.639 D/MLSEventStream(18169): Message event: 1211a088-e967-437c-b333-d8db02fb58e6
+03-25 18:33:33.639 D/ConversationDetailVM(18169): Received real-time message: 1211a088-e967-437c-b333-d8db02fb58e6
+03-25 18:33:33.649 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:33.649 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:33.862 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:33.869 D/MLSEventStream(18169): Message event: e5ebc464-2927-42fd-9ca3-a26e5e5dca0d
+03-25 18:33:33.870 D/ConversationDetailVM(18169): Received real-time message: e5ebc464-2927-42fd-9ca3-a26e5e5dca0d
+03-25 18:33:33.872 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:33.876 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:33.898 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:33.898 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:33.898 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:33.898 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:33.898 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:33.898 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:33.898 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:33.898 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:33.898 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:33.898 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:33.898 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:34.033 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:34.034 D/MLSEventStream(18169): Message event: 692a7505-3e31-4607-a00e-1b101bc7a6aa
+03-25 18:33:34.041 D/ConversationDetailVM(18169): Received real-time message: 692a7505-3e31-4607-a00e-1b101bc7a6aa
+03-25 18:33:34.053 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:34.055 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:34.098 D/AndroidRuntime(18533): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+03-25 18:33:34.113 I/AndroidRuntime(18533): Using default boot image
+03-25 18:33:34.113 I/AndroidRuntime(18533): Leaving lock profiling enabled
+03-25 18:33:34.121 I/app_process(18533): Using CollectorTypeCMC GC.
+03-25 18:33:34.286 D/nativeloader(18533): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+03-25 18:33:34.301 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:34.302 D/MLSEventStream(18169): Message event: 13f0dbfa-ac3a-4d0c-96dd-04e76b8834e2
+03-25 18:33:34.302 D/ConversationDetailVM(18169): Received real-time message: 13f0dbfa-ac3a-4d0c-96dd-04e76b8834e2
+03-25 18:33:34.306 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:34.322 D/nativeloader(18533): Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 18:33:34.324 D/app_process(18533): u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/9/icu") succeeded. 
+03-25 18:33:34.324 D/app_process(18533): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt76l.dat
+03-25 18:33:34.325 D/nativeloader(18533): Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 18:33:34.328 D/nativeloader(18533): Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+03-25 18:33:34.332 I/app_process(18533): Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+03-25 18:33:34.335 W/app_process(18533): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]} | PCL[])
+03-25 18:33:34.341 W/app_process(18533): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*3527284906]{PCL[/system/framework/android.test.base.jar*1947731759]#PCL[/system/framework/android.test.mock.jar*3673435773]}#PCL[/system/framework/android.test.base.jar*1947731759]} | PCL[/system/framework/android.test.runner.jar*3527284906])
+03-25 18:33:34.368 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:34.438 D/nativeloader(18533): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+03-25 18:33:34.440 D/AndroidRuntime(18533): Calling main entry com.android.commands.uiautomator.Launcher
+03-25 18:33:34.452 I/AconfigPackage(18533): android.media.swcodec.flags is mapped to com.android.media.swcodec
+03-25 18:33:34.454 I/AconfigPackage(18533): com.android.permission.flags is mapped to com.android.permission
+03-25 18:33:34.454 I/AconfigPackage(18533): com.android.permissioncontroller.flags is mapped to com.android.permission
+03-25 18:33:34.455 I/AconfigPackage(18533): com.android.icu is mapped to com.android.i18n
+03-25 18:33:34.455 I/AconfigPackage(18533): com.android.appsearch.flags is mapped to com.android.appsearch
+03-25 18:33:34.456 I/AconfigPackage(18533): android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+03-25 18:33:34.457 I/AconfigPackage(18533): android.provider.flags is mapped to com.android.configinfrastructure
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.art.flags is mapped to com.android.art
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.art.rw.flags is mapped to com.android.art
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.libcore is mapped to com.android.art
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.telephony.flags is mapped to com.android.telephonycore
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.media.extractor.flags is mapped to com.android.media
+03-25 18:33:34.457 I/AconfigPackage(18533): com.android.media.mainline.flags is mapped to com.android.media
+03-25 18:33:34.458 I/AconfigPackage(18533): com.android.wifi.flags is mapped to com.android.wifi
+03-25 18:33:34.458 I/AconfigPackage(18533): com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+03-25 18:33:34.458 I/AconfigPackage(18533): com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+03-25 18:33:34.458 I/AconfigPackage(18533): com.android.healthfitness.flags is mapped to com.android.healthfitness
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.ipsec.flags is mapped to com.android.ipsec
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.nfc.module.flags is mapped to com.android.nfcservices
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.adbd.flags is mapped to com.android.adbd
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.bluetooth.flags is mapped to com.android.bt
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.devicelock.flags is mapped to com.android.devicelock
+03-25 18:33:34.459 I/AconfigPackage(18533): android.os.profiling is mapped to com.android.profiling
+03-25 18:33:34.459 I/AconfigPackage(18533): android.os.profiling.anomaly.flags is mapped to com.android.profiling
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.os.statsd.flags is mapped to com.android.os.statsd
+03-25 18:33:34.459 I/AconfigPackage(18533): com.android.rkpd.flags is mapped to com.android.rkpd
+03-25 18:33:34.463 I/AconfigPackage(18533): com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+03-25 18:33:34.464 I/AconfigPackage(18533): com.android.adservices.flags is mapped to com.android.adservices
+03-25 18:33:34.464 I/AconfigPackage(18533): com.android.sdksandbox.flags is mapped to com.android.adservices
+03-25 18:33:34.464 I/AconfigPackage(18533): com.android.uwb.flags is mapped to com.android.uwb
+03-25 18:33:34.464 I/AconfigPackage(18533): com.android.ranging.flags is mapped to com.android.uwb
+03-25 18:33:34.464 I/AconfigPackage(18533): android.graphics.pdf.flags is mapped to com.android.mediaprovider
+03-25 18:33:34.465 I/AconfigPackage(18533): com.android.providers.media.flags is mapped to com.android.mediaprovider
+03-25 18:33:34.465 I/AconfigPackage(18533): android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+03-25 18:33:34.465 I/AconfigPackage(18533): com.android.tethering.mainline.beta is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): android.net.http is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): com.android.tethering.readonly.flags is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): android.net.vcn is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): com.android.net.flags is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): com.android.tethering.beta.test is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): com.android.nearby.flags is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): com.android.net.ct.flags is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): com.android.net.thread.flags is mapped to com.android.tethering
+03-25 18:33:34.467 I/AconfigPackage(18533): com.android.system.virtualmachine.flags is mapped to com.android.virt
+03-25 18:33:34.467 E/FeatureFlagsImplExport(18533): android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+03-25 18:33:34.473 D/UiAutomationConnection(18533): Created on user UserHandle{0}
+03-25 18:33:34.473 I/UiAutomation(18533): Initialized for user 0 on display 0
+03-25 18:33:34.473 W/UiAutomation(18533): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+--------- beginning of system
+03-25 18:33:34.473 D/AccessibilityManagerService(  662): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+03-25 18:33:34.473 I/UiAutomationManager(  662): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation, flags=0x0) when called by user 0
+03-25 18:33:34.474 V/AccessibilityManagerService(  662): onUserStateChangedLocked for userId: 0, forceUpdate: false
+03-25 18:33:34.474 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+03-25 18:33:34.474 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+03-25 18:33:34.474 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+03-25 18:33:34.474 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+03-25 18:33:34.474 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+03-25 18:33:34.474 W/MagnificationConnectionManager(  662): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+03-25 18:33:34.475 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.475 I/AiAiEcho( 1464): Settings changed for uri: content://settings/secure/accessibility_enabled
+03-25 18:33:34.476 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:34.480 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.480 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:34.480 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:34.480 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:34.488 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.488 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:34.489 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:34.489 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:34.489 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:34.489 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:34.489 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:34.489 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:34.489 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:34.489 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:34.489 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:34.489 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:34.489 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.489 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.489 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.490 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.490 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.490 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.491 D/BatterySaverPolicy(  662): accessibility changed to true, updating policy.
+03-25 18:33:34.502 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+03-25 18:33:34.505 V/AccessibilityManagerService(  662): onUserStateChangedLocked for userId: 0, forceUpdate: false
+03-25 18:33:34.515 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+03-25 18:33:34.515 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+03-25 18:33:34.516 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+03-25 18:33:34.516 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+03-25 18:33:34.516 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+03-25 18:33:34.516 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+03-25 18:33:34.516 W/MagnificationConnectionManager(  662): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+03-25 18:33:34.520 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+03-25 18:33:34.521 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.523 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.523 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.523 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.523 I/AmbientCueRepository(  907): Receiving SmartSpace targets # 0
+03-25 18:33:34.525 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.526 I/AiAiEcho( 1464): Settings changed for uri: content://settings/secure/accessibility_enabled
+03-25 18:33:34.526 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:34.526 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:34.530 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:34.530 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:34.530 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:34.532 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:34.533 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:34.534 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:34.534 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:34.534 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:34.534 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:34.534 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:34.534 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:34.534 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:34.534 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:34.534 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:34.535 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+03-25 18:33:34.538 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+03-25 18:33:34.547 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+03-25 18:33:34.550 W/SsPagerDots(  907): Total number of pages invalid: 0. Assuming 1 page.
+03-25 18:33:34.550 D/AccessibilityManagerService(  662): .getAccessibilityShortcutTargets {shortcutType=32, userId=0}
+03-25 18:33:34.551 W/SsPagerDots(  907): Total number of pages invalid: 0. Assuming 1 page.
+03-25 18:33:34.551 I/AmbientCueRepository(  907): Receiving SmartSpace targets # 0
+03-25 18:33:34.681 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:34.682 D/MLSEventStream(18169): Message event: 3cfd573f-de3e-4977-80ab-c2046e96ae56
+03-25 18:33:34.683 D/ConversationDetailVM(18169): Received real-time message: 3cfd573f-de3e-4977-80ab-c2046e96ae56
+03-25 18:33:34.686 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:34.688 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:34.854 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:34.855 D/MLSEventStream(18169): Message event: 3c9e38fa-29ae-4e52-bfec-11e763cdabb0
+03-25 18:33:34.855 D/ConversationDetailVM(18169): Received real-time message: 3c9e38fa-29ae-4e52-bfec-11e763cdabb0
+03-25 18:33:34.856 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:34.879 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:35.015 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:35.016 D/MLSEventStream(18169): Message event: b947c474-a4e3-4f51-b69d-0abe55170dd8
+03-25 18:33:35.017 D/ConversationDetailVM(18169): Received real-time message: b947c474-a4e3-4f51-b69d-0abe55170dd8
+03-25 18:33:35.018 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:35.022 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:35.026 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:35.026 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:35.026 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:35.026 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:35.026 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:35.026 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:35.026 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:35.026 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:35.026 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:35.026 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:35.026 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:35.113 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:35.114 D/MLSEventStream(18169): Message event: cee90b2c-0a6f-4e6a-8dc1-17f5061ef9b8
+03-25 18:33:35.114 D/ConversationDetailVM(18169): Received real-time message: cee90b2c-0a6f-4e6a-8dc1-17f5061ef9b8
+03-25 18:33:35.115 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:35.117 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:35.201 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:35.201 D/MLSEventStream(18169): Message event: b2ed0aa2-3ea8-4de1-9958-bda7e9e37189
+03-25 18:33:35.202 D/ConversationDetailVM(18169): Received real-time message: b2ed0aa2-3ea8-4de1-9958-bda7e9e37189
+03-25 18:33:35.203 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:35.205 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:35.381 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:35.383 D/MLSEventStream(18169): Message event: bc180fc8-18a2-4b09-b53d-0a80b15eb1b9
+03-25 18:33:35.383 D/ConversationDetailVM(18169): Received real-time message: bc180fc8-18a2-4b09-b53d-0a80b15eb1b9
+03-25 18:33:35.389 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:35.393 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:35.451 I/HalDevMgr(  662): bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+03-25 18:33:35.587 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:35.589 D/MLSEventStream(18169): Message event: cefe2dc8-03e9-44f6-9861-1ebc95e571e3
+03-25 18:33:35.590 D/ConversationDetailVM(18169): Received real-time message: cefe2dc8-03e9-44f6-9861-1ebc95e571e3
+03-25 18:33:35.597 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:35.611 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:35.655 W/AccessibilityNodeInfoDumper(18533): Fetch time: 122ms
+03-25 18:33:35.656 V/AccessibilityManagerService(  662): onUserStateChangedLocked for userId: 0, forceUpdate: false
+03-25 18:33:35.658 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+03-25 18:33:35.659 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+03-25 18:33:35.659 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+03-25 18:33:35.659 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+03-25 18:33:35.659 V/AccessibilityUserState(  662): updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+03-25 18:33:35.659 W/MagnificationConnectionManager(  662): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+03-25 18:33:35.660 D/AccessibilityManagerService(  662): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+03-25 18:33:35.661 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.663 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.663 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.663 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.665 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.666 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.668 I/AiAiEcho( 1464): Settings changed for uri: content://settings/secure/accessibility_enabled
+03-25 18:33:35.672 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:35.673 W/libbinder.IPCThreadState(18533): call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+03-25 18:33:35.673 W/libbinder.IPCThreadState(18533): call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+03-25 18:33:35.674 W/libbinder.IPCThreadState(18533): call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+03-25 18:33:35.676 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:35.676 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:35.676 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:35.676 D/AndroidRuntime(18533): Shutting down VM
+03-25 18:33:35.692 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:35.692 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:35.692 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:35.692 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:35.692 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:35.692 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:35.692 I/AiAiEcho( 1464): Predicting[0]:  [CONTEXT sampling_count=5 ]
+03-25 18:33:35.692 I/AiAiEcho( 1464): EchoTargets: 
+03-25 18:33:35.692 I/AiAiEcho( 1464): Filtered by AiAi flag check: 
+03-25 18:33:35.692 I/AiAiEcho( 1464): [CONTEXT ratelimit_period="10 SECONDS" ]
+03-25 18:33:35.697 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.700 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.702 W/libbinder.IPCThreadState(  662): Sending oneway calls to frozen process.
+03-25 18:33:35.704 D/BatterySaverPolicy(  662): accessibility changed to false, updating policy.
+03-25 18:33:35.708 I/AiAiEcho( 1464): #remoteViewsTwiddler: feature disabled.
+03-25 18:33:35.708 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+03-25 18:33:35.720 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+03-25 18:33:35.721 I/AiAiEcho( 1464): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+03-25 18:33:35.721 W/SsPagerDots(  907): Total number of pages invalid: 0. Assuming 1 page.
+03-25 18:33:35.723 I/AmbientCueRepository(  907): Receiving SmartSpace targets # 0
+03-25 18:33:35.811 I/MLSAPIClient(18169): 🌐 [getConversations] START - limit: 100, cursor: none
+03-25 18:33:35.811 D/MLSAPIClient(18169): 📍 [getConversations] Calling API...
+03-25 18:33:35.832 I/keystore2(  218): system/security/keystore2/watchdog/src/lib.rs:371 - Watchdog thread idle -> terminating. Have a great day.
+03-25 18:33:35.877 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:35.879 D/MLSEventStream(18169): Message event: 635e9f9b-25da-46f2-803e-e23ed478072b
+03-25 18:33:35.880 D/ConversationDetailVM(18169): Received real-time message: 635e9f9b-25da-46f2-803e-e23ed478072b
+03-25 18:33:35.885 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:35.889 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:35.959 I/MLSAPIClient(18169): ✅ [getConversations] SUCCESS - 4 conversations, nextCursor: none
+03-25 18:33:35.960 I/MLSSyncEngine(18169): 📦 [Sync] Fetched 4 conversations from server
+03-25 18:33:35.970 D/ConversationDetailVM(18169): Loaded conversation: Test
+03-25 18:33:35.983 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:36.028 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:36.028 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:36.029 D/ConversationDetailVM(18169): Loaded conversation: Test
+03-25 18:33:36.048 D/StrictMode(18169): StrictMode policy violation: android.os.strictmode.UntaggedSocketViolation: Untagged socket detected; use TrafficStats.setTrafficStatsTag() to track all network usage
+03-25 18:33:36.048 D/StrictMode(18169): 	at android.os.StrictMode.onUntaggedSocket(StrictMode.java:2484)
+03-25 18:33:36.048 D/StrictMode(18169): 	at android.os.StrictMode.noteUntaggedSocket(StrictMode.java:2976)
+03-25 18:33:36.048 D/StrictMode(18169): 	at android.net.TrafficStats$SocketTagger.tag(TrafficStats.java:433)
+03-25 18:33:36.048 D/StrictMode(18169): 	at sun.nio.ch.Net.socket0(Native Method)
+03-25 18:33:36.048 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:420)
+03-25 18:33:36.048 D/StrictMode(18169): 	at sun.nio.ch.Net.socket(Net.java:413)
+03-25 18:33:36.048 D/StrictMode(18169): 	at sun.nio.ch.SocketChannelImpl.<init>(SocketChannelImpl.java:130)
+03-25 18:33:36.048 D/StrictMode(18169): 	at sun.nio.ch.SelectorProviderImpl.openSocketChannel(SelectorProviderImpl.java:60)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.openSocketChannelFor(ConnectUtilsJvm.kt:43)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.network.sockets.ConnectUtilsJvmKt.connect(ConnectUtilsJvm.kt:16)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.network.sockets.TcpSocketBuilder.connect(TcpSocketBuilder.kt:40)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.ConnectionFactory.connect(ConnectionFactory.kt:30)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invokeSuspend(Endpoint.kt:210)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:8)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint$connect$2$connect$1.invoke(Unknown Source:4)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:53)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:148)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.TimeoutKt.withTimeoutOrNull(Timeout.kt:104)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.connect(Endpoint.kt:218)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.makeDedicatedRequest(Endpoint.kt:101)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.Endpoint.execute(Endpoint.kt:65)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.cio.CIOEngine.execute(CIOEngine.kt:82)
+03-25 18:33:36.048 D/StrictMode(18169): 	at io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2.invokeSuspend(HttpClientEngine.kt:99)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+03-25 18:33:36.048 D/StrictMode(18169): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+03-25 18:33:36.081 D/MLSEventStream(18169): Received event for conversation: b32753d34193ddbbf052aab2d25fec09, type: #message
+03-25 18:33:36.083 D/MLSEventStream(18169): Message event: a9eb673c-fa87-4271-b988-085eadb5aa7b
+03-25 18:33:36.083 D/ConversationDetailVM(18169): Received real-time message: a9eb673c-fa87-4271-b988-085eadb5aa7b
+03-25 18:33:36.098 I/MLSSyncEngine(18169): ⏭️ [Sync] Skipping b32753d34193ddbbf052aab2d25fec09 because it is marked needsRejoin
+03-25 18:33:36.101 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:36.101 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
+03-25 18:33:36.236 D/ConversationDetailVM(18169): Loaded 0 messages (limit=50)
+03-25 18:33:36.393 D/ConversationDetailVM(18169): Loaded conversation: Test
+03-25 18:33:36.448 D/ConversationListViewModel$loadConversations:208(18169): Updated UI state with 4 conversation UI models
+03-25 18:33:36.452 D/ConversationListViewModel$loadConversations:137(18169): Received 4 conversations from repository
