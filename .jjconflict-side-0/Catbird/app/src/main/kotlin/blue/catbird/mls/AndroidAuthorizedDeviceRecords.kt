@@ -443,7 +443,8 @@ class AndroidAuthorizedDeviceKeyResolver @Inject constructor(
                 is JsonArray -> type.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                 else -> emptyList()
             }
-            service.string("id") == exactId && "AtprotoPersonalDataServer" in types
+            val serviceId = service.string("id")
+            (serviceId == exactId || serviceId == "#atproto_pds") && "AtprotoPersonalDataServer" in types
         }
         if (matches.size != 1) {
             throw DeviceRecordSecurityException(DeviceRecordFailure.INVALID_DID_DOCUMENT)
