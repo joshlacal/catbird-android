@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
@@ -61,6 +63,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import blue.catbird.domain.model.StarterPack
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.util.QrCodeGenerator
 import blue.catbird.util.starterPackShareUrl
 import coil.compose.SubcomposeAsyncImage
@@ -87,10 +92,12 @@ fun ShareStarterPackSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .adaptiveSheetWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -218,10 +225,13 @@ fun StarterPackQrDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.adaptiveDialogWidth(),
         title = { Text(packName, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {

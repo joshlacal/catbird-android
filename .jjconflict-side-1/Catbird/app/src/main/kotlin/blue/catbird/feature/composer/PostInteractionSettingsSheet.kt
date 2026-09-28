@@ -36,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import blue.catbird.data.repository.ThreadgateAllowSetting
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPref
@@ -315,11 +318,12 @@ fun PostInteractionSettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
         modifier = modifier,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .adaptiveSheetWidth()
                 .padding(horizontal = 24.dp)
                 .verticalScroll(rememberScrollState()),
         ) {

@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Verified
@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.data.repository.BadgeState
 import blue.catbird.data.repository.VerificationRole
 import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
 fun VerificationsDialog(
@@ -42,6 +43,7 @@ fun VerificationsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.adaptiveDialogWidth(),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -55,7 +57,11 @@ fun VerificationsDialog(
             }
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 if (isVerifier) {
                     Text(
                         text = "This account is a trusted verifier on the AT Protocol network and can issue verifications to other users.",
@@ -72,32 +78,30 @@ fun VerificationsDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
-                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                        items(verifications) { ver ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onVerifierClick(ver.issuerDid) }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                    verifications.forEach { ver ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onVerifierClick(ver.issuerDid) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ver.issuerHandle?.let { "@$it" } ?: ver.issuerDid,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                if (!ver.isValid) {
                                     Text(
-                                        text = ver.issuerHandle?.let { "@$it" } ?: ver.issuerDid,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        text = "Status: Invalid",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
                                     )
-                                    if (!ver.isValid) {
-                                        Text(
-                                            text = "Status: Invalid",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
                                 }
                             }
-                            HorizontalDivider()
                         }
+                        HorizontalDivider()
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                 } else if (!isVerifier) {

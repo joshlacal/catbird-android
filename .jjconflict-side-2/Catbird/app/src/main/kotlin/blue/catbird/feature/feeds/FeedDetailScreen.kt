@@ -1,0 +1,373 @@
+package blue.catbird.feature.feeds
+
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import blue.catbird.ui.adaptive.adaptiveContentWidth
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.home.FeedPageViewModel
+import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.navigation.Routes
+import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.feed.FeedPageList
+import blue.catbird.ui.feed.LoadLatestPill
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedDetailScreen(
+    feedUri: String,
+    onBack: () -> Unit,
+    onPostClick: (String) -> Unit,
+    onAuthorClick: (String) -> Unit,
+    onLikedByClick: (String) -> Unit = {},
+    onReplyToPost: (String) -> Unit = {},
+    onQuotePost: (String) -> Unit = {},
+    viewModel: FeedDetailViewModel = hiltViewModel(),
+    pageViewModel: FeedPageViewModel = hiltViewModel(key = feedUri),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pageState by pageViewModel.state.collectAsStateWithLifecycle()
+    val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
+    val listState = rememberSaveable(feedUri, saver = LazyListState.Saver) { LazyListState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+    var showInfoDialog by rememberSaveable { mutableStateOf(false) }
+    var reportingFeed by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(feedUri) {
+        pageViewModel.initDescriptor(
+            descriptor = FeedDescriptor.Feedgen(feedUri),
+        )
+        pageViewModel.setPageFocused(true)
+    }
+
+    val showPill by remember {
+        derivedStateOf {
+            hasNew || listState.firstVisibleItemIndex > 6
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = uiState.generator?.displayName ?: "Feed",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More actions")
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Share feed") },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    val shareUrl = viewModel.getShareUrl()
+                                    if (shareUrl.isNotBlank()) {
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareUrl)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share feed"))
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("About this feed") },
+                                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    showInfoDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Report feed") },
+                                onClick = {
+                                    showMenu = false
+                                    reportingFeed = true
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            Column(
+                modifier = Modifier.adaptiveContentWidth(),
+            ) {
+                // Feed Generator Header
+                uiState.generator?.let { gen ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AvatarImage(
+                                    avatarUrl = gen.avatar?.toString(),
+                                    contentDescription = gen.displayName,
+                                    size = 56.dp,
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = gen.displayName,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "by @${gen.creator.handle}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable {
+                                            onAuthorClick(gen.creator.did.toString())
+                                        },
+                                    )
+                                }
+                            }
+
+                            gen.description?.let { desc ->
+                                if (desc.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = desc,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Like & Save & Pin Action Buttons
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { onLikedByClick(feedUri) },
+                                ) {
+                                    IconButton(onClick = { viewModel.toggleLike() }) {
+                                        Icon(
+                                            imageVector = if (uiState.likeUri != null) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            contentDescription = "Like feed",
+                                            tint = if (uiState.likeUri != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = "${uiState.likeCount} likes",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.toggleSaved() },
+                                        enabled = !uiState.isMutationPending,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (uiState.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (uiState.isSaved) "Saved" else "Save")
+                                    }
+
+                                    Button(
+                                        onClick = { viewModel.togglePinned() },
+                                        enabled = !uiState.isMutationPending,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (uiState.isPinned) "Pinned" else "Pin")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+
+                // Feed Posts List
+                FeedPageList(
+                    state = pageState,
+                    descriptor = FeedDescriptor.Feedgen(feedUri),
+                    listState = listState,
+                    onRefresh = { pageViewModel.refresh() },
+                    onLoadMore = { pageViewModel.loadMore() },
+                    onRetryLoadMore = { pageViewModel.retryLoadMore() },
+                    onPostClick = { onPostClick(it.uri) },
+                    onAuthorClick = onAuthorClick,
+                    onLikeClick = { pageViewModel.toggleLike(it) },
+                    onRepostClick = { pageViewModel.toggleRepost(it) },
+                    onQuoteClick = { onQuotePost(it.uri) },
+                    onReplyClick = { onReplyToPost(it.uri) },
+                    onViewFullThread = { onPostClick(it) },
+                    onShowLess = { pageViewModel.showLess(it) },
+                    onShowMore = { pageViewModel.showMore(it) },
+                    onItemVisible = { pageViewModel.onItemVisible(it) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            LoadLatestPill(
+                visible = showPill,
+                hasNewPosts = hasNew,
+                onClick = {
+                    scope.launch {
+                        listState.animateScrollToItem(0)
+                    }
+                    pageViewModel.onLoadLatest()
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp),
+            )
+        }
+    }
+
+    if (showInfoDialog) {
+        val gen = uiState.generator
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            modifier = Modifier.adaptiveDialogWidth(),
+            title = { Text(gen?.displayName ?: "About Feed") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = gen?.description ?: "No description provided.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (gen?.acceptsInteractions == true) {
+                        Text(
+                            text = "Note: This feed accepts user feedback interactions (seen, like, show more/less) to improve recommendations.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfoDialog = false }) {
+                    Text("Close")
+                }
+            },
+        )
+    }
+
+    if (reportingFeed && uiState.generator != null) {
+        val gen = uiState.generator!!
+        ReportSheet(
+            subject = ReportSubject.Record(gen.uri.value, gen.cid.value),
+            onDismiss = { reportingFeed = false },
+        )
+    }
+}

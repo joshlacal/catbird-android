@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.core.os.bundleOf
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
@@ -680,9 +683,16 @@ fun ConversationDetailScreen(
     if (showBlockConfirmDialog && uiState.peerDid != null) {
         AlertDialog(
             onDismissRequest = { showBlockConfirmDialog = false },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Block sender?") },
             text = {
-                Text("They will not be able to message you, and you will leave all shared conversations.")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text("They will not be able to message you, and you will leave all shared conversations.")
+                }
             },
             confirmButton = {
                 TextButton(

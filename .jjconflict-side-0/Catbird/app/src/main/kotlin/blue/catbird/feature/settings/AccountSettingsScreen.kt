@@ -43,6 +43,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.account.BirthDateDialog
@@ -454,6 +455,7 @@ fun AccountSettingsScreen(
             onDismissRequest = {
                 if (!uiState.isLoggingOut) showSignOutDialog = false
             },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Sign out") },
             text = {
                 if (uiState.isLoggingOut) {

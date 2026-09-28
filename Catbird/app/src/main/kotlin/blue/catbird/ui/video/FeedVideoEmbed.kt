@@ -52,9 +52,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.annotation.OptIn
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.ui.components.AltBadge
@@ -64,6 +67,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.max
 
+@OptIn(UnstableApi::class)
 @Composable
 fun FeedVideoEmbed(
     video: FeedEmbed.Video,
@@ -131,7 +135,7 @@ fun FeedVideoEmbed(
                 AsyncImage(
                     model = video.thumbnail,
                     contentDescription = video.alt ?: "Video preview",
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -254,6 +258,7 @@ fun FeedVideoEmbed(
                         PlayerView(ctx).apply {
                             useController = false
                             this.player = player
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,

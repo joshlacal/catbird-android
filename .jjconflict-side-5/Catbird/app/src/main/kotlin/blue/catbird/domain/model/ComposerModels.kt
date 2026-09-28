@@ -1,0 +1,124 @@
+package blue.catbird.domain.model
+
+import android.net.Uri
+
+/**
+ * Draft post being composed. Represents the full state of a post
+ * before submission to the Bluesky AT Protocol.
+ */
+data class DraftPost(
+  val text: String = "",
+  val images: List<PostImage> = emptyList(),
+  val video: PostVideo? = null,
+  val gif: blue.catbird.feature.composer.state.ComposerGif? = null,
+  val externalLink: blue.catbird.data.repository.ResolvedLink.External? = null,
+  val replyTo: ReplyRef? = null,
+  val quoteTo: QuoteRef? = null,
+  val languages: List<String> = emptyList(),
+  val labels: List<String> = emptyList(),
+  val threadgate: List<String>? = null,
+) {
+  val isEmpty: Boolean
+    get() = text.isBlank() && images.isEmpty() && video == null && gif == null && externalLink == null && quoteTo == null
+  val hasImages: Boolean
+    get() = images.isNotEmpty()
+
+  val hasVideo: Boolean
+    get() = video != null
+
+  val canAddImage: Boolean
+    get() = images.size < MAX_IMAGES && video == null && gif == null
+
+  val canAddVideo: Boolean
+    get() = images.isEmpty() && video == null && gif == null
+
+  companion object {
+    const val MAX_IMAGES = 10
+    const val MAX_TEXT_GRAPHEMES = 300
+    const val MAX_VIDEO_DURATION_MS = 60_000L // 60s ATProto limit
+    const val MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024L // 50MB ATProto limit
+  }
+}
+
+/**
+ * Video picked from gallery, pending upload.
+ */
+data class PostVideo(
+  val uri: Uri,
+  val durationMs: Long,
+  val width: Int,
+  val height: Int,
+  val altText: String = "",
+  val thumbnailUri: Uri? = null,
+  val sizeBytes: Long = 0L,
+  val mimeType: String = "video/mp4",
+  val captions: List<blue.catbird.feature.composer.state.VideoCaption> = emptyList(),
+) {
+  val hasAltText: Boolean get() = altText.isNotBlank()
+  val isGif: Boolean get() = mimeType == "image/gif"
+}
+
+/**
+ * Image picked from gallery, pending upload.
+ */
+data class PostImage(
+  val uri: Uri,
+  val altText: String = "",
+  val aspectRatio: AspectRatio? = null,
+  val mimeType: String = "image/jpeg",
+) {
+  val hasAltText: Boolean get() = altText.isNotBlank()
+}
+
+data class AspectRatio(
+  val width: Int,
+  val height: Int,
+)
+
+/**
+ * Rich-text facet with byte-offset indices (UTF-8).
+ */
+data class RichTextFacet(
+  val byteStart: Int,
+  val byteEnd: Int,
+  val feature: FacetFeature,
+)
+
+sealed class FacetFeature {
+  data class Mention(val did: String) : FacetFeature()
+  data class Link(val uri: String) : FacetFeature()
+  data class Hashtag(val tag: String) : FacetFeature()
+}
+
+/**
+ * Reference to a post being replied to.
+ */
+data class ReplyRef(
+  val parentUri: String,
+  val parentCid: String,
+  val rootUri: String,
+  val rootCid: String,
+  val parentAuthorHandle: String = "",
+  val parentAuthorDisplayName: String? = null,
+  val parentText: String = "",
+)
+
+/**
+ * Reference to a post being quoted.
+ */
+data class QuoteRef(
+  val uri: String,
+  val cid: String,
+  val authorHandle: String = "",
+  val authorDisplayName: String? = null,
+  val text: String = "",
+)
+
+/**
+ * A single post in a thread being composed.
+ */
+data class ComposerThreadPost(
+  val id: String,
+  val draft: DraftPost = DraftPost(),
+  val facets: List<RichTextFacet> = emptyList(),
+)

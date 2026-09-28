@@ -1,0 +1,33 @@
+{
+  "binaryFrame": "two consecutive DAG-CBOR maps, full external t reference, no outer body $type",
+  "classification": "public synthetic; no production data; cursors are not minted capabilities",
+  "conversationId": "11111111-1111-4111-8111-111111111111",
+  "createdAt": "2026-09-05T19:36:21.676Z",
+  "cursor": "synthetic-current-cursor",
+  "expiresAt": "2026-09-05T19:36:29.676Z",
+  "files": [
+    {
+      "file": "envelope.cbor",
+      "length": 276,
+      "sha256": "db24059a88dc399a47a8a76bfbcbcacb53b46e74294443a24cd6db5ecba97664"
+    },
+    {
+      "file": "envelope.json",
+      "length": 299,
+      "sha256": "4a30ef248a754e3b9719c2bec9fa250f97ee432efd1b113db1afaa17fbd4457e"
+    },
+    {
+      "file": "typing.cbor",
+      "length": 285,
+      "sha256": "22322fac10adf6881f0d548afc399189a21ed051d1f49e29fcdd0fb1c63f7989"
+    },
+    {
+      "file": "typing.json",
+      "length": 308,
+      "sha256": "62d7c905f1c2155cddaa503d9807f8571ad1e5a0a9ad8329f449a6ea768088d1"
+    }
+  ],
+  "jsonFrame": "same generated DTO serialized by the former Text frame producer",
+  "previousCursor": "synthetic-previous-cursor",
+  "producer": "actual handlers::chat::subscribe_events::encode_subscription_frame"
+}

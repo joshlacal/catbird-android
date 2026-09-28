@@ -27,26 +27,34 @@ class ChatDraftRetentionTest {
         val restorationTester = StateRestorationTester(composeTestRule)
         val draftStore = MessageDraftStore()
         val convoId = "test-convo-1"
+        val typedMessage = "Draft message surviving rotation"
+        lateinit var textState: androidx.compose.runtime.MutableState<String>
 
         restorationTester.setContent {
-            var text by rememberSaveable(convoId) { mutableStateOf(draftStore.get(convoId)) }
+            val text = rememberSaveable(convoId) { mutableStateOf(draftStore.get(convoId)) }
+            textState = text
             androidx.compose.material3.OutlinedTextField(
-                value = text,
+                value = text.value,
                 onValueChange = {
-                    text = it
+                    text.value = it
                     draftStore.set(convoId, it)
                 }
             )
         }
 
-        // Simulate typing draft
-        draftStore.set(convoId, "Draft message surviving rotation")
+        // Simulate typing draft into Compose state
+        composeTestRule.runOnIdle {
+            textState.value = typedMessage
+            draftStore.set(convoId, typedMessage)
+        }
+        assertEquals(typedMessage, textState.value)
 
         // Emulate Activity recreation / orientation change
         restorationTester.emulateSavedInstanceStateRestore()
 
-        // Verify draft was restored exactly
-        assertEquals("Draft message surviving rotation", draftStore.get(convoId))
+        // Verify Compose state was properly preserved and restored by rememberSaveable
+        assertEquals(typedMessage, textState.value)
+        assertEquals(typedMessage, draftStore.get(convoId))
     }
 
     @Test

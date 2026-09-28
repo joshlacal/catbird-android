@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -198,6 +199,7 @@ class PostComposerViewModel @Inject constructor(
     private var activeMentionToken: MentionToken? = null
 
     private val json = Json { ignoreUnknownKeys = true }
+    private var isRestored: Boolean = false
 
     init {
         restoreOrInitState()
@@ -210,6 +212,7 @@ class PostComposerViewModel @Inject constructor(
             try {
                 val state = json.decodeFromString<ComposerThreadState>(savedJson)
                 _uiState.update { it.copy(threadState = state) }
+                isRestored = true
             } catch (e: Exception) {
                 Timber.w(e, "Failed to restore composerState from SavedStateHandle")
                 initFromNavArgs()
@@ -227,8 +230,13 @@ class PostComposerViewModel @Inject constructor(
     }
 
     private fun initFromNavArgs() {
+        val (initThreadgate, initQuotesDisabled) = threadgateSettingsFromPref(
+            runCatching { preferencesRepository.preferences.value.postInteractionSettings }.getOrNull()
+        )
         var state = ComposerThreadState(
             languages = listOf(settingsRepository.postLanguage.ifBlank { "en" }),
+            threadgate = initThreadgate,
+            quotesDisabled = initQuotesDisabled,
         )
 
         // Handle initial text & mention
@@ -263,20 +271,35 @@ class PostComposerViewModel @Inject constructor(
     }
 
     private fun observePreferences() {
-        viewModelScope.launch {
-            settingsRepository.observePostLanguage().collect { lang ->
-                val codes = lang.split(",").filter { it.isNotBlank() }.take(3)
-                if (codes.isNotEmpty()) {
-                    dispatch(ComposerAction.SetLanguages(codes))
-                }
+        val shouldObserveLanguages = !isRestored || _uiState.value.threadState.languages.isEmpty()
+        if (shouldObserveLanguages) {
+            viewModelScope.launch {
+                settingsRepository.observePostLanguage()
+                    .drop(if (isRestored && _uiState.value.threadState.languages.isNotEmpty()) 1 else 0)
+                    .collect { lang ->
+                        if (!isRestored || _uiState.value.threadState.languages.isEmpty()) {
+                            val codes = lang.split(",").filter { it.isNotBlank() }.take(3)
+                            if (codes.isNotEmpty()) {
+                                dispatch(ComposerAction.SetLanguages(codes))
+                            }
+                        }
+                    }
             }
         }
 
-        viewModelScope.launch {
-            preferencesRepository.preferences.map { it.postInteractionSettings }.distinctUntilChanged().collect { pref ->
-                val (settings, quotesDisabled) = threadgateSettingsFromPref(pref)
-                dispatch(ComposerAction.SetThreadgate(settings))
-                dispatch(ComposerAction.SetQuotesDisabled(quotesDisabled))
+        if (!isRestored) {
+            viewModelScope.launch {
+                preferencesRepository.preferences
+                    .drop(if (isRestored) 1 else 0)
+                    .map { it.postInteractionSettings }
+                    .distinctUntilChanged()
+                    .collect { pref ->
+                        if (!isRestored) {
+                            val (settings, quotesDisabled) = threadgateSettingsFromPref(pref)
+                            dispatch(ComposerAction.SetThreadgate(settings))
+                            dispatch(ComposerAction.SetQuotesDisabled(quotesDisabled))
+                        }
+                    }
             }
         }
 
