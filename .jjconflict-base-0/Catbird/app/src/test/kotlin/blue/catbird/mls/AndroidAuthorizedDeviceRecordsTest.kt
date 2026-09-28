@@ -70,6 +70,21 @@ class AndroidAuthorizedDeviceRecordsTest {
     }
 
     @Test
+    fun `chat declaration accepts relative PDS service ID bound to DID document`() = runTest {
+        val authority = "did:web:peer.example"
+        val transport = ScriptedTransport { url, _ ->
+            if (url.host == "plc.directory") {
+                didDocument(did, pds).decodeToString()
+                    .replace("$did#atproto_pds", "#atproto_pds")
+                    .toByteArray()
+            } else {
+                """{"uri":"at://$did/blue.catbird.chat.declaration/self","value":{"${'$'}type":"blue.catbird.chat.declaration","deliveryService":"$authority"}}""".toByteArray()
+            }
+        }
+        assertEquals(authority, AndroidAuthorizedDeviceKeyResolver(transport).getChatDeclarationAuthority(did))
+    }
+
+    @Test
     fun `authoritative empty collection is an empty set not unsupported`() = runTest {
         assertTrue(AndroidAuthorizedDeviceKeyResolver(standardTransport(listRecords(emptyList()))).resolve(did).isEmpty())
     }

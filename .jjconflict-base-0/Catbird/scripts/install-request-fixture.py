@@ -6,6 +6,7 @@ OS trust, clears app data, or prints sessions. The gateway must already be live.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -21,6 +22,9 @@ def main():
     parser.add_argument("--adb", default=str(Path.home() / "Library/Android/sdk/platform-tools/adb"))
     parser.add_argument("--serial", default="emulator-5554")
     args = parser.parse_args()
+    if os.environ.get("FINAL_APK_PATH"):
+        assert args.serial.startswith("emulator-") and args.serial != "emulator-5554", \
+            "Final runtime fixture must target an explicitly selected dedicated emulator"
     package = args.package
     manifest_path = args.manifest.resolve(strict=True)
     manifest = json.loads(manifest_path.read_text())
