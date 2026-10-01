@@ -90,7 +90,9 @@ fun FeedPageList(
 ) {
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
     val currentOnItemVisible by rememberUpdatedState(onItemVisible)
+    val currentState by rememberUpdatedState(state)
     val rowsByKey = remember(state.rows) { state.rows.associateBy { it.key } }
+    val currentRowsByKey by rememberUpdatedState(rowsByKey)
     val seenRowKeys = remember(descriptor) { mutableSetOf<String>() }
 
     LaunchedEffect(state.isRefreshing) {
@@ -106,7 +108,7 @@ fun FeedPageList(
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             total > 0 && last >= total - 4
         }.distinctUntilChanged().collect { isNearBottom ->
-            if (isNearBottom && state.hasMore && !state.isLoadingMore && !state.loadMoreError) {
+            if (isNearBottom && currentState.hasMore && !currentState.isLoadingMore && !currentState.loadMoreError) {
                 currentOnLoadMore()
             }
         }
@@ -118,11 +120,9 @@ fun FeedPageList(
             listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
         }.distinctUntilChanged().collect { visibleKeys ->
             for (key in visibleKeys) {
-                if (seenRowKeys.add(key)) {
-                    val row = rowsByKey[key]
-                    if (row != null) {
-                        currentOnItemVisible(row)
-                    }
+                val row = currentRowsByKey[key]
+                if (row != null && seenRowKeys.add(key)) {
+                    currentOnItemVisible(row)
                 }
             }
         }
@@ -319,7 +319,7 @@ fun FeedPageList(
                     }
 
                     if (state.endOfFeed && descriptor is FeedDescriptor.Following) {
-                        item(key = "footer-end-of-following") {
+                        item(key = "footer-end-of-following", contentType = "footer_end_of_following") {
                             FollowingEndOfFeed(onDiscoverClick = onDiscoverClick)
                         }
                     }
