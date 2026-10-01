@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
@@ -127,6 +128,8 @@ import androidx.compose.material.icons.filled.Warning
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.MLSImageEmbedData
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.graphics.painter.ColorPainter
 import timber.log.Timber
 import kotlin.math.roundToInt
 
@@ -1404,9 +1407,17 @@ private fun DecryptedImageBubble(
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
     modifier: Modifier = Modifier
 ) {
-    var imageBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    var isError by remember { mutableStateOf(false) }
+    var imageBytes by remember(embed.blobId) { mutableStateOf<ByteArray?>(null) }
+    var isLoading by remember(embed.blobId) { mutableStateOf(true) }
+    var isError by remember(embed.blobId) { mutableStateOf(false) }
+    val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
+    val errorColor = MaterialTheme.colorScheme.errorContainer
+
+    val aspectRatio = if (embed.width > 0 && embed.height > 0) {
+        (embed.width.toFloat() / embed.height.toFloat()).coerceIn(0.5f, 2.5f)
+    } else {
+        1f
+    }
 
     LaunchedEffect(embed.blobId) {
         isLoading = true
@@ -1425,6 +1436,7 @@ private fun DecryptedImageBubble(
         Box(
             modifier = Modifier
                 .sizeIn(maxWidth = 260.dp, maxHeight = 360.dp)
+                .aspectRatio(aspectRatio)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(enabled = imageBytes != null) {
@@ -1433,12 +1445,10 @@ private fun DecryptedImageBubble(
             contentAlignment = Alignment.Center
         ) {
             if (isLoading) {
-                Box(
-                    modifier = Modifier.size(120.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                }
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = MaterialTheme.colorScheme.primary
+                )
             } else if (isError) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1459,11 +1469,25 @@ private fun DecryptedImageBubble(
                 }
             } else {
                 imageBytes?.let { bytes ->
+                    val context = LocalContext.current
+                    val request = remember(bytes, embed.blobId) {
+                        ImageRequest.Builder(context)
+                            .data(bytes)
+                            .memoryCacheKey("mls_blob_${embed.blobId}")
+                            .crossfade(true)
+                            .build()
+                    }
                     AsyncImage(
-                        model = bytes,
+                        model = request,
                         contentDescription = embed.altText ?: "Image attachment",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
+                        error = remember(errorColor) {
+                            ColorPainter(errorColor)
+                        },
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
