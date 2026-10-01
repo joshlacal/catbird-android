@@ -10,6 +10,9 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,10 +172,15 @@ fun CatbirdScaffold(
             }
         },
     ) {
+        val contentModifier = if (layoutType == NavigationSuiteType.NavigationBar) {
+            Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+        } else {
+            Modifier
+        }
         CatbirdNavHost(
             navController = navController,
             isAuthenticated = isAuthenticated,
-            modifier = Modifier,
+            modifier = contentModifier,
         )
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,12 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import kotlin.math.roundToInt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
@@ -178,28 +173,10 @@ fun ThreadScreen(
         }
     }
 
-    // Coordinate nested scaffold insets:
-    // When CatbirdScaffold displays a bottom navigation bar, spaceBelowScreenPx > 0
-    // absorbs the system navigation bar, so contentWindowInsets.bottom is 0dp (preventing doubled gap).
-    // In landscape (NavigationRail) or on tablets (NavigationDrawer), spaceBelowScreenPx is 0,
-    // so contentWindowInsets.bottom applies the system navigation bar inset, preventing replies
-    // and composer prompt from colliding with the 3-button or gesture navigation bar.
-    val density = LocalDensity.current
-    var spaceBelowScreenPx by remember { mutableIntStateOf(0) }
-    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val bottomInsetPx = remember(spaceBelowScreenPx, navBarBottomPx) {
-        maxOf(0, navBarBottomPx - spaceBelowScreenPx)
-    }
-
     Scaffold(
-        modifier = Modifier.onGloballyPositioned { coordinates ->
-            val rootHeight = coordinates.findRootCoordinates().size.height
-            val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
-            spaceBelowScreenPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
-        },
-        contentWindowInsets = WindowInsets.safeDrawing
-            .only(WindowInsetsSides.Horizontal)
-            .add(WindowInsets(bottom = bottomInsetPx)),
+        contentWindowInsets = WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+        ),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -226,6 +203,7 @@ fun ThreadScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
         ) {
             when {
                 uiState.isLoading && uiState.displayItems.isEmpty() -> {

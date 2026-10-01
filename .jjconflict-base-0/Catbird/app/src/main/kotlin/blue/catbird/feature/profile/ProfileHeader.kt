@@ -9,13 +9,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -187,17 +192,21 @@ fun ProfileHeader(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface),
     ) {
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val bannerHeight = 150.dp + statusBarTop
+        val headerContainerHeight = 190.dp + statusBarTop
+
         // Banner + Avatar container
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(190.dp),
+                .height(headerContainerHeight),
         ) {
             // Banner (3:1 aspect approx, 150dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
+                    .height(bannerHeight)
                     .clickable(
                         enabled = !(bannerUi.blur && bannerUi.noOverride) && profile.bannerUrl != null,
                         onClick = { showBannerLightbox = true },
@@ -232,6 +241,8 @@ fun ProfileHeader(
                     onClick = onBack,
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
                         .padding(8.dp)
                         .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
@@ -246,6 +257,8 @@ fun ProfileHeader(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
                         .padding(8.dp)
                         .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                 ) {

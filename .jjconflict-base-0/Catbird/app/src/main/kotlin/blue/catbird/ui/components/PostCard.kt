@@ -1,10 +1,17 @@
 package blue.catbird.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import blue.catbird.theme.CatbirdMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +59,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -192,6 +200,13 @@ fun PostCard(
     val a11yDescription = remember(post, timeAgo, isBookmarked) {
         buildPostA11yDescription(post, timeAgo, isBookmarked)
     }
+    val cardInteractionSource = remember { MutableInteractionSource() }
+    val isCardPressed by cardInteractionSource.collectIsPressedAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (isCardPressed) 0.99f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 800f),
+        label = "post_card_press_scale",
+    )
 
     Column(modifier = modifier) {
         Row(
@@ -277,7 +292,15 @@ fun PostCard(
                         ),
                     )
                 }
-                .clickable(onClick = onPostClick)
+                .graphicsLayer {
+                    scaleX = cardScale
+                    scaleY = cardScale
+                }
+                .clickable(
+                    interactionSource = cardInteractionSource,
+                    indication = null,
+                    onClick = onPostClick,
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -371,6 +394,7 @@ fun PostCard(
                             count = post.repostCount,
                             contentDescription = "Repost",
                             tint = repostColor,
+                            isActive = post.repostUri != null,
                             onClick = {
                                 hapticController.performTap()
                                 showRepostMenu = true
@@ -409,6 +433,7 @@ fun PostCard(
                         count = post.likeCount,
                         contentDescription = "Like",
                         tint = likeColor,
+                        isActive = post.likeUri != null,
                         onClick = {
                             hapticController.performSuccess()
                             onLikeClick()
@@ -421,6 +446,7 @@ fun PostCard(
                         count = 0,
                         contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
                         tint = bookmarkColor,
+                        isActive = isBookmarked,
                         onClick = {
                             hapticController.performTap()
                             onBookmarkClick?.invoke()
@@ -840,9 +866,32 @@ internal fun ActionButton(
     contentDescription: String,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true,
+    isActive: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     val fullDescription = if (count > 0) "$contentDescription, ${formatCount(count)}" else contentDescription
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 800f),
+        label = "action_button_press_scale",
+    )
+
+    val emphasisScale = remember { Animatable(1f) }
+    LaunchedEffect(isActive) {
+        if (isActive) {
+            emphasisScale.snapTo(0.75f)
+            emphasisScale.animateTo(
+                targetValue = 1f,
+                animationSpec = CatbirdMotion.emphasis(),
+            )
+        }
+    }
+
+    val combinedScale = pressScale * emphasisScale.value
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -853,7 +902,16 @@ internal fun ActionButton(
                 role = Role.Button
                 this.contentDescription = fullDescription
             }
-            .clickable(enabled = enabled, onClick = onClick)
+            .graphicsLayer {
+                scaleX = combinedScale
+                scaleY = combinedScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         Icon(
@@ -1089,27 +1147,32 @@ private fun ImageEmbed(
             Box(
                 modifier = modifier
                     .fillMaxWidth()
-                    .heightIn(max = maxImageHeight)
-                    .aspectRatio(ratio.coerceIn(0.5f, 3f))
-                    .clip(shape)
-                    .clickable {
-                        LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
-                        lightbox.open(LightboxRequest(lightboxImages, 0))
-                    },
+                    .heightIn(max = maxImageHeight),
+                contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
-                    model = request,
-                    contentDescription = img.alt.ifBlank { null },
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (img.alt.isNotBlank()) {
-                    AltBadge(
-                        text = img.alt,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp),
+                Box(
+                    modifier = Modifier
+                        .aspectRatio(ratio.coerceIn(0.5f, 3f), matchHeightConstraintsFirst = true)
+                        .clip(shape)
+                        .clickable {
+                            LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
+                            lightbox.open(LightboxRequest(lightboxImages, 0))
+                        },
+                ) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = img.alt.ifBlank { null },
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    if (img.alt.isNotBlank()) {
+                        AltBadge(
+                            text = img.alt,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(6.dp),
+                        )
+                    }
                 }
             }
         }
