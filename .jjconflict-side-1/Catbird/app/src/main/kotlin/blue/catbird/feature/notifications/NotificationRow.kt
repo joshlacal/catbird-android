@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import blue.catbird.domain.model.NotificationType
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.components.toPostCardData
 import java.time.Duration
 import java.time.Instant
 
@@ -77,23 +79,7 @@ fun NotificationFeedRow(
         NotificationType.QUOTE -> {
             val post = item.subjectPost
             if (post != null) {
-                val cardData = PostCardData(
-                    authorName = post.author.displayName ?: post.author.handle,
-                    authorHandle = post.author.handle,
-                    authorAvatarUrl = post.author.avatarUrl,
-                    authorDid = post.author.did,
-                    text = post.text,
-                    likeCount = post.likeCount,
-                    repostCount = post.repostCount,
-                    replyCount = post.replyCount,
-                    timeAgo = post.indexedAt,
-                    postUri = post.uri,
-                    embed = post.embed,
-                    cid = post.cid,
-                    likeUri = post.likeUri,
-                    repostUri = post.repostUri,
-                    isBookmarked = post.isBookmarked,
-                )
+                val cardData = remember(post) { post.toPostCardData() }
                 val unreadBackground = if (!item.primary.isRead) {
                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
                 } else {

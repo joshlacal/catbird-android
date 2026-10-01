@@ -94,6 +94,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -220,10 +221,14 @@ fun BskyConversationScreen(
 
     // Scroll to oldest detector for pagination
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo }
-            .collect { visibleItems ->
-                val lastVisibleItem = visibleItems.lastOrNull()
-                if (lastVisibleItem != null && lastVisibleItem.index >= listState.layoutInfo.totalItemsCount - 5) {
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && lastIndex >= total - 5
+        }
+            .distinctUntilChanged()
+            .collect { isNearOldest ->
+                if (isNearOldest) {
                     viewModel.loadMore()
                 }
             }

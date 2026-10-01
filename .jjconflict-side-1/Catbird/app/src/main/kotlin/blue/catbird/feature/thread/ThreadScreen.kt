@@ -234,7 +234,8 @@ fun ThreadScreen(
                     ) {
                         items(
                             items = uiState.displayItems,
-                            key = { it.key }
+                            key = { it.key },
+                            contentType = ::threadDisplayItemContentType,
                         ) { item ->
                             when (item) {
                                 is ThreadDisplayItem.Post -> {
@@ -463,15 +464,17 @@ private fun RootPostItem(
     val isLiked = post.viewer?.like != null
     val isReposted = post.viewer?.repost != null
 
-    val a11yDesc = buildString {
-        append("Thread root post by $authorName, @$authorHandle. ")
-        if (text.isNotBlank()) append("$text. ")
-        append("$replyCount ${if (replyCount == 1) "reply" else "replies"}, ")
-        append("$repostCount ${if (repostCount == 1) "repost" else "reposts"}, ")
-        append("$likeCount ${if (likeCount == 1) "like" else "likes"}. ")
-        if (isLiked) append("Liked. ")
-        if (isReposted) append("Reposted. ")
-    }.trim()
+    val a11yDesc = remember(post, text) {
+        buildString {
+            append("Thread root post by $authorName, @$authorHandle. ")
+            if (text.isNotBlank()) append("$text. ")
+            append("$replyCount ${if (replyCount == 1) "reply" else "replies"}, ")
+            append("$repostCount ${if (repostCount == 1) "repost" else "reposts"}, ")
+            append("$likeCount ${if (likeCount == 1) "like" else "likes"}. ")
+            if (isLiked) append("Liked. ")
+            if (isReposted) append("Reposted. ")
+        }.trim()
+    }
 
     Column(
         modifier = Modifier
@@ -773,15 +776,17 @@ private fun ThreadRowItem(
     val isLiked = post.viewer?.like != null
     val isReposted = post.viewer?.repost != null
 
-    val a11yDesc = buildString {
-        append("Reply by $authorName, @$authorHandle. ")
-        if (text.isNotBlank()) append("$text. ")
-        append("$replyCount ${if (replyCount == 1) "reply" else "replies"}, ")
-        append("$repostCount ${if (repostCount == 1) "repost" else "reposts"}, ")
-        append("$likeCount ${if (likeCount == 1) "like" else "likes"}. ")
-        if (isLiked) append("Liked. ")
-        if (isReposted) append("Reposted. ")
-    }.trim()
+    val a11yDesc = remember(post, text) {
+        buildString {
+            append("Reply by $authorName, @$authorHandle. ")
+            if (text.isNotBlank()) append("$text. ")
+            append("$replyCount ${if (replyCount == 1) "reply" else "replies"}, ")
+            append("$repostCount ${if (repostCount == 1) "repost" else "reposts"}, ")
+            append("$likeCount ${if (likeCount == 1) "like" else "likes"}. ")
+            if (isLiked) append("Liked. ")
+            if (isReposted) append("Reposted. ")
+        }.trim()
+    }
 
     Box(
         modifier = Modifier
@@ -1196,3 +1201,14 @@ private fun CollapsedBranchBadgeRow(
         }
     }
 }
+
+private fun threadDisplayItemContentType(item: ThreadDisplayItem): String = when (item) {
+    is ThreadDisplayItem.Post -> if (item.isAnchor) "root_post" else "thread_row"
+    is ThreadDisplayItem.CollapsedBranchBadge -> "collapsed_badge"
+    is ThreadDisplayItem.Tombstone -> "tombstone"
+    is ThreadDisplayItem.ReplyComposerPrompt -> "composer_prompt"
+    is ThreadDisplayItem.ShowOtherReplies -> "show_other_replies"
+    is ThreadDisplayItem.ReadMore -> "read_more"
+    is ThreadDisplayItem.ReadMoreUp -> "read_more_up"
+}
+
