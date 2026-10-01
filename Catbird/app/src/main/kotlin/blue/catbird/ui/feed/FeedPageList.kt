@@ -38,6 +38,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,21 +88,42 @@ fun FeedPageList(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(listState, state.rows) {
+    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+    val currentOnItemVisible by rememberUpdatedState(onItemVisible)
+    val rowsByKey = remember(state.rows) { state.rows.associateBy { it.key } }
+    val seenRowKeys = remember(descriptor) { mutableSetOf<String>() }
+
+    LaunchedEffect(state.isRefreshing) {
+        if (state.isRefreshing) {
+            seenRowKeys.clear()
+        }
+    }
+
+    // 1. Pagination trigger: boolean threshold with zero scroll-frame overhead
+    LaunchedEffect(listState) {
         snapshotFlow {
             val total = listState.layoutInfo.totalItemsCount
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val isNearBottom = total > 0 && last >= total - 4
-            val visibleKeys = listState.layoutInfo.visibleItemsInfo.map { it.key }
-            Pair(isNearBottom, visibleKeys)
-        }.distinctUntilChanged().collect { (isNearBottom, visibleKeys) ->
+            total > 0 && last >= total - 4
+        }.distinctUntilChanged().collect { isNearBottom ->
             if (isNearBottom && state.hasMore && !state.isLoadingMore && !state.loadMoreError) {
-                onLoadMore()
+                currentOnLoadMore()
             }
-            // Report visible rows
-            val keySet = visibleKeys.toSet()
-            state.rows.filter { it.key in keySet }.forEach { row ->
-                onItemVisible(row)
+        }
+    }
+
+    // 2. Visible items detector: reports newly visible items once with O(1) lookup
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
+        }.distinctUntilChanged().collect { visibleKeys ->
+            for (key in visibleKeys) {
+                if (seenRowKeys.add(key)) {
+                    val row = rowsByKey[key]
+                    if (row != null) {
+                        currentOnItemVisible(row)
+                    }
+                }
             }
         }
     }
@@ -145,49 +169,21 @@ fun FeedPageList(
                     items(
                         items = state.rows,
                         key = { it.key },
+                        contentType = ::feedRowContentType,
                     ) { row ->
                         when (row) {
                             is FeedRow.Slice -> {
-                                val itemPost = row.slice.items.getOrNull(row.indexInSlice) ?: row.slice.post
-                                val isTop = row.indexInSlice == 0
-                                val isBottom = row.indexInSlice == row.slice.items.size - 1
-                                val isConnected = row.slice.items.size > 1
-
-                                Column {
-                                    if (row.showReplyTo && itemPost.reply?.parentAuthor != null) {
-                                        Text(
-                                            text = "Replying to @${itemPost.reply.parentAuthor.handle}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(start = 68.dp, top = 6.dp, bottom = 2.dp),
-                                        )
-                                    }
-
-                                    PostCard(
-                                        post = itemPost,
-                                        onPostClick = { onPostClick(itemPost) },
-                                        onAuthorClick = { onAuthorClick(itemPost.author.did) },
-                                        onLikeClick = { onLikeClick(itemPost) },
-                                        onRepostClick = { onRepostClick(itemPost) },
-                                        onQuoteClick = { onQuoteClick(itemPost) },
-                                        onReplyClick = { onReplyClick(itemPost) },
-                                        onShowLess = { onShowLess(itemPost.uri) },
-                                        onShowMore = { onShowMore(itemPost.uri) },
-                                    )
-
-                                    if (!isBottom && isConnected) {
-                                        // Thread connector indicator between items
-                                        Box(
-                                            modifier = Modifier
-                                                .padding(start = 36.dp)
-                                                .width(2.dp)
-                                                .height(8.dp)
-                                                .background(MaterialTheme.colorScheme.outlineVariant),
-                                        )
-                                    } else {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                                    }
-                                }
+                                FeedSliceRowItem(
+                                    row = row,
+                                    onPostClick = onPostClick,
+                                    onAuthorClick = onAuthorClick,
+                                    onLikeClick = onLikeClick,
+                                    onRepostClick = onRepostClick,
+                                    onQuoteClick = onQuoteClick,
+                                    onReplyClick = onReplyClick,
+                                    onShowLess = onShowLess,
+                                    onShowMore = onShowMore,
+                                )
                             }
 
                             is FeedRow.ViewFullThread -> {
@@ -310,7 +306,7 @@ fun FeedPageList(
                     }
 
                     if (state.isLoadingMore) {
-                        item(key = "footer-loading-more") {
+                        item(key = "footer-loading-more", contentType = "footer_loading") {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -491,3 +487,78 @@ private fun FeedErrorDisplay(
         }
     }
 }
+
+private fun feedRowContentType(row: FeedRow): String = when (row) {
+    is FeedRow.Slice -> "feed_slice"
+    is FeedRow.ViewFullThread -> "view_full_thread"
+    is FeedRow.FallbackMarker -> "fallback_marker"
+    is FeedRow.ShowLessFollowup -> "show_less_followup"
+    is FeedRow.LoadMoreError -> "load_more_error"
+    is FeedRow.ShutdownNotice -> "shutdown_notice"
+    is FeedRow.InterstitialSlot -> "interstitial_${row.kind.name}"
+}
+
+@Composable
+private fun FeedSliceRowItem(
+    row: FeedRow.Slice,
+    onPostClick: (FeedPost) -> Unit,
+    onAuthorClick: (String) -> Unit,
+    onLikeClick: (FeedPost) -> Unit,
+    onRepostClick: (FeedPost) -> Unit,
+    onQuoteClick: (FeedPost) -> Unit,
+    onReplyClick: (FeedPost) -> Unit,
+    onShowLess: (String) -> Unit,
+    onShowMore: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val itemPost = row.slice.items.getOrNull(row.indexInSlice) ?: row.slice.post
+    val isTop = row.indexInSlice == 0
+    val isBottom = row.indexInSlice == row.slice.items.size - 1
+    val isConnected = row.slice.items.size > 1
+
+    val postClick = remember(itemPost, onPostClick) { { onPostClick(itemPost) } }
+    val authorClick = remember(itemPost.author.did, onAuthorClick) { { onAuthorClick(itemPost.author.did) } }
+    val likeClick = remember(itemPost, onLikeClick) { { onLikeClick(itemPost) } }
+    val repostClick = remember(itemPost, onRepostClick) { { onRepostClick(itemPost) } }
+    val quoteClick = remember(itemPost, onQuoteClick) { { onQuoteClick(itemPost) } }
+    val replyClick = remember(itemPost, onReplyClick) { { onReplyClick(itemPost) } }
+    val showLessClick = remember(itemPost.uri, onShowLess) { { onShowLess(itemPost.uri) } }
+    val showMoreClick = remember(itemPost.uri, onShowMore) { { onShowMore(itemPost.uri) } }
+
+    Column(modifier = modifier) {
+        if (row.showReplyTo && itemPost.reply?.parentAuthor != null) {
+            Text(
+                text = "Replying to @${itemPost.reply.parentAuthor.handle}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 68.dp, top = 6.dp, bottom = 2.dp),
+            )
+        }
+
+        PostCard(
+            post = itemPost,
+            onPostClick = postClick,
+            onAuthorClick = authorClick,
+            onLikeClick = likeClick,
+            onRepostClick = repostClick,
+            onQuoteClick = quoteClick,
+            onReplyClick = replyClick,
+            onShowLess = showLessClick,
+            onShowMore = showMoreClick,
+        )
+
+        if (!isBottom && isConnected) {
+            // Thread connector indicator between items
+            Box(
+                modifier = Modifier
+                    .padding(start = 36.dp)
+                    .width(2.dp)
+                    .height(8.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+        } else {
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+        }
+    }
+}
+
