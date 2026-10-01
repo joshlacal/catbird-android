@@ -37,6 +37,7 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsMemberRole
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationStateParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesOutputItemsUnion
 import blue.catbird.petrel.generated.BlueCatbirdChatGetEntriesParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetBlobParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesParameters
@@ -1485,7 +1486,14 @@ class MLSPlatformLayer @Inject constructor(
             )
         }
 
-        val welcomeBytes = response.data?.items?.firstOrNull()?.opaqueWelcome?.data
+        val welcomeBytes = when (val item = response.data?.items?.firstOrNull()) {
+            is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.WelcomeView ->
+                item.value.opaqueWelcome.data
+            is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.DirectRequestWelcomeView ->
+                item.value.opaqueWelcome.data
+            is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.Unexpected,
+            null -> null
+        }
         if (welcomeBytes == null || welcomeBytes.isEmpty()) {
             Timber.i(
                 "getWelcome($convoId): no pending Welcome (server returned empty) — treating as 404",
