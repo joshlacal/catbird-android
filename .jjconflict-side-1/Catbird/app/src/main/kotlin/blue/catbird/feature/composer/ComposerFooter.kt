@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
@@ -60,12 +63,14 @@ fun ComposerFooter(
     onDismissLanguage: () -> Unit,
     modifier: Modifier = Modifier,
     isLandscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+    isImeOpen: Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0,
     onPublish: (() -> Unit)? = null,
     canPost: Boolean = false,
     isPosting: Boolean = false,
     postButtonText: String = "Post",
 ) {
-    if (isLandscape) {
+    val isCompact = isLandscape || isImeOpen
+    if (isCompact) {
         // Landscape / Compact Height: Single-row horizontal scrollable strip
         Column(modifier = modifier.fillMaxWidth()) {
             HorizontalDivider()
