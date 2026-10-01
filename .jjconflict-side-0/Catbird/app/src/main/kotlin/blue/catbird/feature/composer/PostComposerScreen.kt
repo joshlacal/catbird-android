@@ -3,9 +3,13 @@ package blue.catbird.feature.composer
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -197,12 +201,60 @@ fun PostComposerScreen(
         }
     }
 
+    val hasContent = uiState.threadState.posts.any { !it.isEmpty }
+    val isDirty = uiState.threadState.isDirty
+    val requiresConfirmation = hasContent && isDirty
+
+    val predictiveProgress = remember { Animatable(0f) }
+    var isPredictiveBackActive by remember { mutableStateOf(false) }
+
+    PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
+        try {
+            isPredictiveBackActive = true
+            progress.collect { backEvent ->
+                predictiveProgress.snapTo(backEvent.progress)
+            }
+            predictiveProgress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f))
+            isPredictiveBackActive = false
+            showCancelPrompt = true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            predictiveProgress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f))
+            isPredictiveBackActive = false
+        }
+    }
+
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    BackHandler(onBack = { handleBackPress() })
+    val stage = uiState.publishStage
+    val postButtonText = when {
+        stage != null -> when (stage) {
+            PublishStage.PROCESSING -> "Processing..."
+            PublishStage.UPLOADING_IMAGES -> "Uploading..."
+            PublishStage.UPLOADING_THUMB -> "Uploading..."
+            PublishStage.POSTING -> "Posting..."
+        }
+        uiState.publishQueued -> "Queued..."
+        uiState.isPosting -> "Posting..."
+        uiState.isReplying -> "Reply"
+        uiState.threadState.isThread -> "Post All"
+        else -> "Post"
+    }
+
+    if (showCancelPrompt) {
+        BackHandler { showCancelPrompt = false }
+    }
+
+    val composerScale = 1f - (predictiveProgress.value * 0.08f)
+    val composerCornerRadius = (predictiveProgress.value * 20.dp.value).dp
 
     Scaffold(
+        modifier = Modifier.graphicsLayer {
+            scaleX = composerScale
+            scaleY = composerScale
+            clip = composerCornerRadius > 0.dp
+            shape = RoundedCornerShape(composerCornerRadius)
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -224,21 +276,6 @@ fun PostComposerScreen(
                         IconButton(onClick = { showDraftsSheet = true }) {
                             Icon(Icons.Default.FolderOpen, contentDescription = "Drafts")
                         }
-                    }
-
-                    val stage = uiState.publishStage
-                    val postButtonText = when {
-                        stage != null -> when (stage) {
-                            PublishStage.PROCESSING -> "Processing..."
-                            PublishStage.UPLOADING_IMAGES -> "Uploading..."
-                            PublishStage.UPLOADING_THUMB -> "Uploading..."
-                            PublishStage.POSTING -> "Posting..."
-                        }
-                        uiState.publishQueued -> "Queued..."
-                        uiState.isPosting -> "Posting..."
-                        uiState.isReplying -> "Reply"
-                        uiState.threadState.isThread -> "Post All"
-                        else -> "Post"
                     }
 
                     Button(
@@ -391,6 +428,10 @@ fun PostComposerScreen(
                 requireAltText = uiState.requireAltText,
                 suggestedLanguage = uiState.suggestedLanguage,
                 isLandscape = isLandscape,
+                onPublish = viewModel::publish,
+                canPost = uiState.canPost,
+                isPosting = uiState.isPosting,
+                postButtonText = postButtonText,
                 onAddPost = { viewModel.dispatch(ComposerAction.AddPost) },
                 onOpenPhotos = {
                     photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

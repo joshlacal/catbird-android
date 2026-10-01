@@ -189,6 +189,7 @@ fun CatbirdTheme(
     CompositionLocalProvider(
         LocalDarkThemeMode provides darkThemeMode,
         LocalAccentColor provides accentColor,
+        LocalMotionScheme provides CatbirdExpressiveMotionScheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
