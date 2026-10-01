@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import blue.catbird.ui.adaptive.AdaptiveDimensions
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -158,11 +156,11 @@ fun ReportWizardSheet(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
-                    LazyColumn(
+                    Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        items(ReportOptions.categories) { category ->
+                        ReportOptions.categories.forEach { category ->
                             CategoryCard(
                                 category = category,
                                 onClick = { viewModel.selectCategory(category.key) }
@@ -223,11 +221,11 @@ fun ReportWizardSheet(
                                 modifier = Modifier.padding(bottom = 12.dp)
                             )
 
-                            LazyColumn(
+                            Column(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                items(category.options) { option ->
+                                category.options.forEach { option ->
                                     OptionCard(
                                         option = option,
                                         onClick = { viewModel.selectOption(option.reason) }
@@ -252,11 +250,11 @@ fun ReportWizardSheet(
                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
                     )
 
-                    LazyColumn(
+                    Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        items(state.eligibleLabelers) { labeler ->
+                        state.eligibleLabelers.forEach { labeler ->
                             LabelerChoiceCard(
                                 labeler = labeler,
                                 isSelected = state.labeler?.did == labeler.did,
