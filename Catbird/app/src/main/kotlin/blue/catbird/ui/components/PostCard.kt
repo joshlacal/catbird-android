@@ -100,8 +100,12 @@ import blue.catbird.domain.model.ThreadContextPost
 import blue.catbird.domain.model.ThreadSliceKind
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.ui.graphics.painter.ColorPainter
 import java.time.Duration
 import java.time.Instant
+
+private val NoOpAction: () -> Unit = {}
+private val NoOpItemAction: (Any?) -> Unit = {}
 
 data class PostCardData(
     val authorName: String,
@@ -169,12 +173,12 @@ fun buildPostA11yDescription(post: PostCardData, timeAgo: String, isBookmarked: 
 @Composable
 fun PostCard(
     post: PostCardData,
-    onPostClick: () -> Unit = {},
-    onAuthorClick: () -> Unit = {},
-    onReplyClick: () -> Unit = {},
-    onRepostClick: () -> Unit = {},
-    onQuoteClick: () -> Unit = {},
-    onLikeClick: () -> Unit = {},
+    onPostClick: () -> Unit = NoOpAction,
+    onAuthorClick: () -> Unit = NoOpAction,
+    onReplyClick: () -> Unit = NoOpAction,
+    onRepostClick: () -> Unit = NoOpAction,
+    onQuoteClick: () -> Unit = NoOpAction,
+    onLikeClick: () -> Unit = NoOpAction,
     onBookmarkClick: (() -> Unit)? = null,
     onReportClick: (() -> Unit)? = null,
     onMuteAuthorClick: (() -> Unit)? = null,
@@ -183,7 +187,7 @@ fun PostCard(
     onOverflowClick: (() -> Unit)? = null,
     isBookmarked: Boolean = post.isBookmarked,
     // Navigate to a quoted post's thread when its embedded quote card is tapped.
-    onQuotePostClick: (String) -> Unit = {},
+    onQuotePostClick: (String) -> Unit = NoOpItemAction,
     modifier: Modifier = Modifier,
     // When this card is the leaf of a thread slice, draw a short connector line
     // above the avatar so it visually joins the parent context row above it.
@@ -400,27 +404,29 @@ fun PostCard(
                                 showRepostMenu = true
                             },
                         )
-                        DropdownMenu(
-                            expanded = showRepostMenu,
-                            onDismissRequest = { showRepostMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Repost") },
-                                onClick = {
-                                    showRepostMenu = false
-                                    hapticController.performSuccess()
-                                    onRepostClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Quote") },
-                                enabled = !post.viewerEmbeddingDisabled,
-                                onClick = {
-                                    showRepostMenu = false
-                                    hapticController.performTap()
-                                    onQuoteClick()
-                                }
-                            )
+                        if (showRepostMenu) {
+                            DropdownMenu(
+                                expanded = showRepostMenu,
+                                onDismissRequest = { showRepostMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Repost") },
+                                    onClick = {
+                                        showRepostMenu = false
+                                        hapticController.performSuccess()
+                                        onRepostClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Quote") },
+                                    enabled = !post.viewerEmbeddingDisabled,
+                                    onClick = {
+                                        showRepostMenu = false
+                                        hapticController.performTap()
+                                        onQuoteClick()
+                                    }
+                                )
+                            }
                         }
                     }
                     val (likeIcon, likeColor) = if (post.likeUri != null) {
@@ -478,38 +484,40 @@ fun PostCard(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onBookmarkClick?.invoke()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Report post") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onReportClick?.invoke()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Mute author") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onMuteAuthorClick?.invoke()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Block author") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onBlockAuthorClick?.invoke()
-                                }
-                            )
+                        if (showOverflowMenu) {
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onBookmarkClick?.invoke()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Report post") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onReportClick?.invoke()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Mute author") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onMuteAuthorClick?.invoke()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Block author") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onBlockAuthorClick?.invoke()
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -551,7 +559,7 @@ fun FeedPost.toPostCardData(): PostCardData {
 fun PostCard(
     post: FeedPost,
     onClick: (() -> Unit)? = null,
-    onAuthorClick: () -> Unit = {},
+    onAuthorClick: () -> Unit = NoOpAction,
     onLike: (() -> Unit)? = null,
     onRepost: (() -> Unit)? = null,
     onBookmark: (() -> Unit)? = null,
@@ -569,7 +577,7 @@ fun PostCard(
     onBlockAuthor: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onOverflow: (() -> Unit)? = null,
-    onQuotePostClick: (String) -> Unit = {},
+    onQuotePostClick: (String) -> Unit = NoOpItemAction,
     modifier: Modifier = Modifier,
     threadConnectorAbove: Boolean = false,
     showDivider: Boolean = true,
@@ -577,12 +585,12 @@ fun PostCard(
     val cardData = remember(post) { post.toPostCardData() }
     PostCard(
         post = cardData,
-        onPostClick = onPostClick ?: onClick ?: {},
+        onPostClick = onPostClick ?: onClick ?: NoOpAction,
         onAuthorClick = onAuthorClick,
-        onReplyClick = onReplyClick ?: onReply ?: {},
-        onRepostClick = onRepostClick ?: onRepost ?: {},
-        onQuoteClick = onQuoteClick ?: onQuote ?: {},
-        onLikeClick = onLikeClick ?: onLike ?: {},
+        onReplyClick = onReplyClick ?: onReply ?: NoOpAction,
+        onRepostClick = onRepostClick ?: onRepost ?: NoOpAction,
+        onQuoteClick = onQuoteClick ?: onQuote ?: NoOpAction,
+        onLikeClick = onLikeClick ?: onLike ?: NoOpAction,
         onBookmarkClick = onBookmark,
         onReportClick = onReport,
         onMuteAuthorClick = onMuteAuthor,
@@ -610,20 +618,20 @@ fun PostCard(
 fun ThreadSliceCard(
     post: FeedPost,
     cardData: PostCardData,
-    onPostClick: () -> Unit = {},
-    onAuthorClick: () -> Unit = {},
-    onReplyClick: () -> Unit = {},
-    onRepostClick: () -> Unit = {},
-    onQuoteClick: () -> Unit = {},
-    onLikeClick: () -> Unit = {},
+    onPostClick: () -> Unit = NoOpAction,
+    onAuthorClick: () -> Unit = NoOpAction,
+    onReplyClick: () -> Unit = NoOpAction,
+    onRepostClick: () -> Unit = NoOpAction,
+    onQuoteClick: () -> Unit = NoOpAction,
+    onLikeClick: () -> Unit = NoOpAction,
     onBookmarkClick: (() -> Unit)? = null,
     onReportClick: (() -> Unit)? = null,
     onMuteAuthorClick: (() -> Unit)? = null,
     onBlockAuthorClick: (() -> Unit)? = null,
     isBookmarked: Boolean = post.isBookmarked,
-    onContextPostClick: (String) -> Unit = {},
-    onViewFullThread: (String) -> Unit = {},
-    onQuotePostClick: (String) -> Unit = {},
+    onContextPostClick: (String) -> Unit = NoOpItemAction,
+    onViewFullThread: (String) -> Unit = NoOpItemAction,
+    onQuotePostClick: (String) -> Unit = NoOpItemAction,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -867,7 +875,7 @@ internal fun ActionButton(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true,
     isActive: Boolean = false,
-    onClick: () -> Unit = {},
+    onClick: () -> Unit = NoOpAction,
 ) {
     val fullDescription = if (count > 0) "$contentDescription, ${formatCount(count)}" else contentDescription
     val interactionSource = remember { MutableInteractionSource() }
@@ -890,8 +898,6 @@ internal fun ActionButton(
         }
     }
 
-    val combinedScale = pressScale * emphasisScale.value
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -903,8 +909,9 @@ internal fun ActionButton(
                 this.contentDescription = fullDescription
             }
             .graphicsLayer {
-                scaleX = combinedScale
-                scaleY = combinedScale
+                val s = pressScale * emphasisScale.value
+                scaleX = s
+                scaleY = s
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -935,7 +942,7 @@ fun PostEmbed(
     embed: FeedEmbed?,
     modifier: Modifier = Modifier,
     postUri: String = "",
-    onQuotePostClick: (String) -> Unit = {},
+    onQuotePostClick: (String) -> Unit = NoOpItemAction,
 ) {
     when (embed) {
         is FeedEmbed.Images -> {
@@ -1054,6 +1061,7 @@ private fun QuoteMediaThumbnails(
 ) {
     val shape = RoundedCornerShape(8.dp)
     val ctx = LocalContext.current
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
     when (embed) {
         is FeedEmbed.Images -> {
             if (embed.images.isEmpty()) return
@@ -1065,16 +1073,23 @@ private fun QuoteMediaThumbnails(
                     val request = remember(img.thumb) {
                         ImageRequest.Builder(ctx)
                             .data(img.thumb)
-                            .bitmapConfig(Bitmap.Config.RGB_565)
+                            .crossfade(true)
                             .build()
                     }
                     AsyncImage(
                         model = request,
                         contentDescription = img.alt.ifBlank { null },
+                        placeholder = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
+                        error = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(64.dp)
-                            .clip(shape),
+                            .clip(shape)
+                            .background(placeholderColor, shape),
                     )
                 }
             }
@@ -1091,12 +1106,18 @@ private fun QuoteMediaThumbnails(
                     val request = remember(embed.thumbnail) {
                         ImageRequest.Builder(ctx)
                             .data(embed.thumbnail)
-                            .bitmapConfig(Bitmap.Config.RGB_565)
+                            .crossfade(true)
                             .build()
                     }
                     AsyncImage(
                         model = request,
                         contentDescription = embed.alt?.ifBlank { null },
+                        placeholder = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
+                        error = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -1121,6 +1142,7 @@ private fun ImageEmbed(
     val shape = RoundedCornerShape(12.dp)
     val ctx = LocalContext.current
     val lightbox = LocalLightboxController.current
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     val lightboxImages = remember(images) {
         images.map { img ->
@@ -1140,7 +1162,7 @@ private fun ImageEmbed(
             val request = remember(img.thumb) {
                 ImageRequest.Builder(ctx)
                     .data(img.thumb)
-                    .bitmapConfig(Bitmap.Config.RGB_565)
+                    .crossfade(true)
                     .build()
             }
             val maxImageHeight = rememberResponsiveSingleImageMaxHeight()
@@ -1154,6 +1176,7 @@ private fun ImageEmbed(
                     modifier = Modifier
                         .aspectRatio(ratio.coerceIn(0.5f, 3f), matchHeightConstraintsFirst = true)
                         .clip(shape)
+                        .background(placeholderColor, shape)
                         .clickable {
                             LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
                             lightbox.open(LightboxRequest(lightboxImages, 0))
@@ -1162,6 +1185,12 @@ private fun ImageEmbed(
                     AsyncImage(
                         model = request,
                         contentDescription = img.alt.ifBlank { null },
+                        placeholder = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
+                        error = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -1191,7 +1220,7 @@ private fun ImageEmbed(
                             val request = remember(img.thumb) {
                                 ImageRequest.Builder(ctx)
                                     .data(img.thumb)
-                                    .bitmapConfig(Bitmap.Config.RGB_565)
+                                    .crossfade(true)
                                     .build()
                             }
                             Box(
@@ -1199,6 +1228,7 @@ private fun ImageEmbed(
                                     .weight(1f)
                                     .aspectRatio(1f)
                                     .clip(shape)
+                                    .background(placeholderColor, shape)
                                     .clickable {
                                         LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
                                         lightbox.open(LightboxRequest(lightboxImages, currentIndex))
@@ -1207,6 +1237,12 @@ private fun ImageEmbed(
                                 AsyncImage(
                                     model = request,
                                     contentDescription = img.alt.ifBlank { null },
+                                    placeholder = remember(placeholderColor) {
+                                        ColorPainter(placeholderColor)
+                                    },
+                                    error = remember(placeholderColor) {
+                                        ColorPainter(placeholderColor)
+                                    },
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -1274,6 +1310,7 @@ private fun ExternalEmbed(
         try { java.net.URI(link.uri).host?.removePrefix("www.") ?: "" } catch (_: Exception) { "" }
     }
     val pref = if (params != null) settings.getExternalEmbedPref(params.source.key) else ExternalEmbedPref.HIDE
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     OutlinedCard(
         shape = RoundedCornerShape(12.dp),
@@ -1305,10 +1342,17 @@ private fun ExternalEmbed(
                 AsyncImage(
                     model = link.thumb,
                     contentDescription = null,
+                    placeholder = remember(placeholderColor) {
+                        ColorPainter(placeholderColor)
+                    },
+                    error = remember(placeholderColor) {
+                        ColorPainter(placeholderColor)
+                    },
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1.91f),
+                        .aspectRatio(1.91f)
+                        .background(placeholderColor),
                 )
             }
 

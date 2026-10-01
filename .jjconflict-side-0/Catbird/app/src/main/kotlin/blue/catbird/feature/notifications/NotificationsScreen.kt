@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.NotificationFilter
+import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import kotlinx.coroutines.launch
 
@@ -116,9 +118,14 @@ fun NotificationsScreen(
 
     // Infinite scroll
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .collect { lastIndex ->
-                if (lastIndex != null && lastIndex >= listState.layoutInfo.totalItemsCount - 4) {
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && last >= total - 4
+        }
+            .distinctUntilChanged()
+            .collect { isNearBottom ->
+                if (isNearBottom) {
                     viewModel.loadMore()
                 }
             }
@@ -335,7 +342,19 @@ fun NotificationsScreen(
                                     }
                                 }
                             } else {
-                                items(uiState.items, key = { it.key }) { item ->
+                                items(
+                                    items = uiState.items,
+                                    key = { it.key },
+                                    contentType = { item ->
+                                        when (item.type) {
+                                            NotificationType.REPLY,
+                                            NotificationType.MENTION,
+                                            NotificationType.QUOTE -> "post_notification"
+                                            NotificationType.UNKNOWN -> "unknown_notification"
+                                            else -> "aggregated_notification"
+                                        }
+                                    },
+                                ) { item ->
                                     NotificationFeedRow(
                                         item = item,
                                         onPostClick = onNotificationClick,
@@ -352,7 +371,7 @@ fun NotificationsScreen(
                                 }
 
                                 if (uiState.isLoadingMore) {
-                                    item(key = "loading_more") {
+                                    item(key = "loading_more", contentType = "loading_more") {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
