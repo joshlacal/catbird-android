@@ -102,6 +102,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -229,19 +230,20 @@ fun ConversationDetailScreen(
         }
     }
 
+    val currentInputText by rememberUpdatedState(inputText)
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.resume()
             } else if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.background(inputText)
+                viewModel.background(currentInputText)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.background(inputText)
+            viewModel.background(currentInputText)
         }
     }
 
@@ -475,11 +477,15 @@ fun ConversationDetailScreen(
             // Load older messages when the user scrolls near the start of
             // history. `reverseLayout = true` puts the oldest message at the
             // largest index, so the tail of visibleItemsInfo is the oldest.
-            LaunchedEffect(listState, messages.size) {
-                snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    val total = listState.layoutInfo.totalItemsCount
+                    val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    total > 0 && lastIndex >= total - 5
+                }
                     .distinctUntilChanged()
-                    .collect { lastVisibleIndex ->
-                        if (messages.isNotEmpty() && lastVisibleIndex >= messages.size - 5) {
+                    .collect { isNearOldest ->
+                        if (isNearOldest) {
                             viewModel.loadOlderMessages()
                         }
                     }
