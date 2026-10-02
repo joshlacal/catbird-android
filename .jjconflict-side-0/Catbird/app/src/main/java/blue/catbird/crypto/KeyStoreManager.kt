@@ -34,27 +34,14 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     protected open fun getSecurePreferences(): SharedPreferences {
-        return try {
-            val masterKey = getOrCreateMasterKey()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS_FILE,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to open EncryptedSharedPreferences, resetting corrupted secure prefs")
-            context.deleteSharedPreferences(PREFS_FILE)
-            val masterKey = getOrCreateMasterKey()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS_FILE,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        }
+        val masterKey = getOrCreateMasterKey()
+        return EncryptedSharedPreferences.create(
+            context,
+            PREFS_FILE,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
     }
 
     /**
@@ -67,9 +54,11 @@ open class KeyStoreManager(private val context: Context) {
         val keyHex = prefs.getString(keyName, null)
         if (keyHex != null) {
             val bytes = hexStringToByteArray(keyHex)
-            if (bytes.size == KEY_LENGTH_BYTES) return bytes
+            check(bytes.size == KEY_LENGTH_BYTES) {
+                "Stored database key has invalid length: ${bytes.size} bytes (expected $KEY_LENGTH_BYTES)"
+            }
+            return bytes
         }
-
         // Generate a new random 32-byte key
         val newKey = ByteArray(KEY_LENGTH_BYTES)
         SecureRandom().nextBytes(newKey)
@@ -122,9 +111,10 @@ open class KeyStoreManager(private val context: Context) {
         val existingHex = prefs.getString(alias, null)
         if (existingHex != null) {
             val existing = hexStringToByteArray(existingHex)
-            if (existing.size == KEY_LENGTH_BYTES) {
-                return existing
+            check(existing.size == KEY_LENGTH_BYTES) {
+                "Stored content root key has invalid length: ${existing.size} bytes (expected $KEY_LENGTH_BYTES)"
             }
+            return existing
         }
 
         val newKey = ByteArray(KEY_LENGTH_BYTES)
@@ -152,29 +142,15 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     protected open fun openContentRootPrefs(userDid: String): SharedPreferences {
-        return try {
-            val masterKey = getOrCreateContentRootMasterKey()
-            val fileName = CONTENT_ROOT_PREFS_FILE_PREFIX + userDid.sha256Hex()
-            EncryptedSharedPreferences.create(
-                context,
-                fileName,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            val fileName = CONTENT_ROOT_PREFS_FILE_PREFIX + userDid.sha256Hex()
-            Timber.e(e, "Failed to open content root prefs, resetting $fileName")
-            context.deleteSharedPreferences(fileName)
-            val masterKey = getOrCreateContentRootMasterKey()
-            EncryptedSharedPreferences.create(
-                context,
-                fileName,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        }
+        val masterKey = getOrCreateContentRootMasterKey()
+        val fileName = CONTENT_ROOT_PREFS_FILE_PREFIX + userDid.sha256Hex()
+        return EncryptedSharedPreferences.create(
+            context,
+            fileName,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
     }
 
     private fun String.sha256Hex(): String {
@@ -187,11 +163,15 @@ open class KeyStoreManager(private val context: Context) {
     }
 
     private fun hexStringToByteArray(s: String): ByteArray {
+        require(s.length % 2 == 0) { "Hex string has odd length: ${s.length}" }
         val len = s.length
         val data = ByteArray(len / 2)
         var i = 0
         while (i < len) {
-            data[i / 2] = ((Character.digit(s[i], 16) shl 4) + Character.digit(s[i + 1], 16)).toByte()
+            val high = Character.digit(s[i], 16)
+            val low = Character.digit(s[i + 1], 16)
+            require(high != -1 && low != -1) { "Invalid hex character in key string" }
+            data[i / 2] = ((high shl 4) + low).toByte()
             i += 2
         }
         return data

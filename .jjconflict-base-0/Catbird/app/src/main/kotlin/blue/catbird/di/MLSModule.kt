@@ -36,6 +36,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -137,14 +138,20 @@ object MLSModule {
                         it.toRequestBody(mediaType),
                     )
                 } ?: builder.method(request.method, null)
-                httpClient.newCall(builder.build()).execute().use { response ->
+                val okHttpRequest = builder.build()
+                val sentAuth = okHttpRequest.header("Authorization")
+                httpClient.newCall(okHttpRequest).execute().use { response ->
                     val responseBody = response.body?.string().orEmpty()
                     if (response.code == 401) {
-                        runCatching {
+                        try {
                             network.unauthorizedHandler?.invoke(
-                                network.getBaseUrl().toHttpUrl().host,
+                                url.host,
+                                sentAuth,
                                 responseBody.toByteArray(),
                             )
+                        } catch (t: Throwable) {
+                            if (t is CancellationException) throw t
+                            // handler throws typed GatewayException by design
                         }
                     }
                     ChatGatewayResponse(

@@ -17,6 +17,8 @@ import blue.catbird.services.moderation.ModerationUi
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -58,6 +60,30 @@ class FeedPagerTest {
         reason = null,
         reply = null,
     )
+    private fun createDeps(
+        feedSource: FeedSource,
+        userDid: String = "did:me",
+        postShadow: PostShadowManager = PostShadowManager(),
+        profileShadow: ProfileShadowManager = ProfileShadowManager(),
+    ): FeedPagerDeps {
+        val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        val modEngine = mockk<ModerationEngine>(relaxed = true)
+
+        every { prefsRepo.preferences } returns MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        every { settingsRepo.observeContentLanguages() } returns MutableStateFlow(emptyList())
+        every { modEngine.moderatePost(any()) } returns ModerationDecision(emptyList(), false)
+
+        return FeedPagerDeps(
+            feedSource = feedSource,
+            preferencesRepository = prefsRepo,
+            settingsRepository = settingsRepo,
+            moderationEngine = modEngine,
+            postShadowManager = postShadow,
+            profileShadowManager = profileShadow,
+            userDid = userDid,
+        )
+    }
 
     @Test
     fun `test direct recalculateRows`() = runTest {
@@ -210,5 +236,256 @@ class FeedPagerTest {
         val visibleSlices = pager.state.value.slices
         assertEquals(1, visibleSlices.size)
         assertEquals("at://p/2", visibleSlices[0].post.uri)
+    }
+
+    @Test
+    fun `two queued loadMore calls fetch same cursor only once`() = runTest {
+        val fetchedCursors = mutableListOf<String?>()
+        val loadMoreGate = CompletableDeferred<Unit>()
+
+        val feedSource = FakeFeedSource({ cursor, _ ->
+            fetchedCursors.add(cursor)
+            when (cursor) {
+                null -> FeedFetchResult((1..30).map { fPost("at://p/$it") }, cursor = "c1")
+                "c1" -> {
+                    loadMoreGate.await()
+                    FeedFetchResult((31..60).map { fPost("at://p/$it") }, cursor = "c2")
+                }
+                else -> FeedFetchResult(emptyList(), null)
+            }
+        })
+        val deps = createDeps(feedSource)
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.advanceTimeBy(1000)
+
+        assertEquals(listOf(null), fetchedCursors)
+
+        // Queue two loadMore calls before dispatcher runs them
+        pager.loadMore()
+        pager.loadMore()
+
+        testScheduler.advanceTimeBy(1000)
+        loadMoreGate.complete(Unit)
+        testScheduler.advanceTimeBy(1000)
+        val c1Fetches = fetchedCursors.count { it == "c1" }
+        assertEquals("cursor c1 must be fetched only once for queued loadMore calls", 1, c1Fetches)
+    }
+
+    @Test
+    fun `refresh preempts loadMore and resets its loading flag so fresh pagination succeeds`() = runTest {
+        val loadMoreGate = CompletableDeferred<Unit>()
+        val fetchedCursors = mutableListOf<String?>()
+        var refreshCount = 0
+
+        val feedSource = FakeFeedSource({ cursor, _ ->
+            fetchedCursors.add(cursor)
+            when (cursor) {
+                null -> {
+                    refreshCount++
+                    if (refreshCount == 1) {
+                        FeedFetchResult((1..30).map { fPost("at://p/$it") }, cursor = "c1")
+                    } else {
+                        FeedFetchResult((101..130).map { fPost("at://p/$it") }, cursor = "fresh-c1")
+                    }
+                }
+                "c1" -> {
+                    loadMoreGate.await()
+                    FeedFetchResult((31..60).map { fPost("at://p/$it") }, cursor = "c2")
+                }
+                "fresh-c1" -> {
+                    FeedFetchResult((131..160).map { fPost("at://p/$it") }, cursor = "fresh-c2")
+                }
+                else -> FeedFetchResult(emptyList(), null)
+            }
+        })
+        val deps = createDeps(feedSource)
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.advanceTimeBy(1000)
+
+        // Trigger loadMore which suspends on c1
+        pager.loadMore()
+        testScheduler.advanceTimeBy(1000)
+        assertTrue("isLoadingMore should be true while loadMore is suspended", pager.state.value.isLoadingMore)
+
+        // Refresh is triggered, preempting loadMore
+        pager.refresh(truncate = true)
+        testScheduler.advanceTimeBy(1000)
+
+        // Old loadMore completes suspended fetch, but generation is stale
+        loadMoreGate.complete(Unit)
+        testScheduler.advanceTimeBy(1000)
+
+        // Fresh pagination: isLoadingMore must NOT be stranded at true
+        assertFalse("isLoadingMore must be reset after refresh preempts loadMore", pager.state.value.isLoadingMore)
+        assertFalse("isRefreshing must be false", pager.state.value.isRefreshing)
+
+        // Calling loadMore must now succeed and fetch fresh-c1
+        pager.loadMore()
+        testScheduler.advanceTimeBy(1000)
+
+        assertTrue(
+            "fresh pagination should fetch fresh-c1 after refresh preempts previous loadMore",
+            fetchedCursors.contains("fresh-c1"),
+        )
+        assertFalse("isLoadingMore must not be stranded after fresh pagination completes", pager.state.value.isLoadingMore)
+    }
+
+    @Test
+    fun `auto-fill and manual loadMore must not concurrently consume same cursor`() = runTest {
+        val fetchedCursors = mutableListOf<String?>()
+        val autoFillGate = CompletableDeferred<Unit>()
+
+        val feedSource = FakeFeedSource({ cursor, _ ->
+            fetchedCursors.add(cursor)
+            when (cursor) {
+                null -> FeedFetchResult((1..10).map { fPost("at://p/$it") }, cursor = "c1")
+                "c1" -> {
+                    autoFillGate.await()
+                    FeedFetchResult((11..40).map { fPost("at://p/$it") }, cursor = "c2")
+                }
+                else -> FeedFetchResult(emptyList(), null)
+            }
+        })
+        val deps = createDeps(feedSource)
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+
+        // Initial fetch returns 10 items, autoFillIfNeeded is triggered for "c1" and suspends
+        testScheduler.runCurrent()
+        assertEquals(listOf(null, "c1"), fetchedCursors)
+
+        // User or UI calls loadMore while autoFill is suspended on "c1"
+        pager.loadMore()
+        testScheduler.runCurrent()
+
+        // Release the autoFill gate
+        autoFillGate.complete(Unit)
+        advanceUntilIdle()
+
+        // "c1" must not be fetched twice concurrently
+        val c1Fetches = fetchedCursors.count { it == "c1" }
+        assertEquals("auto-fill and manual loadMore must not concurrently consume cursor c1", 1, c1Fetches)
+    }
+
+    @Test
+    fun `cancelling refresh does not strand loading or refreshing flags`() = runTest {
+        val refreshGate = CompletableDeferred<Unit>()
+
+        val feedSource = FakeFeedSource({ _, _ ->
+            refreshGate.await()
+            FeedFetchResult((1..30).map { fPost("at://p/$it") }, cursor = null)
+        })
+        val deps = createDeps(feedSource)
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        advanceUntilIdle() // Initial refresh suspended on refreshGate
+
+        // Launch an explicit refresh and cancel it while suspended
+        val refreshJob = pager.refresh(truncate = true)
+        testScheduler.runCurrent()
+        assertTrue("isRefreshing should be true while refresh is in flight", pager.state.value.isRefreshing)
+
+        refreshJob.cancel()
+        testScheduler.runCurrent()
+
+        assertFalse("isRefreshing must not be stranded after cancellation", pager.state.value.isRefreshing)
+        assertFalse("isLoading must not be stranded after cancellation", pager.state.value.isLoading)
+    }
+
+    @Test
+    fun `cancelling auto-fill propagates cancellation`() = runTest {
+        val autoFillGate = CompletableDeferred<Unit>()
+
+        val feedSource = FakeFeedSource({ cursor, _ ->
+            when (cursor) {
+                null -> FeedFetchResult((1..10).map { fPost("at://p/$it") }, cursor = "c1")
+                "c1" -> {
+                    autoFillGate.await()
+                    FeedFetchResult((11..40).map { fPost("at://p/$it") }, cursor = null)
+                }
+                else -> FeedFetchResult(emptyList(), null)
+            }
+        })
+        val deps = createDeps(feedSource)
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.runCurrent() // Init refresh done, autoFill suspended on c1
+
+        var caughtCancellation = false
+        val job = backgroundScope.launch {
+            try {
+                pager.doRefresh(truncate = false)
+            } catch (e: CancellationException) {
+                caughtCancellation = true
+                throw e
+            }
+        }
+        testScheduler.runCurrent()
+
+        // Cancel during autoFill
+        job.cancel()
+        testScheduler.runCurrent()
+
+        assertTrue("Cancellation must propagate when auto-fill is cancelled", caughtCancellation)
+        assertFalse("Cancellation must not set loadMoreError", pager.state.value.loadMoreError)
+        assertFalse(
+            "Cancellation must not show retry row",
+            pager.state.value.rows.any { it is FeedRow.LoadMoreError },
+        )
+    }
+
+    @Test
+    fun `auto-fill failure exposes loadMoreError retry row and retryLoadMore succeeds`() = runTest {
+        val autoFillGate = CompletableDeferred<Unit>()
+        var c1Attempt = 0
+
+        val feedSource = FakeFeedSource({ cursor, _ ->
+            when (cursor) {
+                null -> FeedFetchResult((1..10).map { fPost("at://p/$it") }, cursor = "c1")
+                "c1" -> {
+                    c1Attempt++
+                    if (c1Attempt == 1) {
+                        autoFillGate.await()
+                        throw RuntimeException("Transient auto-fill failure")
+                    } else {
+                        FeedFetchResult((11..40).map { fPost("at://p/$it") }, cursor = null)
+                    }
+                }
+                else -> FeedFetchResult(emptyList(), null)
+            }
+        })
+        val deps = createDeps(feedSource)
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.advanceTimeBy(1000) // Init refresh done (10 posts), autoFill suspended on c1
+
+        // User/UI calls loadMore while autoFill is active -> rejected
+        pager.loadMore()
+        testScheduler.runCurrent()
+        assertFalse("loadMore should be rejected while auto-fill is running", pager.state.value.isLoadingMore)
+
+        // Trigger transient failure in auto-fill
+        autoFillGate.complete(Unit)
+        testScheduler.advanceTimeBy(1000)
+        // Auto-fill failed: loadMoreError is set, retry row exists, initial 10 posts preserved
+        assertTrue("auto-fill failure must expose loadMoreError", pager.state.value.loadMoreError)
+        assertTrue(
+            "auto-fill failure must append LoadMoreError retry row",
+            pager.state.value.rows.any { it is FeedRow.LoadMoreError },
+        )
+        assertEquals(10, pager.state.value.slices.size)
+
+        // User triggers retryLoadMore -> succeeds and appends
+        pager.retryLoadMore()
+        testScheduler.advanceTimeBy(1000)
+
+        assertFalse("loadMoreError must be cleared after successful retry", pager.state.value.loadMoreError)
+        assertFalse(
+            "LoadMoreError row must be removed after successful retry",
+            pager.state.value.rows.any { it is FeedRow.LoadMoreError },
+        )
+        assertEquals("Retry should fetch remaining posts and append", 40, pager.state.value.slices.size)
     }
 }

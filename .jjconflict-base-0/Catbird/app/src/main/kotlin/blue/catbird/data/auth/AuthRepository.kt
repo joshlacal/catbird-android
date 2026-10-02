@@ -32,6 +32,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Repository for handling Authentication and initializing the MLS Core stack.
@@ -58,11 +62,111 @@ class AuthRepository(
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState
 
+    private val stateLock = Any()
+    private val selectionMutex = Mutex()
+    private val stateGeneration = AtomicLong(0L)
+    @Volatile
+    private var inFlightOwner: Long = 0L
+    @Volatile
+    private var inFlightDid: String? = null
+
     init {
         atProtoClient.onSessionInvalidated = { did ->
-            Log.w(TAG, "Gateway session for $did was invalidated — transitioning to Unauthenticated")
+            synchronized(stateLock) {
+                val currentActiveDid = (_authState.value as? AuthState.Authenticated)?.did
+                val isTarget = (currentActiveDid != null && currentActiveDid == did) ||
+                    (inFlightDid != null && inFlightDid == did)
+                if (isTarget) {
+                    Log.w(TAG, "Gateway session for $did was invalidated — transitioning to Unauthenticated")
+                    stateGeneration.incrementAndGet()
+                    inFlightOwner = 0L
+                    inFlightDid = null
+                    sessionManager.clearSession()
+                    resetGatewayClient()
+                    _authState.value = AuthState.Unauthenticated
+                } else {
+                    Log.i(TAG, "Ignored session invalidation for non-active DID: $did (active=$currentActiveDid, inFlight=$inFlightDid)")
+                }
+            }
+        }
+    }
+
+    private fun clearInFlightIfOwned(generation: Long) {
+        synchronized(stateLock) {
+            if (inFlightOwner == generation) {
+                inFlightOwner = 0L
+                inFlightDid = null
+            }
+        }
+    }
+
+    private fun commitGatewaySession(
+        generation: Long,
+        did: String,
+        sessionId: String,
+        handle: String? = null
+    ): Boolean = synchronized(stateLock) {
+        if (generation != stateGeneration.get()) {
+            return false
+        }
+        sessionManager.saveGatewaySession(
+            did = did,
+            gatewaySessionId = sessionId,
+            handle = handle ?: sessionManager.getGatewaySession()?.handle
+        )
+        true
+    }
+
+    private fun commitOAuthSession(
+        generation: Long,
+        did: String,
+        handle: String?
+    ): Boolean = synchronized(stateLock) {
+        if (generation != stateGeneration.get()) {
+            return false
+        }
+        sessionManager.saveOAuthSession(did = did, handle = handle)
+        true
+    }
+
+    private fun publishAuthenticated(generation: Long, did: String): Boolean = synchronized(stateLock) {
+        if (generation != stateGeneration.get()) {
+            return false
+        }
+        _authState.value = AuthState.Authenticated(did)
+        true
+    }
+
+    private fun publishUnauthenticated(generation: Long) = synchronized(stateLock) {
+        if (generation == stateGeneration.get()) {
             sessionManager.clearSession()
+            resetGatewayClient()
             _authState.value = AuthState.Unauthenticated
+        }
+    }
+
+    private fun publishAuthFailed(generation: Long, message: String) = synchronized(stateLock) {
+        if (generation == stateGeneration.get()) {
+            resetGatewayClient()
+            _authState.value = AuthState.AuthenticationFailed(message)
+        }
+    }
+
+    private suspend fun performRollbackIfOwned(generation: Long, prevDid: String?) {
+        selectionMutex.withLock {
+            val shouldRollback = synchronized(stateLock) {
+                if (generation == stateGeneration.get()) {
+                    stateGeneration.incrementAndGet()
+                    true
+                } else {
+                    false
+                }
+            }
+            if (shouldRollback && prevDid != null) {
+                runCatching { gatewaySessionStore.setCurrentDid(prevDid) }
+                runCatching { accountManager.setCurrent(prevDid) }
+                runCatching { accountManager.refresh() }
+            }
         }
     }
 
@@ -97,6 +201,8 @@ class AuthRepository(
             } else {
                 Log.i(TAG, "MLS initialized for $userDid")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "MLS initialization failed for $userDid: ${e.message} — proceeding with Bluesky session")
         }
@@ -124,25 +230,42 @@ class AuthRepository(
      * requested current account (guards against a stale switch completing
      * after another account was selected).
      */
-    private suspend fun activateSession(did: String) {
+    private suspend fun activateSession(did: String, generation: Long) {
         val sessionId = withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
             atProtoClient.gatewayRestoreSession(did)
         }
+        if (generation != stateGeneration.get()) {
+            throw CancellationException("Account switch superseded")
+        }
+
         if (sessionId == null) {
             // Transient network failure: keep the account, surface cached state.
             Log.w(TAG, "Session restore for $did returned no session — keeping cached state")
             return
         }
-        sessionManager.saveGatewaySession(
+        val committed = commitGatewaySession(
+            generation = generation,
             did = did,
-            gatewaySessionId = sessionId,
+            sessionId = sessionId,
             handle = sessionManager.getGatewaySession()?.handle
         )
+        if (!committed) {
+            throw CancellationException("Account switch superseded")
+        }
         configureDefaultServiceDIDs()
+
+        if (generation != stateGeneration.get()) {
+            throw CancellationException("Account switch superseded")
+        }
         initializeMLSCore(did)
+
+        if (generation != stateGeneration.get()) {
+            throw CancellationException("Account switch superseded")
+        }
         scheduleAuthenticatedMLSWork()
-        if (gatewaySessionStore.getCurrentDid() == did) {
-            _authState.value = AuthState.Authenticated(did)
+        val published = publishAuthenticated(generation, did)
+        if (!published) {
+            throw CancellationException("Account switch superseded")
         }
         Log.i(TAG, "Activated gateway session for $did")
     }
@@ -153,20 +276,42 @@ class AuthRepository(
      * the current-DID pointer. The source account row is retained.
      */
     suspend fun switchAccount(did: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            gatewaySessionStore.setCurrentDid(did)
-            resetGatewayClient()
-            accountManager.setCurrent(did)
-            accountManager.refresh()
-            activateSession(did)
-            BskyPushTokenSyncWorker.enqueueSync(context)
-        }.onFailure { e ->
-            Log.e(TAG, "Failed to switch account to $did: ${e.message}", e)
-            // Restore previous current pointer on failure
-            val prev = _authState.value
-            if (prev is AuthState.Authenticated) {
-                gatewaySessionStore.setCurrentDid(prev.did)
+        val activeDid = (_authState.value as? AuthState.Authenticated)?.did
+        val prevDid = activeDid ?: gatewaySessionStore.getCurrentDid()
+        val generation = synchronized(stateLock) {
+            val gen = stateGeneration.incrementAndGet()
+            inFlightOwner = gen
+            inFlightDid = did
+            gen
+        }
+
+        try {
+            selectionMutex.withLock {
+                if (generation != stateGeneration.get()) {
+                    throw CancellationException("Account switch superseded")
+                }
+                gatewaySessionStore.setCurrentDid(did)
+                resetGatewayClient()
+                accountManager.setCurrent(did)
+                accountManager.refresh()
             }
+
+            if (generation != stateGeneration.get()) {
+                throw CancellationException("Account switch superseded")
+            }
+
+            activateSession(did, generation)
+            BskyPushTokenSyncWorker.enqueueSync(context)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            performRollbackIfOwned(generation, prevDid)
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "Failed to switch account to $did: ${e.message}", e)
+            performRollbackIfOwned(generation, prevDid)
+            Result.failure(e)
+        } finally {
+            clearInFlightIfOwned(generation)
         }
     }
 
@@ -177,7 +322,9 @@ class AuthRepository(
     suspend fun beginAddAccount(identifier: String? = null): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val url = atProtoClient.gatewayStartOAuthFlow(identifier)
-            _authState.value = AuthState.OAuthLoginRequired(url)
+            synchronized(stateLock) {
+                _authState.value = AuthState.OAuthLoginRequired(url)
+            }
             url
         }
     }
@@ -187,8 +334,16 @@ class AuthRepository(
      * re-logged-in later). For full removal use [removeAccount].
      */
     suspend fun logoutCurrentAccount() = withContext(Dispatchers.IO) {
-        val currentDid = (_authState.value as? AuthState.Authenticated)?.did
-            ?: gatewaySessionStore.getCurrentDid()
+        val currentDid = synchronized(stateLock) {
+            stateGeneration.incrementAndGet()
+            inFlightOwner = 0L
+            inFlightDid = null
+            val did = (_authState.value as? AuthState.Authenticated)?.did
+            sessionManager.clearSession()
+            resetGatewayClient()
+            _authState.value = AuthState.Unauthenticated
+            did
+        } ?: gatewaySessionStore.getCurrentDid()
         Log.i(TAG, "Logging out current account: $currentDid")
         runCatching { cancelMLSWork() }
             .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
@@ -200,10 +355,7 @@ class AuthRepository(
                 val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
                 runCatching { registrar.unregister(token, did) }
             }
-            sessionManager.clearSession()
-            resetGatewayClient()
         }
-        _authState.value = AuthState.Unauthenticated
         accountManager.refresh()
     }
 
@@ -218,9 +370,18 @@ class AuthRepository(
             val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
             runCatching { registrar.unregister(token, did) }
         }
-        if ((_authState.value as? AuthState.Authenticated)?.did == did) {
+        var shouldCancelMLS = false
+        synchronized(stateLock) {
+            if ((_authState.value as? AuthState.Authenticated)?.did == did || inFlightDid == did) {
+                stateGeneration.incrementAndGet()
+                inFlightOwner = 0L
+                inFlightDid = null
+                _authState.value = AuthState.Unauthenticated
+                shouldCancelMLS = true
+            }
+        }
+        if (shouldCancelMLS) {
             cancelMLSWork()
-            _authState.value = AuthState.Unauthenticated
         }
         clearMLSData(did)
         accountManager.removeAccount(did)
@@ -233,9 +394,14 @@ class AuthRepository(
         Log.i(TAG, "Purging local data for account: $did")
         clearMLSData(did)
         accountManager.removeAccount(did)
-        if ((_authState.value as? AuthState.Authenticated)?.did == did) {
-            _authState.value = AuthState.Unauthenticated
-            resetGatewayClient()
+        synchronized(stateLock) {
+            if ((_authState.value as? AuthState.Authenticated)?.did == did || inFlightDid == did) {
+                stateGeneration.incrementAndGet()
+                inFlightOwner = 0L
+                inFlightDid = null
+                _authState.value = AuthState.Unauthenticated
+                resetGatewayClient()
+            }
         }
     }
 
@@ -247,17 +413,30 @@ class AuthRepository(
      * restoration via Petrel's AuthenticationService.
      */
     suspend fun restoreSession() = withContext(Dispatchers.IO) {
-        _authState.value = AuthState.Loading
+        val generation = synchronized(stateLock) {
+            val gen = stateGeneration.incrementAndGet()
+            inFlightOwner = gen
+            inFlightDid = null
+            _authState.value = AuthState.Loading
+            gen
+        }
 
         // Canonical source: ConfidentialGatewayStrategy's persistent storage.
         // Fallback: legacy SessionManager entry (migration from older builds).
         val currentDid = gatewaySessionStore.getCurrentDid()
             ?: sessionManager.getGatewaySession()?.did?.takeIf { it.isNotEmpty() }
 
+        if (generation != stateGeneration.get()) return@withContext
+
         if (currentDid == null) {
+            clearInFlightIfOwned(generation)
             if (sessionManager.hasLegacyTokenSession()) {
                 Log.w(TAG, "Clearing legacy token session; Android now restores through the gateway session only")
-                sessionManager.clearSession()
+                synchronized(stateLock) {
+                    if (generation == stateGeneration.get()) {
+                        sessionManager.clearSession()
+                    }
+                }
             }
 
             // Try OAuth session restoration if configured
@@ -265,22 +444,31 @@ class AuthRepository(
             if (authService != null) {
                 Log.i(TAG, "No gateway session; attempting OAuth session restore")
                 val restored = authService.restoreSession()
+                if (generation != stateGeneration.get()) return@withContext
                 if (restored) {
-                    val did = authService.getActiveDid()!!
-                    configureDefaultServiceDIDs()
-                    initializeMLSCore(did)
-                    _authState.value = AuthState.Authenticated(did)
-                    scheduleAuthenticatedMLSWork()
-                    return@withContext
+                    val did = authService.getActiveDid()
+                    if (did != null) {
+                        configureDefaultServiceDIDs()
+                        initializeMLSCore(did)
+                        val published = publishAuthenticated(generation, did)
+                        if (published) {
+                            scheduleAuthenticatedMLSWork()
+                        }
+                        return@withContext
+                    }
                 }
             }
 
-            resetGatewayClient()
+            publishUnauthenticated(generation)
             Log.i(TAG, "No active session found")
-            _authState.value = AuthState.Unauthenticated
             return@withContext
         }
 
+        synchronized(stateLock) {
+            if (inFlightOwner == generation) {
+                inFlightDid = currentDid
+            }
+        }
         Log.i(TAG, "Restoring gateway session for user: $currentDid")
 
         try {
@@ -295,74 +483,98 @@ class AuthRepository(
                 }
             }
 
+            if (generation != stateGeneration.get()) return@withContext
+
             val sessionId = withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
                 atProtoClient.gatewayRestoreSession(currentDid)
             }
+            if (generation != stateGeneration.get()) return@withContext
+
             if (sessionId == null) {
                 Log.w(TAG, "No persisted session for $currentDid — treating as unauthenticated")
-                sessionManager.clearSession()
-                resetGatewayClient()
-                _authState.value = AuthState.Unauthenticated
+                publishUnauthenticated(generation)
                 return@withContext
             }
 
             // Verify with the gateway whether the session is still active
             try {
-                withTimeout(GATEWAY_LOOKUP_TIMEOUT_MS) {
+                withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
                     atProtoClient.gatewayCheckSession()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: GatewayException.SessionExpired) {
                 Log.w(TAG, "Gateway session for $currentDid is expired — treating as unauthenticated")
-                sessionManager.clearSession()
-                resetGatewayClient()
-                _authState.value = AuthState.Unauthenticated
+                publishUnauthenticated(generation)
                 return@withContext
             } catch (e: Exception) {
                 // If offline or network error, keep cached session for offline use
                 Log.i(TAG, "Gateway session check skipped or network unavailable (${e.message}) — proceeding with cached session")
             }
 
-            // Strategy already set NetworkService headers. Sync SessionManager cache for legacy callers.
-            sessionManager.saveGatewaySession(
+            val committed = commitGatewaySession(
+                generation = generation,
                 did = currentDid,
-                gatewaySessionId = sessionId,
+                sessionId = sessionId,
                 handle = sessionManager.getGatewaySession()?.handle
             )
+            if (!committed) return@withContext
+
             configureDefaultServiceDIDs()
+
+            if (generation != stateGeneration.get()) return@withContext
             initializeMLSCore(currentDid)
-            _authState.value = AuthState.Authenticated(currentDid)
+
+            val published = publishAuthenticated(generation, currentDid)
+            if (!published) return@withContext
+
             scheduleAuthenticatedMLSWork()
             Log.i(TAG, "Gateway session restored for $currentDid")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to restore gateway session: ${e.message}", e)
-            // Strategy's handleUnauthorizedResponse already clears the session
-            // on terminal 401s. For other errors, don't nuke the session — the
-            // user may just be offline.
-            val message = e.message ?: ""
-            if (message.contains("SessionExpired", ignoreCase = true)
-                || message.contains("session_expired", ignoreCase = true)
-                || message.contains("MissingSession", ignoreCase = true)
-                || e is GatewayException.SessionExpired
-            ) {
-                sessionManager.clearSession()
-                _authState.value = AuthState.Unauthenticated
-                resetGatewayClient()
-            } else {
-                _authState.value = AuthState.AuthenticationFailed("Session restore failed")
+            synchronized(stateLock) {
+                if (generation != stateGeneration.get()) return@withContext
+                Log.e(TAG, "Failed to restore gateway session: ${e.message}", e)
+                val message = e.message ?: ""
+                if (message.contains("SessionExpired", ignoreCase = true)
+                    || message.contains("session_expired", ignoreCase = true)
+                    || message.contains("MissingSession", ignoreCase = true)
+                    || e is GatewayException.SessionExpired
+                ) {
+                    sessionManager.clearSession()
+                    _authState.value = AuthState.Unauthenticated
+                    resetGatewayClient()
+                } else {
+                    _authState.value = AuthState.AuthenticationFailed("Session restore failed")
+                }
             }
+        } finally {
+            clearInFlightIfOwned(generation)
         }
     }
 
     suspend fun beginGatewayLogin(identifier: String? = null): String = withContext(Dispatchers.IO) {
-        _authState.value = AuthState.Unauthenticated // Reset so re-login works after cancel
-        resetGatewayClient()
+        val generation = synchronized(stateLock) {
+            val gen = stateGeneration.incrementAndGet()
+            inFlightOwner = gen
+            inFlightDid = null
+            _authState.value = AuthState.Unauthenticated // Reset so re-login works after cancel
+            resetGatewayClient()
+            gen
+        }
         // ConfidentialGatewayStrategy adds the exact registered callback URL
         // and a process-memory browser nonce. Nest binds both to the OAuth
         // initiation and returns only a short-lived, single-use exchange code.
         val authUrl = atProtoClient.gatewayStartOAuthFlow(identifier)
-        _authState.value = AuthState.OAuthLoginRequired(authUrl)
+        synchronized(stateLock) {
+            if (generation == stateGeneration.get()) {
+                _authState.value = AuthState.OAuthLoginRequired(authUrl)
+            }
+        }
         authUrl
     }
+
 
     /**
      * Start a full OAuth 2.0 flow (if configured), falling back to gateway login.
@@ -377,10 +589,20 @@ class AuthRepository(
     ): String = withContext(Dispatchers.IO) {
         val authService = atProtoClient.authService
         if (authService != null) {
-            _authState.value = AuthState.Loading
+            val generation = synchronized(stateLock) {
+                val gen = stateGeneration.incrementAndGet()
+                inFlightOwner = gen
+                inFlightDid = null
+                _authState.value = AuthState.Loading
+                gen
+            }
             try {
                 val url = atProtoClient.startOAuthFlow(identifier, pdsUrl)
-                _authState.value = AuthState.OAuthLoginRequired(url)
+                synchronized(stateLock) {
+                    if (generation == stateGeneration.get()) {
+                        _authState.value = AuthState.OAuthLoginRequired(url)
+                    }
+                }
                 return@withContext url
             } catch (e: Exception) {
                 Log.w(TAG, "OAuth flow start failed, falling back to gateway: ${e.message}")
@@ -393,26 +615,47 @@ class AuthRepository(
      * Complete an OAuth callback. Handles both gateway and full OAuth callbacks.
      */
     suspend fun completeOAuthLogin(callbackUrl: String) = withContext(Dispatchers.IO) {
-        _authState.value = AuthState.Loading
+        val generation = synchronized(stateLock) {
+            val gen = stateGeneration.incrementAndGet()
+            inFlightOwner = gen
+            inFlightDid = null
+            _authState.value = AuthState.Loading
+            gen
+        }
         val authService = atProtoClient.authService
 
         // If this looks like a direct OAuth callback (has 'code' param), use OAuth flow
         if (authService != null && callbackUrl.contains("code=")) {
             try {
                 val (did, handle, _) = atProtoClient.handleOAuthCallback(callbackUrl)
-                sessionManager.saveOAuthSession(did = did, handle = handle)
+                val committed = commitOAuthSession(
+                    generation = generation,
+                    did = did,
+                    handle = handle
+                )
+                if (!committed) return@withContext
+
                 accountManager.setCurrent(did)
                 accountManager.refresh()
                 configureDefaultServiceDIDs()
+
+                if (generation != stateGeneration.get()) return@withContext
                 initializeMLSCore(did)
-                _authState.value = AuthState.Authenticated(did)
+
+                val published = publishAuthenticated(generation, did)
+                if (!published) return@withContext
+
                 scheduleAuthenticatedMLSWork()
                 Log.i(TAG, "OAuth login successful for $did")
                 return@withContext
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "OAuth callback failed: ${e.message}", e)
-                _authState.value = AuthState.AuthenticationFailed(e.message ?: "OAuth login failed")
+                publishAuthFailed(generation, e.message ?: "OAuth login failed")
                 return@withContext
+            } finally {
+                clearInFlightIfOwned(generation)
             }
         }
 
@@ -421,7 +664,13 @@ class AuthRepository(
     }
 
     suspend fun completeGatewayLogin(callbackUrl: String) = withContext(Dispatchers.IO) {
-        _authState.value = AuthState.Loading
+        val generation = synchronized(stateLock) {
+            val gen = stateGeneration.incrementAndGet()
+            inFlightOwner = gen
+            inFlightDid = null
+            _authState.value = AuthState.Loading
+            gen
+        }
         try {
             // gatewayHandleCallback delegates to ConfidentialGatewayStrategy,
             // which validates the exact callback, atomically consumes the
@@ -429,6 +678,7 @@ class AuthRepository(
             // POST /auth/exchange, and only then hydrates GET /auth/session.
             // The callback URL never carries the live gateway credential.
             val result = atProtoClient.gatewayHandleCallback(callbackUrl)
+            if (generation != stateGeneration.get()) return@withContext
 
             // Mirror to the legacy SessionManager so existing consumers that
             // read sessionManager.getSession()?.did keep working. The strategy's
@@ -439,22 +689,32 @@ class AuthRepository(
                 ?: throw IllegalStateException(
                     "Gateway strategy did not persist session for ${result.did}"
                 )
-            sessionManager.saveGatewaySession(
+            val committed = commitGatewaySession(
+                generation = generation,
                 did = result.did,
-                gatewaySessionId = sessionId,
+                sessionId = sessionId,
                 handle = result.handle
             )
+            if (!committed) return@withContext
+
             accountManager.setCurrent(result.did)
             accountManager.refresh()
             configureDefaultServiceDIDs()
+
+            if (generation != stateGeneration.get()) return@withContext
             initializeMLSCore(result.did)
-            _authState.value = AuthState.Authenticated(result.did)
+
+            val published = publishAuthenticated(generation, result.did)
+            if (!published) return@withContext
+
             scheduleAuthenticatedMLSWork()
             Log.i(TAG, "Gateway login successful for ${result.did}")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Gateway login failed: ${e.message}", e)
-            resetGatewayClient()
-            _authState.value = AuthState.AuthenticationFailed(e.message ?: "Gateway login failed")
+            publishAuthFailed(generation, e.message ?: "Gateway login failed")
+        } finally {
+            clearInFlightIfOwned(generation)
         }
     }
 
@@ -488,10 +748,17 @@ class AuthRepository(
      * Log out the current user.
      */
     suspend fun logout() = withContext(Dispatchers.IO) {
-        val currentDid = (_authState.value as? AuthState.Authenticated)?.did
-            ?: gatewaySessionStore.getCurrentDid()
-            ?: sessionManager.getGatewaySession()?.did
-        Log.i(TAG, "Logging out user: $currentDid")
+        val currentDid = synchronized(stateLock) {
+            stateGeneration.incrementAndGet()
+            inFlightOwner = 0L
+            inFlightDid = null
+            val did = (_authState.value as? AuthState.Authenticated)?.did
+                ?: sessionManager.getGatewaySession()?.did
+            sessionManager.clearSession()
+            resetGatewayClient()
+            _authState.value = AuthState.Unauthenticated
+            did
+        } ?: gatewaySessionStore.getCurrentDid()
         runCatching { cancelMLSWork() }
             .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
 
@@ -517,9 +784,11 @@ class AuthRepository(
         } catch (e: Exception) {
             Log.e(TAG, "Logout error: ${e.message}")
         } finally {
-            sessionManager.clearSession()
-            resetGatewayClient()
-            _authState.value = AuthState.Unauthenticated
+            synchronized(stateLock) {
+                sessionManager.clearSession()
+                resetGatewayClient()
+                _authState.value = AuthState.Unauthenticated
+            }
         }
     }
 }

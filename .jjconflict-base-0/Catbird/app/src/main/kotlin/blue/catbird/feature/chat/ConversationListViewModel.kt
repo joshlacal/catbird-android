@@ -18,6 +18,8 @@ import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +56,12 @@ class ConversationListViewModel @Inject constructor(
     val uiState: StateFlow<ConversationListUiState> = _uiState
 
     private var pollHandle: AutoCloseable? = null
+    private var conversationJob: Job? = null
+    private var observerError: String? = null
+    private var refreshError: String? = null
+    companion object {
+        const val GENERIC_CHAT_LOAD_ERROR = "Unable to load conversations. Tap to retry."
+    }
 
     init {
         observeConversations()
@@ -72,13 +80,34 @@ class ConversationListViewModel @Inject constructor(
     }
 
     private fun observeConversations() {
-        val userDid = sessionManager.getSession()?.did ?: return
-        viewModelScope.launch {
-            unifiedChatRepository.conversations(userDid).collect { unifiedList ->
+        if (conversationJob?.isActive == true) return
+        val userDid = sessionManager.getSession()?.did
+        if (userDid == null) {
+            _uiState.update { it.copy(isLoading = false) }
+            return
+        }
+        conversationJob = viewModelScope.launch {
+            try {
+                unifiedChatRepository.conversations(userDid)
+                    .collect { unifiedList ->
+                        observerError = null
+                        _uiState.update {
+                            it.copy(
+                                conversations = unifiedList,
+                                isLoading = false,
+                                error = refreshError,
+                            )
+                        }
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to observe conversations")
+                observerError = GENERIC_CHAT_LOAD_ERROR
                 _uiState.update {
                     it.copy(
-                        conversations = unifiedList,
                         isLoading = false,
+                        error = GENERIC_CHAT_LOAD_ERROR,
                     )
                 }
             }
@@ -109,22 +138,34 @@ class ConversationListViewModel @Inject constructor(
     }
 
     fun refresh() {
+        observeConversations()
         viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true, error = null) }
+            _uiState.update { it.copy(isRefreshing = true) }
             try {
                 val blueskyResult = unifiedChatRepository.refreshBluesky(fullPagination = true)
                 unreadCountsHolder.refresh()
                 if (blueskyResult.isFailure) {
+                    val msg = blueskyResult.exceptionOrNull()?.message
+                        ?: "Failed to refresh Bluesky DMs"
+                    refreshError = msg
                     _uiState.update {
-                        it.copy(
-                            error = blueskyResult.exceptionOrNull()?.message
-                                ?: "Failed to refresh Bluesky DMs"
-                        )
+                        it.copy(error = observerError ?: msg)
+                    }
+                } else {
+                    refreshError = null
+                    _uiState.update {
+                        it.copy(error = observerError)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Bluesky refresh failed")
-                _uiState.update { it.copy(error = e.message ?: "Failed to refresh chats") }
+                val msg = e.message ?: "Failed to refresh chats"
+                refreshError = msg
+                _uiState.update {
+                    it.copy(error = observerError ?: msg)
+                }
             } finally {
                 _uiState.update { it.copy(isRefreshing = false) }
             }
