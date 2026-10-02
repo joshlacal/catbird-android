@@ -98,6 +98,9 @@ class FeedPager(
     private var nextCursor: String? = null
     private val rawPosts = MutableStateFlow<List<FeedPost>>(emptyList())
     private val showLessUris = MutableStateFlow<Set<String>>(emptySet())
+    private var refreshJob: Job? = null
+    private var loadMoreJob: Job? = null
+    private var autoFillingGeneration: Int? = null
 
     private data class InternalState(
         val isLoading: Boolean = true,
@@ -161,15 +164,23 @@ class FeedPager(
         refresh(truncate = true)
     }
 
-    fun refresh(truncate: Boolean = true): Job = scope.launch {
-        doRefresh(truncate)
+    fun refresh(truncate: Boolean = true): Job {
+        loadMoreJob?.cancel()
+        refreshJob?.cancel()
+        val job = scope.launch {
+            doRefresh(truncate)
+        }
+        refreshJob = job
+        return job
     }
 
     internal suspend fun doRefresh(truncate: Boolean = true) {
+        loadMoreJob?.cancel()
         val gen = generationCounter.incrementAndGet()
         internalState.value = internalState.value.copy(
             isRefreshing = true,
             isLoading = state.value.rows.isEmpty(),
+            isLoadingMore = false,
             error = null,
             loadMoreError = false,
         )
@@ -196,8 +207,14 @@ class FeedPager(
             )
             updateState()
 
-            // Auto-fill if visible slices < 30 and hasMore
-            autoFillIfNeeded(gen, attempt = 1)
+            autoFillingGeneration = gen
+            try {
+                autoFillIfNeeded(gen, attempt = 1)
+            } finally {
+                if (autoFillingGeneration == gen) {
+                    autoFillingGeneration = null
+                }
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Timber.e(e, "FeedPager refresh failed for ${descriptor.key}")
@@ -210,19 +227,39 @@ class FeedPager(
                 )
                 updateState()
             }
+        } finally {
+            if (gen == generationCounter.get()) {
+                if (internalState.value.isRefreshing || internalState.value.isLoading) {
+                    internalState.value = internalState.value.copy(
+                        isRefreshing = false,
+                        isLoading = false,
+                    )
+                    updateState()
+                }
+            }
         }
     }
 
     fun loadMore() {
         val currentInternal = internalState.value
-        if (currentInternal.isLoadingMore || !currentInternal.hasMore || currentInternal.loadMoreError) {
+        val isAutoFilling = autoFillingGeneration == generationCounter.get()
+        println("DEBUG LOAD_MORE: enter, isLoadingMore=${currentInternal.isLoadingMore}, isRefreshing=${currentInternal.isRefreshing}, isAutoFilling=$isAutoFilling, hasMore=${currentInternal.hasMore}, error=${currentInternal.loadMoreError}, nextCursor=$nextCursor, scope.isActive=${scope.coroutineContext[kotlinx.coroutines.Job]?.isActive}")
+        if (currentInternal.isLoadingMore ||
+            currentInternal.isRefreshing ||
+            isAutoFilling ||
+            !currentInternal.hasMore ||
+            currentInternal.loadMoreError
+        ) {
+            println("DEBUG LOAD_MORE: returned early")
             return
         }
 
         val gen = generationCounter.get()
-        scope.launch {
-            internalState.value = internalState.value.copy(isLoadingMore = true, loadMoreError = false)
-            updateState()
+        internalState.value = internalState.value.copy(isLoadingMore = true, loadMoreError = false)
+        updateState()
+
+        loadMoreJob = scope.launch {
+            println("DEBUG LOAD_MORE_JOB: launched, fetching cursor=$nextCursor")
             try {
                 val result = deps.feedSource.fetch(cursor = nextCursor, limit = 30)
                 if (gen != generationCounter.get()) return@launch
@@ -247,6 +284,13 @@ class FeedPager(
                         loadMoreError = true,
                     )
                     updateState()
+                }
+            } finally {
+                if (gen == generationCounter.get()) {
+                    if (internalState.value.isLoadingMore) {
+                        internalState.value = internalState.value.copy(isLoadingMore = false)
+                        updateState()
+                    }
                 }
             }
         }
@@ -277,6 +321,8 @@ class FeedPager(
             )
             val dryTuner = FeedTuner(pipeline)
             dryTuner.tune(listOf(peeked), dryRun = true).isNotEmpty()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             false
         }
@@ -296,7 +342,14 @@ class FeedPager(
                 updateState()
                 autoFillIfNeeded(generation, attempt + 1)
             } catch (e: Exception) {
-                // Auto-fill failure is non-fatal
+                if (e is CancellationException) throw e
+                Timber.w(e, "FeedPager autoFill failed for ${descriptor.key}")
+                if (generation == generationCounter.get()) {
+                    internalState.value = internalState.value.copy(
+                        loadMoreError = true,
+                    )
+                    updateState()
+                }
             }
         }
     }

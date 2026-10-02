@@ -19,9 +19,12 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -30,6 +33,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -74,6 +80,18 @@ class ConversationListViewModelTest {
             ioDispatcher = Dispatchers.Unconfined,
             applicationScope = CoroutineScope(Dispatchers.Unconfined),
         )
+    private fun createSampleConversation(id: String, title: String): UnifiedConversation =
+        UnifiedConversation.Bluesky(
+            id = id,
+            title = title,
+            lastMessagePreview = "hi",
+            lastActivityAt = 1000L,
+            unreadCount = 0,
+            avatarUrl = null,
+            isMuted = false,
+            convo = mockk(relaxed = true),
+        )
+
 
     @Test
     fun `isLoading clears from cache without waiting on FFI sync`() = runTest {
@@ -123,5 +141,147 @@ class ConversationListViewModelTest {
 
         coVerify(atLeast = 1) { mlsSyncEngine.syncWithServer(false) }
         assertFalse(viewModel.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun `synchronous repository flow creation failure publishes error, clears loading, retains conversations without crashing`() = runTest {
+        every { unifiedChatRepository.conversations(any()) } throws IllegalStateException("Database failed to open")
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse("isLoading should be false after flow creation failure", state.isLoading)
+        assertNotNull("error should be published when repository flow creation fails synchronously", state.error)
+        assertTrue("error should be generic and actionable without leaking raw internals", state.error?.contains("Unable to load conversations") == true)
+        assertFalse("error should not leak raw database details", state.error?.contains("Database") == true)
+        assertTrue("conversations should remain empty", state.conversations.isEmpty())
+    }
+
+    @Test
+    fun `asynchronous flow failure publishes error, clears loading, and retains existing conversations`() = runTest {
+        val initialConvo = createSampleConversation(id = "chat-1", title = "Chat 1")
+        val failingFlow = flow {
+            emit(listOf(initialConvo))
+            throw IllegalStateException("Database read error during collection")
+        }
+        every { unifiedChatRepository.conversations(any()) } returns failingFlow
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse("isLoading should be false after flow failure", state.isLoading)
+        assertNotNull("error should be published when repository flow fails asynchronously", state.error)
+        assertTrue("error should be generic and actionable without leaking raw internals", state.error?.contains("Unable to load conversations") == true)
+        assertFalse("error should not leak raw database details", state.error?.contains("Database") == true)
+        assertEquals("Previously loaded conversations must be retained on error", 1, state.conversations.size)
+        assertEquals("chat-1", state.conversations.first().id)
+    }
+
+    @Test
+    fun `refresh retry re-establishes failed observer and clears error on success`() = runTest {
+        every { unifiedChatRepository.conversations(any()) } throws IllegalStateException("Temporary lock failure")
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertNotNull("Error should be published on initial failure", viewModel.uiState.value.error)
+
+        // Storage recovers: repository now produces a valid flow with conversations
+        val recoveredConvo = createSampleConversation(id = "recovered-chat", title = "Recovered Chat")
+        every { unifiedChatRepository.conversations(any()) } returns flowOf(listOf(recoveredConvo))
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertNull("Error should be cleared after successful refresh", state.error)
+        assertEquals("Conversations should be updated after observer is re-established", 1, state.conversations.size)
+        assertEquals("recovered-chat", state.conversations.first().id)
+    }
+
+    @Test
+    fun `refresh does not create duplicate observers when observation is already active`() = runTest {
+        val convoFlow = MutableStateFlow<List<UnifiedConversation>>(emptyList())
+        every { unifiedChatRepository.conversations(any()) } returns convoFlow
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals("Should have exactly one active collector initially", 1, convoFlow.subscriptionCount.value)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals("Should not spawn duplicate collectors on refresh", 1, convoFlow.subscriptionCount.value)
+    }
+
+    @Test
+    fun `cancellation remains cancellation and does not publish user-facing error`() = runTest {
+        val cancellingFlow = flow<List<UnifiedConversation>> {
+            throw CancellationException("Observer cancelled")
+        }
+        every { unifiedChatRepository.conversations(any()) } returns cancellingFlow
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertNull("CancellationException must not be published as a user-facing error", state.error)
+    }
+
+    @Test
+    fun `retry observer waiting before first emission preserves storage error and retained cache until emit`() = runTest {
+        val initialConvo = createSampleConversation(id = "chat-1", title = "Chat 1")
+        val failingFlow = flow {
+            emit(listOf(initialConvo))
+            throw IllegalStateException("Database read error during collection")
+        }
+        every { unifiedChatRepository.conversations(any()) } returns failingFlow
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val stateAfterFailure = viewModel.uiState.value
+        assertNotNull("Consumer-visible error must be present after observer failure", stateAfterFailure.error)
+        assertTrue("Consumer-visible error must not be blank", stateAfterFailure.error?.isNotBlank() == true)
+        assertFalse("Error must not leak raw private storage diagnostic", stateAfterFailure.error?.contains("Database") == true)
+        assertEquals("Initial cached conversations should be retained", 1, stateAfterFailure.conversations.size)
+        assertEquals("chat-1", stateAfterFailure.conversations.first().id)
+
+        val gate = CompletableDeferred<Unit>()
+        val updatedConvo = createSampleConversation(id = "updated-chat", title = "Updated Chat")
+        val gatedFlow = flow {
+            gate.await()
+            emit(listOf(updatedConvo))
+        }
+        every { unifiedChatRepository.conversations(any()) } returns gatedFlow
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val stateWhileGated = viewModel.uiState.value
+        assertNotNull("Error must persist while retry observer is waiting before first emission", stateWhileGated.error)
+        assertTrue("Consumer-visible error must not be blank while waiting", stateWhileGated.error?.isNotBlank() == true)
+        assertFalse("Error must not leak raw private storage diagnostic", stateWhileGated.error?.contains("Database") == true)
+        assertEquals("Cached conversations must be retained while waiting for first emission", 1, stateWhileGated.conversations.size)
+        assertEquals("chat-1", stateWhileGated.conversations.first().id)
+        assertFalse("Network refresh should be completed", stateWhileGated.isRefreshing)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        val stateAfterEmit = viewModel.uiState.value
+        assertNull("Error should clear once observer emits successfully", stateAfterEmit.error)
+        assertEquals("Conversations should update to new emission", 1, stateAfterEmit.conversations.size)
+        assertEquals("updated-chat", stateAfterEmit.conversations.first().id)
     }
 }

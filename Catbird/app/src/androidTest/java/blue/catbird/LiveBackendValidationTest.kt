@@ -10,11 +10,12 @@ import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
-import blue.catbird.data.repository.TypeaheadProfile
 import blue.catbird.di.DatabaseProvider
-import blue.catbird.di.LiveValidationEntryPoint
+import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.feature.chat.NewConversationViewModel
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSMessageProcessor
@@ -41,6 +42,7 @@ class LiveBackendValidationTest {
     private lateinit var profileRepository: ProfileRepository
     private lateinit var searchRepository: SearchRepository
     private lateinit var mlsClient: MLSClient
+    private lateinit var blueskyRepository: BlueskyConversationRepository
     private lateinit var conversationDao: ConversationDao
     private lateinit var messageDao: MessageDao
 
@@ -65,15 +67,13 @@ class LiveBackendValidationTest {
         profileRepository = entryPoint.profileRepository()
         mlsClient = entryPoint.mlsClient()
         searchRepository = entryPoint.searchRepository()
+        blueskyRepository = entryPoint.blueskyConversationRepository()
 
-        val callbackUrl = "https://catbird.blue/oauth/callback#session_id=${session.gatewaySessionId}"
-        runCatching { authRepository.completeGatewayLogin(callbackUrl) }
         if (authRepository.authState.value !is AuthState.Authenticated) {
-            atProtoClient.restoreGatewaySession(
-                sessionId = session.gatewaySessionId,
-                did = session.did,
-                handle = session.handle
-            )
+            authRepository.restoreSession()
+        }
+        if (authRepository.authState.value !is AuthState.Authenticated) {
+            atProtoClient.gatewayRestoreSession(session.did)
         }
         mlsClient.ensureContext(userDid)
 
@@ -128,6 +128,7 @@ class LiveBackendValidationTest {
 
         val viewModel = NewConversationViewModel(
             searchRepository = searchRepository,
+            blueskyRepository = blueskyRepository,
             mlsClient = mlsClient,
             ioDispatcher = kotlinx.coroutines.Dispatchers.IO
         )
