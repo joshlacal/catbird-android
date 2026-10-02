@@ -16,9 +16,13 @@ import blue.catbird.petrel.client.gatewayLogoutViaStrategy
 import blue.catbird.services.notifications.BskyPushRegistrar
 import blue.catbird.services.notifications.FirebaseMessagingSupport
 import blue.catbird.workers.BskyPushTokenSyncWorker
+import blue.catbird.petrel.auth.gateway.GatewayException
+import blue.catbird.petrel.client.gatewayCheckSession
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
 import blue.catbird.petrel.client.gatewayStrategy
+import blue.catbird.petrel.client.onSessionInvalidated
+import kotlinx.coroutines.withTimeout
 import dagger.hilt.EntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.InstallIn
@@ -53,6 +57,14 @@ class AuthRepository(
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState
+
+    init {
+        atProtoClient.onSessionInvalidated = { did ->
+            Log.w(TAG, "Gateway session for $did was invalidated — transitioning to Unauthenticated")
+            sessionManager.clearSession()
+            _authState.value = AuthState.Unauthenticated
+        }
+    }
 
     private val mlsSessionLifecycle by lazy {
         EntryPointAccessors.fromApplication(
@@ -294,8 +306,23 @@ class AuthRepository(
                 return@withContext
             }
 
-            // Strategy already set NetworkService headers + refreshed
-            // /auth/session. Sync SessionManager cache for legacy callers.
+            // Verify with the gateway whether the session is still active
+            try {
+                withTimeout(GATEWAY_LOOKUP_TIMEOUT_MS) {
+                    atProtoClient.gatewayCheckSession()
+                }
+            } catch (e: GatewayException.SessionExpired) {
+                Log.w(TAG, "Gateway session for $currentDid is expired — treating as unauthenticated")
+                sessionManager.clearSession()
+                resetGatewayClient()
+                _authState.value = AuthState.Unauthenticated
+                return@withContext
+            } catch (e: Exception) {
+                // If offline or network error, keep cached session for offline use
+                Log.i(TAG, "Gateway session check skipped or network unavailable (${e.message}) — proceeding with cached session")
+            }
+
+            // Strategy already set NetworkService headers. Sync SessionManager cache for legacy callers.
             sessionManager.saveGatewaySession(
                 did = currentDid,
                 gatewaySessionId = sessionId,
@@ -315,6 +342,7 @@ class AuthRepository(
             if (message.contains("SessionExpired", ignoreCase = true)
                 || message.contains("session_expired", ignoreCase = true)
                 || message.contains("MissingSession", ignoreCase = true)
+                || e is GatewayException.SessionExpired
             ) {
                 sessionManager.clearSession()
                 _authState.value = AuthState.Unauthenticated
