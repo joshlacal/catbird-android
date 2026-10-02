@@ -550,21 +550,20 @@ abstract class MLSDatabase : RoomDatabase() {
          */
         fun create(context: Context, userDID: String): MLSDatabase {
             return instances.computeIfAbsent(userDID) { did ->
+                var candidate: MLSDatabase? = null
                 try {
                     val db = buildDatabase(context, did)
+                    candidate = db
                     // Touch database to verify encryption passphrase matches and file is intact
                     db.openHelper.writableDatabase
                     db
-                } catch (e: Exception) {
-                    Timber.e(e, "MLSDatabase open failed for $did (likely key rotation or corrupted database); deleting and recreating")
-                    deleteDatabase(context, did)
-                    val newDb = buildDatabase(context, did)
+                } catch (t: Throwable) {
                     try {
-                        newDb.openHelper.writableDatabase
-                    } catch (e2: Exception) {
-                        Timber.e(e2, "MLSDatabase open failed even after recreation for $did")
+                        candidate?.close()
+                    } catch (closeEx: Throwable) {
+                        t.addSuppressed(closeEx)
                     }
-                    newDb
+                    throw t
                 }
             }
         }
@@ -594,7 +593,6 @@ abstract class MLSDatabase : RoomDatabase() {
                 dbName
             )
                 .openHelperFactory(factory)
-                .fallbackToDestructiveMigration()
                 .addMigrations(
                     MIGRATION_2_3,
                     MIGRATION_3_4,
