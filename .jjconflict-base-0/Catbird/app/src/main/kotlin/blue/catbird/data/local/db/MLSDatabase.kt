@@ -13,6 +13,7 @@ import blue.catbird.data.local.db.dao.*
 import blue.catbird.data.local.db.entity.*
 import blue.catbird.data.local.db.migration.MIGRATION_12_13
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import timber.log.Timber
 import java.security.KeyStore
 
 /**
@@ -548,7 +549,24 @@ abstract class MLSDatabase : RoomDatabase() {
          * init.
          */
         fun create(context: Context, userDID: String): MLSDatabase {
-            return instances.computeIfAbsent(userDID) { buildDatabase(context, it) }
+            return instances.computeIfAbsent(userDID) { did ->
+                try {
+                    val db = buildDatabase(context, did)
+                    // Touch database to verify encryption passphrase matches and file is intact
+                    db.openHelper.writableDatabase
+                    db
+                } catch (e: Exception) {
+                    Timber.e(e, "MLSDatabase open failed for $did (likely key rotation or corrupted database); deleting and recreating")
+                    deleteDatabase(context, did)
+                    val newDb = buildDatabase(context, did)
+                    try {
+                        newDb.openHelper.writableDatabase
+                    } catch (e2: Exception) {
+                        Timber.e(e2, "MLSDatabase open failed even after recreation for $did")
+                    }
+                    newDb
+                }
+            }
         }
 
         /**
