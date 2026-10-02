@@ -11,6 +11,7 @@ import blue.catbird.di.ApplicationScope
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.ChatLogEntry
 import blue.catbird.domain.model.UnifiedConversation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -115,53 +116,59 @@ class UnifiedChatRepository @Inject constructor(
     fun onLogBatch(entries: List<ChatLogEntry>) {
         val userDid = sessionManager.getSession()?.did ?: return
         scope.launch {
-            for (entry in entries) {
-                when (entry) {
-                    is ChatLogEntry.MessageCreated -> {
-                        val existing = blueskyConversationDao.getByConvoId(userDid, entry.convoId)
-                        val shouldIncrement = currentConvoTracker.current.value != entry.convoId
-                        if (existing != null) {
-                            val updated = existing.copy(
-                                lastMessagePreview = entry.message.text,
-                                lastActivityAt = entry.message.sentAt.time,
-                                unreadCount = if (shouldIncrement) existing.unreadCount + 1 else existing.unreadCount,
-                                updatedAt = System.currentTimeMillis(),
-                            )
-                            blueskyConversationDao.upsert(updated)
-                        } else {
+            try {
+                for (entry in entries) {
+                    when (entry) {
+                        is ChatLogEntry.MessageCreated -> {
+                            val existing = blueskyConversationDao.getByConvoId(userDid, entry.convoId)
+                            val shouldIncrement = currentConvoTracker.current.value != entry.convoId
+                            if (existing != null) {
+                                val updated = existing.copy(
+                                    lastMessagePreview = entry.message.text,
+                                    lastActivityAt = entry.message.sentAt.time,
+                                    unreadCount = if (shouldIncrement) existing.unreadCount + 1 else existing.unreadCount,
+                                    updatedAt = System.currentTimeMillis(),
+                                )
+                                blueskyConversationDao.upsert(updated)
+                            } else {
+                                blueskyRepo.getConversation(entry.convoId).onSuccess { convo ->
+                                    if (convo.status != "request") {
+                                        blueskyConversationDao.upsert(convo.toEntity(userDid))
+                                    }
+                                }
+                            }
+                        }
+
+                        is ChatLogEntry.ConvoRead -> {
+                            blueskyConversationDao.markAsRead(userDid, entry.convoId)
+                        }
+
+                        is ChatLogEntry.ConvoLeft -> {
+                            blueskyConversationDao.deleteByConvoId(userDid, entry.convoId)
+                        }
+
+                        is ChatLogEntry.ConvoMuteChanged -> {
+                            blueskyConversationDao.setMuted(userDid, entry.convoId, entry.muted)
+                        }
+
+                        is ChatLogEntry.ConvoAccepted,
+                        is ChatLogEntry.ConvoBegan -> {
                             blueskyRepo.getConversation(entry.convoId).onSuccess { convo ->
                                 if (convo.status != "request") {
                                     blueskyConversationDao.upsert(convo.toEntity(userDid))
                                 }
                             }
                         }
-                    }
 
-                    is ChatLogEntry.ConvoRead -> {
-                        blueskyConversationDao.markAsRead(userDid, entry.convoId)
+                        is ChatLogEntry.MessageDeleted,
+                        is ChatLogEntry.ReactionChanged,
+                        is ChatLogEntry.Ignored -> Unit
                     }
-
-                    is ChatLogEntry.ConvoLeft -> {
-                        blueskyConversationDao.deleteByConvoId(userDid, entry.convoId)
-                    }
-
-                    is ChatLogEntry.ConvoMuteChanged -> {
-                        blueskyConversationDao.setMuted(userDid, entry.convoId, entry.muted)
-                    }
-
-                    is ChatLogEntry.ConvoAccepted,
-                    is ChatLogEntry.ConvoBegan -> {
-                        blueskyRepo.getConversation(entry.convoId).onSuccess { convo ->
-                            if (convo.status != "request") {
-                                blueskyConversationDao.upsert(convo.toEntity(userDid))
-                            }
-                        }
-                    }
-
-                    is ChatLogEntry.MessageDeleted,
-                    is ChatLogEntry.ReactionChanged,
-                    is ChatLogEntry.Ignored -> Unit
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "UnifiedChatRepository: failed to apply log batch to conversation cache")
             }
         }
     }

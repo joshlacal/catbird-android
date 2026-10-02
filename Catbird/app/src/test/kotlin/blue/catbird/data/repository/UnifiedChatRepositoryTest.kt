@@ -18,6 +18,11 @@ import blue.catbird.domain.model.UnifiedConversation
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,39 +51,48 @@ class UnifiedChatRepositoryTest {
      */
     private class FakeBlueskyConversationDao : BlueskyConversationDao {
         val rows = MutableStateFlow<List<BlueskyConversationEntity>>(emptyList())
+        var failure: Throwable? = null
 
         override fun getConversations(ownerDid: String): Flow<List<BlueskyConversationEntity>> = rows
 
-        override suspend fun getByConvoId(ownerDid: String, convoId: String): BlueskyConversationEntity? =
-            rows.value.find { it.ownerDid == ownerDid && it.convoId == convoId }
+        override suspend fun getByConvoId(ownerDid: String, convoId: String): BlueskyConversationEntity? {
+            failure?.let { throw it }
+            return rows.value.find { it.ownerDid == ownerDid && it.convoId == convoId }
+        }
 
         override suspend fun upsert(item: BlueskyConversationEntity) {
+            failure?.let { throw it }
             val updated = rows.value.filter { it.convoId != item.convoId } + item
             rows.value = updated.sortedByDescending { it.lastActivityAt }
         }
 
         override suspend fun upsertAll(items: List<BlueskyConversationEntity>) {
+            failure?.let { throw it }
             val merged = (rows.value.filter { existing -> items.none { it.convoId == existing.convoId } } + items)
             rows.value = merged.sortedByDescending { it.lastActivityAt }
         }
 
         override suspend fun deleteByConvoId(ownerDid: String, convoId: String) {
+            failure?.let { throw it }
             rows.value = rows.value.filterNot { it.ownerDid == ownerDid && it.convoId == convoId }
         }
 
         override suspend fun markAsRead(ownerDid: String, convoId: String) {
+            failure?.let { throw it }
             rows.value = rows.value.map {
                 if (it.ownerDid == ownerDid && it.convoId == convoId) it.copy(unreadCount = 0) else it
             }
         }
 
         override suspend fun setMuted(ownerDid: String, convoId: String, muted: Boolean) {
+            failure?.let { throw it }
             rows.value = rows.value.map {
                 if (it.ownerDid == ownerDid && it.convoId == convoId) it.copy(isMuted = muted) else it
             }
         }
 
         override suspend fun deleteAllForOwner(ownerDid: String) {
+            failure?.let { throw it }
             rows.value = rows.value.filter { it.ownerDid != ownerDid }
         }
     }
@@ -87,8 +101,10 @@ class UnifiedChatRepositoryTest {
     private val unreadCountsHolder: UnreadCountsHolder = mockk(relaxed = true)
     private lateinit var blueskyDao: FakeBlueskyConversationDao
 
-    private fun createRepo(): UnifiedChatRepository {
-        every { chatEventBus.events } returns kotlinx.coroutines.flow.MutableSharedFlow<ChatEventBus.BusEvent>()
+    private fun createRepo(
+        scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined)
+    ): UnifiedChatRepository {
+        every { chatEventBus.events } returns MutableSharedFlow<ChatEventBus.BusEvent>()
         return UnifiedChatRepository(
             conversationDao = conversationDao,
             blueskyConversationDao = blueskyDao,
@@ -97,9 +113,10 @@ class UnifiedChatRepositoryTest {
             currentConvoTracker = currentConvoTracker,
             unreadCountsHolder = unreadCountsHolder,
             chatEventBus = chatEventBus,
-            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            scope = scope,
         )
     }
+
 
     @Before
     fun setUp() {
@@ -206,6 +223,76 @@ class UnifiedChatRepositoryTest {
 
         val afterRead = blueskyDao.getByConvoId(userDid, "bsky1")
         assertEquals(0, afterRead?.unreadCount)
+    }
+
+    @Test
+    fun `onLogBatch handles storage failure gracefully without crashing and subsequent batch succeeds after recovery`() = runTest {
+        val userDid = "did:plc:user"
+        every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
+
+        val uncaughtExceptions = mutableListOf<Throwable>()
+        val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+            uncaughtExceptions.add(throwable)
+        }
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val appScope = CoroutineScope(testDispatcher + SupervisorJob() + exceptionHandler)
+        val unifiedChatRepository = createRepo(scope = appScope)
+
+        blueskyDao.rows.value = listOf(
+            cachedEntity(userDid, "bsky1", "Chat 1", lastActivityAt = 1000L)
+        )
+
+        // Simulate transient storage failure (e.g. SQLite database locked or open error)
+        blueskyDao.failure = IllegalStateException("Database storage open failure")
+
+        val failingEntry = ChatLogEntry.MessageCreated(
+            rev = "2b",
+            convoId = "bsky1",
+            message = BlueskyMessage(
+                id = "m1",
+                rev = "rev",
+                senderDid = "did:plc:other",
+                text = "Failed message",
+                sentAt = Date(5000L)
+            )
+        )
+
+        // onLogBatch launches in appScope; raw DAO read/write failure must be caught safely
+        unifiedChatRepository.onLogBatch(listOf(failingEntry))
+        advanceUntilIdle()
+
+        // Verify no uncaught exceptions reached the scope/dispatcher handler
+        assertTrue("No uncaught exceptions should escape onLogBatch", uncaughtExceptions.isEmpty())
+
+        // Verify existing state was not corrupted or faked
+        val unmodified = blueskyDao.rows.value.find { it.ownerDid == userDid && it.convoId == "bsky1" }
+        assertEquals("preview", unmodified?.lastMessagePreview)
+        assertEquals(1000L, unmodified?.lastActivityAt)
+
+        // Transient storage failure recovers
+        blueskyDao.failure = null
+
+        val recoveryEntry = ChatLogEntry.MessageCreated(
+            rev = "2c",
+            convoId = "bsky1",
+            message = BlueskyMessage(
+                id = "m2",
+                rev = "rev",
+                senderDid = "did:plc:other",
+                text = "Recovered message",
+                sentAt = Date(6000L)
+            )
+        )
+
+        unifiedChatRepository.onLogBatch(listOf(recoveryEntry))
+        advanceUntilIdle()
+
+        // Subsequent batch successfully applies cache update
+        val updated = blueskyDao.getByConvoId(userDid, "bsky1")
+        assertEquals("Recovered message", updated?.lastMessagePreview)
+        assertEquals(6000L, updated?.lastActivityAt)
+        assertEquals(1, updated?.unreadCount)
+        assertTrue("Scope handler still has no uncaught exceptions", uncaughtExceptions.isEmpty())
     }
 
     private fun cachedEntity(
