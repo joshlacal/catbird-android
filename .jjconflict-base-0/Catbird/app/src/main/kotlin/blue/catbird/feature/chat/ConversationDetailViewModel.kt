@@ -464,6 +464,14 @@ class ConversationDetailViewModel @Inject constructor(
         val replyTarget = _uiState.value.replyTarget
         typingIndicatorManager?.onLocalMessageSent { }
 
+        // Clear saved draft and reply target up-front so that in-flight messages
+        // immediately clear the composer draft state. If send fails in the coroutine
+        // below, the draft and reply target are restored in the catch block.
+        savedStateHandle.remove<String>("draft_$conversationId")
+        savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
+        savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
+        draftStore?.clear(conversationId)
+
         // P0-1: messageProcessor.sendMessage() suspends but its body calls
         // bridge.sendMessage() synchronously, which goes through
         // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
