@@ -506,7 +506,7 @@ class PetrelDeviceRecordWriter @Inject constructor(
                 repo = ATIdentifier.parse(write.repoDid),
                 collection = NSID.parse(DEVICE_RECORD_COLLECTION),
                 rkey = write.recordKey,
-                validate = true,
+                validate = false,
                 record = Json.parseToJsonElement(write.record),
             ),
         )
