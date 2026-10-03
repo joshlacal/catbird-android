@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.security.MessageDigest
@@ -277,6 +278,17 @@ class MLSClient @Inject constructor(
             Timber.w(e, "getServerKeyPackageCount failed; treating as 0")
             0u
         }
+
+    suspend fun acceptConversation(conversationId: String) = withContext(Dispatchers.IO) {
+        platformLayer.acceptConversation(conversationId)
+    }
+
+    suspend fun isConversationPendingInvitation(conversationId: String): Boolean = withContext(Dispatchers.IO) {
+        platformLayer.checkConversationPendingInvitation(conversationId)
+    }
+
+    fun isConversationPendingInvitationCached(conversationId: String): Boolean =
+        platformLayer.isConversationPendingInvitation(conversationId)
 
     @Synchronized
     fun shutdown() {
