@@ -264,4 +264,27 @@ class ChatDeviceSessionTest {
         assertFalse(other.isSendAllowed(did))
     }
 
+    @Test
+    fun `isSendAllowed with null evidence preserves terminal blocks and fails closed`() {
+        val terminalReasons = listOf(
+            BlockReason.DEVICE_REVOKED,
+            BlockReason.SERVER_NOT_CUT_OVER,
+            BlockReason.INVALID_IDENTITY,
+        )
+        for (terminal in terminalReasons) {
+            val gate = CleanChatGate()
+            gate.block(terminal)
+
+            val session = ChatDeviceSession(
+                identityStore = FakeStore(),
+                gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+                gate = gate,
+                serverEnrollmentEvidence = { null },
+            )
+
+            assertFalse(session.isSendAllowed(did))
+            assertEquals("Terminal block must remain intact", CleanChatCapability.Blocked(terminal), gate.capability())
+            assertFalse("Subsequent authorizeDevice must fail closed", gate.authorizeDevice(DEVICE_ID))
+        }
+    }
 }

@@ -11,11 +11,13 @@ import blue.catbird.petrel.generated.getOwnDevices
 import blue.catbird.petrel.network.ATProtoResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -121,7 +123,16 @@ class MLSDeviceAuthBinding internal constructor(
     private val localPublicKeyProvider: (String, String) -> ByteArray?,
     private val now: () -> Instant,
 ) {
-    private val inFlight = Mutex()
+    private val userLocks = ConcurrentHashMap<String, Mutex>()
+    private val recentProbes = ConcurrentHashMap<String, ProbeRecord>()
+
+    private data class ProbeRecord(
+        val result: DeviceReadinessResult,
+        val completedAtEpochMs: Long,
+    )
+
+    private fun lockFor(userDid: String): Mutex =
+        userLocks.computeIfAbsent(userDid) { Mutex() }
 
     companion object {
         fun defaultPublicKeyProvider(
@@ -155,60 +166,70 @@ class MLSDeviceAuthBinding internal constructor(
     )
 
     suspend fun evaluateDeviceReadiness(userDid: String): DeviceReadinessResult {
-        if (!inFlight.tryLock()) {
-            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.CONCURRENT_ENROLLMENT)
+        val callStartMs = System.currentTimeMillis()
+        return lockFor(userDid).withLock {
+            val recent = recentProbes[userDid]
+            if (recent != null && recent.completedAtEpochMs >= callStartMs) {
+                Timber.d("Reusing fresh readiness probe result completed during concurrent wait for $userDid")
+                return@withLock recent.result
+            }
+
+            val result = executeReadinessProbe(userDid)
+            if (result is DeviceReadinessResult.Ready || result is DeviceReadinessResult.Enrolled) {
+                recentProbes[userDid] = ProbeRecord(result, System.currentTimeMillis())
+            }
+            result
         }
-        try {
-            val lifecycleGeneration = statusStore.begin(userDid)
-            val session = try {
-                sessionGuard.snapshot(userDid)
-            } catch (e: DeviceAuthBindingException) {
-                return DeviceReadinessResult.Blocked(e.failure)
-            }
-            if (session.did != userDid) {
-                return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
-            }
+    }
 
-            val localDeviceId = credentialStore.getDeviceUuid(userDid)
-                ?: credentialStore.getServerDeviceId(userDid)
+    private suspend fun executeReadinessProbe(userDid: String): DeviceReadinessResult {
+        val lifecycleGeneration = statusStore.begin(userDid)
+        val session = try {
+            sessionGuard.snapshot(userDid)
+        } catch (e: DeviceAuthBindingException) {
+            return DeviceReadinessResult.Blocked(e.failure)
+        }
+        if (session.did != userDid) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
 
-            if (localDeviceId.isNullOrBlank()) {
-                Timber.i("No local device UUID found for $userDid; triggering auto-enrollment per ADR-001")
-                return enrollAndVerify(userDid, lifecycleGeneration, session)
-            }
+        val localDeviceId = credentialStore.getDeviceUuid(userDid)
+            ?: credentialStore.getServerDeviceId(userDid)
 
-            val response = try {
-                api.getOwnDevices(localDeviceId)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                Timber.w(e, "Network error probing getOwnDevices for $localDeviceId")
-                return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
-            }
+        if (localDeviceId.isNullOrBlank()) {
+            Timber.i("No local device UUID found for $userDid; triggering auto-enrollment per ADR-001")
+            return enrollAndVerify(userDid, session)
+        }
 
-            if (!sessionGuard.isCurrent(session, userDid)) {
-                return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
-            }
+        val response = try {
+            api.getOwnDevices(localDeviceId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Timber.w(e, "Network error probing getOwnDevices for $localDeviceId")
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
+        }
 
-            return when {
-                response.responseCode in 200..299 -> {
-                    val output = response.data
-                        ?: return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.MALFORMED_RESPONSE)
-                    handleSuccessfulProbe(userDid, localDeviceId, output, lifecycleGeneration, session)
-                }
-                response.responseCode in listOf(400, 401, 404) -> {
-                    handleErrorResponse(userDid, localDeviceId, response, lifecycleGeneration, session)
-                }
-                response.responseCode == 0 -> {
-                    DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
-                }
-                else -> {
-                    Timber.w("Unexpected getOwnDevices response: HTTP ${response.responseCode}")
-                    DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
-                }
+        if (!sessionGuard.isCurrent(session, userDid)) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
+
+        return when {
+            response.responseCode in 200..299 -> {
+                val output = response.data
+                    ?: return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.MALFORMED_RESPONSE)
+                handleSuccessfulProbe(userDid, localDeviceId, output, lifecycleGeneration, session)
             }
-        } finally {
-            inFlight.unlock()
+            response.responseCode in listOf(400, 401, 404) -> {
+                handleErrorResponse(userDid, localDeviceId, response, session)
+            }
+            response.responseCode == 0 -> {
+                DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
+            }
+            else -> {
+                Timber.w("Unexpected getOwnDevices response: HTTP ${response.responseCode}")
+                DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
+            }
         }
     }
 
@@ -222,7 +243,7 @@ class MLSDeviceAuthBinding internal constructor(
         val matchingItem = output.items.firstOrNull { it.device.deviceId == localDeviceId }
         if (matchingItem == null) {
             Timber.i("Device row $localDeviceId missing from server inventory; triggering auto-enrollment")
-            return enrollAndVerify(userDid, lifecycleGeneration, session)
+            return enrollAndVerify(userDid, session)
         }
 
         val serverDevice = matchingItem.device
@@ -273,7 +294,6 @@ class MLSDeviceAuthBinding internal constructor(
         userDid: String,
         localDeviceId: String,
         response: ATProtoResponse<BlueCatbirdChatGetOwnDevicesOutput>,
-        lifecycleGeneration: Long,
         session: DeviceAuthSessionSnapshot,
     ): DeviceReadinessResult {
         val errorName = parseErrorName(response.errorBody)
@@ -282,7 +302,7 @@ class MLSDeviceAuthBinding internal constructor(
         return when (errorName) {
             "DeviceNotRegistered" -> {
                 Timber.i("Device $localDeviceId not registered on server; auto-enrolling per ADR-001")
-                enrollAndVerify(userDid, lifecycleGeneration, session)
+                enrollAndVerify(userDid, session)
             }
             "DeviceRevoked" -> {
                 Timber.w("Device $localDeviceId revoked on server; failing closed")
@@ -297,7 +317,7 @@ class MLSDeviceAuthBinding internal constructor(
             else -> {
                 if (response.responseCode == 404) {
                     Timber.i("Device $localDeviceId 404 on server; auto-enrolling per ADR-001")
-                    enrollAndVerify(userDid, lifecycleGeneration, session)
+                    enrollAndVerify(userDid, session)
                 } else {
                     DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
                 }
@@ -307,7 +327,6 @@ class MLSDeviceAuthBinding internal constructor(
 
     private suspend fun enrollAndVerify(
         userDid: String,
-        lifecycleGeneration: Long,
         session: DeviceAuthSessionSnapshot,
     ): DeviceReadinessResult {
         if (!sessionGuard.isCurrent(session, userDid)) {
@@ -323,6 +342,11 @@ class MLSDeviceAuthBinding internal constructor(
         if (!sessionGuard.isCurrent(session, userDid)) {
             return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
         }
+
+        // Auto-enrollment resets MLS credentials via clearAll(), advancing the credential store's
+        // device auth generation counter. Re-sync a fresh lifecycle generation window for the newly enrolled
+        // device so saveIfCurrent validates against the active post-enrollment state.
+        val postEnrollGeneration = statusStore.begin(userDid)
 
         val newLocalDeviceId = credentialStore.getDeviceUuid(userDid)
             ?: credentialStore.getServerDeviceId(userDid)
@@ -371,7 +395,7 @@ class MLSDeviceAuthBinding internal constructor(
             boundAt = now().toString(),
         )
 
-        if (!statusStore.saveIfCurrent(userDid, lifecycleGeneration, status)) {
+        if (!statusStore.saveIfCurrent(userDid, postEnrollGeneration, status)) {
             return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
         }
 

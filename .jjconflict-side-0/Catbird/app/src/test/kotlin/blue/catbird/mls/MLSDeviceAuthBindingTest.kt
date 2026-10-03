@@ -10,6 +10,7 @@ import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesOutput
 import blue.catbird.petrel.network.ATProtoResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -220,7 +221,7 @@ class MLSDeviceAuthBindingTest {
     }
 
     @Test
-    fun `allows only one in-flight readiness evaluation`() = runTest {
+    fun `concurrent readiness evaluations coalesce safely without failing`() = runTest {
         val enteredProbe = CompletableDeferred<Unit>()
         val releaseProbe = CompletableDeferred<Unit>()
         val fixture = Fixture()
@@ -232,13 +233,113 @@ class MLSDeviceAuthBindingTest {
         val first = async { fixture.subject.evaluateDeviceReadiness(USER_DID) }
         enteredProbe.await()
 
-        val second = fixture.subject.evaluateDeviceReadiness(USER_DID)
-        assertEquals(DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.CONCURRENT_ENROLLMENT), second)
+        val second = async { fixture.subject.evaluateDeviceReadiness(USER_DID) }
 
         releaseProbe.complete(Unit)
         val firstResult = first.await()
-        assertTrue(firstResult is DeviceReadinessResult.Ready)
-        assertEquals(1, fixture.api.getOwnDevicesCalls)
+        val secondResult = second.await()
+
+        assertTrue("First call must succeed", firstResult is DeviceReadinessResult.Ready)
+        assertTrue("Second call must succeed via coalescing", secondResult is DeviceReadinessResult.Ready)
+        assertEquals("Network probe must only execute once for concurrent calls", 1, fixture.api.getOwnDevicesCalls)
+    }
+
+    @Test
+    fun `multiple concurrent coroutines calling evaluateDeviceReadiness complete safely`() = runTest {
+        val fixture = Fixture()
+        val jobs = (1..10).map {
+            async { fixture.subject.evaluateDeviceReadiness(USER_DID) }
+        }
+        val results = jobs.awaitAll()
+        assertTrue("All concurrent coroutines must succeed", results.all { it is DeviceReadinessResult.Ready })
+    }
+
+    @Test
+    fun `concurrent probes for different user DIDs run in parallel without blocking`() = runTest {
+        val multiUserSession = object : DeviceAuthSessionGuard {
+            override suspend fun snapshot(expectedDid: String): DeviceAuthSessionSnapshot =
+                DeviceAuthSessionSnapshot(expectedDid, "session-multi")
+
+            override suspend fun isCurrent(snapshot: DeviceAuthSessionSnapshot, expectedDid: String): Boolean =
+                snapshot.did == expectedDid && snapshot.opaqueSession == "session-multi"
+        }
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("test_multi_${System.nanoTime()}", 0)
+        val credentialStore = MLSCredentialStore { prefs }
+        val api = FakeAdr001Api()
+        val store = FakeStore()
+        val subject = MLSDeviceAuthBinding(
+            api = api,
+            sessionGuard = multiUserSession,
+            statusStore = store,
+            credentialStore = credentialStore,
+            localPublicKeyProvider = { _, _ -> SIGNING_PUBLIC_KEY },
+            now = { NOW },
+        )
+
+        val userAlice = "did:plc:alice"
+        val userBob = "did:plc:bob"
+        credentialStore.storeDeviceUuid(userAlice, DEVICE_ID)
+        credentialStore.storeSigningPublicKey(userAlice, SIGNING_PUBLIC_KEY)
+        credentialStore.storeDeviceUuid(userBob, NEW_DEVICE_ID)
+        credentialStore.storeSigningPublicKey(userBob, SIGNING_PUBLIC_KEY)
+
+        val aliceResult = async { subject.evaluateDeviceReadiness(userAlice) }
+        val bobResult = async { subject.evaluateDeviceReadiness(userBob) }
+
+        val results = awaitAll(aliceResult, bobResult)
+        assertTrue(results.all { it is DeviceReadinessResult.Ready })
+    }
+
+    @Test
+    fun `auto-enrollment with real MLSCredentialStore where clearAll bumps generation succeeds`() = runTest {
+        val context = RuntimeEnvironment.getApplication().applicationContext
+        val prefs = context.getSharedPreferences("test_real_store_${System.nanoTime()}", 0)
+        val realStore = MLSCredentialStore { prefs }
+
+        val newOutput = FakeAdr001Api.createDefaultOutput(
+            NEW_DEVICE_ID,
+            SIGNING_PUBLIC_KEY,
+            1,
+            BlueCatbirdChatDefsDefsDeviceStatus.value_active,
+        )
+
+        val api = FakeAdr001Api(
+            ownDevicesResponse = ATProtoResponse(401, null, """{"error":"DeviceNotRegistered"}"""),
+        )
+        api.onEnroll = {
+            // In production, enrollDevice invokes clearAll, which bumps KEY_DEVICE_AUTH_GENERATION
+            realStore.clearAll(USER_DID)
+            realStore.storeDeviceUuid(USER_DID, NEW_DEVICE_ID)
+            api.ownDevicesResponse = ATProtoResponse(200, newOutput)
+        }
+
+        val session = FakeSession()
+        val binding = MLSDeviceAuthBinding(
+            api = api,
+            sessionGuard = session,
+            statusStore = realStore,
+            credentialStore = realStore,
+            localPublicKeyProvider = { _, _ -> SIGNING_PUBLIC_KEY },
+            now = { NOW },
+        )
+
+        // Pre-populate with initial device
+        realStore.storeDeviceUuid(USER_DID, DEVICE_ID)
+        realStore.storeSigningPublicKey(USER_DID, SIGNING_PUBLIC_KEY)
+
+        val readiness = binding.evaluateDeviceReadiness(USER_DID)
+
+        assertEquals(1, api.enrollCalls)
+        assertTrue("Readiness must be Enrolled, not Blocked(SESSION_CHANGED)", readiness is DeviceReadinessResult.Enrolled)
+        val enrolled = readiness as DeviceReadinessResult.Enrolled
+        assertEquals(NEW_DEVICE_ID, enrolled.deviceId)
+        assertEquals(1L, enrolled.authGeneration)
+        assertArrayEquals(SIGNING_PUBLIC_KEY, enrolled.signaturePublicKey)
+
+        val savedStatus = realStore.getDeviceAuthBinding(USER_DID)
+        assertEquals(NEW_DEVICE_ID, savedStatus?.deviceId)
+        assertEquals(NEW_DEVICE_ID, realStore.getServerDeviceId(USER_DID))
+        assertEquals(1L, realStore.getServerAuthGeneration(USER_DID))
     }
 
     @Test
