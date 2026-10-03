@@ -712,6 +712,7 @@ class AuthRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.e(TAG, "Gateway login callback failed: ${e::class.simpleName}: ${e.message}", e)
             publishAuthFailed(generation, e.message ?: "Gateway login failed")
         } finally {
             clearInFlightIfOwned(generation)
