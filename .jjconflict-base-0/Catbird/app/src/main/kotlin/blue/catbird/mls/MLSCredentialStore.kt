@@ -34,6 +34,8 @@ class MLSCredentialStore internal constructor(
         private const val KEY_DEVICE_AUTH_BOUND_AT = "device_auth_bound_at"
         private const val KEY_DEVICE_AUTH_GENERATION = "device_auth_generation"
         private const val KEY_SERVER_AUTH_GENERATION = "server_auth_generation"
+        private const val KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID = "device_record_published_device_id"
+        private const val KEY_DEVICE_RECORD_PUBLISHED_KEY = "device_record_published_key"
         private const val KEY_DEVICE_AUTH_JKT = "device_auth_jkt"
         private const val KEY_EVENT_STREAM_CURSOR = "event_stream_cursor"
 
@@ -81,6 +83,29 @@ class MLSCredentialStore internal constructor(
         if (prefs.contains(userKey(userDid, KEY_SERVER_AUTH_GENERATION))) {
             prefs.getLong(userKey(userDid, KEY_SERVER_AUTH_GENERATION), 0L)
         } else null
+
+    @Synchronized
+    fun storeDeviceRecordPublished(userDid: String, deviceId: String, publicKey: ByteArray) {
+        require(deviceId.isNotBlank()) { "deviceId must not be blank" }
+        require(publicKey.size == 32) { "publicKey must be exactly 32 bytes" }
+        prefs.edit()
+            .putString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID), deviceId)
+            .putString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_KEY), publicKey.toHex())
+            .apply()
+    }
+
+    fun isDeviceRecordPublished(userDid: String, deviceId: String, publicKey: ByteArray): Boolean {
+        val storedDeviceId = prefs.getString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID), null)
+        val storedKeyHex = prefs.getString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_KEY), null)
+        return storedDeviceId == deviceId && storedKeyHex != null && storedKeyHex.equals(publicKey.toHex(), ignoreCase = true)
+    }
+
+    fun clearDeviceRecordPublished(userDid: String) {
+        prefs.edit()
+            .remove(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID))
+            .remove(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_KEY))
+            .apply()
+    }
 
     fun deleteSigningKey(userDid: String) {
         prefs.edit()
@@ -240,6 +265,8 @@ class MLSCredentialStore internal constructor(
             .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
             .remove(userKey(userDid, KEY_SERVER_AUTH_GENERATION))
+            .remove(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID))
+            .remove(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_KEY))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
             .remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR))
             .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
