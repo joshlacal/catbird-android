@@ -31,12 +31,20 @@ class CleanChatGate(initial: CleanChatCapability = CleanChatCapability.Blocked(B
      */
     fun isSendAllowed(): Boolean = isCapable()
 
-    /** Record positive evidence of capability. */
+    /** Record positive evidence of capability. Fails closed if terminal block is present. */
     fun markCapable(deviceId: String) {
         require(CanonicalUuid.isValid(deviceId)) {
             "clean-chat capability requires a canonical lowercase UUIDv4 device id"
         }
-        state.set(CleanChatCapability.Capable(deviceId))
+        while (true) {
+            val current = state.get()
+            if (current is CleanChatCapability.Blocked && current.reason.isTerminal) {
+                return
+            }
+            if (state.compareAndSet(current, CleanChatCapability.Capable(deviceId))) {
+                return
+            }
+        }
     }
 
     /**
@@ -80,9 +88,22 @@ class CleanChatGate(initial: CleanChatCapability = CleanChatCapability.Blocked(B
         }
     }
 
-    /** Close the gate. Idempotent; a later reason replaces an earlier one. */
+    /**
+     * Close the gate. Idempotent; a later reason replaces an earlier one,
+     * except that terminal blocks ([BlockReason.DEVICE_REVOKED],
+     * [BlockReason.SERVER_NOT_CUT_OVER], [BlockReason.INVALID_IDENTITY])
+     * are immutable and can never be overwritten or downgraded.
+     */
     fun block(reason: BlockReason) {
-        state.set(CleanChatCapability.Blocked(reason))
+        while (true) {
+            val current = state.get()
+            if (current is CleanChatCapability.Blocked && current.reason.isTerminal) {
+                return
+            }
+            if (state.compareAndSet(current, CleanChatCapability.Blocked(reason))) {
+                return
+            }
+        }
     }
 
     /**
@@ -153,4 +174,19 @@ enum class BlockReason {
 
     /** Terminal. Revocation is immutable and this device can never be restored. */
     DEVICE_REVOKED,
+
+    /** Terminal. Identity verification failed or device identity is invalid/mismatched. */
+    INVALID_IDENTITY;
+
+    /**
+     * Whether this block reason is immutable and terminal.
+     * Terminal blocks can never be overwritten by [CleanChatGate.block] or downgraded.
+     */
+    val isTerminal: Boolean
+        get() = when (this) {
+            DEVICE_REVOKED,
+            SERVER_NOT_CUT_OVER,
+            INVALID_IDENTITY -> true
+            else -> false
+        }
 }

@@ -201,13 +201,13 @@ class CanonicalChatClientTest {
     fun `a blocked capability prevents canonical writes and leaves state unchanged`() = runBlocking {
         val gate = CleanChatGate()
         val gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}"))
-        // Enrollment evidence exists but no signer thumbprint has been observed
-        // on a real proxied response, so the gate stays closed.
+        // Under ADR-001, null enrollment evidence leaves the gate in DEVICE_NOT_ENROLLED,
+        // so the gate stays closed.
         val session = ChatDeviceSession(
             FakeStore(),
             gateway,
             gate,
-            serverEnrollmentEvidence = { DeviceAuthBindingStatus(deviceId, 1, "2026-08-16T00:00:00Z") },
+            serverEnrollmentEvidence = { null },
         )
 
         val thrown = runCatching {

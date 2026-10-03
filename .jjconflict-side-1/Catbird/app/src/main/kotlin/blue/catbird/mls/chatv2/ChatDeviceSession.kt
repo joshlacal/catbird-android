@@ -82,6 +82,10 @@ class ChatDeviceSession(
     internal suspend fun callGateway(request: ChatGatewayRequest): ChatGatewayResponse =
         gateway.call(request)
     internal fun isSendAllowed(did: String): Boolean {
+        val current = gate.capability()
+        if (current is CleanChatCapability.Blocked && current.reason.isTerminal) {
+            return false
+        }
         val evidence = serverEnrollmentEvidence(did)
         if (evidence == null) {
             // No server-enrollment evidence: the locally minted/persisted UUID

@@ -138,4 +138,31 @@ class CleanChatGateTest {
         assertTrue(gateBlank.authorizeFromDeviceBinding(deviceId, observedJkt = ""))
         assertTrue(gateBlank.isSendAllowed())
     }
+
+    @Test
+    fun `block cannot overwrite or downgrade terminal blocks`() {
+        val terminalReasons = listOf(
+            BlockReason.DEVICE_REVOKED,
+            BlockReason.SERVER_NOT_CUT_OVER,
+            BlockReason.INVALID_IDENTITY,
+        )
+        for (terminal in terminalReasons) {
+            val gate = CleanChatGate()
+            gate.block(terminal)
+            assertEquals(CleanChatCapability.Blocked(terminal), gate.capability())
+
+            // Attempt to downgrade to non-terminal reason
+            gate.block(BlockReason.DEVICE_NOT_ENROLLED)
+            assertEquals("Terminal block $terminal must not be overwritten", CleanChatCapability.Blocked(terminal), gate.capability())
+
+            // Attempt to authorize
+            assertFalse("Terminal block $terminal must not transition to capable", gate.authorizeDevice(deviceId))
+            assertFalse(gate.isSendAllowed())
+
+            // Attempt markCapable
+            gate.markCapable(deviceId)
+            assertEquals("Terminal block $terminal must not transition via markCapable", CleanChatCapability.Blocked(terminal), gate.capability())
+            assertFalse(gate.isSendAllowed())
+        }
+    }
 }
