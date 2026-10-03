@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -68,9 +70,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -238,6 +242,13 @@ fun ConversationDetailScreen(
         uiState.error?.let { error ->
             snackbarHostState.showSnackbar(error)
             viewModel.clearError()
+        }
+    }
+
+    LaunchedEffect(uiState.draftRestored) {
+        uiState.draftRestored?.let { restored ->
+            inputText = restored
+            viewModel.clearDraftRestored()
         }
     }
 
@@ -425,38 +436,54 @@ fun ConversationDetailScreen(
                         onLearnMore = { showLearnMoreDialog = true },
                     )
                 }
+
+                if (uiState.isPendingInvitation) {
+                    InvitationBanner(
+                        isAccepting = uiState.isAcceptingInvitation,
+                        onAccept = { viewModel.acceptInvitation() },
+                        onDecline = { viewModel.declineInvitation() },
+                    )
+                }
             }
         },
         bottomBar = {
             Column(
                 modifier = Modifier.navigationBarsPadding()
             ) {
-                uiState.replyTarget?.let { target ->
-                    ReplyPreviewBar(
-                        senderName = target.senderName,
-                        preview = target.textPreview,
-                        onCancel = { viewModel.clearReplyTarget() },
+                if (uiState.isPendingInvitation) {
+                    InvitationActionBar(
+                        isAccepting = uiState.isAcceptingInvitation,
+                        onAccept = { viewModel.acceptInvitation() },
+                        onDecline = { viewModel.declineInvitation() },
+                    )
+                } else {
+                    uiState.replyTarget?.let { target ->
+                        ReplyPreviewBar(
+                            senderName = target.senderName,
+                            preview = target.textPreview,
+                            onCancel = { viewModel.clearReplyTarget() },
+                        )
+                    }
+                    TypingIndicatorBubble(typingState = uiState.typingState)
+                    MessageInputBar(
+                        text = inputText,
+                        onTextChange = {
+                            inputText = it
+                            viewModel.onComposerTextChanged(it)
+                        },
+                        onSend = {
+                            viewModel.sendMessage(inputText)
+                            inputText = ""
+                        },
+                        onAttachClick = {
+                            singlePhotoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        isSending = uiState.isSending,
+                        isQuarantined = uiState.quarantine != null,
                     )
                 }
-                TypingIndicatorBubble(typingState = uiState.typingState)
-                MessageInputBar(
-                    text = inputText,
-                    onTextChange = {
-                        inputText = it
-                        viewModel.onComposerTextChanged(it)
-                    },
-                    onSend = {
-                        viewModel.sendMessage(inputText)
-                        inputText = ""
-                    },
-                    onAttachClick = {
-                        singlePhotoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    isSending = uiState.isSending,
-                    isQuarantined = uiState.quarantine != null,
-                )
             }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -1326,6 +1353,115 @@ private fun QuarantineBanner(
                 "Reset conversation",
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
+        }
+    }
+}
+
+@Composable
+private fun InvitationBanner(
+    isAccepting: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Email,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.size(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Conversation Invitation",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    text = "Accept this invitation to join the conversation and send messages.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(
+                onClick = onDecline,
+                enabled = !isAccepting,
+            ) {
+                Text("Decline", color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.size(8.dp))
+            Button(
+                onClick = onAccept,
+                enabled = !isAccepting,
+            ) {
+                if (isAccepting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text("Accept")
+            }
+        }
+    }
+}
+
+@Composable
+private fun InvitationActionBar(
+    isAccepting: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = onDecline,
+                enabled = !isAccepting,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Decline")
+            }
+            Button(
+                onClick = onAccept,
+                enabled = !isAccepting,
+                modifier = Modifier.weight(1f),
+            ) {
+                if (isAccepting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Accept")
+            }
         }
     }
 }

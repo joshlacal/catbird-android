@@ -52,9 +52,12 @@ import blue.catbird.petrel.generated.getBlob
 import blue.catbird.petrel.generated.getOwnDevices
 import blue.catbird.petrel.generated.getDevices
 import blue.catbird.petrel.generated.uploadBlob
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsParticipantStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import android.util.Base64
 import java.time.Instant
@@ -244,6 +247,15 @@ class MLSPlatformLayer @Inject constructor(
     // target, so we can only resolve back to MLSClient lazily at call time).
     private val mlsClientProvider: Provider<MLSClient>,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
+
+    private val pendingInvitationConversationIds = ConcurrentHashMap.newKeySet<String>()
+
+    fun isConversationPendingInvitation(conversationId: String): Boolean =
+        pendingInvitationConversationIds.contains(conversationId)
+
+    fun markConversationAccepted(conversationId: String) {
+        pendingInvitationConversationIds.remove(conversationId)
+    }
 
     private fun securityTenantDid(): String = sessionManager.getSession()?.did
         ?.takeIf { it.isNotBlank() }
@@ -1304,6 +1316,15 @@ class MLSPlatformLayer @Inject constructor(
         }
 
         activeStates.forEach { convo ->
+            val isPendingForMe = myDid != null && convo.participants.any {
+                it.userDid.toString() == myDid &&
+                    it.status == BlueCatbirdChatDefsDefsParticipantStatus.value_pending
+            }
+            if (isPendingForMe) {
+                pendingInvitationConversationIds.add(convo.coordinates.conversationId)
+            } else {
+                pendingInvitationConversationIds.remove(convo.coordinates.conversationId)
+            }
             upsertConversationFromServerInitial(convo, myDid)
         }
 
@@ -1913,6 +1934,67 @@ class MLSPlatformLayer @Inject constructor(
 
     private fun groupIdFromFfi(groupId: String): ByteArray =
         hexToBytes(groupId) ?: groupId.toByteArray()
+
+    suspend fun checkConversationPendingInvitation(conversationId: String): Boolean = withContext(Dispatchers.IO) {
+        if (pendingInvitationConversationIds.contains(conversationId)) return@withContext true
+        val myDid = currentDid() ?: return@withContext false
+        val actorDeviceId = currentDeviceUuidOrNull()
+        if (!actorDeviceId.isNullOrBlank()) {
+            try {
+                val response = atProtoClient.blue.catbird.chat.getConversationState(
+                    BlueCatbirdChatGetConversationStateParameters(
+                        actorDeviceId = actorDeviceId,
+                        conversationId = conversationId,
+                    )
+                )
+                val state = response.data?.state
+                val isPending = state?.participants?.any {
+                    it.userDid.toString() == myDid &&
+                        it.status == BlueCatbirdChatDefsDefsParticipantStatus.value_pending
+                } == true
+                if (isPending) {
+                    pendingInvitationConversationIds.add(conversationId)
+                } else {
+                    pendingInvitationConversationIds.remove(conversationId)
+                }
+                return@withContext isPending
+            } catch (e: Exception) {
+                Timber.w(e, "checkConversationPendingInvitation XRPC failed for $conversationId")
+            }
+        }
+        try {
+            val convos = mlsClientProvider.get().getOrchestrator().listConversations(myDid)
+            val match = convos.firstOrNull { it.conversationId == conversationId }
+            val canonicalJson = match?.canonicalStateJson
+            if (canonicalJson != null) {
+                val isPending = canonicalJson.contains("\"status\":\"pending\"") ||
+                    canonicalJson.contains("\"status\":\"value_pending\"")
+                if (isPending) {
+                    pendingInvitationConversationIds.add(conversationId)
+                    return@withContext true
+                }
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "checkConversationPendingInvitation listConversations fallback failed for $conversationId")
+        }
+        pendingInvitationConversationIds.contains(conversationId)
+    }
+
+    suspend fun acceptConversation(conversationId: String) = withContext(Dispatchers.IO) {
+        val orchestrator = mlsClientProvider.get().getOrchestrator()
+        guardFfi("OrchestratorBridge.acceptConversation") {
+            orchestrator.acceptConversation(conversationId)
+        }
+        markConversationAccepted(conversationId)
+        try {
+            val bridge = mlsClientProvider.get().getClientBridge()
+            guardFfi("CatbirdClientBridge.sync") {
+                bridge.sync(true)
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "Post-acceptance sync failed (will retry)")
+        }
+    }
 
     companion object {
         private const val HEX = "0123456789abcdef"
