@@ -28,6 +28,9 @@ import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.HiltViewModelFactory
+import androidx.lifecycle.SavedStateViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
 import androidx.compose.runtime.mutableIntStateOf
@@ -142,6 +145,14 @@ fun BskyConversationScreen(
     onNavigateToThread: ((String) -> Unit)? = null,
     viewModel: BskyConversationViewModel = run {
         val owner = checkNotNull(LocalViewModelStoreOwner.current)
+        val context = LocalContext.current
+        val factory = remember(owner) {
+            HiltViewModelFactory(
+                context = context,
+                delegateFactory = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
+                    ?: SavedStateViewModelFactory(),
+            )
+        }
         val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
         val extras = remember(convoId, pendingEmbedUri) {
             MutableCreationExtras(defaultExtras).apply {
@@ -159,6 +170,7 @@ fun BskyConversationScreen(
         viewModel(
             viewModelStoreOwner = owner,
             key = if (convoId.isNotBlank()) "bsky_$convoId" else null,
+            factory = factory,
             extras = extras,
         )
     },
