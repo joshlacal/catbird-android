@@ -7,6 +7,7 @@ import blue.catbird.mls.chatv2.ChatGatewayClient
 import blue.catbird.mls.chatv2.ChatGatewayResponse
 import blue.catbird.mls.chatv2.CleanChatGate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -206,6 +207,67 @@ class MLSCredentialStoreDeviceAuthTest {
 
         store.clearAll(USER_DID)
         assertNull(store.getServerAuthGeneration(USER_DID))
+    }
+
+    @Test
+    fun `storeDeviceRecordPublished persists and matches valid 32-byte key`() {
+        val store = testStore()
+        val key = ByteArray(32) { (it + 5).toByte() }
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key)
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+    }
+
+    @Test
+    fun `isDeviceRecordPublished returns false on deviceId mismatch, key mismatch, or wrong user`() {
+        val store = testStore()
+        val key1 = ByteArray(32) { 1 }
+        val key2 = ByteArray(32) { 2 }
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key1)
+
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key1))
+        assertFalse(store.isDeviceRecordPublished(USER_DID, OTHER_DEVICE_ID, key1))
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key2))
+        assertFalse(store.isDeviceRecordPublished("did:plc:bob", DEVICE_ID, key1))
+    }
+
+    @Test
+    fun `storeDeviceRecordPublished rejects blank deviceId or invalid key length`() {
+        val store = testStore()
+        val validKey = ByteArray(32) { 1 }
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, "", validKey)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, "   ", validKey)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, ByteArray(31))
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, ByteArray(33))
+        }
+    }
+
+    @Test
+    fun `clearDeviceRecordPublished and clearAll remove published record state`() {
+        val store = testStore()
+        val key = ByteArray(32) { 9 }
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key)
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.clearDeviceRecordPublished(USER_DID)
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key)
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.clearAll(USER_DID)
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
     }
 
     private fun testStore(): MLSCredentialStore = MLSCredentialStore {

@@ -1,5 +1,6 @@
 package blue.catbird.mls
 
+import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,6 +17,8 @@ import javax.inject.Singleton
 class MLSDeviceManager @Inject constructor(
     private val mlsClient: MLSClient,
     private val deviceAuthBinding: MLSDeviceAuthBinding,
+    private val deviceRecordPublisher: AndroidDeviceRecordPublisher,
+    private val credentialStore: MLSCredentialStore,
 ) {
     /**
      * ENSURE_DEVICE_REGISTERED per spec §3.1.
@@ -44,12 +47,14 @@ class MLSDeviceManager @Inject constructor(
             throw e
         }
 
-        when (val readiness = deviceAuthBinding.evaluateDeviceReadiness(userDid)) {
+        val (deviceId, signingKey) = when (val readiness = deviceAuthBinding.evaluateDeviceReadiness(userDid)) {
             is DeviceReadinessResult.Ready -> {
                 Timber.i("Device ${readiness.deviceId} is ready for $userDid (authGeneration=${readiness.authGeneration})")
+                readiness.deviceId to readiness.signaturePublicKey
             }
             is DeviceReadinessResult.Enrolled -> {
                 Timber.i("Device ${readiness.deviceId} auto-enrolled and ready for $userDid (authGeneration=${readiness.authGeneration})")
+                readiness.deviceId to readiness.signaturePublicKey
             }
             is DeviceReadinessResult.Blocked -> {
                 Timber.e("Device readiness probe blocked: ${readiness.reason}")
@@ -57,8 +62,33 @@ class MLSDeviceManager @Inject constructor(
             }
         }
 
+        ensureDeviceRecordPublished(userDid, deviceId, signingKey)
+
         Timber.i("Device registered and ready for ${userDid.take(16)}...")
         return userDid
+    }
+
+    private suspend fun ensureDeviceRecordPublished(
+        userDid: String,
+        deviceId: String,
+        signingKey: ByteArray,
+    ) {
+        if (credentialStore.isDeviceRecordPublished(userDid, deviceId, signingKey)) {
+            Timber.d("Device record already published in ATProto repository for $deviceId")
+            return
+        }
+
+        Timber.i("Publishing device record for $deviceId (${signingKey.size} bytes) to ATProto repository...")
+        try {
+            deviceRecordPublisher.publish(userDid, deviceId, signingKey)
+            credentialStore.storeDeviceRecordPublished(userDid, deviceId, signingKey)
+            Timber.i("Successfully published device record for $deviceId to ATProto repository")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to publish device record for $deviceId to ATProto repository; failing closed")
+            throw DeviceRecordSecurityException(DeviceRecordFailure.PUBLICATION_FAILED, e)
+        }
     }
 }
 
