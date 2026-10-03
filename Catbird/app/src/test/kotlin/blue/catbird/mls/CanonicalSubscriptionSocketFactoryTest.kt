@@ -1,14 +1,30 @@
 package blue.catbird.mls
 
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsSubscriptionMessage
+import blue.catbird.petrel.generated.BlueCatbirdChatSubscribeEventsMessage
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CountDownLatch
+import okhttp3.OkHttpClient
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.MessageDigest
@@ -66,5 +82,163 @@ class CanonicalSubscriptionSocketFactoryTest {
             worker.shutdownNow()
             check(worker.awaitTermination(5, TimeUnit.SECONDS)) { "Fixture server did not stop" }
         }
+    }
+
+    @Test
+    fun `binary frame is decoded and emitted`() = runBlocking {
+        val okHttpClient = mockk<OkHttpClient>()
+        val webSocket = mockk<WebSocket>(relaxed = true)
+        val listenerSlot = slot<WebSocketListener>()
+        val latch = CountDownLatch(1)
+        every { okHttpClient.newWebSocket(any(), capture(listenerSlot)) } answers {
+            latch.countDown()
+            webSocket
+        }
+
+        val factory = DefaultSubscriptionSocketFactory(okHttpClient)
+        val flow = factory.open("wss://example.com/socket")
+
+        val emitted = mutableListOf<BlueCatbirdChatSubscribeEventsMessage>()
+        val job = launch(Dispatchers.IO) {
+            flow.collect { emitted += it }
+        }
+
+        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        val listener = listenerSlot.captured
+        val bytes = fixture("event-envelope.cbor")
+        listener.onMessage(webSocket, ByteString.of(*bytes))
+
+        withTimeout(2_000) {
+            while (emitted.isEmpty()) {
+                delay(10)
+            }
+        }
+
+        assertEquals(1, emitted.size)
+        val envelope = (emitted.single() as BlueCatbirdChatDefsSubscriptionMessage.EventEnvelope).value
+        assertEquals("synthetic-current-cursor", envelope.cursor)
+
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun `text frame is rejected with CanonicalSubscriptionProtocolException`() = runBlocking {
+        val okHttpClient = mockk<OkHttpClient>()
+        val webSocket = mockk<WebSocket>(relaxed = true)
+        val listenerSlot = slot<WebSocketListener>()
+        val latch = CountDownLatch(1)
+        every { okHttpClient.newWebSocket(any(), capture(listenerSlot)) } answers {
+            latch.countDown()
+            webSocket
+        }
+
+        val factory = DefaultSubscriptionSocketFactory(okHttpClient)
+        val flow = factory.open("wss://example.com/socket")
+
+        var caught: Throwable? = null
+        val job = launch(Dispatchers.IO) {
+            try {
+                flow.collect {}
+            } catch (t: Throwable) {
+                caught = t
+            }
+        }
+
+        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        val listener = listenerSlot.captured
+        listener.onMessage(webSocket, "{\"type\":\"text-json\"}")
+
+        job.join()
+        assertTrue("Expected CanonicalSubscriptionProtocolException, got $caught", caught is CanonicalSubscriptionProtocolException)
+        verify { webSocket.close(1003, "Unsupported data") }
+    }
+
+    @Test
+    fun `socket failure propagates to collector`() = runBlocking {
+        val okHttpClient = mockk<OkHttpClient>()
+        val webSocket = mockk<WebSocket>(relaxed = true)
+        val listenerSlot = slot<WebSocketListener>()
+        val latch = CountDownLatch(1)
+        every { okHttpClient.newWebSocket(any(), capture(listenerSlot)) } answers {
+            latch.countDown()
+            webSocket
+        }
+
+        val factory = DefaultSubscriptionSocketFactory(okHttpClient)
+        val flow = factory.open("wss://example.com/socket")
+
+        var caught: Throwable? = null
+        val expected = IOException("TLS handshake failure")
+        val job = launch(Dispatchers.IO) {
+            try {
+                flow.collect {}
+            } catch (t: Throwable) {
+                caught = t
+            }
+        }
+
+        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        val listener = listenerSlot.captured
+        listener.onFailure(webSocket, expected, null)
+
+        job.join()
+        assertTrue("Expected IOException, got $caught", caught is IOException)
+        assertEquals(expected.message, caught?.message)
+    }
+
+    @Test
+    fun `flow cancellation closes webSocket with code 1000`() = runBlocking {
+        val okHttpClient = mockk<OkHttpClient>()
+        val webSocket = mockk<WebSocket>(relaxed = true)
+        val listenerSlot = slot<WebSocketListener>()
+        val latch = CountDownLatch(1)
+        every { okHttpClient.newWebSocket(any(), capture(listenerSlot)) } answers {
+            latch.countDown()
+            webSocket
+        }
+
+        val factory = DefaultSubscriptionSocketFactory(okHttpClient)
+        val flow = factory.open("wss://example.com/socket")
+
+        val job = launch(Dispatchers.IO) {
+            flow.collect {}
+        }
+
+        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        job.cancelAndJoin()
+
+        verify { webSocket.close(1000, "Normal closure") }
+    }
+
+    @Test
+    fun `malformed binary frame is rejected and closes webSocket with code 1008`() = runBlocking {
+        val okHttpClient = mockk<OkHttpClient>()
+        val webSocket = mockk<WebSocket>(relaxed = true)
+        val listenerSlot = slot<WebSocketListener>()
+        val latch = CountDownLatch(1)
+        every { okHttpClient.newWebSocket(any(), capture(listenerSlot)) } answers {
+            latch.countDown()
+            webSocket
+        }
+
+        val factory = DefaultSubscriptionSocketFactory(okHttpClient)
+        val flow = factory.open("wss://example.com/socket")
+
+        var caught: Throwable? = null
+        val job = launch(Dispatchers.IO) {
+            try {
+                flow.collect {}
+            } catch (t: Throwable) {
+                caught = t
+            }
+        }
+
+        assertTrue(latch.await(2, TimeUnit.SECONDS))
+        val listener = listenerSlot.captured
+        listener.onMessage(webSocket, ByteString.of(*byteArrayOf(0x01, 0x02, 0x03)))
+
+        job.join()
+        assertTrue("Expected CanonicalSubscriptionProtocolException, got $caught", caught is CanonicalSubscriptionProtocolException)
+        verify { webSocket.close(1008, "Policy violation") }
     }
 }
