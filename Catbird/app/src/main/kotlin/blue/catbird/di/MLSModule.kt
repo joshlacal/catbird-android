@@ -190,7 +190,7 @@ object MLSModule {
         gateway = gateway,
         gate = gate,
         serverEnrollmentEvidence = { did -> credentialStore.getDeviceAuthBinding(did) },
-        authGenerationFor = { did -> credentialStore.deviceAuthGeneration(did) },
+        authGenerationFor = { did -> credentialStore.getServerAuthGeneration(did) },
         sessionRevisionFor = { did ->
             sessionManager.getSession()
                 ?.takeIf { it.did == did }
