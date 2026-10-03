@@ -242,6 +242,78 @@ class CanonicalSubscriptionClientTest {
         )
     }
 
+    @Test
+    fun `inventory session mismatch re-fetches a fresh inventory session`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+                ChatGatewayResponse(400, emptyMap(), """{"error":"InventorySessionMismatch"}"""),
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+            ),
+        )
+        val stream = client(canonical(gateway))
+
+        stream.fetchTicket()
+        val retried = stream.fetchTicket()
+
+        assertEquals("ticket", retried.ticket)
+        assertEquals(9, gateway.calls.size)
+        assertEquals(
+            listOf(
+                "blue.catbird.chat.getConversations",
+                "blue.catbird.chat.getPendingWelcomes",
+                "blue.catbird.chat.getLeafRecoveryInbox",
+                "blue.catbird.chat.getSubscriptionTicket",
+                "blue.catbird.chat.getSubscriptionTicket",
+                "blue.catbird.chat.getConversations",
+                "blue.catbird.chat.getPendingWelcomes",
+                "blue.catbird.chat.getLeafRecoveryInbox",
+                "blue.catbird.chat.getSubscriptionTicket",
+            ),
+            gateway.calls.map { it.nsid },
+        )
+    }
+
+    @Test
+    fun `inventory incomplete re-fetches a fresh inventory session`() = runTest {
+        val gateway = FakeGateway(
+            mutableListOf(
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+                ChatGatewayResponse(400, emptyMap(), """{"error":"InventoryIncomplete"}"""),
+                conversationsPage(), welcomesPage(), recoveryPage(), ticketResponse(),
+            ),
+        )
+        val stream = client(canonical(gateway))
+
+        stream.fetchTicket()
+        val retried = stream.fetchTicket()
+
+        assertEquals("ticket", retried.ticket)
+        assertEquals(9, gateway.calls.size)
+    }
+
+    @Test
+    fun `cursor mismatch and session missing are classified as stale ticket errors`() {
+        val stream = client(canonical(FakeGateway(mutableListOf())))
+
+        listOf(
+            "InventorySessionMismatch",
+            "InventoryIncomplete",
+            "CursorMismatch",
+            "SessionMissing",
+            "SessionBindingMismatch",
+            "InvalidTicket",
+            "TicketExpired",
+            "CursorExpired",
+            "InventorySessionExpired",
+        ).forEach { errorName ->
+            val ex = blue.catbird.mls.chatv2.ChatGatewayException(
+                blue.catbird.mls.chatv2.ChatProtocolError.Other(errorName, "test"),
+            )
+            assertTrue("Expected $errorName to be classified as stale", stream.isStaleTicketError(ex))
+        }
+    }
+
 
     @Test
     fun `subscribe opens the direct delivery-service socket with ticket and cursor`() = runTest {

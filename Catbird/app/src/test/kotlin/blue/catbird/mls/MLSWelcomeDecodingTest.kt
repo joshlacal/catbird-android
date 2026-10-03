@@ -87,7 +87,7 @@ class MLSWelcomeDecodingTest {
             groupMetadataResolver = mockk<MLSGroupMetadataResolver>(relaxed = true),
             mlsClientProvider = Provider { mockk<MLSClient>(relaxed = true) },
         )
-
+        layer.activeInventorySessionId = "dGVzdC1jYXBhYmlsaXR5LXRva2VuLWZvci10ZXN0aW5nMTI="
     }
 
     private fun mockWelcomeResponse(

@@ -211,4 +211,110 @@ class MLSEventStreamTest {
         coVerify(exactly = 2) { syncEngine.triggerSync(any()) }
         assertEquals("cursor-2", cursors[userDid])
     }
+
+    @Test
+    fun `stream error on InventorySessionMismatch invalidates session and clears cursor`() = runTest {
+        val cursors = mutableMapOf(userDid to "cursor-to-clear")
+        val credentialStore = mockk<MLSCredentialStore>(relaxed = true).also {
+            every { it.getEventStreamCursor(userDid) } answers { cursors[userDid] }
+            every { it.clearEventStreamCursor(userDid) } answers { cursors.remove(userDid) }
+        }
+        val subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true)
+        val mismatchException = blue.catbird.mls.chatv2.ChatGatewayException(
+            blue.catbird.mls.chatv2.ChatProtocolError.Other("InventorySessionMismatch", "mismatch"),
+        )
+        coEvery { subscriptionClient.fetchTicket(any()) } throws mismatchException
+        every { subscriptionClient.isStaleTicketError(mismatchException) } returns true
+
+        val syncEngine = mockk<MLSSyncEngine>(relaxed = true)
+        val stream = mkStream(credentialStore, subscriptionClient, syncEngine)
+
+        val testScope = TestScope(StandardTestDispatcher(testScheduler))
+        stream.start(testScope)
+        testScope.runCurrent()
+        stream.stop()
+        testScope.advanceUntilIdle()
+
+        verify { subscriptionClient.invalidateInventorySession() }
+        verify { credentialStore.clearEventStreamCursor(userDid) }
+        assertNull(cursors[userDid])
+        assertNull(stream.currentCursor)
+    }
+
+    @Test
+    fun `unrecoverable ticket error clears session and cursor`() = runTest {
+        val cursors = mutableMapOf(userDid to "cursor-unrecoverable")
+        val credentialStore = mockk<MLSCredentialStore>(relaxed = true).also {
+            every { it.getEventStreamCursor(userDid) } answers { cursors[userDid] }
+            every { it.clearEventStreamCursor(userDid) } answers { cursors.remove(userDid) }
+        }
+        val subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true)
+        val ticketError = blue.catbird.mls.chatv2.ChatGatewayException(
+            blue.catbird.mls.chatv2.ChatProtocolError.Other("UnrecoverableTicketError", "ticket failed"),
+        )
+        coEvery { subscriptionClient.fetchTicket(any()) } throws ticketError
+        every { subscriptionClient.isStaleTicketError(ticketError) } returns false
+
+        val syncEngine = mockk<MLSSyncEngine>(relaxed = true)
+        val stream = mkStream(credentialStore, subscriptionClient, syncEngine)
+
+        val testScope = TestScope(StandardTestDispatcher(testScheduler))
+        stream.start(testScope)
+        testScope.runCurrent()
+        stream.stop()
+        testScope.advanceUntilIdle()
+
+        verify { subscriptionClient.invalidateInventorySession() }
+        verify { credentialStore.clearEventStreamCursor(userDid) }
+        assertNull(cursors[userDid])
+        assertNull(stream.currentCursor)
+    }
+
+    @Test
+    fun `handleSocketError with mismatch reason invalidates inventory session and clears persisted cursor`() = runTest {
+        val cursors = mutableMapOf(userDid to "cursor-socket-err")
+        val credentialStore = mockk<MLSCredentialStore>(relaxed = true).also {
+            every { it.getEventStreamCursor(userDid) } answers { cursors[userDid] }
+            every { it.clearEventStreamCursor(userDid) } answers { cursors.remove(userDid) }
+        }
+        val subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true)
+        val stream = mkStream(credentialStore, subscriptionClient)
+
+        stream.handleSocketError(409, "InventorySessionMismatch")
+
+        verify { subscriptionClient.invalidateInventorySession() }
+        assertNull(cursors[userDid])
+        verify { credentialStore.clearEventStreamCursor(userDid) }
+        assertNull(stream.currentCursor)
+    }
+
+    @Test
+    fun `stream manages stream connection status on syncEngine`() = runTest {
+        val credentialStore = mockk<MLSCredentialStore>(relaxed = true)
+        val subscriptionClient = mockk<CanonicalSubscriptionClient>(relaxed = true)
+        val ticket = SubscriptionTicket(
+            ticket = "ticket-conn",
+            endpoint = "wss://ds.example/xrpc/blue.catbird.chat.subscribeEvents",
+            expiresAt = "2026-08-23T12:00:00.000Z",
+            cursor = "cursor-c",
+        )
+        coEvery { subscriptionClient.fetchTicket(any()) } returns ticket
+        every { subscriptionClient.subscribe(ticket) } returns flowOf(
+            BlueCatbirdChatDefsSubscriptionMessage.Unexpected(
+                kotlinx.serialization.json.Json.parseToJsonElement("{}"),
+            ),
+        )
+
+        val syncEngine = mockk<MLSSyncEngine>(relaxed = true)
+        val stream = mkStream(credentialStore, subscriptionClient, syncEngine)
+
+        val testScope = TestScope(StandardTestDispatcher(testScheduler))
+        stream.start(testScope)
+        testScope.runCurrent()
+        stream.stop()
+        testScope.advanceUntilIdle()
+
+        verify { syncEngine.setStreamConnected(true) }
+        verify { syncEngine.setStreamConnected(false) }
+    }
 }
