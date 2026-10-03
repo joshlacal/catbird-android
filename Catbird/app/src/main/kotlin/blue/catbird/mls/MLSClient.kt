@@ -244,15 +244,16 @@ class MLSClient @Inject constructor(
         orchestratorBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
 
     /** Sign only while the initialized MLS context is still owned by [userDid]. */
+    @Deprecated(
+        "ADR-001 retired challenge-response binding; use MlsContext.signWithIdentityKey directly",
+        level = DeprecationLevel.WARNING,
+    )
     @Synchronized
     fun signDeviceAuthChallenge(userDid: String, challenge: ByteArray): ByteArray {
         if (currentUserDid != userDid) {
             throw IllegalStateException("MLS context changed during device authentication")
         }
-        // c7ed's generated clean-chat API no longer exposes a device-auth
-        // signing method. Keep the account/lifecycle guard, then fail closed
-        // until the dedicated signed-auth adapter is propagated.
-        throw CanonicalChatBindingUnavailableException("deviceAuthSigning")
+        return getContext().signWithIdentityKey(userDid, challenge)
     }
 
     fun getContext(): MlsContext =

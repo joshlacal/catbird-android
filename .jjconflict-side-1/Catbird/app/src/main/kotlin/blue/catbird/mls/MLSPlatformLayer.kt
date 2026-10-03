@@ -1585,9 +1585,13 @@ class MLSPlatformLayer @Inject constructor(
     ): CleanChatSigningAuthorityFfi? {
         assertNotMain()
         val publicKey = credentialStore.getSigningPublicKey(userDid)
-            ?: runCatching { mlsClientProvider.get().getContext().identityPublicKey(userDid) }
-                .getOrNull()
-                ?.also { if (it.size == 32) credentialStore.storeSigningPublicKey(userDid, it) }
+            ?: runCatching {
+                val context = mlsClientProvider.get().getContext()
+                runCatching { context.identityPublicKey(userDid) }.getOrNull()
+                    ?: credentialStore.getServerDeviceId(userDid)?.let { devId ->
+                        runCatching { context.identityPublicKey("$userDid#$devId") }.getOrNull()
+                    }
+            }.getOrNull()?.also { if (it.size == 32) credentialStore.storeSigningPublicKey(userDid, it) }
 
         return buildCleanChatSigningAuthority(
             authenticatedDid = sessionManager.getSession()?.did,
@@ -1595,8 +1599,7 @@ class MLSPlatformLayer @Inject constructor(
             transcript = transcript,
             keyId = keyId,
             binding = credentialStore.getDeviceAuthBinding(userDid),
-            authGeneration = credentialStore.getServerAuthGeneration(userDid)
-                ?: credentialStore.deviceAuthGeneration(userDid),
+            authGeneration = credentialStore.getServerAuthGeneration(userDid),
             publicKey = publicKey,
             sign = { did, bytes ->
                 mlsClientProvider.get().getContext().signWithIdentityKey(did, bytes)
