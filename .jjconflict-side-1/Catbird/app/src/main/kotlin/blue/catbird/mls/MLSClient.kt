@@ -182,6 +182,16 @@ class MLSClient @Inject constructor(
         this.orchestratorBridge = orchestrator
         this.currentUserDid = userDid
 
+        try {
+            val pubKey = context.identityPublicKey(userDid)
+            if (pubKey.size == 32) {
+                platformLayer.credentialStore.storeSigningPublicKey(userDid, pubKey)
+                Timber.d("Persisted Ed25519 signing public key during ensureContext for ${userDid.take(16)}...")
+            }
+        } catch (e: Throwable) {
+            Timber.d("Identity public key not yet created in MlsContext for ${userDid.take(16)}...")
+        }
+
         Timber.i("MLS context created for user ${didHash.take(8)}...")
 
         // Kick off one-shot block reconciliation per-login. Runs in the

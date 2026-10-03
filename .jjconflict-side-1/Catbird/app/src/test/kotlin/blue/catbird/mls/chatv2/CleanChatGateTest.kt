@@ -77,4 +77,65 @@ class CleanChatGateTest {
         assertTrue(error is ChatProtocolError.Other)
         assertEquals("SomeFutureServerError", error.errorName)
     }
+
+    @Test
+    fun `authorizeDevice opens gate when initially NOT_YET_EVALUATED`() {
+        val gate = CleanChatGate()
+        assertTrue(gate.authorizeDevice(deviceId))
+        assertTrue(gate.isCapable())
+        assertTrue(gate.isSendAllowed())
+        assertEquals(CleanChatCapability.Capable(deviceId), gate.capability())
+    }
+
+    @Test
+    fun `authorizeDevice opens gate when initially blocked with DEVICE_NOT_ENROLLED`() {
+        val gate = CleanChatGate()
+        gate.block(BlockReason.DEVICE_NOT_ENROLLED)
+        assertFalse(gate.isSendAllowed())
+
+        assertTrue(gate.authorizeDevice(deviceId))
+        assertTrue(gate.isCapable())
+        assertTrue(gate.isSendAllowed())
+        assertEquals(CleanChatCapability.Capable(deviceId), gate.capability())
+    }
+
+    @Test
+    fun `authorizeDevice fails closed when blocked with terminal reasons`() {
+        for (terminal in listOf(BlockReason.DEVICE_REVOKED, BlockReason.SERVER_NOT_CUT_OVER, BlockReason.DEVICE_NOT_AUTHORIZED)) {
+            val gate = CleanChatGate()
+            gate.block(terminal)
+            assertFalse(gate.authorizeDevice(deviceId))
+            assertFalse(gate.isSendAllowed())
+            assertEquals(CleanChatCapability.Blocked(terminal), gate.capability())
+        }
+    }
+
+    @Test
+    fun `authorizeDevice fails closed on invalid or blank device UUID`() {
+        val gate = CleanChatGate()
+        for (bad in listOf("", "   ", "not-a-uuid", "E9A27F41-D4A6-4507-8687-B921733EC41A")) {
+            assertFalse(gate.authorizeDevice(bad))
+            assertFalse(gate.isSendAllowed())
+        }
+    }
+
+    @Test
+    fun `authorizeDevice fails closed when already capable for a different device UUID`() {
+        val gate = CleanChatGate()
+        val otherDevice = "11111111-1111-4111-8111-111111111111"
+        assertTrue(gate.authorizeDevice(deviceId))
+        assertFalse(gate.authorizeDevice(otherDevice))
+        assertEquals(CleanChatCapability.Capable(deviceId), gate.capability())
+    }
+
+    @Test
+    fun `authorizeFromDeviceBinding authorizes device when observedJkt is null or blank`() {
+        val gateNull = CleanChatGate()
+        assertTrue(gateNull.authorizeFromDeviceBinding(deviceId, observedJkt = null))
+        assertTrue(gateNull.isSendAllowed())
+
+        val gateBlank = CleanChatGate()
+        assertTrue(gateBlank.authorizeFromDeviceBinding(deviceId, observedJkt = ""))
+        assertTrue(gateBlank.isSendAllowed())
+    }
 }

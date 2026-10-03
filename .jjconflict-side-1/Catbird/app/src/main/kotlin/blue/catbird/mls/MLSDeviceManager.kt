@@ -44,9 +44,20 @@ class MLSDeviceManager @Inject constructor(
             throw e
         }
 
-        deviceAuthBinding.bind(userDid)
+        when (val readiness = deviceAuthBinding.evaluateDeviceReadiness(userDid)) {
+            is DeviceReadinessResult.Ready -> {
+                Timber.i("Device ${readiness.deviceId} is ready for $userDid (authGeneration=${readiness.authGeneration})")
+            }
+            is DeviceReadinessResult.Enrolled -> {
+                Timber.i("Device ${readiness.deviceId} auto-enrolled and ready for $userDid (authGeneration=${readiness.authGeneration})")
+            }
+            is DeviceReadinessResult.Blocked -> {
+                Timber.e("Device readiness probe blocked: ${readiness.reason}")
+                throw DeviceAuthBindingException(readiness.reason)
+            }
+        }
 
-        Timber.i("Device registered and synced for ${userDid.take(16)}...")
+        Timber.i("Device registered and ready for ${userDid.take(16)}...")
         return userDid
     }
 }

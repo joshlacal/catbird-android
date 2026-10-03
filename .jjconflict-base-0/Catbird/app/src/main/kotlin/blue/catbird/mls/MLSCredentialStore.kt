@@ -33,6 +33,7 @@ class MLSCredentialStore internal constructor(
         private const val KEY_DEVICE_AUTH_VERSION = "device_auth_version"
         private const val KEY_DEVICE_AUTH_BOUND_AT = "device_auth_bound_at"
         private const val KEY_DEVICE_AUTH_GENERATION = "device_auth_generation"
+        private const val KEY_SERVER_AUTH_GENERATION = "server_auth_generation"
         private const val KEY_DEVICE_AUTH_JKT = "device_auth_jkt"
         private const val KEY_EVENT_STREAM_CURSOR = "event_stream_cursor"
 
@@ -61,6 +62,7 @@ class MLSCredentialStore internal constructor(
         prefs.getString(userKey(userDid, KEY_SIGNING), null)?.hexToBytes()
 
     /** The immutable Ed25519 public key paired with the Rust-owned signer. */
+    @Synchronized
     fun storeSigningPublicKey(userDid: String, publicKey: ByteArray) {
         require(publicKey.size == 32) { "Ed25519 public key must be 32 bytes" }
         prefs.edit().putString(userKey(userDid, KEY_SIGNING_PUBLIC), publicKey.toHex()).apply()
@@ -68,6 +70,17 @@ class MLSCredentialStore internal constructor(
 
     fun getSigningPublicKey(userDid: String): ByteArray? =
         prefs.getString(userKey(userDid, KEY_SIGNING_PUBLIC), null)?.hexToBytes()
+
+    @Synchronized
+    fun storeServerAuthGeneration(userDid: String, authGeneration: Long) {
+        require(authGeneration > 0L) { "authGeneration must be positive" }
+        prefs.edit().putLong(userKey(userDid, KEY_SERVER_AUTH_GENERATION), authGeneration).apply()
+    }
+
+    fun getServerAuthGeneration(userDid: String): Long? =
+        if (prefs.contains(userKey(userDid, KEY_SERVER_AUTH_GENERATION))) {
+            prefs.getLong(userKey(userDid, KEY_SERVER_AUTH_GENERATION), 0L)
+        } else null
 
     fun deleteSigningKey(userDid: String) {
         prefs.edit()
@@ -226,6 +239,7 @@ class MLSCredentialStore internal constructor(
             .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_VERSION))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_BOUND_AT))
+            .remove(userKey(userDid, KEY_SERVER_AUTH_GENERATION))
             .remove(userKey(userDid, KEY_DEVICE_AUTH_JKT))
             .remove(userKey(userDid, KEY_EVENT_STREAM_CURSOR))
             .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)

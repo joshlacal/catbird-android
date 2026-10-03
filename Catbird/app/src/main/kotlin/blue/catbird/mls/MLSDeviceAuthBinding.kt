@@ -3,12 +3,18 @@ package blue.catbird.mls
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.client.gatewayStrategy
-import blue.catbird.petrel.core.types.Bytes
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsDeviceStatus
+import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesParameters
 import blue.catbird.petrel.generated.blue
 import blue.catbird.petrel.generated.getOwnDevices
+import blue.catbird.petrel.network.ATProtoResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import timber.log.Timber
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,63 +27,70 @@ data class DeviceAuthBindingStatus(
     val dpopJkt: String? = null,
 )
 
-internal class BeginBinding(
-    val challengeId: String,
-    val challenge: ByteArray,
-    val expiresAt: String,
-    val bindingVersion: Int,
-)
+sealed interface DeviceReadinessResult {
+    data class Ready(
+        val deviceId: String,
+        val authGeneration: Long,
+        val signaturePublicKey: ByteArray,
+    ) : DeviceReadinessResult {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Ready) return false
+            return deviceId == other.deviceId &&
+                authGeneration == other.authGeneration &&
+                signaturePublicKey.contentEquals(other.signaturePublicKey)
+        }
+        override fun hashCode(): Int {
+            var res = deviceId.hashCode()
+            res = 31 * res + authGeneration.hashCode()
+            res = 31 * res + signaturePublicKey.contentHashCode()
+            return res
+        }
+    }
 
-internal data class CompleteBinding(
-    val deviceId: String,
-    val boundAt: String,
-    val bindingVersion: Int,
-)
+    data class Enrolled(
+        val deviceId: String,
+        val authGeneration: Long,
+        val signaturePublicKey: ByteArray,
+    ) : DeviceReadinessResult {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Enrolled) return false
+            return deviceId == other.deviceId &&
+                authGeneration == other.authGeneration &&
+                signaturePublicKey.contentEquals(other.signaturePublicKey)
+        }
+        override fun hashCode(): Int {
+            var res = deviceId.hashCode()
+            res = 31 * res + authGeneration.hashCode()
+            res = 31 * res + signaturePublicKey.contentHashCode()
+            return res
+        }
+    }
 
-internal class DeviceAuthSessionSnapshot(
-    val did: String,
-    val opaqueSession: String,
-)
+    data class Blocked(val reason: DeviceAuthBindingFailure) : DeviceReadinessResult
+}
 
 enum class DeviceAuthBindingFailure {
     GATEWAY_REQUIRED,
     DEVICE_NOT_FOUND,
     MALFORMED_RESPONSE,
-    INVALID_CHALLENGE,
-    UNSUPPORTED_VERSION,
-    SIGNING_FAILED,
-    INVALID_SIGNATURE,
     SESSION_CHANGED,
     BINDING_MISMATCH,
     CONCURRENT_ENROLLMENT,
+    DEVICE_REVOKED,
+    NETWORK_ERROR,
 }
 
 class DeviceAuthBindingException(
     val failure: DeviceAuthBindingFailure,
-) : Exception(failure.name)
+    cause: Throwable? = null,
+) : Exception(failure.name, cause)
 
-internal interface DeviceAuthBindingApi {
-    suspend fun resolveServerDeviceId(userDid: String): String?
-    suspend fun begin(deviceId: String): BeginBinding?
-    suspend fun complete(challengeId: String, signature: ByteArray): CompleteBinding?
-}
-
-internal data class ServerDeviceRecord(
-    val deviceId: String,
-    val deviceUUID: String?,
+internal class DeviceAuthSessionSnapshot(
+    val did: String,
+    val opaqueSession: String,
 )
-
-internal fun resolveServerDeviceId(
-    localDeviceUuid: String?,
-    devices: List<ServerDeviceRecord>,
-): String? {
-    val local = localDeviceUuid?.takeIf { it.isNotBlank() } ?: return null
-    return devices.singleOrNull { it.deviceUUID == local }?.deviceId
-}
-
-internal fun interface DeviceAuthChallengeSigner {
-    fun sign(userDid: String, challenge: ByteArray): ByteArray
-}
 
 internal interface DeviceAuthSessionGuard {
     suspend fun snapshot(expectedDid: String): DeviceAuthSessionSnapshot
@@ -89,19 +102,43 @@ internal interface DeviceAuthBindingStatusStore {
     fun saveIfCurrent(userDid: String, generation: Long, status: DeviceAuthBindingStatus): Boolean
 }
 
+internal interface DeviceAuthBindingApi {
+    suspend fun getOwnDevices(actorDeviceId: String): ATProtoResponse<BlueCatbirdChatGetOwnDevicesOutput>
+    suspend fun enrollDevice(userDid: String): Boolean
+}
+
 /**
- * Establishes the server-authoritative DPoP-to-MLS-device binding after registration sync.
- * Challenge material and session credentials remain in memory only for the duration of one call.
+ * Evaluates server-authoritative device readiness per ADR-001.
+ * Uses `blue.catbird.chat.getOwnDevices(actorDeviceId)` probe to verify device state
+ * and public key binding, triggering automatic enrollment when missing.
  */
 @Singleton
 class MLSDeviceAuthBinding internal constructor(
     private val api: DeviceAuthBindingApi,
-    private val signer: DeviceAuthChallengeSigner,
     private val sessionGuard: DeviceAuthSessionGuard,
     private val statusStore: DeviceAuthBindingStatusStore,
+    private val credentialStore: MLSCredentialStore,
+    private val localPublicKeyProvider: (String, String) -> ByteArray?,
     private val now: () -> Instant,
 ) {
     private val inFlight = Mutex()
+
+    companion object {
+        fun defaultPublicKeyProvider(
+            mlsClient: MLSClient,
+            credentialStore: MLSCredentialStore,
+        ): (String, String) -> ByteArray? = { userDid, deviceId ->
+            credentialStore.getSigningPublicKey(userDid) ?: runCatching {
+                val context = mlsClient.getContext()
+                runCatching { context.identityPublicKey(userDid) }.getOrNull()
+                    ?: context.identityPublicKey("$userDid#$deviceId")
+            }.getOrNull()?.also { key ->
+                if (key.size == 32) {
+                    credentialStore.storeSigningPublicKey(userDid, key)
+                }
+            }
+        }
+    }
 
     @Inject
     constructor(
@@ -109,124 +146,304 @@ class MLSDeviceAuthBinding internal constructor(
         mlsClient: MLSClient,
         credentialStore: MLSCredentialStore,
     ) : this(
-        api = PetrelDeviceAuthBindingApi(atProtoClient, credentialStore),
-        signer = DeviceAuthChallengeSigner { userDid, challenge ->
-            mlsClient.signDeviceAuthChallenge(userDid, challenge)
-        },
+        api = PetrelDeviceAuthBindingApi(atProtoClient, mlsClient, credentialStore),
         sessionGuard = PetrelDeviceAuthSessionGuard(atProtoClient),
         statusStore = credentialStore,
+        credentialStore = credentialStore,
+        localPublicKeyProvider = defaultPublicKeyProvider(mlsClient, credentialStore),
         now = Instant::now,
     )
 
-    suspend fun bind(userDid: String): DeviceAuthBindingStatus {
+    suspend fun evaluateDeviceReadiness(userDid: String): DeviceReadinessResult {
         if (!inFlight.tryLock()) {
-            throw DeviceAuthBindingException(DeviceAuthBindingFailure.CONCURRENT_ENROLLMENT)
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.CONCURRENT_ENROLLMENT)
         }
         try {
-            // A restored login, re-registration, rekey, or rebind makes prior status stale.
-            // The server registry remains authoritative until this fresh flow succeeds.
             val lifecycleGeneration = statusStore.begin(userDid)
-            val session = sessionGuard.snapshot(userDid)
+            val session = try {
+                sessionGuard.snapshot(userDid)
+            } catch (e: DeviceAuthBindingException) {
+                return DeviceReadinessResult.Blocked(e.failure)
+            }
             if (session.did != userDid) {
-                throw DeviceAuthBindingException(DeviceAuthBindingFailure.SESSION_CHANGED)
+                return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
             }
 
-            val deviceId = api.resolveServerDeviceId(userDid)
-                ?.takeIf { it.isNotBlank() }
-                ?: throw DeviceAuthBindingException(DeviceAuthBindingFailure.DEVICE_NOT_FOUND)
-            val begin = api.begin(deviceId)
-                ?: throw DeviceAuthBindingException(DeviceAuthBindingFailure.MALFORMED_RESPONSE)
-            validateBegin(begin)
+            val localDeviceId = credentialStore.getDeviceUuid(userDid)
+                ?: credentialStore.getServerDeviceId(userDid)
 
-            val signature = try {
-                signer.sign(userDid, begin.challenge)
-            } catch (_: Exception) {
-                throw DeviceAuthBindingException(DeviceAuthBindingFailure.SIGNING_FAILED)
+            if (localDeviceId.isNullOrBlank()) {
+                Timber.i("No local device UUID found for $userDid; triggering auto-enrollment per ADR-001")
+                return enrollAndVerify(userDid, lifecycleGeneration, session)
             }
-            if (signature.size != SIGNATURE_BYTES) {
-                throw DeviceAuthBindingException(DeviceAuthBindingFailure.INVALID_SIGNATURE)
-            }
-            requireCurrentSession(session, userDid)
 
-            // Deliberately one attempt: completion is single-use and is never retried locally.
-            val complete = api.complete(begin.challengeId, signature)
-                ?: throw DeviceAuthBindingException(DeviceAuthBindingFailure.MALFORMED_RESPONSE)
-            validateComplete(complete, deviceId, begin.bindingVersion)
-            requireCurrentSession(session, userDid)
-
-            val status = DeviceAuthBindingStatus(
-                deviceId = complete.deviceId,
-                bindingVersion = complete.bindingVersion,
-                boundAt = complete.boundAt,
-            )
-            if (!statusStore.saveIfCurrent(userDid, lifecycleGeneration, status)) {
-                throw DeviceAuthBindingException(DeviceAuthBindingFailure.SESSION_CHANGED)
+            val response = try {
+                api.getOwnDevices(localDeviceId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Timber.w(e, "Network error probing getOwnDevices for $localDeviceId")
+                return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
             }
-            return status
+
+            if (!sessionGuard.isCurrent(session, userDid)) {
+                return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+            }
+
+            return when {
+                response.responseCode in 200..299 -> {
+                    val output = response.data
+                        ?: return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.MALFORMED_RESPONSE)
+                    handleSuccessfulProbe(userDid, localDeviceId, output, lifecycleGeneration, session)
+                }
+                response.responseCode in listOf(400, 401, 404) -> {
+                    handleErrorResponse(userDid, localDeviceId, response, lifecycleGeneration, session)
+                }
+                response.responseCode == 0 -> {
+                    DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
+                }
+                else -> {
+                    Timber.w("Unexpected getOwnDevices response: HTTP ${response.responseCode}")
+                    DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
+                }
+            }
         } finally {
             inFlight.unlock()
         }
     }
 
-    private fun validateBegin(begin: BeginBinding) {
-        if (begin.bindingVersion != SUPPORTED_BINDING_VERSION) {
-            throw DeviceAuthBindingException(DeviceAuthBindingFailure.UNSUPPORTED_VERSION)
+    private suspend fun handleSuccessfulProbe(
+        userDid: String,
+        localDeviceId: String,
+        output: BlueCatbirdChatGetOwnDevicesOutput,
+        lifecycleGeneration: Long,
+        session: DeviceAuthSessionSnapshot,
+    ): DeviceReadinessResult {
+        val matchingItem = output.items.firstOrNull { it.device.deviceId == localDeviceId }
+        if (matchingItem == null) {
+            Timber.i("Device row $localDeviceId missing from server inventory; triggering auto-enrollment")
+            return enrollAndVerify(userDid, lifecycleGeneration, session)
         }
-        val expiry = runCatching { Instant.parse(begin.expiresAt) }.getOrNull()
-        if (begin.challengeId.isBlank() || begin.challenge.isEmpty() ||
-            begin.challenge.size > MAX_CHALLENGE_BYTES || expiry == null || !expiry.isAfter(now())
-        ) {
-            throw DeviceAuthBindingException(DeviceAuthBindingFailure.INVALID_CHALLENGE)
-        }
-    }
 
-    private fun validateComplete(complete: CompleteBinding, deviceId: String, version: Int) {
-        if (complete.deviceId != deviceId || complete.bindingVersion != version) {
-            throw DeviceAuthBindingException(DeviceAuthBindingFailure.BINDING_MISMATCH)
-        }
-        if (runCatching { Instant.parse(complete.boundAt) }.getOrNull() == null) {
-            throw DeviceAuthBindingException(DeviceAuthBindingFailure.MALFORMED_RESPONSE)
-        }
-    }
+        val serverDevice = matchingItem.device
 
-    private suspend fun requireCurrentSession(session: DeviceAuthSessionSnapshot, userDid: String) {
+        if (serverDevice.status != BlueCatbirdChatDefsDefsDeviceStatus.value_active) {
+            Timber.w("Device $localDeviceId revoked on server (status=${serverDevice.status})")
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.DEVICE_REVOKED)
+        }
+
+        val localPublicKey = localPublicKeyProvider(userDid, localDeviceId)
+        if (localPublicKey == null || localPublicKey.size != 32) {
+            Timber.e("Missing or invalid local 32-byte Ed25519 identity key for $userDid")
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.BINDING_MISMATCH)
+        }
+
+        if (!serverDevice.signaturePublicKey.data.contentEquals(localPublicKey)) {
+            Timber.e("Server signaturePublicKey does not match local identity key for $localDeviceId")
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.BINDING_MISMATCH)
+        }
+
         if (!sessionGuard.isCurrent(session, userDid)) {
-            throw DeviceAuthBindingException(DeviceAuthBindingFailure.SESSION_CHANGED)
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
+
+        val authGen = serverDevice.authGeneration.toLong()
+        val status = DeviceAuthBindingStatus(
+            deviceId = serverDevice.deviceId,
+            bindingVersion = 1,
+            boundAt = now().toString(),
+        )
+
+        if (!statusStore.saveIfCurrent(userDid, lifecycleGeneration, status)) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
+
+        credentialStore.storeSigningPublicKey(userDid, localPublicKey)
+        credentialStore.storeServerDeviceId(userDid, serverDevice.deviceId)
+        credentialStore.storeServerAuthGeneration(userDid, authGen)
+
+        return DeviceReadinessResult.Ready(
+            deviceId = serverDevice.deviceId,
+            authGeneration = authGen,
+            signaturePublicKey = localPublicKey,
+        )
+    }
+
+    private suspend fun handleErrorResponse(
+        userDid: String,
+        localDeviceId: String,
+        response: ATProtoResponse<BlueCatbirdChatGetOwnDevicesOutput>,
+        lifecycleGeneration: Long,
+        session: DeviceAuthSessionSnapshot,
+    ): DeviceReadinessResult {
+        val errorName = parseErrorName(response.errorBody)
+        Timber.w("getOwnDevices error: HTTP ${response.responseCode} error=$errorName body=${response.errorBody}")
+
+        return when (errorName) {
+            "DeviceNotRegistered" -> {
+                Timber.i("Device $localDeviceId not registered on server; auto-enrolling per ADR-001")
+                enrollAndVerify(userDid, lifecycleGeneration, session)
+            }
+            "DeviceRevoked" -> {
+                Timber.w("Device $localDeviceId revoked on server; failing closed")
+                DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.DEVICE_REVOKED)
+            }
+            "AccountSessionExpired", "NotAuthorized" -> {
+                DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.GATEWAY_REQUIRED)
+            }
+            "DeviceBindingMismatch" -> {
+                DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.BINDING_MISMATCH)
+            }
+            else -> {
+                if (response.responseCode == 404) {
+                    Timber.i("Device $localDeviceId 404 on server; auto-enrolling per ADR-001")
+                    enrollAndVerify(userDid, lifecycleGeneration, session)
+                } else {
+                    DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
+                }
+            }
         }
     }
 
-    private companion object {
-        const val SUPPORTED_BINDING_VERSION = 1
-        const val MAX_CHALLENGE_BYTES = 512
-        const val SIGNATURE_BYTES = 64
+    private suspend fun enrollAndVerify(
+        userDid: String,
+        lifecycleGeneration: Long,
+        session: DeviceAuthSessionSnapshot,
+    ): DeviceReadinessResult {
+        if (!sessionGuard.isCurrent(session, userDid)) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
+
+        val success = api.enrollDevice(userDid)
+        if (!success) {
+            Timber.e("Auto-enrollment failed for $userDid")
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.DEVICE_NOT_FOUND)
+        }
+
+        if (!sessionGuard.isCurrent(session, userDid)) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
+
+        val newLocalDeviceId = credentialStore.getDeviceUuid(userDid)
+            ?: credentialStore.getServerDeviceId(userDid)
+            ?: return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.DEVICE_NOT_FOUND)
+
+        val probeResponse = try {
+            api.getOwnDevices(newLocalDeviceId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Timber.w(e, "getOwnDevices failed after auto-enrollment")
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.NETWORK_ERROR)
+        }
+
+        val output = probeResponse.data
+        if (probeResponse.responseCode !in 200..299 || output == null) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.MALFORMED_RESPONSE)
+        }
+
+        val serverDevice = output.items
+            .firstOrNull { it.device.deviceId == newLocalDeviceId }
+            ?.device
+            ?: return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.DEVICE_NOT_FOUND)
+
+        if (serverDevice.status != BlueCatbirdChatDefsDefsDeviceStatus.value_active) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.DEVICE_REVOKED)
+        }
+
+        val localPublicKey = localPublicKeyProvider(userDid, newLocalDeviceId)
+        if (localPublicKey == null || localPublicKey.size != 32) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.BINDING_MISMATCH)
+        }
+
+        if (!serverDevice.signaturePublicKey.data.contentEquals(localPublicKey)) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.BINDING_MISMATCH)
+        }
+
+        if (!sessionGuard.isCurrent(session, userDid)) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
+
+        val authGen = serverDevice.authGeneration.toLong()
+        val status = DeviceAuthBindingStatus(
+            deviceId = serverDevice.deviceId,
+            bindingVersion = 1,
+            boundAt = now().toString(),
+        )
+
+        if (!statusStore.saveIfCurrent(userDid, lifecycleGeneration, status)) {
+            return DeviceReadinessResult.Blocked(DeviceAuthBindingFailure.SESSION_CHANGED)
+        }
+
+        credentialStore.storeSigningPublicKey(userDid, localPublicKey)
+        credentialStore.storeServerDeviceId(userDid, serverDevice.deviceId)
+        credentialStore.storeServerAuthGeneration(userDid, authGen)
+
+        return DeviceReadinessResult.Enrolled(
+            deviceId = serverDevice.deviceId,
+            authGeneration = authGen,
+            signaturePublicKey = localPublicKey,
+        )
+    }
+
+    suspend fun bind(userDid: String): DeviceAuthBindingStatus {
+        return when (val result = evaluateDeviceReadiness(userDid)) {
+            is DeviceReadinessResult.Ready -> {
+                DeviceAuthBindingStatus(
+                    deviceId = result.deviceId,
+                    bindingVersion = 1,
+                    boundAt = now().toString(),
+                )
+            }
+            is DeviceReadinessResult.Enrolled -> {
+                DeviceAuthBindingStatus(
+                    deviceId = result.deviceId,
+                    bindingVersion = 1,
+                    boundAt = now().toString(),
+                )
+            }
+            is DeviceReadinessResult.Blocked -> {
+                throw DeviceAuthBindingException(result.reason)
+            }
+        }
+    }
+
+    private fun parseErrorName(errorBody: String?): String? {
+        if (errorBody.isNullOrBlank()) return null
+        val trimmed = errorBody.trim()
+        val jsonName = runCatching {
+            val json = Json.parseToJsonElement(trimmed)
+            (json as? JsonObject)?.get("error")?.jsonPrimitive?.content
+        }.getOrNull()
+        if (jsonName != null) return jsonName
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            return trimmed
+        }
+        return null
     }
 }
 
 private class PetrelDeviceAuthBindingApi(
     private val client: ATProtoClient,
+    private val mlsClient: MLSClient,
     private val credentialStore: MLSCredentialStore,
 ) : DeviceAuthBindingApi {
-    override suspend fun resolveServerDeviceId(userDid: String): String? {
-        val localDeviceUuid = credentialStore.getDeviceUuid(userDid)
-            ?.takeIf { it.isNotBlank() }
-            ?: return null
-        val devices = client.blue.catbird.chat
-            .getOwnDevices(BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = localDeviceUuid))
-            .data
-            ?.items
-            ?: return null
-        return resolveServerDeviceId(
-            localDeviceUuid,
-            devices.map { ServerDeviceRecord(deviceId = it.device.deviceId.toString(), deviceUUID = it.device.deviceId.toString()) },
+    override suspend fun getOwnDevices(actorDeviceId: String): ATProtoResponse<BlueCatbirdChatGetOwnDevicesOutput> {
+        return client.blue.catbird.chat.getOwnDevices(
+            BlueCatbirdChatGetOwnDevicesParameters(actorDeviceId = actorDeviceId)
         )
     }
 
-    override suspend fun begin(deviceId: String): BeginBinding? {
-        return null
-    }
-
-    override suspend fun complete(challengeId: String, signature: ByteArray): CompleteBinding? {
-        return null
+    override suspend fun enrollDevice(userDid: String): Boolean {
+        return try {
+            credentialStore.clearAll(userDid)
+            val bridge = mlsClient.ensureContext(userDid)
+            bridge.sync(true)
+            true
+        } catch (e: Exception) {
+            Timber.e(e, "Automatic device enrollment failed for ${userDid.take(16)}")
+            false
+        }
     }
 }
 
@@ -268,4 +485,17 @@ private class PetrelDeviceAuthSessionGuard(
         }
         return snapshot.did == expectedDid && snapshot.opaqueSession == currentSession
     }
+}
+
+internal data class ServerDeviceRecord(
+    val deviceId: String,
+    val deviceUUID: String?,
+)
+
+internal fun resolveServerDeviceId(
+    localDeviceUuid: String?,
+    devices: List<ServerDeviceRecord>,
+): String? {
+    val local = localDeviceUuid?.takeIf { it.isNotBlank() } ?: return null
+    return devices.singleOrNull { it.deviceUUID == local }?.deviceId
 }
