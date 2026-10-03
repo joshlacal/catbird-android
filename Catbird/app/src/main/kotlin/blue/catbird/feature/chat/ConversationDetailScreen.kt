@@ -32,6 +32,8 @@ import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.hilt.navigation.HiltViewModelFactory
+import androidx.lifecycle.SavedStateViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -155,6 +157,14 @@ fun ConversationDetailScreen(
     onGroupDetailClick: (String) -> Unit = {},
     viewModel: ConversationDetailViewModel = run {
         val owner = checkNotNull(LocalViewModelStoreOwner.current)
+        val context = LocalContext.current
+        val factory = remember(owner) {
+            HiltViewModelFactory(
+                context = context,
+                delegateFactory = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
+                    ?: SavedStateViewModelFactory(),
+            )
+        }
         val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
         val extras = remember(conversationId) {
             MutableCreationExtras(defaultExtras).apply {
@@ -166,6 +176,7 @@ fun ConversationDetailScreen(
         viewModel(
             viewModelStoreOwner = owner,
             key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
+            factory = factory,
             extras = extras,
         )
     },
