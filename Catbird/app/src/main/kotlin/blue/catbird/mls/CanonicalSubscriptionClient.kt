@@ -95,20 +95,47 @@ class CanonicalSubscriptionClient(
         }
     }
 
+    /** The active inventory session capability token, if one is retained. */
+    val currentSessionId: String?
+        get() = inventorySession?.inventorySessionId
+
+    /**
+     * Acquire a fresh inventory session or return the currently retained capability token.
+     */
+    suspend fun getOrAcquireInventorySessionId(): String {
+        inventorySession?.inventorySessionId?.let { return it }
+        val did = didProvider()
+            ?: throw CanonicalChatRequestException("No authenticated DID for the inventory session")
+        return acquireInventorySession(did).inventorySessionId
+    }
+
     /** Discard the inventory session after a consumed, expired, or cursor-invalid ticket. */
     fun invalidateInventorySession() {
         inventorySession = null
     }
 
     /** Whether an error means the cached ticket/session cannot be reused. */
-    internal fun isStaleTicketError(error: Throwable): Boolean =
-        when ((error as? ChatGatewayException)?.error?.errorName) {
+    internal fun isStaleTicketError(error: Throwable): Boolean {
+        val gatewayException = generateSequence(error) { it.cause }
+            .filterIsInstance<ChatGatewayException>()
+            .firstOrNull() ?: return false
+        return when (gatewayException.error.errorName) {
             "InvalidTicket",
             "TicketExpired",
             "CursorExpired",
-            "InventorySessionExpired" -> true
+            "InventorySessionExpired",
+            "InventorySessionMismatch",
+            "InventoryIncomplete",
+            // Defensive: CursorMismatch, SessionMissing, and SessionBindingMismatch are
+            // server-internal repository variants that map to InventorySessionMismatch on
+            // the wire (mls-ds/server/src/handlers/chat/subscription.rs:179-188); included
+            // defensively in case surfaced directly.
+            "CursorMismatch",
+            "SessionMissing",
+            "SessionBindingMismatch" -> true
             else -> false
         }
+    }
 
     private fun BlueCatbirdChatGetSubscriptionTicketOutput.toSubscriptionTicket(
         session: InventorySession,

@@ -71,7 +71,7 @@ import javax.inject.Singleton
 
 internal fun assertMlsCallbackNotMainThread(
     isDebugBuild: Boolean = BuildConfig.DEBUG,
-    isMainThread: Boolean = Looper.getMainLooper().thread === Thread.currentThread(),
+    isMainThread: Boolean = Looper.getMainLooper()?.thread === Thread.currentThread(),
 ) {
     if (!isMainThread) return
 
@@ -246,7 +246,11 @@ class MLSPlatformLayer @Inject constructor(
     // constructs its CatbirdClientBridge with this layer as the callback
     // target, so we can only resolve back to MLSClient lazily at call time).
     private val mlsClientProvider: Provider<MLSClient>,
+    private val subscriptionClientProvider: Provider<CanonicalSubscriptionClient>? = null,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
+
+    @Volatile
+    internal var activeInventorySessionId: String? = null
 
     private val pendingInvitationConversationIds = ConcurrentHashMap.newKeySet<String>()
 
@@ -1306,6 +1310,10 @@ class MLSPlatformLayer @Inject constructor(
                 )
             }
 
+        output.inventorySessionId.takeIf { it.isNotBlank() }?.let {
+            activeInventorySessionId = it
+        }
+
         Timber.i(
             "getConversations: returned ${output.items.size} items (cursor=${output.nextPageCursor})"
         )
@@ -1488,11 +1496,40 @@ class MLSPlatformLayer @Inject constructor(
     override fun getWelcome(convoId: String): ByteArray = runBlocking {
         assertNotMain()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
+
+        // Single Owner Policy: The subscription client is the sole owner of the inventory session.
+        // Re-use its active session or acquire through it. Do NOT call getConversations(limit=1)
+        // as a fallback because that creates/rotates a server session and invalidates the event stream.
+        val subClient = runCatching { subscriptionClientProvider?.get() }.getOrNull()
+        var sessionId = subClient?.currentSessionId?.takeIf { it.isNotBlank() && it != convoId }
+            ?: activeInventorySessionId?.takeIf { it.isNotBlank() && it != convoId }
+
+        if (sessionId.isNullOrBlank() && subClient != null) {
+            sessionId = runCatching {
+                subClient.getOrAcquireInventorySessionId()
+            }.getOrNull()?.takeIf { it.isNotBlank() && it != convoId }
+            if (sessionId != null) {
+                activeInventorySessionId = sessionId
+            }
+        }
+
+        // If no valid session is available from the single owner, fail with an ephemeral 404
+        // so the sync loop will re-attempt on the next tick without corrupting session state.
+        if (sessionId.isNullOrBlank()) {
+            Timber.i(
+                "getWelcome($convoId): no valid inventory session capability available from subscription client — treating as ephemeral 404",
+            )
+            throw OrchestratorBridgeException.ServerException(
+                404u,
+                "No valid inventory session available for convo $convoId",
+            )
+        }
+
         val response = atProtoClient.blue.catbird.chat.getPendingWelcomes(
             BlueCatbirdChatGetPendingWelcomesParameters(
                 actorDeviceId = actorDeviceId,
-                inventorySessionId = convoId,
-                limit = 1,
+                inventorySessionId = sessionId,
+                limit = 50,
             )
         )
 
@@ -1507,11 +1544,22 @@ class MLSPlatformLayer @Inject constructor(
             )
         }
 
-        val welcomeBytes = when (val item = response.data?.items?.firstOrNull()) {
+        val items = response.data?.items
+        val matchingItem = items?.firstOrNull { item ->
+            when (item) {
+                is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.WelcomeView ->
+                    runCatching { item.value.conversationId.toString().equals(convoId, ignoreCase = true) }.getOrDefault(false)
+                is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.DirectRequestWelcomeView ->
+                    runCatching { item.value.conversationId.toString().equals(convoId, ignoreCase = true) }.getOrDefault(false)
+                else -> false
+            }
+        } ?: items?.firstOrNull()
+
+        val welcomeBytes = when (matchingItem) {
             is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.WelcomeView ->
-                item.value.opaqueWelcome.data
+                matchingItem.value.opaqueWelcome.data
             is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.DirectRequestWelcomeView ->
-                item.value.opaqueWelcome.data
+                matchingItem.value.opaqueWelcome.data
             is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.Unexpected,
             null -> null
         }
