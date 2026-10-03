@@ -15,7 +15,9 @@ class MLSClientDeviceAuthSigningTest {
     @Test
     fun `refuses wrong account context before invoking signer`() {
         val client = subject()
+        val mockContext = mockk<MlsContext>(relaxed = true)
         client.setPrivate("currentUserDid", BOB_DID)
+        client.setPrivate("mlsContext", mockContext)
 
         try {
             client.signDeviceAuthChallenge(ALICE_DID, CHALLENGE)
@@ -23,19 +25,22 @@ class MLSClientDeviceAuthSigningTest {
         } catch (_: IllegalStateException) {
             // Expected: no wrong-account signer invocation.
         }
-
+        verify(exactly = 0) { mockContext.signWithIdentityKey(any(), any()) }
     }
 
     @Test
-    fun `fails closed for matching account until signed-auth adapter exists`() {
+    fun `delegates to identity key signer for matching account`() {
         val client = subject()
+        val mockContext = mockk<MlsContext>()
+        val expectedSignature = ByteArray(64) { 42 }
+        every { mockContext.signWithIdentityKey(ALICE_DID, CHALLENGE) } returns expectedSignature
         client.setPrivate("currentUserDid", ALICE_DID)
-        try {
-            client.signDeviceAuthChallenge(ALICE_DID, CHALLENGE)
-            fail("Expected canonical signed-auth adapter blocker")
-        } catch (e: CanonicalChatBindingUnavailableException) {
-            assertTrue(e.operation == "deviceAuthSigning")
-        }
+        client.setPrivate("mlsContext", mockContext)
+
+        val signature = client.signDeviceAuthChallenge(ALICE_DID, CHALLENGE)
+        assertArrayEquals(expectedSignature, signature)
+        verify(exactly = 1) { mockContext.signWithIdentityKey(ALICE_DID, CHALLENGE) }
+
         val method = MLSClient::class.java.getDeclaredMethod(
             "signDeviceAuthChallenge",
             String::class.java,
