@@ -12,6 +12,8 @@ import blue.catbird.mls.MLSClient
 import blue.catbird.mls.CanonicalBlobReader
 import blue.catbird.mls.CanonicalBlobUploader
 import blue.catbird.mls.CanonicalSubscriptionClient
+import blue.catbird.mls.DefaultSubscriptionSocketFactory
+import blue.catbird.mls.SubscriptionSocketFactory
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.PetrelCanonicalBlobReader
 import blue.catbird.mls.PetrelCanonicalBlobUploader
@@ -200,11 +202,22 @@ object MLSModule {
 
     @Provides
     @Singleton
+    fun provideSubscriptionSocketFactory(
+        okHttpClient: OkHttpClient,
+    ): SubscriptionSocketFactory = DefaultSubscriptionSocketFactory(
+        okHttpClient.newBuilder()
+            .pingInterval(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    )
+
+    @Provides
+    @Singleton
     fun provideCanonicalSubscriptionClient(
         canonicalClient: CanonicalChatClient,
         sessionManager: SessionManager,
         chatDeviceSession: ChatDeviceSession,
         credentialStore: MLSCredentialStore,
+        socketFactory: SubscriptionSocketFactory,
     ): CanonicalSubscriptionClient = CanonicalSubscriptionClient(
         canonicalClient = canonicalClient,
         didProvider = { sessionManager.getSession()?.did },
@@ -213,6 +226,7 @@ object MLSModule {
                 ?: credentialStore.getServerDeviceId(did)
                 ?: credentialStore.getDeviceUuid(did)
         },
+        socketFactory = socketFactory,
     )
 
     @Provides
