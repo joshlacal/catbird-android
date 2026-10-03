@@ -104,9 +104,26 @@ class MLSCredentialStore internal constructor(
      * Adapt the legacy Rust callback without guessing: registration persists the
      * server-issued ID into the server slot. The local UUID slot is what listDevices
      * records are matched against and must never be overwritten here.
+     *
+     * The orchestrator only calls this after enrollDevice succeeded AND it verified
+     * the server kept the client-minted ID (it rejects substitution), so on a fresh
+     * enrollment the two IDs are identical. If the local slot is still empty, seed
+     * it with that ID; otherwise get_device_uuid (which reads the local slot) returns
+     * null immediately after enrollment and every device-scoped call goes out without
+     * an actorDeviceId (server responds 400 InvalidRequest). An existing, different
+     * local UUID is preserved and reported rather than overwritten.
      */
+    @Synchronized
     fun storeOrchestratorDeviceId(userDid: String, deviceId: String) {
         storeServerDeviceId(userDid, deviceId)
+        val local = getDeviceUuid(userDid)
+        when {
+            local.isNullOrBlank() -> storeDeviceUuid(userDid, deviceId)
+            local != deviceId -> Timber.e(
+                "Orchestrator device id differs from existing local device UUID for " +
+                    "${userDid.take(16)}...; preserving local UUID"
+            )
+        }
     }
 
     fun hasCredentials(userDid: String): Boolean =
