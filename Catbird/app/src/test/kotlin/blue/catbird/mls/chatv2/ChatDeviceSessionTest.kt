@@ -218,23 +218,9 @@ class ChatDeviceSessionTest {
             serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
         )
 
-        // Enrollment evidence alone is not enough: the signer thumbprint must
-        // have been observed on a real proxied response.
-        assertFalse(session.isSendAllowed(did))
-        assertFalse(gate.isCapable())
-
-        // A preflight (or any proxied call) echoes the JKT nest signs with.
-        val request = session.beginRequest(did)
-        session.observe(
-            ChatGatewayResponse(
-                status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
-                body = "{}",
-            ),
-            request,
-        )
-
+        // Under ADR-001, enrollment evidence alone authorizes sending without DPoP JKT echo.
         assertTrue(session.isSendAllowed(did))
+        assertTrue(gate.isCapable())
         assertEquals(CleanChatCapability.Capable(DEVICE_ID), gate.capability())
     }
 
@@ -264,13 +250,8 @@ class ChatDeviceSessionTest {
             gate = gate,
             serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
         )
-        session.observe(
-            ChatGatewayResponse(
-                status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
-                body = "{}",
-            )
-        )
+        // Authorize gate with the enrolled device
+        assertTrue(session.isSendAllowed(did))
 
         // The gate is bound to the enrolled device; a different device id
         // cannot re-open it.

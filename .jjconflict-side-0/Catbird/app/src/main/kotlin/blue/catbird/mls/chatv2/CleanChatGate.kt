@@ -40,29 +40,38 @@ class CleanChatGate(initial: CleanChatCapability = CleanChatCapability.Blocked(B
     }
 
     /**
+     * Authorize the gate from a server-registered device ID.
+     * Per ADR-001, device registration evidence from the delivery service
+     * is the single authority. DPoP JKT checks are retired.
+     */
+    fun authorizeDevice(deviceId: String): Boolean =
+        authorizeFromDeviceBinding(deviceId, null)
+
+    /**
      * Fold evidence from the persistent device-binding authority into the gate.
      * This is the production capability source; callers cannot open the gate from
      * a locally minted identity or an arbitrary success response.
      *
-     * The gate opens only when BOTH halves of the authority are present:
-     *  - [deviceId] is the server-registered device id recorded by a completed
-     *    enrollment/rebind (server-enrollment evidence), and
-     *  - [observedJkt] is the DPoP key thumbprint nest most recently echoed on a
-     *    real proxied response (signer authority — nest is the sole holder of the
-     *    signing key, so only a response that actually transited nest can name it).
+     * In ADR-001, readiness is determined from server device registration evidence.
+     * DPoP JKT fields were removed from the public contract.
+     * The gate opens when:
+     *  - [deviceId] is a valid canonical lowercase UUIDv4 server-registered device id.
      *
-     * Absent either half, the gate stays closed: a locally minted UUID is not
-     * enrollment, and an enrollment record without a live signer echo cannot
-     * authorize a signed mutation.
+     * Transitions from [BlockReason.NOT_YET_EVALUATED] and [BlockReason.DEVICE_NOT_ENROLLED]
+     * to [CleanChatCapability.Capable]. Explicit terminal blocks ([BlockReason.DEVICE_REVOKED],
+     * [BlockReason.SERVER_NOT_CUT_OVER], etc.) fail closed and remain blocked.
      */
-    internal fun authorizeFromDeviceBinding(deviceId: String?, observedJkt: String?): Boolean {
+    internal fun authorizeFromDeviceBinding(deviceId: String?, observedJkt: String? = null): Boolean {
         val canonical = CanonicalUuid.canonicalOrNull(deviceId) ?: return false
-        if (observedJkt.isNullOrBlank()) return false
         while (true) {
             when (val current = state.get()) {
                 is CleanChatCapability.Capable -> return current.deviceId == canonical
                 is CleanChatCapability.Blocked -> {
-                    if (current.reason != BlockReason.NOT_YET_EVALUATED) return false
+                    if (current.reason != BlockReason.NOT_YET_EVALUATED &&
+                        current.reason != BlockReason.DEVICE_NOT_ENROLLED
+                    ) {
+                        return false
+                    }
                     if (state.compareAndSet(current, CleanChatCapability.Capable(canonical))) {
                         return true
                     }

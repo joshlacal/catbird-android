@@ -89,7 +89,9 @@ class ChatDeviceSession(
             gate.block(BlockReason.DEVICE_NOT_ENROLLED)
             return false
         }
-        gate.authorizeFromDeviceBinding(evidence.deviceId, observedJktFor(did))
+        if (!gate.authorizeFromDeviceBinding(evidence.deviceId)) {
+            return false
+        }
         return gate.isSendAllowed()
     }
 

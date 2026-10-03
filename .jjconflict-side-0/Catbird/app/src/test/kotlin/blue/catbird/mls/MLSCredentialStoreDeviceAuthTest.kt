@@ -143,6 +143,71 @@ class MLSCredentialStoreDeviceAuthTest {
         assertEquals(serverDeviceId, session.signingContext(USER_DID).deviceId)
     }
 
+    @Test
+    fun `storeSigningPublicKey requires exactly 32 bytes and rejects other lengths`() {
+        val store = testStore()
+        for (invalidSize in listOf(0, 16, 31, 33, 64)) {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                store.storeSigningPublicKey(USER_DID, ByteArray(invalidSize))
+            }
+        }
+        val validKey = ByteArray(32) { it.toByte() }
+        store.storeSigningPublicKey(USER_DID, validKey)
+        org.junit.Assert.assertArrayEquals(validKey, store.getSigningPublicKey(USER_DID))
+    }
+
+    @Test
+    fun `signing public key persists across store instances and isolates between accounts`() {
+        val store = testStore()
+        val keyAlice = ByteArray(32) { 0xAA.toByte() }
+        val keyBob = ByteArray(32) { 0xBB.toByte() }
+        val userBob = "did:plc:bob"
+
+        store.storeSigningPublicKey(USER_DID, keyAlice)
+        store.storeSigningPublicKey(userBob, keyBob)
+
+        org.junit.Assert.assertArrayEquals(keyAlice, store.getSigningPublicKey(USER_DID))
+        org.junit.Assert.assertArrayEquals(keyBob, store.getSigningPublicKey(userBob))
+        assertNull(store.getSigningPublicKey("did:plc:charlie"))
+    }
+
+    @Test
+    fun `deleteSigningKey and clearAll purge signing public key from store`() {
+        val store = testStore()
+        val keyAlice = ByteArray(32) { 0xAA.toByte() }
+        val keyBob = ByteArray(32) { 0xBB.toByte() }
+        val userBob = "did:plc:bob"
+
+        store.storeSigningPublicKey(USER_DID, keyAlice)
+        store.storeSigningPublicKey(userBob, keyBob)
+
+        store.deleteSigningKey(USER_DID)
+        assertNull(store.getSigningPublicKey(USER_DID))
+        org.junit.Assert.assertArrayEquals(keyBob, store.getSigningPublicKey(userBob))
+
+        store.clearAll(userBob)
+        assertNull(store.getSigningPublicKey(userBob))
+    }
+
+    @Test
+    fun `storeServerAuthGeneration persists positive Long, rejects non-positive, and clears on clearAll`() {
+        val store = testStore()
+        assertNull(store.getServerAuthGeneration(USER_DID))
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeServerAuthGeneration(USER_DID, 0L)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeServerAuthGeneration(USER_DID, -1L)
+        }
+
+        store.storeServerAuthGeneration(USER_DID, 42L)
+        assertEquals(42L, store.getServerAuthGeneration(USER_DID))
+
+        store.clearAll(USER_DID)
+        assertNull(store.getServerAuthGeneration(USER_DID))
+    }
+
     private fun testStore(): MLSCredentialStore = MLSCredentialStore {
         RuntimeEnvironment.getApplication().getSharedPreferences("test_mls_binding", 0)
     }

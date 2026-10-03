@@ -234,7 +234,7 @@ class MLSPlatformLayer @Inject constructor(
     private val recoveryStateDao: RecoveryStateDao,
     private val sequencerReceiptDao: SequencerReceiptDao,
     private val atProtoClient: ATProtoClient,
-    private val credentialStore: MLSCredentialStore,
+    internal val credentialStore: MLSCredentialStore,
     private val authorizedDeviceKeyResolver: AuthorizedDeviceKeyResolver,
     private val androidDeviceRecordPublisher: AndroidDeviceRecordPublisher,
     private val profileRepository: ProfileRepository,
@@ -1558,6 +1558,14 @@ class MLSPlatformLayer @Inject constructor(
     override fun storeSigningKey(userDid: String, keyData: ByteArray) {
         assertNotMain()
         credentialStore.storeSigningKey(userDid, keyData)
+        try {
+            val pubKey = mlsClientProvider.get().getContext().identityPublicKey(userDid)
+            if (pubKey.size == 32) {
+                credentialStore.storeSigningPublicKey(userDid, pubKey)
+            }
+        } catch (e: Throwable) {
+            Timber.w(e, "Could not extract identity public key during storeSigningKey")
+        }
     }
 
     override fun getSigningKey(userDid: String): ByteArray? {
@@ -1576,14 +1584,20 @@ class MLSPlatformLayer @Inject constructor(
         keyId: String,
     ): CleanChatSigningAuthorityFfi? {
         assertNotMain()
+        val publicKey = credentialStore.getSigningPublicKey(userDid)
+            ?: runCatching { mlsClientProvider.get().getContext().identityPublicKey(userDid) }
+                .getOrNull()
+                ?.also { if (it.size == 32) credentialStore.storeSigningPublicKey(userDid, it) }
+
         return buildCleanChatSigningAuthority(
             authenticatedDid = sessionManager.getSession()?.did,
             userDid = userDid,
             transcript = transcript,
             keyId = keyId,
             binding = credentialStore.getDeviceAuthBinding(userDid),
-            authGeneration = credentialStore.deviceAuthGeneration(userDid),
-            publicKey = credentialStore.getSigningPublicKey(userDid),
+            authGeneration = credentialStore.getServerAuthGeneration(userDid)
+                ?: credentialStore.deviceAuthGeneration(userDid),
+            publicKey = publicKey,
             sign = { did, bytes ->
                 mlsClientProvider.get().getContext().signWithIdentityKey(did, bytes)
             },
