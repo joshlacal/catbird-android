@@ -18,14 +18,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarDuration
@@ -35,7 +32,8 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDrawerState
+import blue.catbird.ui.LocalFeedDrawerState
+import blue.catbird.ui.LocalHomeViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,10 +79,10 @@ fun FeedScreen(
     onDiscoverFeeds: () -> Unit = {},
     onNewPost: () -> Unit = {},
     scrollToTopSignal: Int = 0,
-    homeViewModel: HomeViewModel = hiltViewModel(),
+    homeViewModel: HomeViewModel = LocalHomeViewModel.current ?: hiltViewModel(),
 ) {
     val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerState = LocalFeedDrawerState.current
     val scope = rememberCoroutineScope()
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
     var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
@@ -98,6 +96,12 @@ fun FeedScreen(
 
     LaunchedEffect(pagerState.currentPage) {
         homeViewModel.onPageSelected(pagerState.currentPage)
+    }
+
+    LaunchedEffect(uiState.selectedIndex) {
+        if (uiState.selectedIndex in 0 until pinnedFeeds.size && pagerState.currentPage != uiState.selectedIndex) {
+            pagerState.animateScrollToPage(uiState.selectedIndex)
+        }
     }
 
     if (uiState.isLoading) {
@@ -115,143 +119,118 @@ fun FeedScreen(
         return
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet {
-                FeedPickerDrawerContent(
-                    savedFeeds = pinnedFeeds.mapNotNull { it.savedFeed },
-                    currentFeedUri = pinnedFeeds.getOrNull(pagerState.currentPage)?.uri,
-                    onFeedSelected = { feed ->
-                        scope.launch { drawerState.close() }
-                        if (feed != null) {
-                            val target = pinnedFeeds.indexOfFirst { it.uri == feed.value }
-                            if (target >= 0) {
-                                scope.launch { pagerState.animateScrollToPage(target) }
-                            }
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            Column(modifier = Modifier.displayCutoutPadding()) {
+                TopAppBar(
+                    title = {
+                        val selectedName = pinnedFeeds.getOrNull(pagerState.currentPage)?.displayName ?: "Home"
+                        Text(
+                            text = selectedName,
+                            style = expressiveTopAppBarTitleStyle(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState?.open() } }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.List,
+                                contentDescription = "Open feeds",
+                            )
                         }
                     },
-                    onDiscoverFeeds = {
-                        scope.launch { drawerState.close() }
-                        onDiscoverFeeds()
+                    actions = {
+                        AvatarImage(
+                            avatarUrl = uiState.userAvatarUrl,
+                            displayName = null,
+                            contentDescription = "Open account menu",
+                            size = 32.dp,
+                            modifier = Modifier.padding(end = 16.dp),
+                            onClick = { showAccountSheet = true },
+                        )
                     },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
                 )
-            }
-        },
-    ) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            topBar = {
-                Column(modifier = Modifier.displayCutoutPadding()) {
-                    TopAppBar(
-                        title = {
-                            val selectedName = pinnedFeeds.getOrNull(pagerState.currentPage)?.displayName ?: "Home"
-                            Text(
-                                text = selectedName,
-                                style = expressiveTopAppBarTitleStyle(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.List,
-                                    contentDescription = "Open feeds",
-                                )
-                            }
-                        },
-                        actions = {
-                            AvatarImage(
-                                avatarUrl = uiState.userAvatarUrl,
-                                displayName = null,
-                                contentDescription = "Open account menu",
-                                size = 32.dp,
-                                modifier = Modifier.padding(end = 16.dp),
-                                onClick = { showAccountSheet = true },
-                            )
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ),
-                    )
 
-                    if (pinnedFeeds.size > 1) {
-                        ScrollableTabRow(
-                            selectedTabIndex = pagerState.currentPage,
-                            edgePadding = 16.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .adaptiveContainerWidth(),
-                        ) {
-                            pinnedFeeds.forEachIndexed { index, feed ->
-                                val isSelected = pagerState.currentPage == index
-                                Tab(
-                                    selected = isSelected,
-                                    onClick = {
-                                        if (isSelected) {
-                                            // Soft reset: already selected tab clicked
-                                            // Handled by signal
-                                        } else {
-                                            scope.launch { pagerState.animateScrollToPage(index) }
-                                        }
-                                    },
-                                    text = {
-                                        Text(
-                                            text = feed.displayName,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        )
-                                    },
-                                )
-                            }
+                if (pinnedFeeds.size > 1) {
+                    ScrollableTabRow(
+                        selectedTabIndex = pagerState.currentPage,
+                        edgePadding = 16.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .adaptiveContainerWidth(),
+                    ) {
+                        pinnedFeeds.forEachIndexed { index, feed ->
+                            val isSelected = pagerState.currentPage == index
+                            Tab(
+                                selected = isSelected,
+                                onClick = {
+                                    if (isSelected) {
+                                        // Soft reset: already selected tab clicked
+                                        // Handled by signal
+                                    } else {
+                                        scope.launch { pagerState.animateScrollToPage(index) }
+                                    }
+                                },
+                                text = {
+                                    Text(
+                                        text = feed.displayName,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                },
+                            )
                         }
                     }
                 }
-            },
-            floatingActionButton = {
-                ExtendedFloatingActionButton(
-                    onClick = onNewPost,
-                    modifier = Modifier
-                        .displayCutoutPadding()
-                        .testTag("fab_compose"),
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = null,
-                        )
-                    },
-                    text = { Text("New post") },
-                )
-            },
-        ) { padding ->
-            HorizontalPager(
-                state = pagerState,
-                beyondViewportPageCount = 1,
-                key = { pageIndex -> pinnedFeeds.getOrNull(pageIndex)?.descriptor?.key ?: pageIndex },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) { pageIndex ->
-                val feedInfo = pinnedFeeds.getOrNull(pageIndex) ?: return@HorizontalPager
-                val isFollowing = feedInfo.descriptor is FeedDescriptor.Following
-                val isIndex0 = pageIndex == 0
-
-                FeedPageContainer(
-                    feedInfo = feedInfo,
-                    userDid = uiState.currentUserDid,
-                    followingFallbackToDiscover = isFollowing && isIndex0,
-                    isFocused = pagerState.currentPage == pageIndex,
-                    scrollToTopSignal = if (pagerState.currentPage == pageIndex) scrollToTopSignal else 0,
-                    onPostClick = { onPostClick(it.uri) },
-                    onAuthorClick = onAuthorClick,
-                    onReplyClick = { onReplyToPost(it.uri) },
-                    onQuoteClick = { onQuotePost(it.uri) },
-                    onViewFullThread = { onPostClick(it) },
-                    onDiscoverClick = onDiscoverFeeds,
-                    onNavigateToRoute = onNavigateToRoute,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                )
             }
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onNewPost,
+                modifier = Modifier
+                    .displayCutoutPadding()
+                    .testTag("fab_compose"),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                    )
+                },
+                text = { Text("New post") },
+            )
+        },
+    ) { padding ->
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            key = { pageIndex -> pinnedFeeds.getOrNull(pageIndex)?.descriptor?.key ?: pageIndex },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) { pageIndex ->
+            val feedInfo = pinnedFeeds.getOrNull(pageIndex) ?: return@HorizontalPager
+            val isFollowing = feedInfo.descriptor is FeedDescriptor.Following
+            val isIndex0 = pageIndex == 0
+
+            FeedPageContainer(
+                feedInfo = feedInfo,
+                userDid = uiState.currentUserDid,
+                followingFallbackToDiscover = isFollowing && isIndex0,
+                isFocused = pagerState.currentPage == pageIndex,
+                scrollToTopSignal = if (pagerState.currentPage == pageIndex) scrollToTopSignal else 0,
+                onPostClick = { onPostClick(it.uri) },
+                onAuthorClick = onAuthorClick,
+                onReplyClick = { onReplyToPost(it.uri) },
+                onQuoteClick = { onQuotePost(it.uri) },
+                onViewFullThread = { onPostClick(it) },
+                onDiscoverClick = onDiscoverFeeds,
+                onNavigateToRoute = onNavigateToRoute,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            )
         }
     }
 

@@ -127,10 +127,13 @@ fun CatbirdNavHost(
     isAuthenticated: Boolean = false,
     startDestination: String = if (isAuthenticated) Routes.HOME else Routes.LOGIN,
     modifier: Modifier = Modifier,
+    lightboxController: LightboxController? = null,
 ) {
     val context = LocalContext.current
     val settings = remember(context) { SettingsRepository(context) }
-    val lightboxController = remember { LightboxController() }
+    val effectiveLightboxController = lightboxController
+        ?: runCatching { LocalLightboxController.current }.getOrNull()
+        ?: remember { LightboxController() }
     val playbackCoordinator = remember(context, settings) { FeedPlaybackCoordinator(context, settings) }
 
     DisposableEffect(navController) {
@@ -144,7 +147,7 @@ fun CatbirdNavHost(
     }
 
     CompositionLocalProvider(
-        LocalLightboxController provides lightboxController,
+        LocalLightboxController provides effectiveLightboxController,
         LocalFeedPlaybackCoordinator provides playbackCoordinator,
     ) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -1204,7 +1207,7 @@ fun CatbirdNavHost(
             )
         }
     }
-            LightboxHost(controller = lightboxController)
+            LightboxHost(controller = effectiveLightboxController)
         }
     }
 }

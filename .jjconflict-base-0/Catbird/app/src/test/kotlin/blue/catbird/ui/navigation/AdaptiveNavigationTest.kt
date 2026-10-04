@@ -9,7 +9,10 @@ import blue.catbird.feature.chat.SelectedConversation
 import blue.catbird.navigation.Routes
 import blue.catbird.navigation.TopLevelDestination
 import blue.catbird.ui.calculateAdaptiveNavigationSuiteType
+import blue.catbird.ui.calculateEffectiveNavigationSuiteType
+import blue.catbird.ui.isFullScreenDestination
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -201,6 +204,180 @@ class AdaptiveNavigationTest {
         )
         val type = calculateAdaptiveNavigationSuiteType(info)
         assertEquals(NavigationSuiteType.NavigationRail, type)
+    }
+
+    // --- Feature 2: Full-Screen Destination & Navigation Suite Suppression Tests ---
+
+    @Test
+    fun `isFullScreenDestination returns true for all full-screen base routes`() {
+        assertTrue(isFullScreenDestination(Routes.LOGIN))
+        assertTrue(isFullScreenDestination(Routes.ONBOARDING))
+        assertTrue(isFullScreenDestination(Routes.POST_COMPOSER))
+        assertTrue(isFullScreenDestination("post_composer"))
+        assertTrue(isFullScreenDestination(Routes.VIDEO_FEED))
+        assertTrue(isFullScreenDestination("video_feed"))
+        assertTrue(isFullScreenDestination(Routes.STARTER_PACK_WIZARD))
+        assertTrue(isFullScreenDestination("starterpack/wizard"))
+        assertTrue(isFullScreenDestination("image_viewer"))
+        assertTrue(isFullScreenDestination("media_viewer"))
+    }
+
+    @Test
+    fun `isFullScreenDestination returns true for parameterized full-screen routes`() {
+        assertTrue(isFullScreenDestination("post_composer?replyToUri=at://did:plc:123/app.bsky.feed.post/456"))
+        assertTrue(isFullScreenDestination("video_feed?feedUri=at://did:plc:123/app.bsky.feed.generator/video"))
+        assertTrue(isFullScreenDestination("starterpack/wizard?editRkey=starter123&targetDid=did:plc:456"))
+    }
+
+    @Test
+    fun `isFullScreenDestination returns false for standard tab and detail destinations`() {
+        assertFalse(isFullScreenDestination(Routes.HOME))
+        assertFalse(isFullScreenDestination(Routes.SEARCH))
+        assertFalse(isFullScreenDestination(Routes.CHATS))
+        assertFalse(isFullScreenDestination(Routes.NOTIFICATIONS))
+        assertFalse(isFullScreenDestination(Routes.MY_PROFILE))
+        assertFalse(isFullScreenDestination(Routes.PROFILE))
+        assertFalse(isFullScreenDestination(Routes.THREAD))
+        assertFalse(isFullScreenDestination("thread/at%3A%2F%2Fdid%3Aplc%3A123"))
+        assertFalse(isFullScreenDestination(Routes.CONVERSATION_DETAIL))
+        assertFalse(isFullScreenDestination("conversation/convo_999"))
+        assertFalse(isFullScreenDestination(Routes.SETTINGS))
+        assertFalse(isFullScreenDestination(null, isLightboxActive = false))
+    }
+
+    @Test
+    fun `isFullScreenDestination returns true when lightbox is active regardless of route`() {
+        assertTrue(isFullScreenDestination(Routes.HOME, isLightboxActive = true))
+        assertTrue(isFullScreenDestination(Routes.SEARCH, isLightboxActive = true))
+        assertTrue(isFullScreenDestination(Routes.THREAD, isLightboxActive = true))
+        assertTrue(isFullScreenDestination(null, isLightboxActive = true))
+    }
+
+    @Test
+    fun `calculateEffectiveNavigationSuiteType returns None when unauthenticated`() {
+        val portraitPhone = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(412, 915),
+            windowPosture = Posture(isTabletop = false),
+        )
+        val tablet = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(1024, 768),
+            windowPosture = Posture(isTabletop = false),
+        )
+
+        assertEquals(
+            NavigationSuiteType.None,
+            calculateEffectiveNavigationSuiteType(portraitPhone, isAuthenticated = false, route = Routes.HOME),
+        )
+        assertEquals(
+            NavigationSuiteType.None,
+            calculateEffectiveNavigationSuiteType(tablet, isAuthenticated = false, route = Routes.HOME),
+        )
+    }
+
+    @Test
+    fun `calculateEffectiveNavigationSuiteType returns None on full-screen routes even when authenticated`() {
+        val portraitPhone = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(412, 915),
+            windowPosture = Posture(isTabletop = false),
+        )
+
+        val fullScreenRoutes = listOf(
+            Routes.LOGIN,
+            Routes.ONBOARDING,
+            Routes.POST_COMPOSER,
+            "post_composer?openGallery=true",
+            Routes.VIDEO_FEED,
+            "video_feed?authorDid=did:plc:123",
+            Routes.STARTER_PACK_WIZARD,
+            "starterpack/wizard?editRkey=pack1",
+            "image_viewer",
+            "media_viewer",
+        )
+
+        fullScreenRoutes.forEach { route ->
+            val type = calculateEffectiveNavigationSuiteType(
+                adaptiveInfo = portraitPhone,
+                isAuthenticated = true,
+                route = route,
+                isLightboxActive = false,
+            )
+            assertEquals("Expected None for route: $route", NavigationSuiteType.None, type)
+        }
+    }
+
+    @Test
+    fun `calculateEffectiveNavigationSuiteType returns None when lightbox is active on Home route`() {
+        val portraitPhone = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(412, 915),
+            windowPosture = Posture(isTabletop = false),
+        )
+
+        val type = calculateEffectiveNavigationSuiteType(
+            adaptiveInfo = portraitPhone,
+            isAuthenticated = true,
+            route = Routes.HOME,
+            isLightboxActive = true,
+        )
+        assertEquals(NavigationSuiteType.None, type)
+    }
+
+    @Test
+    fun `calculateEffectiveNavigationSuiteType restores adaptive layout type when lightbox closes`() {
+        val portraitPhone = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(412, 915),
+            windowPosture = Posture(isTabletop = false),
+        )
+        val mediumDevice = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(700, 800),
+            windowPosture = Posture(isTabletop = false),
+        )
+        val tablet = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(1024, 768),
+            windowPosture = Posture(isTabletop = false),
+        )
+
+        // When lightbox is inactive on Home route, returns standard adaptive layout type
+        assertEquals(
+            NavigationSuiteType.NavigationBar,
+            calculateEffectiveNavigationSuiteType(portraitPhone, isAuthenticated = true, route = Routes.HOME, isLightboxActive = false),
+        )
+        assertEquals(
+            NavigationSuiteType.NavigationRail,
+            calculateEffectiveNavigationSuiteType(mediumDevice, isAuthenticated = true, route = Routes.HOME, isLightboxActive = false),
+        )
+        assertEquals(
+            NavigationSuiteType.NavigationDrawer,
+            calculateEffectiveNavigationSuiteType(tablet, isAuthenticated = true, route = Routes.HOME, isLightboxActive = false),
+        )
+    }
+
+    @Test
+    fun `calculateEffectiveNavigationSuiteType respects isFullScreenDestination boolean overload`() {
+        val portraitPhone = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(412, 915),
+            windowPosture = Posture(isTabletop = false),
+        )
+        val tablet = WindowAdaptiveInfo(
+            windowSizeClass = WindowSizeClass(1024, 768),
+            windowPosture = Posture(isTabletop = false),
+        )
+
+        assertEquals(
+            NavigationSuiteType.None,
+            calculateEffectiveNavigationSuiteType(portraitPhone, isFullScreenDestination = true),
+        )
+        assertEquals(
+            NavigationSuiteType.None,
+            calculateEffectiveNavigationSuiteType(tablet, isFullScreenDestination = true),
+        )
+        assertEquals(
+            NavigationSuiteType.NavigationBar,
+            calculateEffectiveNavigationSuiteType(portraitPhone, isFullScreenDestination = false),
+        )
+        assertEquals(
+            NavigationSuiteType.NavigationDrawer,
+            calculateEffectiveNavigationSuiteType(tablet, isFullScreenDestination = false),
+        )
     }
 }
 
