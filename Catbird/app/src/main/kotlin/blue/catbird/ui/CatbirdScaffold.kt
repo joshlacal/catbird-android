@@ -1,35 +1,64 @@
 package blue.catbird.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.WindowWidthSizeClass
+import blue.catbird.feature.home.FeedPickerDrawerContent
+import blue.catbird.feature.home.HomeViewModel
 import blue.catbird.navigation.CatbirdNavHost
 import blue.catbird.navigation.Routes
 import blue.catbird.navigation.SCROLL_TO_TOP_KEY
 import blue.catbird.navigation.TopLevelDestination
+import blue.catbird.ui.lightbox.LightboxController
+import blue.catbird.ui.lightbox.LocalLightboxController
+import kotlinx.coroutines.launch
+
+/**
+ * CompositionLocal providing access to the hoisted [DrawerState] for the feeds drawer.
+ * Can be consumed by screens such as [blue.catbird.feature.home.FeedScreen] to open/close
+ * the navigation drawer while ensuring the drawer and its scrim render over the
+ * [NavigationSuiteScaffold]'s bottom navigation bar.
+ */
+val LocalFeedDrawerState = compositionLocalOf<DrawerState?> { null }
+
+/**
+ * CompositionLocal providing access to [HomeViewModel] if shared across the shell.
+ */
+val LocalHomeViewModel = compositionLocalOf<HomeViewModel?> { null }
 
 /**
  * Calculates the adaptive navigation suite layout type based on window size class and device posture.
@@ -55,6 +84,51 @@ fun calculateAdaptiveNavigationSuiteType(adaptiveInfo: WindowAdaptiveInfo): Navi
     }
 }
 
+/**
+ * Determines whether a destination route or active overlay is full-screen,
+ * requiring suppression of the navigation suite (bottom bar / rail).
+ */
+fun isFullScreenDestination(route: String?, isLightboxActive: Boolean = false): Boolean {
+    if (isLightboxActive) return true
+    val base = route?.substringBefore('?') ?: return false
+    return base == Routes.LOGIN ||
+        base == Routes.ONBOARDING ||
+        base == Routes.POST_COMPOSER.substringBefore('?') ||
+        base == Routes.VIDEO_FEED.substringBefore('?') ||
+        base == Routes.STARTER_PACK_WIZARD.substringBefore('?') ||
+        base == "image_viewer" ||
+        base == "media_viewer"
+}
+
+/**
+ * Calculates the effective [NavigationSuiteType], suppressing navigation items
+ * when unauthenticated or in full-screen destinations (video feed, composer, lightbox).
+ */
+fun calculateEffectiveNavigationSuiteType(
+    adaptiveInfo: WindowAdaptiveInfo,
+    isAuthenticated: Boolean = true,
+    route: String? = null,
+    isLightboxActive: Boolean = false,
+): NavigationSuiteType {
+    if (!isAuthenticated || isFullScreenDestination(route, isLightboxActive)) {
+        return NavigationSuiteType.None
+    }
+    return calculateAdaptiveNavigationSuiteType(adaptiveInfo)
+}
+
+/**
+ * Overload for directly specifying whether the destination is full-screen.
+ */
+fun calculateEffectiveNavigationSuiteType(
+    adaptiveInfo: WindowAdaptiveInfo,
+    isFullScreenDestination: Boolean,
+): NavigationSuiteType {
+    if (isFullScreenDestination) {
+        return NavigationSuiteType.None
+    }
+    return calculateAdaptiveNavigationSuiteType(adaptiveInfo)
+}
+
 @Composable
 fun CatbirdScaffold(
     navController: NavHostController = rememberNavController(),
@@ -62,6 +136,8 @@ fun CatbirdScaffold(
     unreadChatCount: Int = 0,
     unreadNotificationCount: Int = 0,
     notificationBadgeLabel: String = if (unreadNotificationCount > 0) unreadNotificationCount.toString() else "",
+    homeViewModel: HomeViewModel = hiltViewModel(),
+    lightboxController: LightboxController = remember { LightboxController() },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -82,14 +158,16 @@ fun CatbirdScaffold(
         }
     }
 
-    val isFullScreenRoute = currentRoute == Routes.LOGIN ||
-        currentRoute == Routes.ONBOARDING ||
-        currentRoute == Routes.POST_COMPOSER ||
-        currentRoute?.startsWith("post_composer") == true
-    val showNavigationSuite = isAuthenticated && !isFullScreenRoute
+    val currentLightboxRequest by lightboxController.current.collectAsStateWithLifecycle()
+    val isLightboxActive = currentLightboxRequest != null
+
     val adaptiveInfo = currentWindowAdaptiveInfo()
-    val defaultLayoutType = calculateAdaptiveNavigationSuiteType(adaptiveInfo)
-    val layoutType = if (showNavigationSuite) defaultLayoutType else NavigationSuiteType.None
+    val layoutType = calculateEffectiveNavigationSuiteType(
+        adaptiveInfo = adaptiveInfo,
+        isAuthenticated = isAuthenticated,
+        route = currentRoute,
+        isLightboxActive = isLightboxActive,
+    )
 
     LaunchedEffect(isAuthenticated, currentRoute) {
         if (!isAuthenticated && currentRoute != null && currentRoute != Routes.LOGIN) {
@@ -100,87 +178,140 @@ fun CatbirdScaffold(
         }
     }
 
-    NavigationSuiteScaffold(
-        layoutType = layoutType,
-        navigationSuiteItems = {
-            TopLevelDestination.entries.forEach { destination ->
-                val selected = destination.route == currentTab
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val gesturesEnabled = isAuthenticated && (currentRoute == Routes.HOME || drawerState.isOpen)
 
-                item(
-                    selected = selected,
-                    onClick = {
-                        when {
-                            destination.route == currentTab ||
-                                (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
-                                val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
-                                runCatching {
-                                    navController.getBackStackEntry(entryRoute)
-                                }.getOrNull()?.savedStateHandle?.let { handle ->
-                                    val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                    handle[SCROLL_TO_TOP_KEY] = current + 1
-                                } ?: runCatching {
-                                    navController.getBackStackEntry(destination.route)
-                                }.getOrNull()?.savedStateHandle?.let { handle ->
-                                    val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                    handle[SCROLL_TO_TOP_KEY] = current + 1
+    val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val pinnedFeeds = homeUiState.pinnedFeeds
+
+    CompositionLocalProvider(
+        LocalFeedDrawerState provides drawerState,
+        LocalHomeViewModel provides homeViewModel,
+        LocalLightboxController provides lightboxController,
+    ) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = gesturesEnabled,
+            drawerContent = {
+                if (isAuthenticated) {
+                    ModalDrawerSheet {
+                        FeedPickerDrawerContent(
+                            savedFeeds = pinnedFeeds.mapNotNull { it.savedFeed },
+                            currentFeedUri = pinnedFeeds.getOrNull(homeUiState.selectedIndex)?.uri,
+                            onFeedSelected = { feed ->
+                                scope.launch { drawerState.close() }
+                                val targetIndex = if (feed == null) {
+                                    0
+                                } else {
+                                    pinnedFeeds.indexOfFirst { it.uri == feed.value }
                                 }
-                            }
-                            currentRoute != destination.route -> {
-                                currentTab = destination.route
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.startDestinationId) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                        }
-                    },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                when (destination) {
-                                    TopLevelDestination.Chats -> {
-                                        if (unreadChatCount > 0) {
-                                            Badge { Text(if (unreadChatCount >= 100) "99+" else "$unreadChatCount") }
+                                if (targetIndex >= 0) {
+                                    homeViewModel.onPageSelected(targetIndex)
+                                    if (currentRoute != Routes.HOME) {
+                                        navController.navigate(Routes.HOME) {
+                                            popUpTo(navController.graph.startDestinationId) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
                                     }
-                                    TopLevelDestination.Notifications -> {
-                                        if (notificationBadgeLabel.isNotBlank()) {
-                                            Badge { Text(notificationBadgeLabel) }
-                                        }
-                                    }
-                                    else -> {}
                                 }
                             },
-                        ) {
-                            Icon(
-                                imageVector = if (selected) destination.selectedIcon
-                                else destination.unselectedIcon,
-                                contentDescription = null,
-                            )
-                        }
-                    },
-                    label = {
-                        Text(
-                            text = destination.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            onDiscoverFeeds = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.FEED_DISCOVERY)
+                            },
                         )
-                    },
+                    }
+                }
+            },
+        ) {
+            NavigationSuiteScaffold(
+                layoutType = layoutType,
+                navigationSuiteItems = {
+                    TopLevelDestination.entries.forEach { destination ->
+                        val selected = destination.route == currentTab
+
+                        item(
+                            selected = selected,
+                            onClick = {
+                                when {
+                                    destination.route == currentTab ||
+                                        (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
+                                        val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
+                                        runCatching {
+                                            navController.getBackStackEntry(entryRoute)
+                                        }.getOrNull()?.savedStateHandle?.let { handle ->
+                                            val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                            handle[SCROLL_TO_TOP_KEY] = current + 1
+                                        } ?: runCatching {
+                                            navController.getBackStackEntry(destination.route)
+                                        }.getOrNull()?.savedStateHandle?.let { handle ->
+                                            val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                            handle[SCROLL_TO_TOP_KEY] = current + 1
+                                        }
+                                    }
+                                    currentRoute != destination.route -> {
+                                        currentTab = destination.route
+                                        navController.navigate(destination.route) {
+                                            popUpTo(navController.graph.startDestinationId) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                }
+                            },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        when (destination) {
+                                            TopLevelDestination.Chats -> {
+                                                if (unreadChatCount > 0) {
+                                                    Badge { Text(if (unreadChatCount >= 100) "99+" else "$unreadChatCount") }
+                                                }
+                                            }
+                                            TopLevelDestination.Notifications -> {
+                                                if (notificationBadgeLabel.isNotBlank()) {
+                                                    Badge { Text(notificationBadgeLabel) }
+                                                }
+                                            }
+                                            else -> {}
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) destination.selectedIcon
+                                        else destination.unselectedIcon,
+                                        contentDescription = null,
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = destination.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            },
+                        )
+                    }
+                },
+            ) {
+                val contentModifier = if (layoutType == NavigationSuiteType.NavigationBar) {
+                    Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                } else {
+                    Modifier
+                }
+                CatbirdNavHost(
+                    navController = navController,
+                    isAuthenticated = isAuthenticated,
+                    modifier = contentModifier,
+                    lightboxController = lightboxController,
                 )
             }
-        },
-    ) {
-        val contentModifier = if (layoutType == NavigationSuiteType.NavigationBar) {
-            Modifier.consumeWindowInsets(WindowInsets.navigationBars)
-        } else {
-            Modifier
         }
-        CatbirdNavHost(
-            navController = navController,
-            isAuthenticated = isAuthenticated,
-            modifier = contentModifier,
-        )
     }
 }
