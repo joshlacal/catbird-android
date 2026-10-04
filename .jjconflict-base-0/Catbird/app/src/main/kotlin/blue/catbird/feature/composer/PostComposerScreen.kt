@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -445,6 +446,7 @@ fun PostComposerScreen(
                 onOpenLabels = { showSelfLabelSheet = true },
                 onAcceptLanguage = viewModel::acceptSuggestedLanguage,
                 onDismissLanguage = viewModel::dismissSuggestedLanguage,
+                modifier = Modifier.navigationBarsPadding(),
             )
         }
     }
