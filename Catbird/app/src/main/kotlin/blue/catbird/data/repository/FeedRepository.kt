@@ -461,8 +461,8 @@ class FeedRepositoryImpl @Inject constructor(
 internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
   return try {
     val pv = post
-    val record = pv.record
-    val text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+    val recordObj = pv.record as? JsonObject
+    val text = (recordObj?.get("text") as? JsonPrimitive)?.contentOrNull ?: ""
 
     // Thread-context extraction (QA-3). Only hydrated PostView parents/roots can
     // be rendered as stacked slices; NotFound/Blocked unions fall back to SINGLE.
@@ -470,10 +470,10 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
     val rootPv = (reply?.root as? AppBskyFeedDefsReplyRefRootUnion.PostView)?.value
     // The parent's own reply-parent URI decides whether the root→parent hop is
     // contiguous or truncated (mirrors iOS FeedTuner.isIncompleteThread).
-    val parentReplyParentUri = parentPv?.record?.jsonObject
-      ?.get("reply")?.jsonObject
-      ?.get("parent")?.jsonObject
-      ?.get("uri")?.jsonPrimitive?.contentOrNull
+    val parentReplyParentUri = ((((parentPv?.record as? JsonObject)
+      ?.get("reply") as? JsonObject)
+      ?.get("parent") as? JsonObject)
+      ?.get("uri") as? JsonPrimitive)?.contentOrNull
 
     val sliceKind = determineSliceKind(
       isRepostOrPin = reason != null,
@@ -517,7 +517,7 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
 
 /** Builds a lightweight thread-context copy from a hydrated PostView. */
 internal fun AppBskyFeedDefsPostView.toThreadContext(): ThreadContextPost {
-  val text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+  val text = ((record as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull ?: ""
   return ThreadContextPost(
     uri = uri.value,
     cid = cid.value,
@@ -705,7 +705,7 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? = whe
 private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? = when (this) {
   is AppBskyEmbedRecordViewRecordUnion.ViewRecord -> {
     val rec = value as StandaloneRecordViewRecord
-    val text = rec.value.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
+    val text = ((rec.value as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull ?: ""
     FeedEmbed.Record(
       post = QuotePost(
         uri = rec.uri.value,
