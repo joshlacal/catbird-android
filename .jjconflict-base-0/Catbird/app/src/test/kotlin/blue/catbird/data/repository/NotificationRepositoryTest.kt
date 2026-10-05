@@ -189,4 +189,55 @@ class NotificationRepositoryTest {
         // Item is dropped because subject post was deleted
         assertTrue(page.items.isEmpty())
     }
+
+    @Test
+    fun `notification with primitive subject (like follow) does not throw IllegalArgumentException`() = runTest {
+        val followRecord = JsonObject(
+            mapOf(
+                "\$type" to JsonPrimitive("app.bsky.graph.follow"),
+                "subject" to JsonPrimitive("did:plc:targetUser123"),
+                "createdAt" to JsonPrimitive("2026-08-24T12:00:00Z"),
+            )
+        )
+        val followNotif = AppBskyNotificationListNotificationsNotification(
+            uri = ATProtocolURI("at://did:plc:author/app.bsky.graph.follow/3k"),
+            cid = CID("bafyreiauthor"),
+            author = AppBskyActorDefsProfileView(
+                did = DID.parse("did:plc:author"),
+                handle = Handle("author.bsky.social"),
+                displayName = "Author",
+                avatar = null,
+                viewer = null,
+                labels = null,
+                createdAt = null,
+                description = null,
+                indexedAt = null,
+            ),
+            reason = "follow",
+            reasonSubject = null,
+            record = followRecord,
+            starterPack = null,
+            isRead = false,
+            indexedAt = ATProtocolDate("2026-08-24T12:00:00Z"),
+            labels = null,
+        )
+
+        coEvery {
+            client.app.bsky.notification.listNotifications(any())
+        } returns ATProtoResponse(
+            responseCode = 200,
+            data = AppBskyNotificationListNotificationsOutput(
+                cursor = null,
+                notifications = listOf(followNotif),
+                seenAt = ATProtocolDate("2026-08-24T12:00:00Z"),
+            )
+        )
+
+        val result = repository.getFeedPage(NotificationFilter.ALL, limit = 30, hydrateSubjects = true)
+        assertTrue("Expected getFeedPage to succeed but was failure: ${result.exceptionOrNull()}", result.isSuccess)
+        val page = result.getOrThrow()
+        assertEquals(1, page.items.size)
+        assertEquals("did:plc:targetUser123", page.items[0].primary.recordSubjectUri)
+    }
 }
+
