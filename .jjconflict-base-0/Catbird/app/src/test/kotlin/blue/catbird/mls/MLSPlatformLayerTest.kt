@@ -32,6 +32,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 import javax.inject.Provider
 
 @RunWith(RobolectricTestRunner::class)
@@ -67,10 +68,12 @@ class MLSPlatformLayerTest {
 
     private fun createLayer(
         subClientProvider: Provider<CanonicalSubscriptionClient>? = Provider { subscriptionClient },
+        messageDao: MessageDao = mockk(relaxed = true),
+        conversationDao: ConversationDao = mockk(relaxed = true),
     ): MLSPlatformLayer = MLSPlatformLayer(
         sessionManager = sessionManager,
-        conversationDao = mockk<ConversationDao>(relaxed = true),
-        messageDao = mockk<MessageDao>(relaxed = true),
+        conversationDao = conversationDao,
+        messageDao = messageDao,
         memberDao = mockk<MemberDao>(relaxed = true),
         membershipEventDao = mockk<MembershipEventDao>(relaxed = true),
         pendingMessageDao = mockk<PendingMessageDao>(relaxed = true),
@@ -205,6 +208,62 @@ class MLSPlatformLayerTest {
             }
 
             assertEquals(404, ex.status.toInt())
+        }
+    }
+
+    @Test
+    fun `storeMessage parses ISO-8601 timestamp and sets sentAt on MessageEntity`() = runBlocking {
+        withContext(Dispatchers.Default) {
+            val mockMessageDao = mockk<MessageDao>(relaxed = true)
+            val capturedEntity = slot<blue.catbird.data.local.db.entity.MessageEntity>()
+            coEvery { mockMessageDao.insertMessage(capture(capturedEntity)) } returns Unit
+
+            val layer = createLayer(messageDao = mockMessageDao)
+            val ffiMsg = FfiMessage(
+                id = "msg-123",
+                conversationId = "convo-456",
+                senderDid = "did:plc:peer",
+                text = "Hello world",
+                timestamp = "2026-10-04T20:41:00Z",
+                epoch = 1u,
+                sequenceNumber = 2u,
+                isOwn = false,
+                deliveryStatus = null,
+                payloadJson = null,
+            )
+
+            layer.storeMessage(ffiMsg)
+
+            assertEquals("msg-123", capturedEntity.captured.messageID)
+            assertEquals(Instant.parse("2026-10-04T20:41:00Z").toEpochMilli(), capturedEntity.captured.sentAt.time)
+        }
+    }
+
+    @Test
+    fun `storeMessage parses epoch millis timestamp fallback`() = runBlocking {
+        withContext(Dispatchers.Default) {
+            val mockMessageDao = mockk<MessageDao>(relaxed = true)
+            val capturedEntity = slot<blue.catbird.data.local.db.entity.MessageEntity>()
+            coEvery { mockMessageDao.insertMessage(capture(capturedEntity)) } returns Unit
+
+            val layer = createLayer(messageDao = mockMessageDao)
+            val millis = 1728074460000L
+            val ffiMsg = FfiMessage(
+                id = "msg-124",
+                conversationId = "convo-456",
+                senderDid = "did:plc:peer",
+                text = "Hello again",
+                timestamp = millis.toString(),
+                epoch = 1u,
+                sequenceNumber = 3u,
+                isOwn = false,
+                deliveryStatus = null,
+                payloadJson = null,
+            )
+
+            layer.storeMessage(ffiMsg)
+
+            assertEquals(millis, capturedEntity.captured.sentAt.time)
         }
     }
 }
