@@ -1038,6 +1038,7 @@ class MLSPlatformLayer @Inject constructor(
             keepLegacyPlaintext = message.text
         }
 
+        val messageDate = parseMessageTimestamp(message.timestamp)
         messageDao.insertMessage(
             MessageEntity(
                 messageID = message.id,
@@ -1046,7 +1047,7 @@ class MLSPlatformLayer @Inject constructor(
                 senderDID = message.senderDid,
                 plaintext = keepLegacyPlaintext,
                 contentType = if (systemMessageType != null) "system" else "text",
-                sentAt = Date(),
+                sentAt = messageDate,
                 epoch = message.epoch.toLong(),
                 sequenceNumber = message.sequenceNumber.toLong(),
                 isSent = message.isOwn,
@@ -1057,7 +1058,14 @@ class MLSPlatformLayer @Inject constructor(
                 payloadKeyVersion = if (encryptedWire != null) 1 else null,
             )
         )
-        conversationDao.updateLastMessageAt(message.conversationId, Date(), Date())
+        conversationDao.updateLastMessageAt(message.conversationId, messageDate, Date())
+    }
+
+    private fun parseMessageTimestamp(raw: String?): Date {
+        if (raw.isNullOrBlank()) return Date()
+        return runCatching { Date.from(Instant.parse(raw)) }.getOrNull()
+            ?: raw.toLongOrNull()?.let { Date(it) }
+            ?: Date()
     }
 
     override fun getMessages(
