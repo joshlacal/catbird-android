@@ -1665,6 +1665,41 @@ class MLSPlatformLayer @Inject constructor(
         bytes
     }
 
+    // ── Labyrinth history backup (catbird-mls feature `labyrinth`) ──────
+    // UniFFI callback methods cannot be cfg-gated, so they are in every
+    // build. Android does not implement Labyrinth yet: these mirror the Rust
+    // refusing defaults, and only a `labyrinth` build would call them.
+
+    override fun submitLabyrinthRequest(
+        method: String,
+        nsid: String,
+        path: String,
+        body: ByteArray?,
+        headers: List<FfiLabyrinthHeader>,
+    ): FfiGatewayResponse =
+        throw OrchestratorBridgeException.Api("this gateway does not implement Labyrinth requests ($nsid)")
+
+    override fun labyrinthPdsEnabled(): Boolean = false
+
+    override fun putLabyrinthMailboxKeys(rkey: String, record: ByteArray): Unit =
+        throw OrchestratorBridgeException.Api("PDS mailboxKeys publication is not implemented")
+
+    override fun getLabyrinthMailboxKeys(did: String, rkey: String): ByteArray? =
+        throw OrchestratorBridgeException.Api("PDS mailboxKeys lookup is not implemented")
+
+    override fun deleteLabyrinthMailboxKeys(): Unit =
+        throw OrchestratorBridgeException.Api("PDS mailboxKeys deletion is not implemented")
+
+    override fun labyrinthSpaceEnabled(): Boolean = false
+
+    override fun submitLabyrinthSpaceRequest(
+        method: String,
+        nsid: String,
+        path: String,
+        body: ByteArray?,
+    ): FfiGatewayResponse =
+        throw OrchestratorBridgeException.Api("this gateway does not reach the account's PDS Space ($nsid)")
+
     override fun storeSigningKey(userDid: String, keyData: ByteArray) {
         assertNotMain()
         credentialStore.storeSigningKey(userDid, keyData, sessionRevision = activeRevision(userDid))
