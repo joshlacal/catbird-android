@@ -197,3 +197,26 @@ val TitleMediumEmphasized = TextStyle(
     fontSize = 16.sp,
     lineHeight = 24.sp,
 )
+
+private val EditorialHeadlineLargeFamily = robotoFlex(weight = 750, width = 115f, opticalSize = 32f)
+private val EditorialHeadlineMediumFamily = robotoFlex(weight = 750, width = 115f, opticalSize = 28f)
+private val EditorialHeadlineSmallFamily = robotoFlex(weight = 750, width = 115f, opticalSize = 24f)
+private val EditorialTitleLargeFamily = robotoFlex(weight = 700, width = 112f, opticalSize = 22f)
+
+val CatbirdEditorialTypography: Typography = CatbirdTypography.copy(
+    headlineLarge = CatbirdTypography.headlineLarge.copy(
+        fontFamily = EditorialHeadlineLargeFamily,
+        letterSpacing = (-0.01).em,
+    ),
+    headlineMedium = CatbirdTypography.headlineMedium.copy(
+        fontFamily = EditorialHeadlineMediumFamily,
+        letterSpacing = (-0.01).em,
+    ),
+    headlineSmall = CatbirdTypography.headlineSmall.copy(
+        fontFamily = EditorialHeadlineSmallFamily,
+        letterSpacing = (-0.01).em,
+    ),
+    titleLarge = CatbirdTypography.titleLarge.copy(
+        fontFamily = EditorialTitleLargeFamily,
+    ),
+)

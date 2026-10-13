@@ -5,12 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -18,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 
 @Composable
 fun AvatarImage(
@@ -30,6 +34,7 @@ fun AvatarImage(
 ) {
     val defaultDescription = displayName?.let { "Avatar for $it" } ?: "Avatar"
     val avatarDescription = contentDescription ?: defaultDescription
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     // Null/blank URL = render placeholder Box directly. Avoids AsyncImage(model = null)
     // triggering an Error state — that path was logging via onState on the main thread,
@@ -54,13 +59,29 @@ fun AvatarImage(
                 )
                 .size(size)
                 .clip(CircleShape)
-                .background(Color(0xFF2A2D36)),
+                .background(placeholderColor),
         )
         return
     }
 
+    val context = LocalContext.current
+    val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(32) }
+    val request = remember(context, avatarUrl, sizePx) {
+        val optimizedUrl = if (sizePx <= 160 && avatarUrl.contains("/img/avatar/plain/")) {
+            avatarUrl.replaceFirst("/img/avatar/plain/", "/img/avatar_thumbnail/plain/")
+        } else {
+            avatarUrl
+        }
+        ImageRequest.Builder(context)
+            .data(optimizedUrl)
+            .size(sizePx)
+            .allowRgb565(true)
+            .crossfade(false)
+            .build()
+    }
+
     AsyncImage(
-        model = avatarUrl,
+        model = request,
         contentDescription = avatarDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier
@@ -74,7 +95,7 @@ fun AvatarImage(
             )
             .size(size)
             .clip(CircleShape)
-            .background(Color(0xFF2A2D36), CircleShape),
+            .background(placeholderColor, CircleShape),
     )
 }
 

@@ -148,12 +148,34 @@ val CatbirdLightScheme: ColorScheme = lightColorScheme(
     surfaceContainerLowest = LightSurfaceContainerLowest,
 )
 
+private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): ColorScheme {
+    if (accent == AccentColor.Catbird) return this
+    return if (darkTheme) {
+        copy(
+            primary = accent.dark,
+            inversePrimary = accent.seed,
+            primaryContainer = accent.dark.copy(alpha = 0.24f),
+            onPrimaryContainer = accent.textDark,
+            surfaceTint = accent.dark,
+        )
+    } else {
+        copy(
+            primary = accent.seed,
+            inversePrimary = accent.dark,
+            primaryContainer = accent.seed.copy(alpha = 0.16f),
+            onPrimaryContainer = accent.text,
+            surfaceTint = accent.seed,
+        )
+    }
+}
+
 @Composable
 fun CatbirdTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     darkThemeMode: DarkThemeMode = DarkThemeMode.Dim,
     accentColor: AccentColor = AccentColor.Catbird,
     dynamicColor: Boolean = true,
+    useEditorialTypography: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
@@ -181,10 +203,13 @@ fun CatbirdTheme(
             }
         }
         darkTheme -> {
-            if (darkThemeMode == DarkThemeMode.TrueBlack) TrueBlackScheme else CatbirdDarkScheme
+            val base = if (darkThemeMode == DarkThemeMode.TrueBlack) TrueBlackScheme else CatbirdDarkScheme
+            base.withAccent(accentColor, darkTheme = true)
         }
-        else -> CatbirdLightScheme
+        else -> CatbirdLightScheme.withAccent(accentColor, darkTheme = false)
     }
+
+    val typography = if (useEditorialTypography) CatbirdEditorialTypography else CatbirdTypography
 
     CompositionLocalProvider(
         LocalDarkThemeMode provides darkThemeMode,
@@ -193,7 +218,7 @@ fun CatbirdTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = CatbirdTypography,
+            typography = typography,
             shapes = CatbirdShapes,
             content = content,
         )

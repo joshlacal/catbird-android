@@ -29,7 +29,7 @@ object ImageLoaderModule {
             .okHttpClient(okHttpClient)
             .memoryCache {
                 MemoryCache.Builder(context)
-                    .maxSizePercent(0.25)
+                    .maxSizePercent(0.16)
                     .build()
             }
             .diskCache {
@@ -46,7 +46,8 @@ object ImageLoaderModule {
                 }
             }
             .allowHardware(true)
-            .crossfade(200)
+            .allowRgb565(true)
+            .crossfade(120)
             .build()
     }
 }

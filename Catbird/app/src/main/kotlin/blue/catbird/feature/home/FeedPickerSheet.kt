@@ -1,105 +1,398 @@
 package blue.catbird.feature.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.prefs.model.SavedFeed
+import blue.catbird.data.prefs.model.SavedFeedType
+import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.ui.components.AvatarImage
 
 @Composable
 fun FeedPickerDrawerContent(
-    savedFeeds: List<SavedFeed>,
-    currentFeedUri: String?,
-    onFeedSelected: (SavedFeed?) -> Unit,
+    savedFeeds: List<SavedFeed> = emptyList(),
+    currentFeedUri: String? = null,
+    onFeedSelected: (SavedFeed?) -> Unit = {},
     onDiscoverFeeds: () -> Unit = {},
+    pinnedFeedInfos: List<FeedSourceInfo> = emptyList(),
+    unpinnedFeedInfos: List<FeedSourceInfo> = emptyList(),
+    selectedPinnedIndex: Int = 0,
+    onPinnedFeedInfoSelected: ((Int, FeedSourceInfo) -> Unit)? = null,
+    onUnpinnedFeedInfoSelected: ((FeedSourceInfo) -> Unit)? = null,
+    onTogglePin: ((SavedFeed) -> Unit)? = null,
+    onManageFeeds: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val pinned = savedFeeds.filter { it.pinned }
-    val unpinned = savedFeeds.filter { !it.pinned }
+    val resolvedPinned: List<FeedSourceInfo> = if (pinnedFeedInfos.isNotEmpty()) {
+        pinnedFeedInfos
+    } else {
+        savedFeeds.filter { it.pinned }.map { sf ->
+            FeedSourceInfo(
+                savedFeed = sf,
+                descriptor = if (sf.type == SavedFeedType.TIMELINE) {
+                    FeedDescriptor.Following
+                } else {
+                    FeedDescriptor.Feedgen(sf.value)
+                },
+                uri = if (sf.type == SavedFeedType.TIMELINE) "" else sf.value,
+                displayName = if (sf.type == SavedFeedType.TIMELINE) {
+                    "Following"
+                } else {
+                    sf.value.substringAfterLast('/')
+                },
+                avatarUrl = null,
+                creatorDid = null,
+                creatorHandle = null,
+                likeCount = null,
+                acceptsInteractions = false,
+                generatorDid = null,
+                contentMode = null,
+            )
+        }
+    }
 
-    Column(modifier.fillMaxHeight()) {
-        Text(
-            text = "Feeds",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
+    val resolvedUnpinned: List<FeedSourceInfo> = if (unpinnedFeedInfos.isNotEmpty()) {
+        unpinnedFeedInfos
+    } else {
+        savedFeeds.filter { !it.pinned }.map { sf ->
+            FeedSourceInfo(
+                savedFeed = sf,
+                descriptor = FeedDescriptor.Feedgen(sf.value),
+                uri = sf.value,
+                displayName = sf.value.substringAfterLast('/'),
+                avatarUrl = null,
+                creatorDid = null,
+                creatorHandle = null,
+                likeCount = null,
+                acceptsInteractions = false,
+                generatorDid = null,
+                contentMode = null,
+            )
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(top = 8.dp),
+    ) {
+        // M3 Expressive Hero Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = "Your Feeds",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Switch timelines or customize your home bar",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onDiscoverFeeds,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Explore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Discover",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onManageFeeds,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Manage",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
 
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item {
-                FeedDrawerItem(
-                    name = "Following",
-                    selected = currentFeedUri == null,
-                    onClick = { onFeedSelected(null) },
-                )
-            }
+            if (resolvedPinned.isNotEmpty()) {
+                item(key = "section_pinned") {
+                    Text(
+                        text = "PINNED TO HOME",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
 
-            items(pinned, key = { it.id }) { feed ->
-                FeedDrawerItem(
-                    name = feed.value.substringAfterLast('/'),
-                    avatarUrl = null,
-                    selected = feed.value == currentFeedUri,
-                    onClick = { onFeedSelected(feed) },
-                )
-            }
-
-            if (unpinned.isNotEmpty()) {
-                item {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                items(
+                    count = resolvedPinned.size,
+                    key = { index ->
+                        val info = resolvedPinned[index]
+                        info.savedFeed?.id ?: "pinned_${info.descriptor.key}_$index"
+                    },
+                ) { index ->
+                    val info = resolvedPinned[index]
+                    val isSelected = if (onPinnedFeedInfoSelected != null) {
+                        index == selectedPinnedIndex
+                    } else {
+                        (info.uri.isEmpty() && currentFeedUri == null) || info.uri == currentFeedUri
+                    }
+                    ExpressiveFeedDrawerRow(
+                        info = info,
+                        selected = isSelected,
+                        isPinned = true,
+                        onClick = {
+                            if (onPinnedFeedInfoSelected != null) {
+                                onPinnedFeedInfoSelected(index, info)
+                            } else {
+                                onFeedSelected(info.savedFeed)
+                            }
+                        },
+                        onTogglePin = info.savedFeed?.takeIf {
+                            it.type != SavedFeedType.TIMELINE && onTogglePin != null
+                        }?.let { sf -> { onTogglePin?.invoke(sf) } },
                     )
                 }
             }
 
-            items(unpinned, key = { it.id }) { feed ->
-                FeedDrawerItem(
-                    name = feed.value.substringAfterLast('/'),
-                    avatarUrl = null,
-                    selected = feed.value == currentFeedUri,
-                    onClick = { onFeedSelected(feed) },
-                )
-            }
+            if (resolvedUnpinned.isNotEmpty()) {
+                item(key = "section_saved") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "SAVED FEEDS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
 
-            item {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                FeedDrawerItem(
-                    name = "Discover more feeds",
-                    selected = false,
-                    onClick = onDiscoverFeeds,
-                )
+                items(
+                    items = resolvedUnpinned,
+                    key = { info -> info.savedFeed?.id ?: "saved_${info.descriptor.key}" },
+                ) { info ->
+                    val isSelected = info.uri.isNotEmpty() && info.uri == currentFeedUri
+                    ExpressiveFeedDrawerRow(
+                        info = info,
+                        selected = isSelected,
+                        isPinned = false,
+                        onClick = {
+                            if (onUnpinnedFeedInfoSelected != null) {
+                                onUnpinnedFeedInfoSelected(info)
+                            } else {
+                                onFeedSelected(info.savedFeed)
+                            }
+                        },
+                        onTogglePin = info.savedFeed?.takeIf { onTogglePin != null }?.let { sf ->
+                            { onTogglePin?.invoke(sf) }
+                        },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FeedDrawerItem(
-    name: String,
+private fun ExpressiveFeedDrawerRow(
+    info: FeedSourceInfo,
     selected: Boolean,
+    isPinned: Boolean,
     onClick: () -> Unit,
-    avatarUrl: String? = null,
+    onTogglePin: (() -> Unit)? = null,
 ) {
-    NavigationDrawerItem(
-        label = { Text(name, maxLines = 1) },
-        selected = selected,
-        onClick = onClick,
-        icon = { AvatarImage(avatarUrl = avatarUrl, displayName = name, size = 24.dp) },
-        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-    )
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val subtitleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        border = if (selected) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        } else {
+            null
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!info.avatarUrl.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                ) {
+                    AvatarImage(
+                        avatarUrl = info.avatarUrl,
+                        displayName = info.displayName,
+                        size = 36.dp,
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tag,
+                        contentDescription = null,
+                        tint = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = info.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = when {
+                    info.descriptor is FeedDescriptor.Following -> "Chronological timeline"
+                    !info.creatorHandle.isNullOrBlank() -> "by @${info.creatorHandle}"
+                    info.descriptor is FeedDescriptor.ListFeed -> "Curated list"
+                    else -> null
+                }
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (onTogglePin != null) {
+                IconButton(
+                    onClick = onTogglePin,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) "Unpin ${info.displayName}" else "Pin ${info.displayName}",
+                        tint = if (isPinned) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
 }

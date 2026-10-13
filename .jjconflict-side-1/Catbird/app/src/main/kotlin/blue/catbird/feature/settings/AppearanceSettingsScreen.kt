@@ -168,35 +168,43 @@ fun AppearanceSettingsScreen(
             item {
                 val brandColors = listOf(
                     "dynamic" to (MaterialTheme.colorScheme.primary to "Dynamic (Material You)"),
-                    "blue" to (Color(0xFF0A7AFF) to "Ocean Blue"),
-                    "purple" to (Color(0xFF7F5AF0) to "Royal Purple"),
-                    "teal" to (Color(0xFF2CB67D) to "Emerald Teal"),
-                    "orange" to (Color(0xFFFF8E3C) to "Sunset Orange"),
-                    "pink" to (Color(0xFFFF5470) to "Coral Pink"),
+                    "catbird" to (blue.catbird.brand.BrandConstants.CatbirdAccentLight to "Catbird Blue"),
+                    "twilight" to (blue.catbird.brand.BrandConstants.TwilightAccentLight to "Twilight Indigo"),
+                    "lavender" to (blue.catbird.brand.BrandConstants.LavenderAccentLight to "Lavender Purple"),
+                    "aurora" to (blue.catbird.brand.BrandConstants.AuroraAccentLight to "Aurora Teal"),
+                    "sunrise" to (blue.catbird.brand.BrandConstants.SunriseAccentLight to "Sunrise Orange"),
+                    "dusk" to (blue.catbird.brand.BrandConstants.DuskAccentLight to "Dusk Rose"),
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     brandColors.forEach { (key, colorPair) ->
                         val (color, name) = colorPair
-                        val isSelected = when (uiState.accentColor) {
+                        val isSelected = when (val choice = uiState.accentColor) {
                             is AccentChoice.Dynamic -> key == "dynamic"
-                            is AccentChoice.Brand -> (uiState.accentColor as AccentChoice.Brand).tokenKey == key
+                            is AccentChoice.Brand -> {
+                                choice.tokenKey == key ||
+                                    (choice.tokenKey == "blue" && key == "catbird") ||
+                                    (choice.tokenKey == "purple" && key == "lavender") ||
+                                    (choice.tokenKey == "teal" && key == "aurora") ||
+                                    (choice.tokenKey == "orange" && key == "sunrise") ||
+                                    (choice.tokenKey == "pink" && key == "dusk")
+                            }
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
+                                .size(42.dp)
+                                .clip(if (isSelected) RoundedCornerShape(14.dp) else CircleShape)
                                 .background(color)
                                 .border(
-                                    width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                    shape = CircleShape,
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = if (isSelected) RoundedCornerShape(14.dp) else CircleShape,
                                 )
                                 .clickable {
                                     if (key == "dynamic") {
@@ -255,21 +263,21 @@ fun AppearanceSettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = "Preview Post",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "This is how post text will look with your current theme, font, and text size settings in Catbird.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                         )
                     }
                 }

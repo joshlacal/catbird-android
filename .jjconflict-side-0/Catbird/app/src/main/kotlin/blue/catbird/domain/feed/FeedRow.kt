@@ -1,5 +1,7 @@
 package blue.catbird.domain.feed
 
+import blue.catbird.ui.components.PostCardData
+
 sealed interface FeedRow {
     val key: String
 
@@ -8,6 +10,7 @@ sealed interface FeedRow {
         val indexInSlice: Int,
         val showReplyTo: Boolean,
         override val key: String,
+        val cardData: PostCardData? = null,
     ) : FeedRow
 
     data class ViewFullThread(
