@@ -31,7 +31,20 @@ enum class AccentColor(
     Dusk    (BrandConstants.DuskAccentLight,     BrandConstants.DuskAccentDark,
              BrandConstants.DuskAccentText,      BrandConstants.DuskAccentTextDark),
     Midnight(BrandConstants.MidnightAccentLight, BrandConstants.MidnightAccentDark,
-             BrandConstants.MidnightAccentText,  BrandConstants.MidnightAccentTextDark),
+             BrandConstants.MidnightAccentText,  BrandConstants.MidnightAccentTextDark);
+
+    companion object {
+        fun fromTokenKey(tokenKey: String): AccentColor = when (tokenKey.trim().lowercase()) {
+            "catbird", "blue" -> Catbird
+            "twilight", "indigo" -> Twilight
+            "lavender", "purple" -> Lavender
+            "sunrise", "orange" -> Sunrise
+            "aurora", "teal" -> Aurora
+            "dusk", "pink" -> Dusk
+            "midnight" -> Midnight
+            else -> Catbird
+        }
+    }
 }
 
 enum class DarkThemeMode {

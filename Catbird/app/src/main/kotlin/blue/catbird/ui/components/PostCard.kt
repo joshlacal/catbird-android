@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.Color
@@ -71,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -125,6 +129,7 @@ data class PostCardData(
     val isBookmarked: Boolean = false,
     val viewerReplyDisabled: Boolean = false,
     val viewerEmbeddingDisabled: Boolean = false,
+    val formattedTimeAgo: String = formatRelativeTime(timeAgo),
 ) {
     val uri: String get() = postUri
 }
@@ -198,9 +203,7 @@ fun PostCard(
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val hapticController = rememberHapticFeedbackController()
-    // Memoize the relative-time string so Instant.parse + Duration.between only
-    // runs when the source timestamp changes (not on every recomposition).
-    val timeAgo = remember(post.timeAgo) { formatRelativeTime(post.timeAgo) }
+    val timeAgo = post.formattedTimeAgo
     val a11yDescription = remember(post, timeAgo, isBookmarked) {
         buildPostA11yDescription(post, timeAgo, isBookmarked)
     }
@@ -324,149 +327,48 @@ fun PostCard(
                 AvatarImage(
                     avatarUrl = post.authorAvatarUrl,
                     displayName = post.authorName,
-                    size = 40.dp,
+                    size = 42.dp,
                     onClick = onAuthorClick,
                 )
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                // Author line: name · handle · time
+                // M3 Expressive two-tier author header with top-right overflow button
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = post.authorName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Text(
-                        text = " · @${post.authorHandle}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Text(
-                        text = " · $timeAgo",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-
-                // Post body
-                if (post.text.isNotBlank()) {
-                    Text(
-                        text = post.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-
-                // Media + quote embeds
-                PostEmbed(
-                    embed = post.embed,
-                    postUri = post.postUri,
-                    onQuotePostClick = onQuotePostClick,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                // Action row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ActionButton(
-                        icon = CatbirdIcons.messageSquare,
-                        count = post.replyCount,
-                        contentDescription = "Reply",
-                        enabled = !post.viewerReplyDisabled,
-                        onClick = {
-                            hapticController.performTap()
-                            onReplyClick()
-                        },
-                    )
-                    val repostColor = if (post.repostUri != null) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
-                    var showRepostMenu by remember { mutableStateOf(false) }
-                    Box {
-                        ActionButton(
-                            icon = CatbirdIcons.repeat2,
-                            count = post.repostCount,
-                            contentDescription = "Repost",
-                            tint = repostColor,
-                            isActive = post.repostUri != null,
-                            onClick = {
-                                hapticController.performTap()
-                                showRepostMenu = true
-                            },
-                        )
-                        if (showRepostMenu) {
-                            DropdownMenu(
-                                expanded = showRepostMenu,
-                                onDismissRequest = { showRepostMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Repost") },
-                                    onClick = {
-                                        showRepostMenu = false
-                                        hapticController.performSuccess()
-                                        onRepostClick()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Quote") },
-                                    enabled = !post.viewerEmbeddingDisabled,
-                                    onClick = {
-                                        showRepostMenu = false
-                                        hapticController.performTap()
-                                        onQuoteClick()
-                                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = post.authorName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (timeAgo.isNotBlank()) {
+                                Text(
+                                    text = " · $timeAgo",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
                         }
+                        Text(
+                            text = "@${post.authorHandle}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    val (likeIcon, likeColor) = if (post.likeUri != null) {
-                        Icons.Filled.Favorite to Color(0xFFE5484D)
-                    } else {
-                        CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    ActionButton(
-                        icon = likeIcon,
-                        count = post.likeCount,
-                        contentDescription = "Like",
-                        tint = likeColor,
-                        isActive = post.likeUri != null,
-                        onClick = {
-                            hapticController.performSuccess()
-                            onLikeClick()
-                        },
-                    )
-                    val bookmarkIcon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
-                    val bookmarkColor = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    ActionButton(
-                        icon = bookmarkIcon,
-                        count = 0,
-                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                        tint = bookmarkColor,
-                        isActive = isBookmarked,
-                        onClick = {
-                            hapticController.performTap()
-                            onBookmarkClick?.invoke()
-                        },
-                    )
-                    ActionButton(
-                        icon = Icons.Outlined.Share,
-                        count = 0,
-                        contentDescription = "Share",
-                        onClick = {
-                            hapticController.performTap()
-                            onShareClick?.invoke()
-                        },
-                    )
+
                     Box {
                         IconButton(
                             onClick = {
@@ -476,6 +378,7 @@ fun PostCard(
                                     showOverflowMenu = true
                                 }
                             },
+                            modifier = Modifier.size(28.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
@@ -521,12 +424,130 @@ fun PostCard(
                         }
                     }
                 }
+
+                // Post body
+                if (post.text.isNotBlank()) {
+                    Text(
+                        text = post.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+
+                // Media + quote embeds
+                PostEmbed(
+                    embed = post.embed,
+                    postUri = post.postUri,
+                    onQuotePostClick = onQuotePostClick,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                // M3 Expressive social action row (5 clean slots)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ActionButton(
+                        icon = CatbirdIcons.messageSquare,
+                        count = post.replyCount,
+                        contentDescription = "Reply",
+                        enabled = !post.viewerReplyDisabled,
+                        onClick = {
+                            hapticController.performTap()
+                            onReplyClick()
+                        },
+                    )
+                    val isReposted = post.repostUri != null
+                    val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
+                    var showRepostMenu by remember { mutableStateOf(false) }
+                    Box {
+                        ActionButton(
+                            icon = CatbirdIcons.repeat2,
+                            count = post.repostCount,
+                            contentDescription = "Repost",
+                            tint = repostColor,
+                            activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
+                            isActive = isReposted,
+                            onClick = {
+                                hapticController.performTap()
+                                showRepostMenu = true
+                            },
+                        )
+                        if (showRepostMenu) {
+                            DropdownMenu(
+                                expanded = showRepostMenu,
+                                onDismissRequest = { showRepostMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Repost") },
+                                    onClick = {
+                                        showRepostMenu = false
+                                        hapticController.performSuccess()
+                                        onRepostClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Quote") },
+                                    enabled = !post.viewerEmbeddingDisabled,
+                                    onClick = {
+                                        showRepostMenu = false
+                                        hapticController.performTap()
+                                        onQuoteClick()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    val isLiked = post.likeUri != null
+                    val (likeIcon, likeColor) = if (isLiked) {
+                        Icons.Filled.Favorite to Color(0xFFE5484D)
+                    } else {
+                        CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    ActionButton(
+                        icon = likeIcon,
+                        count = post.likeCount,
+                        contentDescription = "Like",
+                        tint = likeColor,
+                        activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),
+                        isActive = isLiked,
+                        onClick = {
+                            hapticController.performSuccess()
+                            onLikeClick()
+                        },
+                    )
+                    val bookmarkIcon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
+                    val bookmarkColor = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    ActionButton(
+                        icon = bookmarkIcon,
+                        count = 0,
+                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                        tint = bookmarkColor,
+                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        isActive = isBookmarked,
+                        onClick = {
+                            hapticController.performTap()
+                            onBookmarkClick?.invoke()
+                        },
+                    )
+                    ActionButton(
+                        icon = Icons.Outlined.Share,
+                        count = 0,
+                        contentDescription = "Share",
+                        onClick = {
+                            hapticController.performTap()
+                            onShareClick?.invoke()
+                        },
+                    )
+                }
             }
         }
 
         if (showDivider) {
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                 thickness = 0.5.dp,
             )
         }
@@ -558,6 +579,7 @@ fun FeedPost.toPostCardData(): PostCardData {
 @Composable
 fun PostCard(
     post: FeedPost,
+    precomputedCardData: PostCardData? = null,
     onClick: (() -> Unit)? = null,
     onAuthorClick: () -> Unit = NoOpAction,
     onLike: (() -> Unit)? = null,
@@ -582,7 +604,7 @@ fun PostCard(
     threadConnectorAbove: Boolean = false,
     showDivider: Boolean = true,
 ) {
-    val cardData = remember(post) { post.toPostCardData() }
+    val cardData = precomputedCardData ?: remember(post) { post.toPostCardData() }
     PostCard(
         post = cardData,
         onPostClick = onPostClick ?: onClick ?: NoOpAction,
@@ -873,6 +895,7 @@ internal fun ActionButton(
     count: Int,
     contentDescription: String,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    activeContainerColor: Color = Color.Transparent,
     enabled: Boolean = true,
     isActive: Boolean = false,
     onClick: () -> Unit = NoOpAction,
@@ -900,10 +923,18 @@ internal fun ActionButton(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(CircleShape)
+            .background(
+                if (isActive && activeContainerColor != Color.Transparent) {
+                    activeContainerColor
+                } else {
+                    Color.Transparent
+                },
+                CircleShape,
+            )
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 this.contentDescription = fullDescription
@@ -919,7 +950,7 @@ internal fun ActionButton(
                 enabled = enabled,
                 onClick = onClick,
             )
-            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Icon(
             imageVector = icon,
@@ -990,7 +1021,11 @@ private fun QuoteEmbedCard(
     }
     if (placeholder != null) {
         OutlinedCard(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = modifier.fillMaxWidth(),
         ) {
             Text(
@@ -1004,7 +1039,11 @@ private fun QuoteEmbedCard(
     }
 
     OutlinedCard(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -1059,7 +1098,7 @@ private fun QuoteMediaThumbnails(
     embed: FeedEmbed?,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(10.dp)
     val ctx = LocalContext.current
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
     when (embed) {
@@ -1139,7 +1178,7 @@ private fun ImageEmbed(
     images: List<FeedImage>,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     val ctx = LocalContext.current
     val lightbox = LocalLightboxController.current
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1267,6 +1306,24 @@ private fun ImageEmbed(
     }
 }
 
+private object PostCardServicesCache {
+    @Volatile
+    private var settings: SettingsRepository? = null
+
+    @Volatile
+    private var shareService: MediaShareService? = null
+
+    fun settings(context: android.content.Context): SettingsRepository =
+        settings ?: synchronized(this) {
+            settings ?: SettingsRepository(context.applicationContext).also { settings = it }
+        }
+
+    fun shareService(context: android.content.Context): MediaShareService =
+        shareService ?: synchronized(this) {
+            shareService ?: MediaShareService(context.applicationContext).also { shareService = it }
+        }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExternalEmbed(
@@ -1274,8 +1331,8 @@ private fun ExternalEmbed(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val settings = remember(context) { SettingsRepository(context) }
-    val shareService = remember(context) { MediaShareService(context) }
+    val settings = remember(context) { PostCardServicesCache.settings(context) }
+    val shareService = remember(context) { PostCardServicesCache.shareService(context) }
     val coroutineScope = rememberCoroutineScope()
     var showWarningDialog by remember { mutableStateOf(false) }
 
@@ -1313,7 +1370,11 @@ private fun ExternalEmbed(
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     OutlinedCard(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(
@@ -1425,6 +1486,7 @@ private fun extractDomain(uri: String): String = try {
 
 internal fun formatRelativeTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""
+    if (isoTimestamp.length < 10 || isoTimestamp[4] != '-') return isoTimestamp
     return try {
         val instant = Instant.parse(isoTimestamp)
         val duration = Duration.between(instant, Instant.now())

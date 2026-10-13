@@ -537,6 +537,7 @@ private fun FeedSliceRowItem(
 
         PostCard(
             post = itemPost,
+            precomputedCardData = row.cardData,
             onPostClick = postClick,
             onAuthorClick = authorClick,
             onLikeClick = likeClick,

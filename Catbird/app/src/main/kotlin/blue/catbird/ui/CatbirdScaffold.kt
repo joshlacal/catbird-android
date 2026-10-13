@@ -195,29 +195,46 @@ fun CatbirdScaffold(
             gesturesEnabled = gesturesEnabled,
             drawerContent = {
                 if (isAuthenticated) {
-                    ModalDrawerSheet {
+                    ModalDrawerSheet(
+                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
                         FeedPickerDrawerContent(
-                            savedFeeds = pinnedFeeds.mapNotNull { it.savedFeed },
+                            savedFeeds = (pinnedFeeds + homeUiState.savedFeeds).mapNotNull { it.savedFeed },
                             currentFeedUri = pinnedFeeds.getOrNull(homeUiState.selectedIndex)?.uri,
-                            onFeedSelected = { feed ->
+                            pinnedFeedInfos = pinnedFeeds,
+                            unpinnedFeedInfos = homeUiState.savedFeeds,
+                            selectedPinnedIndex = homeUiState.selectedIndex,
+                            onPinnedFeedInfoSelected = { index, _ ->
                                 scope.launch { drawerState.close() }
-                                val targetIndex = if (feed == null) {
-                                    0
-                                } else {
-                                    pinnedFeeds.indexOfFirst { it.uri == feed.value }
-                                }
-                                if (targetIndex >= 0) {
-                                    homeViewModel.onPageSelected(targetIndex)
-                                    if (currentRoute != Routes.HOME) {
-                                        navController.navigate(Routes.HOME) {
-                                            popUpTo(navController.graph.startDestinationId) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
+                                homeViewModel.onPageSelected(index)
+                                if (currentRoute != Routes.HOME) {
+                                    navController.navigate(Routes.HOME) {
+                                        popUpTo(navController.graph.startDestinationId) {
+                                            saveState = true
                                         }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
                                 }
+                            },
+                            onUnpinnedFeedInfoSelected = { info ->
+                                scope.launch { drawerState.close() }
+                                when (info.descriptor) {
+                                    is blue.catbird.domain.feed.FeedDescriptor.ListFeed -> {
+                                        navController.navigate(Routes.listDetail(info.uri))
+                                    }
+                                    is blue.catbird.domain.feed.FeedDescriptor.Feedgen -> {
+                                        navController.navigate(Routes.feedDetail(info.uri))
+                                    }
+                                    else -> {}
+                                }
+                            },
+                            onTogglePin = { savedFeed ->
+                                homeViewModel.togglePinFeed(savedFeed)
+                            },
+                            onManageFeeds = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.SAVED_FEEDS_EDITOR)
                             },
                             onDiscoverFeeds = {
                                 scope.launch { drawerState.close() }

@@ -17,8 +17,10 @@ import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationSubjectPost
+import blue.catbird.ui.components.toPostCardData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,11 +28,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import blue.catbird.util.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -84,7 +88,7 @@ class FeedPagerFactory @Inject constructor(
             profileShadowManager = profileShadowManager,
             userDid = userDid,
         )
-        return FeedPager(scope, descriptor, deps)
+        return FeedPager(scope + Dispatchers.Default, descriptor, deps)
     }
 }
 
@@ -110,21 +114,56 @@ class FeedPager(
         val loadMoreError: Boolean = false,
         val hasMore: Boolean = true,
     )
+
+    private data class RowCalcInput(
+        val posts: List<FeedPost>,
+        val feedViewPrefs: blue.catbird.data.prefs.model.FeedViewPrefs,
+        val langs: Set<String>,
+        val hiddenDids: Set<String>,
+        val hiddenFromShowLess: Set<String>,
+        val loadMoreError: Boolean,
+        val postShadowRev: Long,
+        val profileShadowRev: Long,
+    )
+
     private val internalState = MutableStateFlow(InternalState())
     private var currentLangs: Set<String> = emptySet()
+    private val rowCalcLock = Any()
+    private var lastRowCalcInput: RowCalcInput? = null
+    private var lastRowCalcResult: Pair<List<FeedSlice>, List<FeedRow>>? = null
 
     private val _state = MutableStateFlow(FeedPageState(isLoading = true))
     val state: StateFlow<FeedPageState> = _state.asStateFlow()
 
     private fun updateState() {
-        val (slices, rows) = recalculateRows(
+        val calcInput = RowCalcInput(
             posts = rawPosts.value,
             feedViewPrefs = deps.preferencesRepository.preferences.value.feedViewPrefs,
             langs = currentLangs,
             hiddenDids = deps.profileShadowManager.filteredAuthorDids.value,
             hiddenFromShowLess = showLessUris.value,
             loadMoreError = internalState.value.loadMoreError,
+            postShadowRev = deps.postShadowManager.revision.value,
+            profileShadowRev = deps.profileShadowManager.revision.value,
         )
+        val (slices, rows) = synchronized(rowCalcLock) {
+            val cachedResult = lastRowCalcResult
+            if (cachedResult != null && lastRowCalcInput == calcInput) {
+                cachedResult
+            } else {
+                recalculateRows(
+                    posts = calcInput.posts,
+                    feedViewPrefs = calcInput.feedViewPrefs,
+                    langs = calcInput.langs,
+                    hiddenDids = calcInput.hiddenDids,
+                    hiddenFromShowLess = calcInput.hiddenFromShowLess,
+                    loadMoreError = calcInput.loadMoreError,
+                ).also {
+                    lastRowCalcInput = calcInput
+                    lastRowCalcResult = it
+                }
+            }
+        }
         val iState = internalState.value
         _state.value = FeedPageState(
             rows = rows,
@@ -142,22 +181,25 @@ class FeedPager(
 
     init {
         scope.launch {
-            deps.preferencesRepository.preferences.collect { updateState() }
+            deps.preferencesRepository.preferences.drop(1).collect { updateState() }
         }
         scope.launch {
+            var isFirst = true
             deps.settingsRepository.observeContentLanguages().collect {
-                currentLangs = it.toSet()
-                updateState()
+                val newLangs = it.toSet()
+                val changed = newLangs != currentLangs
+                currentLangs = newLangs
+                if (!isFirst && changed) {
+                    updateState()
+                }
+                isFirst = false
             }
         }
         scope.launch {
-            deps.postShadowManager.revision.collect { updateState() }
+            deps.postShadowManager.revision.drop(1).collect { updateState() }
         }
         scope.launch {
-            deps.profileShadowManager.filteredAuthorDids.collect { updateState() }
-        }
-        scope.launch {
-            deps.profileShadowManager.revision.collect { updateState() }
+            deps.profileShadowManager.revision.drop(1).collect { updateState() }
         }
 
         // Initial fetch
@@ -243,14 +285,12 @@ class FeedPager(
     fun loadMore() {
         val currentInternal = internalState.value
         val isAutoFilling = autoFillingGeneration == generationCounter.get()
-        println("DEBUG LOAD_MORE: enter, isLoadingMore=${currentInternal.isLoadingMore}, isRefreshing=${currentInternal.isRefreshing}, isAutoFilling=$isAutoFilling, hasMore=${currentInternal.hasMore}, error=${currentInternal.loadMoreError}, nextCursor=$nextCursor, scope.isActive=${scope.coroutineContext[kotlinx.coroutines.Job]?.isActive}")
         if (currentInternal.isLoadingMore ||
             currentInternal.isRefreshing ||
             isAutoFilling ||
             !currentInternal.hasMore ||
             currentInternal.loadMoreError
         ) {
-            println("DEBUG LOAD_MORE: returned early")
             return
         }
 
@@ -259,7 +299,6 @@ class FeedPager(
         updateState()
 
         loadMoreJob = scope.launch {
-            println("DEBUG LOAD_MORE_JOB: launched, fetching cursor=$nextCursor")
             try {
                 val result = deps.feedSource.fetch(cursor = nextCursor, limit = 30)
                 if (gen != generationCounter.get()) return@launch
@@ -447,20 +486,21 @@ class FeedPager(
                             indexInSlice = 0,
                             showReplyTo = slice.isReply && slice.post.reply?.parentAuthor != null,
                             key = "row-${slice.key}-0",
+                            cardData = slice.items[0].toPostCardData(),
                         )
                     )
                 }
                 itemsCount == 2 -> {
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 0, showReplyTo = false, key = "row-${slice.key}-0"))
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 1, showReplyTo = false, key = "row-${slice.key}-1"))
+                    rows.add(FeedRow.Slice(slice, indexInSlice = 0, showReplyTo = false, key = "row-${slice.key}-0", cardData = slice.items[0].toPostCardData()))
+                    rows.add(FeedRow.Slice(slice, indexInSlice = 1, showReplyTo = false, key = "row-${slice.key}-1", cardData = slice.items[1].toPostCardData()))
                 }
                 itemsCount >= 3 -> {
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 0, showReplyTo = false, key = "row-${slice.key}-0"))
+                    rows.add(FeedRow.Slice(slice, indexInSlice = 0, showReplyTo = false, key = "row-${slice.key}-0", cardData = slice.items[0].toPostCardData()))
                     if (slice.isIncompleteThread) {
                         rows.add(FeedRow.ViewFullThread(slice.rootUri, "view-thread-${slice.key}"))
                     }
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 1, showReplyTo = false, key = "row-${slice.key}-1"))
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 2, showReplyTo = false, key = "row-${slice.key}-2"))
+                    rows.add(FeedRow.Slice(slice, indexInSlice = 1, showReplyTo = false, key = "row-${slice.key}-1", cardData = slice.items[1].toPostCardData()))
+                    rows.add(FeedRow.Slice(slice, indexInSlice = 2, showReplyTo = false, key = "row-${slice.key}-2", cardData = slice.items[2].toPostCardData()))
                 }
             }
 

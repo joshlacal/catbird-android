@@ -2,33 +2,48 @@ package blue.catbird.feature.home
 
 import blue.catbird.ui.adaptive.adaptiveContainerWidth
 import blue.catbird.ui.adaptive.adaptiveContentWidth
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -39,14 +54,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +75,7 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.profile.AccountSheet
+import blue.catbird.feature.profile.AccountSheetRow
 import blue.catbird.navigation.Routes
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
@@ -87,6 +104,9 @@ fun FeedScreen(
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
     var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    var isFabExpanded by remember { mutableStateOf(true) }
+    var localScrollToTopSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val pinnedFeeds = uiState.pinnedFeeds
     val pagerState = rememberPagerState(
@@ -96,6 +116,7 @@ fun FeedScreen(
 
     LaunchedEffect(pagerState.currentPage) {
         homeViewModel.onPageSelected(pagerState.currentPage)
+        isFabExpanded = true
     }
 
     LaunchedEffect(uiState.selectedIndex) {
@@ -120,6 +141,7 @@ fun FeedScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Column(modifier = Modifier.displayCutoutPadding()) {
@@ -151,62 +173,56 @@ fun FeedScreen(
                             onClick = { showAccountSheet = true },
                         )
                     },
+                    scrollBehavior = scrollBehavior,
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
                 )
 
                 if (pinnedFeeds.size > 1) {
-                    ScrollableTabRow(
-                        selectedTabIndex = pagerState.currentPage,
-                        edgePadding = 16.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .adaptiveContainerWidth(),
-                    ) {
-                        pinnedFeeds.forEachIndexed { index, feed ->
-                            val isSelected = pagerState.currentPage == index
-                            Tab(
-                                selected = isSelected,
-                                onClick = {
-                                    if (isSelected) {
-                                        // Soft reset: already selected tab clicked
-                                        // Handled by signal
-                                    } else {
-                                        scope.launch { pagerState.animateScrollToPage(index) }
-                                    }
-                                },
-                                text = {
-                                    Text(
-                                        text = feed.displayName,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                },
-                            )
-                        }
-                    }
+                    ExpressiveFeedSwitcherBar(
+                        feeds = pinnedFeeds,
+                        selectedIndex = pagerState.currentPage,
+                        onSelectFeed = { index ->
+                            if (pagerState.currentPage == index) {
+                                localScrollToTopSignal++
+                            } else {
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            }
+                        },
+                    )
                 }
             }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNewPost,
+                expanded = isFabExpanded,
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
                     .displayCutoutPadding()
                     .testTag("fab_compose"),
                 icon = {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = null,
+                        contentDescription = "New post",
                     )
                 },
-                text = { Text("New post") },
+                text = {
+                    Text(
+                        text = "New post",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                },
             )
         },
     ) { padding ->
         HorizontalPager(
             state = pagerState,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             key = { pageIndex -> pinnedFeeds.getOrNull(pageIndex)?.descriptor?.key ?: pageIndex },
             modifier = Modifier
                 .fillMaxSize()
@@ -215,13 +231,19 @@ fun FeedScreen(
             val feedInfo = pinnedFeeds.getOrNull(pageIndex) ?: return@HorizontalPager
             val isFollowing = feedInfo.descriptor is FeedDescriptor.Following
             val isIndex0 = pageIndex == 0
+            val isCurrentPage = pagerState.currentPage == pageIndex
 
             FeedPageContainer(
                 feedInfo = feedInfo,
                 userDid = uiState.currentUserDid,
                 followingFallbackToDiscover = isFollowing && isIndex0,
-                isFocused = pagerState.currentPage == pageIndex,
-                scrollToTopSignal = if (pagerState.currentPage == pageIndex) scrollToTopSignal else 0,
+                isFocused = isCurrentPage,
+                scrollToTopSignal = if (isCurrentPage) scrollToTopSignal + localScrollToTopSignal else 0,
+                onFabExpandedChange = { expanded ->
+                    if (isCurrentPage) {
+                        isFabExpanded = expanded
+                    }
+                },
                 onPostClick = { onPostClick(it.uri) },
                 onAuthorClick = onAuthorClick,
                 onReplyClick = { onReplyToPost(it.uri) },
@@ -229,7 +251,7 @@ fun FeedScreen(
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
                 onNavigateToRoute = onNavigateToRoute,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                contentPadding = PaddingValues(0.dp),
             )
         }
     }
@@ -244,6 +266,23 @@ fun FeedScreen(
             onLoggedOut = {
                 showAccountSheet = false
             },
+            onRowSelected = { row ->
+                showAccountSheet = false
+                when (row) {
+                    AccountSheetRow.Settings -> onNavigateToRoute(Routes.SETTINGS)
+                    AccountSheetRow.Account -> onNavigateToRoute(Routes.SETTINGS_ACCOUNT)
+                    AccountSheetRow.PrivacySecurity -> onNavigateToRoute(Routes.SETTINGS_PRIVACY)
+                    AccountSheetRow.Devices -> onOpenDeviceManagement()
+                    AccountSheetRow.Moderation -> onNavigateToRoute(Routes.SETTINGS_MODERATION)
+                    AccountSheetRow.ContentMedia -> onNavigateToRoute(Routes.SETTINGS_CONTENT)
+                    AccountSheetRow.Appearance -> onNavigateToRoute(Routes.SETTINGS_APPEARANCE)
+                    AccountSheetRow.Notifications -> onNavigateToRoute(Routes.SETTINGS_NOTIFICATIONS)
+                    AccountSheetRow.Help -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
+                    AccountSheetRow.About -> onNavigateToRoute(Routes.SETTINGS_ABOUT)
+                    AccountSheetRow.Lists -> onNavigateToRoute(Routes.LISTS)
+                    AccountSheetRow.Bookmarks -> onNavigateToRoute(Routes.BOOKMARKS)
+                }
+            },
         )
     }
 
@@ -256,12 +295,110 @@ fun FeedScreen(
 }
 
 @Composable
+private fun ExpressiveFeedSwitcherBar(
+    feeds: List<FeedSourceInfo>,
+    selectedIndex: Int,
+    onSelectFeed: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rowState = rememberLazyListState()
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex in feeds.indices) {
+            rowState.animateScrollToItem(selectedIndex)
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column {
+            LazyRow(
+                state = rowState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .adaptiveContainerWidth(),
+            ) {
+                itemsIndexed(
+                    items = feeds,
+                    key = { index, feed -> "${feed.descriptor.key}_$index" },
+                ) { index, feed ->
+                    val isSelected = selectedIndex == index
+                    val containerColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        animationSpec = spring(stiffness = 600f),
+                        label = "feed_pill_bg",
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = spring(stiffness = 600f),
+                        label = "feed_pill_fg",
+                    )
+
+                    Surface(
+                        onClick = { onSelectFeed(index) },
+                        shape = CircleShape,
+                        color = containerColor,
+                        contentColor = contentColor,
+                        border = if (isSelected) {
+                            null
+                        } else {
+                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                start = if (!feed.avatarUrl.isNullOrBlank()) 8.dp else 16.dp,
+                                end = 16.dp,
+                                top = 8.dp,
+                                bottom = 8.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!feed.avatarUrl.isNullOrBlank()) {
+                                AvatarImage(
+                                    avatarUrl = feed.avatarUrl,
+                                    displayName = feed.displayName,
+                                    size = 20.dp,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = feed.displayName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
+        }
+    }
+}
+
+@Composable
 private fun FeedPageContainer(
     feedInfo: FeedSourceInfo,
     userDid: String,
     followingFallbackToDiscover: Boolean,
     isFocused: Boolean,
     scrollToTopSignal: Int,
+    onFabExpandedChange: (Boolean) -> Unit = {},
     onPostClick: (FeedPost) -> Unit,
     onAuthorClick: (String) -> Unit,
     onReplyClick: (FeedPost) -> Unit,
@@ -269,13 +406,40 @@ private fun FeedPageContainer(
     onViewFullThread: (String) -> Unit,
     onDiscoverClick: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     pageViewModel: FeedPageViewModel = hiltViewModel(key = feedInfo.descriptor.key),
 ) {
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
     val scope = rememberCoroutineScope()
+
+    val isFabExpanded by remember(listState) {
+        var previousIndex = listState.firstVisibleItemIndex
+        var previousScrollOffset = listState.firstVisibleItemScrollOffset
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 60) {
+                previousIndex = listState.firstVisibleItemIndex
+                previousScrollOffset = listState.firstVisibleItemScrollOffset
+                true
+            } else {
+                val isScrollingUp = if (listState.firstVisibleItemIndex != previousIndex) {
+                    listState.firstVisibleItemIndex < previousIndex
+                } else {
+                    listState.firstVisibleItemScrollOffset < previousScrollOffset
+                }
+                previousIndex = listState.firstVisibleItemIndex
+                previousScrollOffset = listState.firstVisibleItemScrollOffset
+                isScrollingUp
+            }
+        }
+    }
+
+    LaunchedEffect(isFabExpanded, isFocused) {
+        if (isFocused) {
+            onFabExpandedChange(isFabExpanded)
+        }
+    }
 
     LaunchedEffect(feedInfo.descriptor.key) {
         pageViewModel.initDescriptor(
