@@ -24,6 +24,7 @@ import javax.inject.Inject
 
 data class HomeUiState(
     val pinnedFeeds: List<FeedSourceInfo> = emptyList(),
+    val savedFeeds: List<FeedSourceInfo> = emptyList(),
     val selectedIndex: Int = 0,
     val isLoading: Boolean = true,
     val noFeedsPinned: Boolean = false,
@@ -46,6 +47,7 @@ class HomeViewModel @Inject constructor(
     init {
         loadUserAvatar()
         observePinnedFeeds()
+        observeSavedFeeds()
     }
 
     private fun loadUserAvatar() {
@@ -84,12 +86,27 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private fun observeSavedFeeds() {
+        viewModelScope.launch {
+            hydrator.savedFeedInfos().collectLatest { result ->
+                val unpinned = result.getOrDefault(emptyList())
+                _uiState.value = _uiState.value.copy(savedFeeds = unpinned)
+            }
+        }
+    }
+
     fun onPageSelected(index: Int) {
         val feeds = _uiState.value.pinnedFeeds
         if (index in feeds.indices) {
             _uiState.value = _uiState.value.copy(selectedIndex = index)
             val selectedKey = feeds[index].descriptor.key
             settingsRepository.selectedFeedKey = selectedKey
+        }
+    }
+
+    fun togglePinFeed(feed: SavedFeed) {
+        viewModelScope.launch {
+            preferencesRepository.updateSavedFeeds(listOf(feed.copy(pinned = !feed.pinned)))
         }
     }
 

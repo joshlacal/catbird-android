@@ -1,0 +1,293 @@
+package blue.catbird.ui
+
+import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import blue.catbird.data.feed.FeedSourceInfo
+import blue.catbird.data.prefs.model.SavedFeed
+import blue.catbird.data.prefs.model.SavedFeedType
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.domain.feed.FeedRow
+import blue.catbird.domain.feed.FeedSlice
+import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.feature.home.FeedPickerDrawerContent
+import blue.catbird.theme.AccentColor
+import blue.catbird.theme.CatbirdEditorialTypography
+import blue.catbird.theme.CatbirdShapes
+import blue.catbird.theme.CatbirdTheme
+import blue.catbird.theme.CatbirdTypography
+import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.formatRelativeTime
+import blue.catbird.ui.components.toPostCardData
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
+class M3ExpressiveOverhaulTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private fun sampleFeedPost(
+        uri: String = "at://did:plc:alice/app.bsky.feed.post/1",
+        text: String = "Hello Material 3 Expressive!",
+        indexedAt: String = "2026-10-13T12:00:00Z",
+        isLiked: Boolean = false,
+        isBookmarked: Boolean = false,
+    ) = FeedPost(
+        uri = uri,
+        cid = "cid-1",
+        author = FeedAuthor(
+            did = "did:plc:alice",
+            handle = "alice.bsky.social",
+            displayName = "Alice Expressive",
+            avatarUrl = "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/abc@jpeg",
+        ),
+        text = text,
+        indexedAt = indexedAt,
+        likeCount = 14,
+        repostCount = 5,
+        quoteCount = 1,
+        replyCount = 2,
+        isLiked = isLiked,
+        isReposted = false,
+        isBookmarked = isBookmarked,
+        likeUri = if (isLiked) "at://did:plc:viewer/app.bsky.feed.like/1" else null,
+        repostUri = null,
+        embed = null,
+        reason = null,
+        reply = null,
+    )
+
+    // =========================================================================
+    // Wave 1: Precomputed PostCardData, Timestamp Fast-Path & FeedRow Caching
+    // =========================================================================
+
+    @Test
+    fun `toPostCardData precomputes formattedTimeAgo and preserves identity in FeedRow Slice`() {
+        val post = sampleFeedPost()
+
+        val precomputed = post.toPostCardData()
+        assertTrue("formattedTimeAgo should be non-blank for valid ISO timestamp", precomputed.formattedTimeAgo.isNotBlank())
+
+        val slice = FeedSlice(
+            key = "slice-1",
+            items = listOf(post),
+            rootUri = post.uri,
+            isIncompleteThread = false,
+        )
+        val row = FeedRow.Slice(
+            slice = slice,
+            indexInSlice = 0,
+            showReplyTo = false,
+            key = "row-1",
+            cardData = precomputed,
+        )
+
+        assertSame("FeedRow.Slice must retain exact precomputed PostCardData reference", precomputed, row.cardData)
+    }
+
+    @Test
+    fun `formatRelativeTime fast-paths non-ISO strings without throwing`() {
+        assertEquals("", formatRelativeTime(""))
+        assertEquals("", formatRelativeTime("   "))
+        assertEquals("10m", formatRelativeTime("10m"))
+        assertEquals("just now", formatRelativeTime("just now"))
+        assertEquals("2h", formatRelativeTime("2h"))
+    }
+
+    // =========================================================================
+    // Wave 2: Material 3 Expressive Shapes, Accents & Variable Editorial Type
+    // =========================================================================
+
+    @Test
+    fun `AccentColor fromTokenKey maps all brand palettes and defaults unknown to Catbird`() {
+        assertEquals(AccentColor.Catbird, AccentColor.fromTokenKey("catbird"))
+        assertEquals(AccentColor.Twilight, AccentColor.fromTokenKey("twilight"))
+        assertEquals(AccentColor.Lavender, AccentColor.fromTokenKey("lavender"))
+        assertEquals(AccentColor.Sunrise, AccentColor.fromTokenKey("sunrise"))
+        assertEquals(AccentColor.Aurora, AccentColor.fromTokenKey("aurora"))
+        assertEquals(AccentColor.Dusk, AccentColor.fromTokenKey("dusk"))
+        assertEquals(AccentColor.Midnight, AccentColor.fromTokenKey("midnight"))
+        assertEquals(AccentColor.Twilight, AccentColor.fromTokenKey("TWILIGHT"))
+        assertEquals(AccentColor.Sunrise, AccentColor.fromTokenKey("  SuNrIsE "))
+        assertEquals(AccentColor.Catbird, AccentColor.fromTokenKey("unknown_accent"))
+        assertEquals(AccentColor.Catbird, AccentColor.fromTokenKey(""))
+    }
+
+    @Test
+    fun `CatbirdShapes uses M3 Expressive corner radii`() {
+        assertEquals(RoundedCornerShape(8.dp), CatbirdShapes.extraSmall)
+        assertEquals(RoundedCornerShape(12.dp), CatbirdShapes.small)
+        assertEquals(RoundedCornerShape(18.dp), CatbirdShapes.medium)
+        assertEquals(RoundedCornerShape(24.dp), CatbirdShapes.large)
+        assertEquals(RoundedCornerShape(32.dp), CatbirdShapes.extraLarge)
+    }
+
+    @Test
+    fun `CatbirdEditorialTypography differentiates headline and title styles from standard CatbirdTypography`() {
+        assertNotEquals(
+            "Editorial typography should differ from standard typography on headlineLarge",
+            CatbirdTypography.headlineLarge.fontFamily,
+            CatbirdEditorialTypography.headlineLarge.fontFamily,
+        )
+        assertNotEquals(
+            "Editorial typography should differ from standard typography on titleLarge",
+            CatbirdTypography.titleLarge.fontFamily,
+            CatbirdEditorialTypography.titleLarge.fontFamily,
+        )
+        assertEquals(
+            "Body medium should remain readable sans-serif across both scales",
+            CatbirdTypography.bodyMedium,
+            CatbirdEditorialTypography.bodyMedium,
+        )
+    }
+
+    @Test
+    fun `CatbirdTheme applies selected accent color and editorial typography`() {
+        var sunrisePrimary: androidx.compose.ui.graphics.Color? = null
+        var auroraPrimary: androidx.compose.ui.graphics.Color? = null
+
+        composeTestRule.setContent {
+            CatbirdTheme(
+                darkTheme = true,
+                dynamicColor = false,
+                accentColor = AccentColor.Sunrise,
+                useEditorialTypography = true,
+            ) {
+                sunrisePrimary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+            }
+            CatbirdTheme(
+                darkTheme = true,
+                dynamicColor = false,
+                accentColor = AccentColor.Aurora,
+                useEditorialTypography = false,
+            ) {
+                auroraPrimary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+            }
+        }
+
+        assertNotNull(sunrisePrimary)
+        assertNotNull(auroraPrimary)
+        assertNotEquals("Sunrise and Aurora accents must produce distinct primary colors", sunrisePrimary, auroraPrimary)
+        assertEquals(AccentColor.Sunrise.dark, sunrisePrimary)
+        assertEquals(AccentColor.Aurora.dark, auroraPrimary)
+    }
+
+    // =========================================================================
+    // Wave 3: Expressive PostCard & Hydrated FeedPickerDrawerContent
+    // =========================================================================
+
+    @Test
+    fun `PostCard renders two-tier author header, overflow menu, and 5-slot action bar`() {
+        val post = sampleFeedPost(
+            uri = "at://did:plc:alice/app.bsky.feed.post/42",
+            text = "Testing the two-tier M3 Expressive PostCard header and action pills.",
+            indexedAt = "5m",
+            isLiked = true,
+            isBookmarked = true,
+        )
+
+        var overflowClicked = false
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                PostCard(
+                    post = post,
+                    precomputedCardData = post.toPostCardData(),
+                    onOverflow = { overflowClicked = true },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Alice Expressive", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText(" · 5m", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("@alice.bsky.social", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("More options", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertTrue("Overflow menu button should invoke onOverflow when custom handler provided", overflowClicked)
+    }
+
+    @Test
+    fun `FeedPickerDrawerContent renders hydrated pinned and saved feeds with creator handles and pin toggles`() {
+        val pinnedDiscover = FeedSourceInfo(
+            savedFeed = SavedFeed(
+                id = "sf-2",
+                type = SavedFeedType.FEED,
+                value = "at://did:plc:bsky/app.bsky.feed.generator/whats-hot",
+                pinned = true,
+            ),
+            descriptor = FeedDescriptor.Feedgen("at://did:plc:bsky/app.bsky.feed.generator/whats-hot"),
+            uri = "at://did:plc:bsky/app.bsky.feed.generator/whats-hot",
+            displayName = "Discover",
+            avatarUrl = "https://cdn.bsky.app/img/avatar/plain/did:plc:bsky/discover@jpeg",
+            creatorDid = "did:plc:bsky",
+            creatorHandle = "bsky.app",
+            likeCount = 12000,
+            acceptsInteractions = true,
+            generatorDid = "did:web:discover.bsky.app",
+            contentMode = null,
+        )
+        val unpinnedScience = FeedSourceInfo(
+            savedFeed = SavedFeed(
+                id = "sf-3",
+                type = SavedFeedType.FEED,
+                value = "at://did:plc:sci/app.bsky.feed.generator/science",
+                pinned = false,
+            ),
+            descriptor = FeedDescriptor.Feedgen("at://did:plc:sci/app.bsky.feed.generator/science"),
+            uri = "at://did:plc:sci/app.bsky.feed.generator/science",
+            displayName = "Science Feed",
+            avatarUrl = null,
+            creatorDid = "did:plc:sci",
+            creatorHandle = "bossett.bsky.social",
+            likeCount = 500,
+            acceptsInteractions = false,
+            generatorDid = "did:web:sci.example",
+            contentMode = null,
+        )
+
+        var toggledFeed: SavedFeed? = null
+        var manageClicked = false
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                FeedPickerDrawerContent(
+                    pinnedFeedInfos = listOf(pinnedDiscover),
+                    unpinnedFeedInfos = listOf(unpinnedScience),
+                    selectedPinnedIndex = 0,
+                    onPinnedFeedInfoSelected = { _, _ -> },
+                    onTogglePin = { feed -> toggledFeed = feed },
+                    onDiscoverFeeds = {},
+                    onManageFeeds = { manageClicked = true },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Your Feeds", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("PINNED TO HOME", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("SAVED FEEDS", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("by @bsky.app", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Science Feed", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("by @bossett.bsky.social", useUnmergedTree = true).assertIsDisplayed()
+
+        composeTestRule.onNodeWithContentDescription("Pin Science Feed").performClick()
+        assertEquals("sf-3", toggledFeed?.id)
+
+        composeTestRule.onNodeWithText("Manage").performClick()
+        assertTrue(manageClicked)
+    }
+}

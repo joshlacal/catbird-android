@@ -174,51 +174,123 @@ fun NotificationsScreen(
                     scrollBehavior = scrollBehavior,
                 )
 
-                PrimaryTabRow(
-                    selectedTabIndex = if (uiState.filter == NotificationFilter.ALL) 0 else 1,
-                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Tab(
-                        selected = uiState.filter == NotificationFilter.ALL,
-                        onClick = {
-                            if (uiState.filter == NotificationFilter.ALL) {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
-                                    viewModel.onLoadLatest()
+                    val allSelected = uiState.filter == NotificationFilter.ALL
+                    val mentionsSelected = uiState.filter == NotificationFilter.MENTIONS
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (allSelected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                CircleShape,
+                            )
+                            .clickable {
+                                if (allSelected) {
+                                    coroutineScope.launch {
+                                        listState.animateScrollToItem(0)
+                                        viewModel.onLoadLatest()
+                                    }
+                                } else {
+                                    viewModel.selectTab(NotificationFilter.ALL)
                                 }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "All",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (allSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            if (uiState.hasUnread && !allSelected) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (mentionsSelected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                CircleShape,
+                            )
+                            .clickable {
+                                if (mentionsSelected) {
+                                    coroutineScope.launch {
+                                        listState.animateScrollToItem(0)
+                                        viewModel.onLoadLatest()
+                                    }
+                                } else {
+                                    viewModel.selectTab(NotificationFilter.MENTIONS)
+                                }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Mentions",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (mentionsSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (mentionsSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
                             } else {
-                                viewModel.selectTab(NotificationFilter.ALL)
-                            }
-                        },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("All")
-                                if (uiState.hasUnread && uiState.filter != NotificationFilter.ALL) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                    Tab(
-                        selected = uiState.filter == NotificationFilter.MENTIONS,
-                        onClick = {
-                            if (uiState.filter == NotificationFilter.MENTIONS) {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
-                                    viewModel.onLoadLatest()
-                                }
-                            } else {
-                                viewModel.selectTab(NotificationFilter.MENTIONS)
-                            }
-                        },
-                        text = { Text("Mentions") },
-                    )
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+
+                    if (uiState.isPriorityOnly) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                    CircleShape,
+                                )
+                                .clickable { viewModel.togglePriorityFilter() }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = "Following only",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                 }
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
             }
         },
         floatingActionButton = {
