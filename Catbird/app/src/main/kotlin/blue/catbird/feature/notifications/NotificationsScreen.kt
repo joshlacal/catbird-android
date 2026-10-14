@@ -418,7 +418,17 @@ fun NotificationsScreen(
                                 }
                             }
 
-                            if (uiState.items.isEmpty()) {
+                            val visibleItems = uiState.items.filter { item ->
+                                when (item.type) {
+                                    NotificationType.UNKNOWN -> false
+                                    NotificationType.REPLY,
+                                    NotificationType.MENTION,
+                                    NotificationType.QUOTE -> item.subjectPost != null
+                                    else -> true
+                                }
+                            }
+
+                            if (visibleItems.isEmpty()) {
                                 item(key = "empty_state") {
                                     Box(
                                         modifier = Modifier
@@ -457,7 +467,7 @@ fun NotificationsScreen(
                                 }
                             } else {
                                 items(
-                                    items = uiState.items,
+                                    items = visibleItems,
                                     key = { it.key },
                                     contentType = { item ->
                                         when (item.type) {

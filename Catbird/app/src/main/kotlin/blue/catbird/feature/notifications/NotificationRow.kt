@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationItem
@@ -320,9 +321,37 @@ private fun AggregatedNotificationRow(
                     style = MaterialTheme.typography.bodyMedium,
                 )
 
-                // Subject post preview if present
+                // Subject post preview if present (text or media/embed fallback)
                 item.subjectPost?.let { post ->
-                    if (post.text.isNotBlank()) {
+                    val previewSnippet = post.text.takeIf { it.isNotBlank() }
+                        ?: when (val embed = post.embed) {
+                            is FeedEmbed.Images -> {
+                                val count = embed.images.size
+                                val label = if (count == 1) "Photo" else "$count photos"
+                                val firstAlt = embed.images.firstOrNull()?.alt?.takeIf { it.isNotBlank() }
+                                if (firstAlt != null) "📷 $label · $firstAlt" else "📷 $label"
+                            }
+                            is FeedEmbed.Video -> {
+                                val alt = embed.alt?.takeIf { it.isNotBlank() }
+                                if (alt != null) "🎬 Video · $alt" else "🎬 Video"
+                            }
+                            is FeedEmbed.External -> {
+                                "🔗 ${embed.link.title.ifBlank { embed.link.uri }}"
+                            }
+                            is FeedEmbed.Record -> {
+                                val quoteText = embed.post.text.takeIf { it.isNotBlank() }
+                                if (quoteText != null) {
+                                    "💬 @${embed.post.author.handle}: $quoteText"
+                                } else {
+                                    "💬 Quoted @${embed.post.author.handle}"
+                                }
+                            }
+                            is FeedEmbed.RecordWithMedia -> {
+                                "📷 Quoted @${embed.post.author.handle}"
+                            }
+                            else -> null
+                        }
+                    if (!previewSnippet.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -330,7 +359,7 @@ private fun AggregatedNotificationRow(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = rememberHighlightedPostText(post.text),
+                                text = rememberHighlightedPostText(previewSnippet),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,

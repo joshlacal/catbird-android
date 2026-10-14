@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -20,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -29,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -54,6 +58,8 @@ fun PostInteractionSettingsSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -78,165 +84,189 @@ fun PostInteractionSettingsSheet(
                     CircularProgressIndicator()
                 }
             } else {
-                Text(
-                    text = "Who can reply",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                val allow = uiState.allowSettings
-                val isEverybody = allow.any { it is ThreadgateAllowSetting.Everybody }
-                val isNobody = allow.any { it is ThreadgateAllowSetting.Nobody }
-                val isCustom = !isEverybody && !isNobody
-
-                // Everybody
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.setAllow(ThreadgateAllowSetting.Everybody, true) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    RadioButton(
-                        selected = isEverybody,
-                        onClick = { viewModel.setAllow(ThreadgateAllowSetting.Everybody, true) }
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Everybody", style = MaterialTheme.typography.bodyLarge)
-                }
-
-                // Nobody
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.setAllow(ThreadgateAllowSetting.Nobody, true) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = isNobody,
-                        onClick = { viewModel.setAllow(ThreadgateAllowSetting.Nobody, true) }
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Nobody", style = MaterialTheme.typography.bodyLarge)
-                }
-
-                // Custom rules
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Or combine specific rules:",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                // Mentioned
-                val hasMention = allow.any { it is ThreadgateAllowSetting.Mentioned }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.setAllow(ThreadgateAllowSetting.Mentioned, !hasMention) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = hasMention,
-                        onCheckedChange = { viewModel.setAllow(ThreadgateAllowSetting.Mentioned, it) }
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Mentioned users", style = MaterialTheme.typography.bodyMedium)
-                }
-
-                // Following
-                val hasFollowing = allow.any { it is ThreadgateAllowSetting.Following }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.setAllow(ThreadgateAllowSetting.Following, !hasFollowing) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = hasFollowing,
-                        onCheckedChange = { viewModel.setAllow(ThreadgateAllowSetting.Following, it) }
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Users you follow", style = MaterialTheme.typography.bodyMedium)
-                }
-
-                // Followers
-                val hasFollowers = allow.any { it is ThreadgateAllowSetting.Followers }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.setAllow(ThreadgateAllowSetting.Followers, !hasFollowers) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = hasFollowers,
-                        onCheckedChange = { viewModel.setAllow(ThreadgateAllowSetting.Followers, it) }
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Your followers", style = MaterialTheme.typography.bodyMedium)
-                }
-
-                // User lists
-                uiState.myLists.forEach { listRef ->
-                    val setting = ThreadgateAllowSetting.List(listRef.uri)
-                    val hasList = allow.contains(setting)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.setAllow(setting, !hasList) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = hasList,
-                            onCheckedChange = { viewModel.setAllow(setting, it) }
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Who can reply",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 8.dp)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(listRef.name, style = MaterialTheme.typography.bodyMedium)
+
+                        val allow = uiState.allowSettings
+                        val isEverybody = allow.any { it is ThreadgateAllowSetting.Everybody }
+                        val isNobody = allow.any { it is ThreadgateAllowSetting.Nobody }
+
+                        // Everybody
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.setAllow(ThreadgateAllowSetting.Everybody, true) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = isEverybody,
+                                onClick = { viewModel.setAllow(ThreadgateAllowSetting.Everybody, true) }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Everybody", style = MaterialTheme.typography.bodyLarge)
+                        }
+
+                        // Nobody
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.setAllow(ThreadgateAllowSetting.Nobody, true) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = isNobody,
+                                onClick = { viewModel.setAllow(ThreadgateAllowSetting.Nobody, true) }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Nobody", style = MaterialTheme.typography.bodyLarge)
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+
+                        // Custom rules
+                        Text(
+                            "Or combine specific rules:",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+
+                        // Mentioned
+                        val hasMention = allow.any { it is ThreadgateAllowSetting.Mentioned }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.setAllow(ThreadgateAllowSetting.Mentioned, !hasMention) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = hasMention,
+                                onCheckedChange = { viewModel.setAllow(ThreadgateAllowSetting.Mentioned, it) }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Mentioned users", style = MaterialTheme.typography.bodyMedium)
+                        }
+
+                        // Following
+                        val hasFollowing = allow.any { it is ThreadgateAllowSetting.Following }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.setAllow(ThreadgateAllowSetting.Following, !hasFollowing) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = hasFollowing,
+                                onCheckedChange = { viewModel.setAllow(ThreadgateAllowSetting.Following, it) }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Users you follow", style = MaterialTheme.typography.bodyMedium)
+                        }
+
+                        // Followers
+                        val hasFollowers = allow.any { it is ThreadgateAllowSetting.Followers }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.setAllow(ThreadgateAllowSetting.Followers, !hasFollowers) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = hasFollowers,
+                                onCheckedChange = { viewModel.setAllow(ThreadgateAllowSetting.Followers, it) }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Your followers", style = MaterialTheme.typography.bodyMedium)
+                        }
+
+                        // User lists
+                        uiState.myLists.forEach { listRef ->
+                            val setting = ThreadgateAllowSetting.List(listRef.uri)
+                            val hasList = allow.contains(setting)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { viewModel.setAllow(setting, !hasList) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = hasList,
+                                    onCheckedChange = { viewModel.setAllow(setting, it) }
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(listRef.name, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Quote settings
-                Text(
-                    text = "Quote settings",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Allow quote posts", style = MaterialTheme.typography.bodyLarge)
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            "When disabled, other users cannot quote this post",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Quote settings",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 8.dp)
                         )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Allow quote posts",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    "When disabled, other users cannot quote this post",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Switch(
+                                checked = uiState.quotesEnabled,
+                                onCheckedChange = viewModel::setQuotesEnabled
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Switch(
-                        checked = uiState.quotesEnabled,
-                        onCheckedChange = viewModel::setQuotesEnabled
-                    )
                 }
 
                 if (uiState.error != null) {
@@ -253,6 +283,7 @@ fun PostInteractionSettingsSheet(
                 Button(
                     onClick = { viewModel.save(onDone = onDismiss) },
                     enabled = !uiState.isSaving,
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 24.dp)

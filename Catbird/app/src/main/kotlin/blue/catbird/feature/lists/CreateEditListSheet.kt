@@ -106,6 +106,8 @@ fun CreateEditListSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
         modifier = modifier,
     ) {
         Column(
@@ -113,12 +115,13 @@ fun CreateEditListSheet(
                 .adaptiveSheetWidth()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(16.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
                 text = if (initialList != null) "Edit List" else "New List",
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -131,7 +134,7 @@ fun CreateEditListSheet(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { photoPickerLauncher.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
@@ -155,8 +158,8 @@ fun CreateEditListSheet(
                         else -> {
                             Surface(
                                 modifier = Modifier.size(64.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AddAPhoto,
@@ -170,7 +173,10 @@ fun CreateEditListSheet(
                 }
 
                 Column {
-                    TextButton(onClick = { photoPickerLauncher.launch("image/*") }) {
+                    TextButton(
+                        onClick = { photoPickerLauncher.launch("image/*") },
+                        shape = CircleShape,
+                    ) {
                         Text(if (selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)) "Change Avatar" else "Add Avatar")
                     }
                     if (selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)) {
@@ -179,7 +185,8 @@ fun CreateEditListSheet(
                                 selectedImageUri = null
                                 selectedImageBytes = null
                                 clearAvatar = true
-                            }
+                            },
+                            shape = CircleShape,
                         ) {
                             Text("Remove Avatar", color = MaterialTheme.colorScheme.error)
                         }
@@ -192,6 +199,7 @@ fun CreateEditListSheet(
                 onValueChange = { if (it.length <= 64) name = it },
                 label = { Text("Name") },
                 placeholder = { Text("e.g. Android Developers") },
+                shape = RoundedCornerShape(16.dp),
                 isError = nameError || (name.isBlank() && name.isNotEmpty()),
                 supportingText = {
                     Row(
@@ -211,6 +219,7 @@ fun CreateEditListSheet(
                 onValueChange = { if (it.length <= 300) description = it },
                 label = { Text("Description") },
                 placeholder = { Text("What is this list about?") },
+                shape = RoundedCornerShape(16.dp),
                 isError = descriptionError,
                 supportingText = {
                     Row(
@@ -230,6 +239,7 @@ fun CreateEditListSheet(
                 Text(
                     text = "Purpose",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
@@ -250,8 +260,9 @@ fun CreateEditListSheet(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
                                 .clickable { purpose = p },
-                            shape = MaterialTheme.shapes.large,
+                            shape = RoundedCornerShape(18.dp),
                             color = containerColor,
                             border = BorderStroke(1.dp, borderColor)
                         ) {
@@ -299,6 +310,7 @@ fun CreateEditListSheet(
                     }
                 },
                 enabled = isValid,
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
