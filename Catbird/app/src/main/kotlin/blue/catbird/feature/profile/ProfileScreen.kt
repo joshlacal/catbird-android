@@ -1,6 +1,7 @@
 package blue.catbird.feature.profile
 
 import blue.catbird.ui.adaptive.adaptiveContentWidth
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,13 +36,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.IconButton
@@ -56,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -155,8 +158,9 @@ fun ProfileScreen(
                         onComposerClick(mention)
                     },
                     modifier = Modifier.displayCutoutPadding(),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = MaterialTheme.shapes.large,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
@@ -238,20 +242,48 @@ fun ProfileScreen(
                         )
                     }
 
-                    // Sticky tab row
+                    // Expressive tonal pill tab row
                     item(key = "tab_row") {
-                        PrimaryScrollableTabRow(
-                            selectedTabIndex = uiState.visibleTabs.indexOf(uiState.selectedTab).coerceAtLeast(0),
-                            edgePadding = 16.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            uiState.visibleTabs.forEach { tab ->
-                                Tab(
-                                    selected = uiState.selectedTab == tab,
-                                    onClick = { viewModel.selectTab(tab) },
-                                    text = { Text(tab.label) },
-                                )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                items(uiState.visibleTabs, key = { it.name }) { tab ->
+                                    val isSelected = uiState.selectedTab == tab
+                                    Surface(
+                                        onClick = { viewModel.selectTab(tab) },
+                                        shape = CircleShape,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        },
+                                        contentColor = if (isSelected) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        border = if (isSelected) {
+                                            null
+                                        } else {
+                                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        },
+                                    ) {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
                             }
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
                         }
                     }
 
@@ -296,7 +328,7 @@ fun ProfileScreen(
                                                 Text(
                                                     text = "Pinned",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                                    fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary,
                                                 )
                                             }
@@ -311,6 +343,7 @@ fun ProfileScreen(
                                             onBookmark = { viewModel.onBookmark(post) },
                                             onReply = { onReplyToPost(post.uri) },
                                             onQuote = { onQuotePost(post.uri) },
+                                            onQuotePostClick = onPostClick,
                                         )
                                     }
                                 }
