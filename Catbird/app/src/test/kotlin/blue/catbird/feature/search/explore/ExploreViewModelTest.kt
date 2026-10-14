@@ -6,6 +6,7 @@ import blue.catbird.data.prefs.model.MutedWordTarget
 import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.FeedAuthor
@@ -37,6 +38,7 @@ class ExploreViewModelTest {
     private val searchRepository: SearchRepository = mockk(relaxed = true)
     private val preferencesRepository: PreferencesRepository = mockk(relaxed = true)
     private val settingsRepository: SettingsRepository = mockk(relaxed = true)
+    private val profileRepository: ProfileRepository = mockk(relaxed = true)
 
     private fun makeFeed(uri: String): FeedGenerator {
         return FeedGenerator(
@@ -82,7 +84,7 @@ class ExploreViewModelTest {
             )
         )
 
-        val vm = ExploreViewModel(searchRepository, preferencesRepository, settingsRepository)
+        val vm = ExploreViewModel(searchRepository, preferencesRepository, settingsRepository, profileRepository)
         advanceUntilIdle()
 
         val loaded = vm.uiState.first { it.suggestedFeeds is ModuleState.Loaded }
@@ -105,7 +107,7 @@ class ExploreViewModelTest {
             )
         )
 
-        val vm = ExploreViewModel(searchRepository, preferencesRepository, settingsRepository)
+        val vm = ExploreViewModel(searchRepository, preferencesRepository, settingsRepository, profileRepository)
         advanceUntilIdle()
 
         val loaded = vm.uiState.first { it.trending is ModuleState.Loaded }
@@ -116,7 +118,7 @@ class ExploreViewModelTest {
 
     @Test
     fun `hideTrending updates settings repository`() = runTest {
-        val vm = ExploreViewModel(searchRepository, preferencesRepository, settingsRepository)
+        val vm = ExploreViewModel(searchRepository, preferencesRepository, settingsRepository, profileRepository)
         vm.hideTrending()
         assertTrue(vm.uiState.value.trendingHidden)
     }

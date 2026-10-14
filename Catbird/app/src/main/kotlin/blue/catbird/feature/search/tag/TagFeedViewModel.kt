@@ -7,6 +7,8 @@ import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,8 @@ data class TagFeedUiState(
 @HiltViewModel
 class TagFeedViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
+    private val postInteractionService: PostInteractionService,
+    private val postShadowManager: PostShadowManager,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -82,7 +86,40 @@ class TagFeedViewModel @Inject constructor(
         )
         uiState = _uiState.asStateFlow()
 
+        observeShadowRevisions()
         fetchPosts(null)
+    }
+
+    private fun observeShadowRevisions() {
+        viewModelScope.launch {
+            postShadowManager.revision.collect {
+                _uiState.update { state ->
+                    state.copy(
+                        page = state.page.copy(
+                            items = state.page.items.mapNotNull { postShadowManager.mergeInto(it) }
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleLike(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleLike(post)
+        }
+    }
+
+    fun toggleRepost(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleRepost(post)
+        }
+    }
+
+    fun toggleBookmark(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleBookmark(post)
+        }
     }
 
     fun selectSort(sort: TagSort) {

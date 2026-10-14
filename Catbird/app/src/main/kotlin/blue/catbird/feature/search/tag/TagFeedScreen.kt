@@ -49,6 +49,8 @@ fun TagFeedScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit,
+    onReplyToPost: (String) -> Unit = onPostClick,
+    onQuotePost: (String) -> Unit = onPostClick,
     viewModel: TagFeedViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -157,6 +159,11 @@ fun TagFeedScreen(
                 onLoadMore = { viewModel.loadMore() },
                 onRefresh = { viewModel.refresh() },
                 isRefreshing = uiState.isRefreshing,
+                onLikePost = { viewModel.toggleLike(it) },
+                onRepostPost = { viewModel.toggleRepost(it) },
+                onBookmarkPost = { viewModel.toggleBookmark(it) },
+                onReplyToPost = onReplyToPost,
+                onQuotePost = onQuotePost,
                 listState = listState,
             )
         }
