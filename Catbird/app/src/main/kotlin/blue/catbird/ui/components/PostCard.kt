@@ -185,6 +185,8 @@ fun PostCard(
     onQuoteClick: () -> Unit = NoOpAction,
     onLikeClick: () -> Unit = NoOpAction,
     onBookmarkClick: (() -> Unit)? = null,
+    onShowMoreClick: (() -> Unit)? = null,
+    onShowLessClick: (() -> Unit)? = null,
     onReportClick: (() -> Unit)? = null,
     onMuteAuthorClick: (() -> Unit)? = null,
     onBlockAuthorClick: (() -> Unit)? = null,
@@ -202,6 +204,8 @@ fun PostCard(
     showDivider: Boolean = true,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
     val hapticController = rememberHapticFeedbackController()
     val timeAgo = post.formattedTimeAgo
     val a11yDescription = remember(post, timeAgo, isBookmarked) {
@@ -392,6 +396,24 @@ fun PostCard(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
                             ) {
+                                onShowMoreClick?.let { showMore ->
+                                    DropdownMenuItem(
+                                        text = { Text("Show more like this") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showMore()
+                                        }
+                                    )
+                                }
+                                onShowLessClick?.let { showLess ->
+                                    DropdownMenuItem(
+                                        text = { Text("Show less like this") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showLess()
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
                                     onClick = {
@@ -538,7 +560,16 @@ fun PostCard(
                         contentDescription = "Share",
                         onClick = {
                             hapticController.performTap()
-                            onShareClick?.invoke()
+                            if (onShareClick != null) {
+                                onShareClick()
+                            } else if (post.postUri.isNotBlank()) {
+                                val rkey = post.postUri.substringAfterLast('/')
+                                val handleOrDid = post.authorHandle.ifBlank { post.authorDid }
+                                val url = "https://bsky.app/profile/$handleOrDid/post/$rkey"
+                                shareScope.launch {
+                                    PostCardServicesCache.shareService(context).shareUrl(url)
+                                }
+                            }
                         },
                     )
                 }
@@ -614,6 +645,8 @@ fun PostCard(
         onQuoteClick = onQuoteClick ?: onQuote ?: NoOpAction,
         onLikeClick = onLikeClick ?: onLike ?: NoOpAction,
         onBookmarkClick = onBookmark,
+        onShowMoreClick = onShowMore,
+        onShowLessClick = onShowLess,
         onReportClick = onReport,
         onMuteAuthorClick = onMuteAuthor,
         onBlockAuthorClick = onBlockAuthor,
@@ -739,7 +772,7 @@ fun ThreadSliceCard(
 
 /** "Reposted by …" header shown above a reposted feed row. */
 @Composable
-private fun RepostHeader(repost: FeedReason.Repost) {
+internal fun RepostHeader(repost: FeedReason.Repost) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

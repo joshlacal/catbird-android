@@ -60,7 +60,9 @@ import blue.catbird.domain.feed.FeedError
 import blue.catbird.domain.feed.FeedRow
 import blue.catbird.domain.feed.InterstitialKind
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.FeedReason
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.RepostHeader
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,8 +78,11 @@ fun FeedPageList(
     onAuthorClick: (String) -> Unit,
     onLikeClick: (FeedPost) -> Unit,
     onRepostClick: (FeedPost) -> Unit,
+    onBookmarkClick: (FeedPost) -> Unit = {},
     onQuoteClick: (FeedPost) -> Unit = {},
     onReplyClick: (FeedPost) -> Unit = {},
+    onReportClick: (FeedPost) -> Unit = {},
+    onQuotePostClick: (String) -> Unit = {},
     onViewFullThread: (String) -> Unit = {},
     onShowLess: (String) -> Unit = {},
     onShowMore: (String) -> Unit = {},
@@ -179,8 +184,11 @@ fun FeedPageList(
                                     onAuthorClick = onAuthorClick,
                                     onLikeClick = onLikeClick,
                                     onRepostClick = onRepostClick,
+                                    onBookmarkClick = onBookmarkClick,
                                     onQuoteClick = onQuoteClick,
                                     onReplyClick = onReplyClick,
+                                    onReportClick = onReportClick,
+                                    onQuotePostClick = onQuotePostClick,
                                     onShowLess = onShowLess,
                                     onShowMore = onShowMore,
                                 )
@@ -505,8 +513,11 @@ private fun FeedSliceRowItem(
     onAuthorClick: (String) -> Unit,
     onLikeClick: (FeedPost) -> Unit,
     onRepostClick: (FeedPost) -> Unit,
+    onBookmarkClick: (FeedPost) -> Unit,
     onQuoteClick: (FeedPost) -> Unit,
     onReplyClick: (FeedPost) -> Unit,
+    onReportClick: (FeedPost) -> Unit,
+    onQuotePostClick: (String) -> Unit,
     onShowLess: (String) -> Unit,
     onShowMore: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -520,12 +531,19 @@ private fun FeedSliceRowItem(
     val authorClick = remember(itemPost.author.did, onAuthorClick) { { onAuthorClick(itemPost.author.did) } }
     val likeClick = remember(itemPost, onLikeClick) { { onLikeClick(itemPost) } }
     val repostClick = remember(itemPost, onRepostClick) { { onRepostClick(itemPost) } }
+    val bookmarkClick = remember(itemPost, onBookmarkClick) { { onBookmarkClick(itemPost) } }
     val quoteClick = remember(itemPost, onQuoteClick) { { onQuoteClick(itemPost) } }
     val replyClick = remember(itemPost, onReplyClick) { { onReplyClick(itemPost) } }
+    val reportClick = remember(itemPost, onReportClick) { { onReportClick(itemPost) } }
     val showLessClick = remember(itemPost.uri, onShowLess) { { onShowLess(itemPost.uri) } }
     val showMoreClick = remember(itemPost.uri, onShowMore) { { onShowMore(itemPost.uri) } }
 
     Column(modifier = modifier) {
+        if (isTop) {
+            val repostReason = (row.slice.reason as? FeedReason.Repost) ?: (itemPost.reason as? FeedReason.Repost)
+            repostReason?.let { RepostHeader(it) }
+        }
+
         if (row.showReplyTo && itemPost.reply?.parentAuthor != null) {
             Text(
                 text = "Replying to @${itemPost.reply.parentAuthor.handle}",
@@ -542,10 +560,15 @@ private fun FeedSliceRowItem(
             onAuthorClick = authorClick,
             onLikeClick = likeClick,
             onRepostClick = repostClick,
+            onBookmark = bookmarkClick,
             onQuoteClick = quoteClick,
             onReplyClick = replyClick,
+            onReport = reportClick,
+            onQuotePostClick = onQuotePostClick,
             onShowLess = showLessClick,
             onShowMore = showMoreClick,
+            threadConnectorAbove = !isTop && isConnected,
+            showDivider = false,
         )
 
         if (!isBottom && isConnected) {
@@ -558,7 +581,10 @@ private fun FeedSliceRowItem(
                     .background(MaterialTheme.colorScheme.outlineVariant),
             )
         } else {
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                thickness = 0.5.dp,
+            )
         }
     }
 }

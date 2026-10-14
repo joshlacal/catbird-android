@@ -32,9 +32,10 @@ import org.junit.Test
 class FakeFeedSource(
     private val fetchHandler: suspend (cursor: String?, limit: Int) -> FeedFetchResult,
     override val descriptor: FeedDescriptor = FeedDescriptor.Following,
+    private val peekLatestHandler: suspend () -> FeedPost? = { null },
 ) : FeedSource {
     override suspend fun fetch(cursor: String?, limit: Int): FeedFetchResult = fetchHandler(cursor, limit)
-    override suspend fun peekLatest(): FeedPost? = null
+    override suspend fun peekLatest(): FeedPost? = peekLatestHandler()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -487,5 +488,34 @@ class FeedPagerTest {
             pager.state.value.rows.any { it is FeedRow.LoadMoreError },
         )
         assertEquals("Retry should fetch remaining posts and append", 40, pager.state.value.slices.size)
+    }
+
+    @Test
+    fun `hasNewPosts returns false when peeked post is already loaded and true when unseen`() = runTest {
+        var latestPost: FeedPost? = fPost("at://p/1")
+        val feedSource = FakeFeedSource(
+            fetchHandler = { _, _ ->
+                FeedFetchResult((1..30).map { fPost("at://p/$it") }, cursor = null)
+            },
+            peekLatestHandler = { latestPost },
+        )
+        val deps = createDeps(feedSource)
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        pager.doRefresh(truncate = true)
+        advanceUntilIdle()
+
+        // Latest post on server is at://p/1, which is already in rawPosts
+        assertFalse(
+            "hasNewPosts must return false when peekLatest returns an already-loaded post",
+            pager.hasNewPosts(),
+        )
+
+        // New unseen post arrives on server
+        latestPost = fPost("at://p/new-999")
+        assertTrue(
+            "hasNewPosts must return true when peekLatest returns a genuinely unseen post",
+            pager.hasNewPosts(),
+        )
     }
 }
