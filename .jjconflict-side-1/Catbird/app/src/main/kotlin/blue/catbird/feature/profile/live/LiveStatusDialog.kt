@@ -60,17 +60,22 @@ fun LiveStatusDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Live Stream")
+                Text(
+                    "Live Stream",
+                    fontWeight = FontWeight.Bold,
+                )
                 Box(
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.error, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .background(MaterialTheme.colorScheme.error, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = "LIVE",
@@ -92,8 +97,8 @@ fun LiveStatusDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(160.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
                     ) {
                         AsyncImage(
                             model = external.thumbUrl,
@@ -125,8 +130,8 @@ fun LiveStatusDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -174,13 +179,17 @@ fun LiveStatusDialog(
         confirmButton = {
             Button(
                 onClick = { onWatch(streamUri) },
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
                 Text("Watch now")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+            ) {
                 Text("Dismiss")
             }
         },

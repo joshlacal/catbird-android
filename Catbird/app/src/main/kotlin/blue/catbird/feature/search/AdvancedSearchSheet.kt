@@ -63,6 +63,9 @@ fun AdvancedSearchSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -79,9 +82,13 @@ fun AdvancedSearchSheet(
                 Text(
                     text = "Advanced Search",
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
                 Row {
-                    TextButton(onClick = { state = AdvancedSearchState() }) {
+                    TextButton(
+                        onClick = { state = AdvancedSearchState() },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Reset")
                     }
                     Button(
@@ -89,6 +96,7 @@ fun AdvancedSearchSheet(
                             val (serializedQ, serializedFilters) = state.serialize()
                             onSubmit(serializedQ, serializedFilters)
                         },
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Apply")
                     }
@@ -105,6 +113,7 @@ fun AdvancedSearchSheet(
                 value = state.query,
                 onValueChange = { state = state.copy(query = it) },
                 label = { Text("All of these words") },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -114,6 +123,7 @@ fun AdvancedSearchSheet(
                 value = state.exactPhrase,
                 onValueChange = { state = state.copy(exactPhrase = it) },
                 label = { Text("This exact phrase") },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -123,6 +133,7 @@ fun AdvancedSearchSheet(
                 value = state.negatedWords,
                 onValueChange = { state = state.copy(negatedWords = it) },
                 label = { Text("None of these words") },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -136,16 +147,19 @@ fun AdvancedSearchSheet(
                 FilterChip(
                     selected = state.replies == RepliesFilter.ALL,
                     onClick = { state = state.copy(replies = RepliesFilter.ALL) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("All") },
                 )
                 FilterChip(
                     selected = state.replies == RepliesFilter.NONE,
                     onClick = { state = state.copy(replies = RepliesFilter.NONE) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("No replies") },
                 )
                 FilterChip(
                     selected = state.replies == RepliesFilter.ONLY,
                     onClick = { state = state.copy(replies = RepliesFilter.ONLY) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Replies only") },
                 )
             }
@@ -159,16 +173,19 @@ fun AdvancedSearchSheet(
                 FilterChip(
                     selected = state.media == MediaFilter.ALL,
                     onClick = { state = state.copy(media = MediaFilter.ALL) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("All posts") },
                 )
                 FilterChip(
                     selected = state.media == MediaFilter.MEDIA,
                     onClick = { state = state.copy(media = MediaFilter.MEDIA) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Has media") },
                 )
                 FilterChip(
                     selected = state.media == MediaFilter.VIDEO,
                     onClick = { state = state.copy(media = MediaFilter.VIDEO) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Has video") },
                 )
             }
@@ -182,16 +199,19 @@ fun AdvancedSearchSheet(
                 FilterChip(
                     selected = state.from == FromFilter.ANYONE,
                     onClick = { state = state.copy(from = FromFilter.ANYONE) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Anyone") },
                 )
                 FilterChip(
                     selected = state.from == FromFilter.FOLLOWING,
                     onClick = { state = state.copy(from = FromFilter.FOLLOWING) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Following") },
                 )
                 FilterChip(
                     selected = state.from == FromFilter.ME,
                     onClick = { state = state.copy(from = FromFilter.ME) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Me") },
                 )
             }
@@ -228,6 +248,7 @@ fun AdvancedSearchSheet(
                 value = state.language.orEmpty(),
                 onValueChange = { state = state.copy(language = it.trim().ifBlank { null }) },
                 label = { Text("e.g. en, ja, es") },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -265,6 +286,7 @@ fun AdvancedSearchSheet(
                         )
                     )
                 },
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
@@ -296,6 +318,7 @@ private fun DateInputField(
             }
         },
         singleLine = true,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         modifier = modifier,
     )
 }
@@ -316,7 +339,10 @@ private fun FilterRowItem(
     ) {
         // Field selector
         Box {
-            OutlinedButton(onClick = { fieldMenuOpen = true }) {
+            OutlinedButton(
+                onClick = { fieldMenuOpen = true },
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text(row.field.name.lowercase().replaceFirstChar { it.uppercase() })
             }
             DropdownMenu(
@@ -342,6 +368,7 @@ private fun FilterRowItem(
                 val nextMode = if (row.mode == FilterMode.INCLUDE) FilterMode.EXCLUDE else FilterMode.INCLUDE
                 onUpdate(row.copy(mode = nextMode))
             },
+            shape = androidx.compose.foundation.shape.CircleShape,
             label = { Text(if (row.mode == FilterMode.INCLUDE) "Include" else "Exclude") },
         )
 
@@ -351,6 +378,7 @@ private fun FilterRowItem(
             onValueChange = { onUpdate(row.copy(value = it)) },
             modifier = Modifier.weight(1f),
             singleLine = true,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             placeholder = { Text("value") },
         )
 

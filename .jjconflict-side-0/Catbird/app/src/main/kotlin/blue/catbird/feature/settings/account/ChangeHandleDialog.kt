@@ -63,11 +63,14 @@ fun ChangeHandleDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                if (uiState.success) "Handle Updated"
+                text = if (uiState.success) "Handle Updated"
                 else if (uiState.page == HandlePage.PROVIDED) "Change Handle"
-                else "Use Custom Domain"
+                else "Use Custom Domain",
+                fontWeight = FontWeight.Bold,
             )
         },
         text = {
@@ -101,6 +104,7 @@ fun ChangeHandleDialog(
                                         suffix = { Text(".$host") },
                                         singleLine = true,
                                         enabled = !uiState.isPending,
+                                        shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
@@ -114,6 +118,7 @@ fun ChangeHandleDialog(
 
                                     OutlinedButton(
                                         onClick = { onSwitchPage(HandlePage.OWN_DOMAIN) },
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text("I have my own domain")
@@ -128,6 +133,7 @@ fun ChangeHandleDialog(
                                         label = { Text("Domain (e.g. example.com)") },
                                         singleLine = true,
                                         enabled = !uiState.isPending,
+                                        shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
@@ -152,10 +158,10 @@ fun ChangeHandleDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .background(
-                                                    MaterialTheme.colorScheme.surfaceVariant,
-                                                    RoundedCornerShape(8.dp),
+                                                    MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    RoundedCornerShape(14.dp),
                                                 )
-                                                .padding(8.dp),
+                                                .padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text("Add a TXT record to your DNS:", style = MaterialTheme.typography.labelSmall)
@@ -182,10 +188,10 @@ fun ChangeHandleDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .background(
-                                                    MaterialTheme.colorScheme.surfaceVariant,
-                                                    RoundedCornerShape(8.dp),
+                                                    MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    RoundedCornerShape(14.dp),
                                                 )
-                                                .padding(8.dp),
+                                                .padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text("Upload a text file at:", style = MaterialTheme.typography.labelSmall)
@@ -217,6 +223,7 @@ fun ChangeHandleDialog(
 
                                     OutlinedButton(
                                         onClick = { onSwitchPage(HandlePage.PROVIDED) },
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text("Use provided handle instead")
@@ -240,13 +247,17 @@ fun ChangeHandleDialog(
         },
         confirmButton = {
             if (uiState.success) {
-                Button(onClick = onDismiss) {
+                Button(
+                    onClick = onDismiss,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                ) {
                     Text("Done")
                 }
             } else if (uiState.page == HandlePage.PROVIDED) {
                 Button(
                     onClick = onSaveProvidedHandle,
                     enabled = !uiState.isPending && (uiState.validation?.overall == true),
+                    shape = androidx.compose.foundation.shape.CircleShape,
                 ) {
                     Text("Save")
                 }
@@ -255,6 +266,7 @@ fun ChangeHandleDialog(
                     Button(
                         onClick = onSaveOwnDomain,
                         enabled = !uiState.isPending,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Update to ${uiState.ownDomain.trim()}")
                     }
@@ -262,6 +274,7 @@ fun ChangeHandleDialog(
                     Button(
                         onClick = { onVerifyDomain(ownDomainTab == 0) },
                         enabled = !uiState.isPending && uiState.ownDomain.isNotBlank(),
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Verify DNS Record")
                     }
@@ -270,7 +283,10 @@ fun ChangeHandleDialog(
         },
         dismissButton = {
             if (!uiState.success) {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                ) {
                     Text("Cancel")
                 }
             }

@@ -129,7 +129,9 @@ fun PostMenuSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier

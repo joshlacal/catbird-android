@@ -44,7 +44,14 @@ fun VerifyEmailDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Verify Email") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Verify Email",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -75,6 +82,7 @@ fun VerifyEmailDialog(
                             onValueChange = { codeInput = it },
                             label = { Text("Verification code") },
                             singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -88,6 +96,7 @@ fun VerifyEmailDialog(
                             onValueChange = { codeInput = it },
                             label = { Text("Verification code") },
                             singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -101,7 +110,10 @@ fun VerifyEmailDialog(
         confirmButton = {
             when (flowState) {
                 is EmailFlowState.Idle -> {
-                    Button(onClick = onSendCode) {
+                    Button(
+                        onClick = onSendCode,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Send Code")
                     }
                 }
@@ -109,12 +121,16 @@ fun VerifyEmailDialog(
                     Button(
                         onClick = { onSubmitCode(codeInput) },
                         enabled = codeInput.isNotBlank(),
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Verify")
                     }
                 }
                 is EmailFlowState.Done -> {
-                    Button(onClick = onDismiss) {
+                    Button(
+                        onClick = onDismiss,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Done")
                     }
                 }
@@ -123,7 +139,10 @@ fun VerifyEmailDialog(
         },
         dismissButton = {
             if (flowState !is EmailFlowState.Done) {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                ) {
                     Text("Cancel")
                 }
             }
@@ -144,7 +163,14 @@ fun UpdateEmailDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Update Email") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Update Email",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -161,6 +187,7 @@ fun UpdateEmailDialog(
                             onValueChange = { newEmail = it },
                             label = { Text("New email address") },
                             singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -179,6 +206,7 @@ fun UpdateEmailDialog(
                             onValueChange = { newEmail = it },
                             label = { Text("New email address") },
                             singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (flowState.tokenRequired) {
@@ -191,6 +219,7 @@ fun UpdateEmailDialog(
                                 onValueChange = { token = it },
                                 label = { Text("Security Code from current email") },
                                 singleLine = true,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -205,6 +234,7 @@ fun UpdateEmailDialog(
                             onValueChange = { newEmail = it },
                             label = { Text("New email address") },
                             singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -212,6 +242,7 @@ fun UpdateEmailDialog(
                             onValueChange = { token = it },
                             label = { Text("Security Code (if required)") },
                             singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -228,6 +259,7 @@ fun UpdateEmailDialog(
                     Button(
                         onClick = onStartUpdate,
                         enabled = newEmail.isNotBlank(),
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Continue")
                     }
@@ -236,12 +268,16 @@ fun UpdateEmailDialog(
                     Button(
                         onClick = { onSubmitUpdate(newEmail, token.takeIf { it.isNotBlank() }) },
                         enabled = newEmail.isNotBlank(),
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Update Email")
                     }
                 }
                 is EmailFlowState.Done -> {
-                    Button(onClick = onDismiss) {
+                    Button(
+                        onClick = onDismiss,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Done")
                     }
                 }
@@ -250,7 +286,10 @@ fun UpdateEmailDialog(
         },
         dismissButton = {
             if (flowState !is EmailFlowState.Done) {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                ) {
                     Text("Cancel")
                 }
             }

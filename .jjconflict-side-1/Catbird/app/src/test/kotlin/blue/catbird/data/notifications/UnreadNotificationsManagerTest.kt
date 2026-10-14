@@ -217,4 +217,46 @@ class UnreadNotificationsManagerTest {
         assertNotNull(consumed)
         assertEquals("cursor-1", consumed?.cursor)
     }
+
+    @Test
+    fun `background poll invalidates cachedFirstPage when unreadCountOnPage changes`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        val hydratedPage = samplePage(2)
+        val pollPageMarkedRead = samplePage(2).copy(unreadCountOnPage = 0)
+
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = true, any()) } returns
+            Result.success(hydratedPage)
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = false, any()) } returns
+            Result.success(pollPageMarkedRead)
+
+        manager.checkUnread(invalidate = true, isPoll = false)
+        runCurrent()
+
+        manager.checkUnread(invalidate = false, isPoll = true)
+        runCurrent()
+
+        assertNull(manager.consumeCachedFirstPage())
+    }
+
+    @Test
+    fun `checkUnread does not cache page with unhydrated post subjects`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        val basePage = samplePage(1)
+        val unhydratedPostPage = basePage.copy(
+            items = basePage.items.map {
+                it.copy(
+                    subjectUri = "at://did:plc:me/app.bsky.feed.post/1",
+                    subjectPost = null,
+                )
+            }
+        )
+
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = true, any()) } returns
+            Result.success(unhydratedPostPage)
+
+        manager.checkUnread(invalidate = true, isPoll = false)
+        runCurrent()
+
+        assertNull(manager.consumeCachedFirstPage())
+    }
 }

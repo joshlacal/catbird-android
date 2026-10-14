@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +47,9 @@ fun EditGroupInfoSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -55,6 +60,7 @@ fun EditGroupInfoSheet(
             Text(
                 text = "Edit Group Info",
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             Text(
@@ -71,6 +77,7 @@ fun EditGroupInfoSheet(
                 placeholder = { Text("Enter group name") },
                 singleLine = true,
                 enabled = !isSaving,
+                shape = RoundedCornerShape(16.dp),
                 supportingText = { Text("${title.length}/128") },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -85,6 +92,7 @@ fun EditGroupInfoSheet(
                 minLines = 3,
                 maxLines = 5,
                 enabled = !isSaving,
+                shape = RoundedCornerShape(16.dp),
                 supportingText = { Text("${description.length}/512") },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -94,7 +102,7 @@ fun EditGroupInfoSheet(
             FilledTonalButton(
                 onClick = { onSave(title.trim(), description.trim()) },
                 enabled = hasChanges && isValid && !isSaving,
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (isSaving) {
@@ -112,7 +120,7 @@ fun EditGroupInfoSheet(
             OutlinedButton(
                 onClick = onDismiss,
                 enabled = !isSaving,
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Cancel")
