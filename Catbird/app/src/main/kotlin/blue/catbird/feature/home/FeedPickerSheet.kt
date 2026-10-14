@@ -275,60 +275,59 @@ fun FeedPickerDrawerContent(
                     )
                 }
             }
+        }
 
-            item(key = "section_quick_access") {
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+        // Persistent docked M3 Expressive Quick Access footer
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "QUICK ACCESS",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DrawerShortcutPill(
+                    icon = Icons.Default.BookmarkBorder,
+                    label = "Saved",
+                    onClick = onNavigateToBookmarks,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = "QUICK ACCESS",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                DrawerShortcutPill(
+                    icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                    label = "Lists",
+                    onClick = onNavigateToLists,
+                    modifier = Modifier.weight(1f),
                 )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DrawerShortcutPill(
-                            icon = Icons.Default.BookmarkBorder,
-                            label = "Saved",
-                            onClick = onNavigateToBookmarks,
-                            modifier = Modifier.weight(1f),
-                        )
-                        DrawerShortcutPill(
-                            icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                            label = "Lists",
-                            onClick = onNavigateToLists,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DrawerShortcutPill(
-                            icon = Icons.Default.PersonOutline,
-                            label = "Profile",
-                            onClick = onNavigateToProfile,
-                            modifier = Modifier.weight(1f),
-                        )
-                        DrawerShortcutPill(
-                            icon = Icons.Default.Settings,
-                            label = "Settings",
-                            onClick = onNavigateToSettings,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DrawerShortcutPill(
+                    icon = Icons.Default.PersonOutline,
+                    label = "Profile",
+                    onClick = onNavigateToProfile,
+                    modifier = Modifier.weight(1f),
+                )
+                DrawerShortcutPill(
+                    icon = Icons.Default.Settings,
+                    label = "Settings",
+                    onClick = onNavigateToSettings,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

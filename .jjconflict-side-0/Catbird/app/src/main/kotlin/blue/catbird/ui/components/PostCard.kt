@@ -1127,7 +1127,8 @@ internal fun ActionButton(
     val targetBgColor = when {
         isActive && activeContainerColor != Color.Transparent -> activeContainerColor
         isPressed -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> Color.Transparent
+        count > 0 -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.24f)
     }
     val animatedBgColor by animateColorAsState(
         targetValue = targetBgColor,

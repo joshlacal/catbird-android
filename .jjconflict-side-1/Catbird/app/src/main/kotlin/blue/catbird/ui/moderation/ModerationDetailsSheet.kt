@@ -10,17 +10,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.LabelValue
 import blue.catbird.services.moderation.LabelerView
@@ -39,7 +41,9 @@ fun ModerationDetailsSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -49,6 +53,7 @@ fun ModerationDetailsSheet(
             Text(
                 text = "Content Moderation Details",
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
@@ -64,53 +69,64 @@ fun ModerationDetailsSheet(
             ) {
                 items(causes) { cause ->
                     val desc = ModerationCauseStrings.describe(cause, labelers)
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = desc.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = desc.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-
-                        if (desc.source != null) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
                             Text(
-                                text = "Source: ${desc.source}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .then(
-                                        if (cause is ModerationCause.Label && cause.labelerDid != null && onNavigateToLabeler != null) {
-                                            Modifier.clickable { onNavigateToLabeler(cause.labelerDid) }
-                                        } else Modifier
-                                    )
+                                text = desc.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                        }
+                            Text(
+                                text = desc.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
 
-                        if (cause is ModerationCause.Label && cause.labelerDid != null && onAppeal != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    onAppeal(
-                                        LabelValue(
-                                            value = cause.label,
-                                            src = cause.labelerDid,
-                                            uri = "",
-                                            cts = ""
+                            if (desc.source != null) {
+                                Text(
+                                    text = "Source: ${desc.source}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(top = 6.dp)
+                                        .then(
+                                            if (cause is ModerationCause.Label && cause.labelerDid != null && onNavigateToLabeler != null) {
+                                                Modifier.clickable { onNavigateToLabeler(cause.labelerDid) }
+                                            } else Modifier
                                         )
-                                    )
+                                )
+                            }
+
+                            if (cause is ModerationCause.Label && cause.labelerDid != null && onAppeal != null) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onAppeal(
+                                            LabelValue(
+                                                value = cause.label,
+                                                src = cause.labelerDid,
+                                                uri = "",
+                                                cts = ""
+                                            )
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("Appeal label")
                                 }
-                            ) {
-                                Text("Appeal label")
                             }
                         }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
                 }
             }
 
@@ -119,7 +135,10 @@ fun ModerationDetailsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onDismiss) {
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                ) {
                     Text("Close")
                 }
             }

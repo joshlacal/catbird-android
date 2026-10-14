@@ -3,6 +3,8 @@ package blue.catbird.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
@@ -21,8 +25,15 @@ fun BlockConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.adaptiveDialogWidth(),
-        title = { Text(if (isBlocked) "Unblock Account?" else "Block Account?") },
+        title = {
+            Text(
+                if (isBlocked) "Unblock Account?" else "Block Account?",
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -39,15 +50,22 @@ fun BlockConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(
+                onClick = onConfirm,
+                shape = CircleShape,
+            ) {
                 Text(
                     text = if (isBlocked) "Unblock" else "Block",
+                    fontWeight = FontWeight.SemiBold,
                     color = if (!isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+            ) {
                 Text("Cancel")
             }
         },

@@ -81,6 +81,8 @@ fun ReportWizardSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -106,6 +108,7 @@ fun ReportWizardSheet(
                 Text(
                     text = if (state.done) "Report Sent" else "Report Content",
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
@@ -138,7 +141,10 @@ fun ReportWizardSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(24.dp))
-                        Button(onClick = onDismiss) {
+                        Button(
+                            onClick = onDismiss,
+                            shape = CircleShape,
+                        ) {
                             Text("Done")
                         }
                     }
@@ -200,6 +206,7 @@ fun ReportWizardSheet(
                                         context.startActivity(intent)
                                         onDismiss()
                                     },
+                                    shape = CircleShape,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -208,6 +215,7 @@ fun ReportWizardSheet(
                                 }
                                 OutlinedButton(
                                     onClick = { viewModel.setNciiIsDepicted(false) },
+                                    shape = CircleShape,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("No")
@@ -297,6 +305,7 @@ fun ReportWizardSheet(
                         onValueChange = { if (it.length <= 300) viewModel.setDetails(it) },
                         label = { Text("Additional details (optional)") },
                         placeholder = { Text("Provide any extra context...") },
+                        shape = RoundedCornerShape(16.dp),
                         supportingText = { Text("${state.details.length} / 300") },
                         minLines = 3,
                         maxLines = 5,
@@ -336,6 +345,7 @@ fun ReportWizardSheet(
                     Button(
                         onClick = { viewModel.submit() },
                         enabled = !state.isSubmitting,
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (state.isSubmitting) {
@@ -364,13 +374,13 @@ private fun CategoryCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -378,6 +388,7 @@ private fun CategoryCard(
                 Text(
                     text = category.title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -389,7 +400,7 @@ private fun CategoryCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -405,13 +416,13 @@ private fun OptionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -424,7 +435,7 @@ private fun OptionCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -441,16 +452,16 @@ private fun LabelerChoiceCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

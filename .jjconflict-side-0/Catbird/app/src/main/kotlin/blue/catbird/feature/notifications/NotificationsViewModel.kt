@@ -132,6 +132,12 @@ class NotificationsViewModel @Inject constructor(
                     unreadNotificationsManager.markAllRead()
                 }
             }
+            val needsHydration = cachedAllPage.items.any { item ->
+                item.subjectPost == null && item.subjectUri?.contains("app.bsky.feed.post") == true
+            }
+            if (needsHydration) {
+                loadInitialPage(NotificationFilter.ALL)
+            }
         } else {
             loadInitialPage(NotificationFilter.ALL)
         }
