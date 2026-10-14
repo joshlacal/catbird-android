@@ -15,17 +15,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,7 +76,7 @@ fun PostLikedByScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Liked by") },
+                title = { Text("Liked by", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -101,18 +104,30 @@ fun PostLikedByScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error
                         )
-                        TextButton(onClick = { viewModel.refresh(EngagementKind.LIKES) }) {
+                        FilledTonalButton(
+                            onClick = { viewModel.refresh(EngagementKind.LIKES) },
+                            shape = CircleShape,
+                            modifier = Modifier.padding(top = 12.dp),
+                        ) {
                             Text("Retry")
                         }
                     }
                 }
                 uiState.items.isEmpty() -> {
-                    Text(
-                        text = "No likes yet",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                    ) {
+                        Text(
+                            text = "No likes yet",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                        )
+                    }
                 }
                 else -> {
                     LazyColumn(
@@ -120,6 +135,7 @@ fun PostLikedByScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(uiState.items, key = { it.did }) { user ->
+                            val label = user.displayName?.takeIf { it.isNotBlank() } ?: user.handle
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -129,7 +145,9 @@ fun PostLikedByScreen(
                             ) {
                                 AvatarImage(
                                     avatarUrl = user.avatarUrl,
-                                    contentDescription = user.displayName ?: user.handle,
+                                    contentDescription = label,
+                                    displayName = label,
+                                    size = 48.dp,
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
@@ -137,7 +155,7 @@ fun PostLikedByScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = user.displayName ?: user.handle,
+                                        text = label,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -152,7 +170,10 @@ fun PostLikedByScreen(
                                     )
                                 }
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
                         }
 
                         if (uiState.isLoadingMore) {

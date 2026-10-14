@@ -240,6 +240,29 @@ fun CatbirdScaffold(
                                 scope.launch { drawerState.close() }
                                 navController.navigate(Routes.FEED_DISCOVERY)
                             },
+                            onNavigateToBookmarks = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.BOOKMARKS)
+                            },
+                            onNavigateToLists = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.LISTS)
+                            },
+                            onNavigateToProfile = {
+                                scope.launch { drawerState.close() }
+                                currentTab = Routes.MY_PROFILE
+                                navController.navigate(Routes.MY_PROFILE) {
+                                    popUpTo(navController.graph.startDestinationId) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            onNavigateToSettings = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.SETTINGS)
+                            },
                         )
                     }
                 }

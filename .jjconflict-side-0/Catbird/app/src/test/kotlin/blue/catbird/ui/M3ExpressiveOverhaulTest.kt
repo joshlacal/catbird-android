@@ -471,5 +471,131 @@ class M3ExpressiveOverhaulTest {
 
         composeTestRule.onNodeWithText("C", useUnmergedTree = true).assertIsDisplayed()
     }
+
+    // =========================================================================
+    // Wave 5: Quick Access Drawer Shortcuts, EmbeddedPostCard, ProfileRow & Copy Text
+    // =========================================================================
+
+    @Test
+    fun `FeedPickerDrawerContent renders Quick Access shortcuts and invokes navigation callbacks`() {
+        var bookmarksClicked = false
+        var listsClicked = false
+        var profileClicked = false
+        var settingsClicked = false
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                FeedPickerDrawerContent(
+                    pinnedFeedInfos = emptyList(),
+                    unpinnedFeedInfos = emptyList(),
+                    selectedPinnedIndex = 0,
+                    onPinnedFeedInfoSelected = { _, _ -> },
+                    onTogglePin = {},
+                    onDiscoverFeeds = {},
+                    onManageFeeds = {},
+                    onNavigateToBookmarks = { bookmarksClicked = true },
+                    onNavigateToLists = { listsClicked = true },
+                    onNavigateToProfile = { profileClicked = true },
+                    onNavigateToSettings = { settingsClicked = true },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("QUICK ACCESS", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Saved", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertTrue(bookmarksClicked)
+
+        composeTestRule.onNodeWithText("Lists", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertTrue(listsClicked)
+
+        composeTestRule.onNodeWithText("Profile", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertTrue(profileClicked)
+
+        composeTestRule.onNodeWithText("Settings", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertTrue(settingsClicked)
+    }
+
+    @Test
+    fun `PostCard overflow menu displays Copy post text action when post text is non-blank`() {
+        val post = sampleFeedPost(
+            uri = "at://did:plc:alice/app.bsky.feed.post/99",
+            text = "Copyable post text with #BlueskyParity",
+        )
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                PostCard(
+                    post = post,
+                    precomputedCardData = post.toPostCardData(),
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("More options", useUnmergedTree = true).performClick()
+        composeTestRule.onNodeWithText("Copy post text").assertIsDisplayed().performClick()
+    }
+
+    @Test
+    fun `EmbeddedPostCard renders author name prefixed handle and highlighted text`() {
+        val quoted = sampleFeedPost(
+            uri = "at://did:plc:bob/app.bsky.feed.post/7",
+            text = "Quoting @alice.bsky.social on #M3Expressive",
+        ).copy(
+            author = FeedAuthor(
+                did = "did:plc:bob",
+                handle = "bob.bsky.social",
+                displayName = "Bob Builder",
+                avatarUrl = null,
+            )
+        ).toPostCardData()
+
+        var clickedUri: String? = null
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                blue.catbird.ui.components.EmbeddedPostCard(
+                    post = quoted,
+                    onClick = { clickedUri = quoted.postUri },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Bob Builder", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("@bob.bsky.social", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Quoting @alice.bsky.social on #M3Expressive", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(quoted.postUri, clickedUri)
+    }
+
+    @Test
+    fun `ProfileRow renders Follows you pill and Follow back button state`() {
+        val profile = blue.catbird.domain.model.ProfileView(
+            did = "did:plc:carol",
+            handle = "carol.bsky.social",
+            displayName = "Carol Danvers",
+            avatarUrl = null,
+            description = "Starforce captain @avengers.bsky.social #higherfurtherfaster",
+            isFollowing = false,
+            isFollowedBy = true,
+        )
+
+        var followToggled = false
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                blue.catbird.ui.components.ProfileRow(
+                    profile = profile,
+                    showFollowButton = true,
+                    onClick = {},
+                    onToggleFollow = { followToggled = true },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Carol Danvers", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("@carol.bsky.social", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Follows you", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Follow back", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertTrue(followToggled)
+    }
 }
 

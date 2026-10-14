@@ -105,6 +105,7 @@ fun SavedFeedsEditorScreen(
                     Button(
                         onClick = { viewModel.save() },
                         enabled = uiState.hasUnsavedChanges && !uiState.isSaving,
+                        shape = CircleShape,
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
                         if (uiState.isSaving) {
@@ -114,7 +115,7 @@ fun SavedFeedsEditorScreen(
                                 strokeWidth = 2.dp,
                             )
                         } else {
-                            Text("Save")
+                            Text("Save", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 },
@@ -171,7 +172,8 @@ fun SavedFeedsEditorScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -179,7 +181,10 @@ fun SavedFeedsEditorScreen(
                             ) {
                                 Text("No pinned feeds", style = MaterialTheme.typography.bodyMedium)
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Button(onClick = { viewModel.addRecommendedFeeds() }) {
+                                Button(
+                                    onClick = { viewModel.addRecommendedFeeds() },
+                                    shape = CircleShape,
+                                ) {
                                     Text("Add recommended feeds")
                                 }
                             }
@@ -199,12 +204,13 @@ fun SavedFeedsEditorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(20.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = elevation),
                         colors = CardDefaults.cardColors(
                             containerColor = if (isDragging) {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                MaterialTheme.colorScheme.surfaceContainerLow
                             },
                         ),
                     ) {
@@ -216,8 +222,9 @@ fun SavedFeedsEditorScreen(
                         ) {
                             AvatarImage(
                                 avatarUrl = feed.avatarUrl,
+                                displayName = feed.displayName,
                                 contentDescription = feed.displayName,
-                                size = 40.dp,
+                                size = 42.dp,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -296,6 +303,7 @@ fun SavedFeedsEditorScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                         ) {
                             Row(
@@ -328,7 +336,8 @@ fun SavedFeedsEditorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Row(
                         modifier = Modifier
@@ -338,8 +347,9 @@ fun SavedFeedsEditorScreen(
                     ) {
                         AvatarImage(
                             avatarUrl = feed.avatarUrl,
+                            displayName = feed.displayName,
                             contentDescription = feed.displayName,
-                            size = 40.dp,
+                            size = 42.dp,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {

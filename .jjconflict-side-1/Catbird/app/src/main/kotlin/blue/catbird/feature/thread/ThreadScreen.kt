@@ -247,6 +247,7 @@ fun ThreadScreen(
                                             RootPostItem(
                                                 post = postView,
                                                 translationService = translationService,
+                                                onPostClick = onPostClick,
                                                 onAuthorClick = { onAuthorClick(postView.author.did.toString()) },
                                                 onReplyClick = { onReplyToPost(postView.uri.value) },
                                                 onLikeClick = { viewModel.toggleLike(postView) },
@@ -265,6 +266,7 @@ fun ThreadScreen(
                                                 viewMode = view,
                                                 translationService = translationService,
                                                 onPostClick = { onPostClick(postView.uri.value) },
+                                                onQuotePostClick = onPostClick,
                                                 onToggleCollapse = { viewModel.toggleBranchCollapse(postView.uri.value) },
                                                 onAuthorClick = { onAuthorClick(postView.author.did.toString()) },
                                                 onReplyClick = { onReplyToPost(postView.uri.value) },
@@ -443,6 +445,7 @@ fun ThreadScreen(
 private fun RootPostItem(
     post: AppBskyFeedDefsPostView,
     translationService: TranslationService,
+    onPostClick: (String) -> Unit,
     onAuthorClick: () -> Unit,
     onReplyClick: () -> Unit,
     onLikeClick: () -> Unit,
@@ -526,7 +529,9 @@ private fun RootPostItem(
         ) {
             AvatarImage(
                 avatarUrl = post.author.avatar?.toString(),
-                contentDescription = post.author.displayName ?: post.author.handle.toString(),
+                contentDescription = authorName,
+                displayName = authorName,
+                size = AVATAR_SIZE_ROOT,
                 modifier = Modifier
                     .size(AVATAR_SIZE_ROOT)
                     .clip(CircleShape)
@@ -535,13 +540,14 @@ private fun RootPostItem(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = post.author.displayName ?: post.author.handle.toString(),
+                    text = authorName,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "@${post.author.handle.toString()}",
+                    text = "@$authorHandle",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -600,6 +606,7 @@ private fun RootPostItem(
 
         ThreadPostEmbed(
             post = post,
+            onPostClick = onPostClick,
             modifier = Modifier.padding(top = 12.dp),
         )
 
@@ -685,17 +692,34 @@ private fun RootPostItem(
                 )
                 DropdownMenu(
                     expanded = showRepostMenu,
-                    onDismissRequest = { showRepostMenu = false }
+                    onDismissRequest = { showRepostMenu = false },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (isReposted) "Undo repost" else "Repost") },
+                        text = { Text(if (isReposted) "Undo repost" else "Repost", fontWeight = FontWeight.Medium) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = CatbirdIcons.repeat2,
+                                contentDescription = null,
+                                tint = repostColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         onClick = {
                             showRepostMenu = false
                             onRepostClick()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Quote post") },
+                        text = { Text("Quote post", fontWeight = FontWeight.Medium) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = CatbirdIcons.messageSquare,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         enabled = post.viewer?.embeddingDisabled != true,
                         onClick = {
                             showRepostMenu = false
@@ -759,6 +783,7 @@ private fun ThreadRowItem(
     viewMode: ThreadViewOption,
     translationService: TranslationService,
     onPostClick: () -> Unit,
+    onQuotePostClick: (String) -> Unit = {},
     onToggleCollapse: () -> Unit,
     onAuthorClick: () -> Unit,
     onReplyClick: () -> Unit,
@@ -843,7 +868,7 @@ private fun ThreadRowItem(
                     )
                 }
                 .clickable(onClick = onPostClick)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -861,7 +886,9 @@ private fun ThreadRowItem(
             ) {
                 AvatarImage(
                     avatarUrl = post.author.avatar?.toString(),
-                    contentDescription = post.author.displayName ?: post.author.handle.toString(),
+                    contentDescription = authorName,
+                    displayName = authorName,
+                    size = AVATAR_SIZE_NORMAL,
                     modifier = Modifier
                         .size(AVATAR_SIZE_NORMAL)
                         .clip(CircleShape)
@@ -895,8 +922,8 @@ private fun ThreadRowItem(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = post.author.displayName ?: post.author.handle.value,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = authorName,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -924,6 +951,7 @@ private fun ThreadRowItem(
 
                 ThreadPostEmbed(
                     post = post,
+                    onPostClick = onQuotePostClick,
                     modifier = Modifier.padding(top = 8.dp)
                 )
 
@@ -937,6 +965,7 @@ private fun ThreadRowItem(
                 ) {
                     val isLiked = post.viewer?.like != null
                     val isReposted = post.viewer?.repost != null
+                    val isBookmarked = post.viewer?.bookmarked == true
 
                     ActionButton(
                         icon = CatbirdIcons.messageSquare,
@@ -960,17 +989,34 @@ private fun ThreadRowItem(
                         )
                         DropdownMenu(
                             expanded = showRepostMenu,
-                            onDismissRequest = { showRepostMenu = false }
+                            onDismissRequest = { showRepostMenu = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (isReposted) "Undo repost" else "Repost") },
+                                text = { Text(if (isReposted) "Undo repost" else "Repost", fontWeight = FontWeight.Medium) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = CatbirdIcons.repeat2,
+                                        contentDescription = null,
+                                        tint = repostColor,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
                                 onClick = {
                                     showRepostMenu = false
                                     onRepostClick()
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Quote post") },
+                                text = { Text("Quote post", fontWeight = FontWeight.Medium) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = CatbirdIcons.messageSquare,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
                                 enabled = post.viewer?.embeddingDisabled != true,
                                 onClick = {
                                     showRepostMenu = false
@@ -993,6 +1039,21 @@ private fun ThreadRowItem(
                         activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),
                         isActive = isLiked,
                         onClick = onLikeClick
+                    )
+
+                    val (bookmarkIcon, bookmarkColor) = if (isBookmarked) {
+                        Icons.Filled.Bookmark to MaterialTheme.colorScheme.primary
+                    } else {
+                        Icons.Outlined.BookmarkBorder to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    ActionButton(
+                        icon = bookmarkIcon,
+                        count = 0,
+                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                        tint = bookmarkColor,
+                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        isActive = isBookmarked,
+                        onClick = onBookmarkClick
                     )
 
                     ActionButton(
@@ -1113,13 +1174,27 @@ private fun ReplyComposerPromptRow(onClick: () -> Unit) {
 
 @Composable
 private fun ShowOtherRepliesButton(onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text("Show other replies")
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+        ) {
+            Text(
+                text = "Show other replies",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 
@@ -1128,14 +1203,23 @@ private fun ReadMoreRow(count: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 8.dp, bottom = 12.dp)
+            .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 6.dp, bottom = 10.dp)
     ) {
-        Text(
-            text = "Read $count more ${if (count == 1) "reply" else "replies"} \u203A",
-            style = MaterialTheme.typography.labelLarge,
-            color = accentTextColor(),
-        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+        ) {
+            Text(
+                text = "Read $count more ${if (count == 1) "reply" else "replies"} \u203A",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = accentTextColor(),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
@@ -1144,25 +1228,39 @@ private fun ReadMoreUpRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 8.dp, bottom = 12.dp)
+            .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 6.dp, bottom = 10.dp)
     ) {
-        Text(
-            text = "\u2039 Read previous replies",
-            style = MaterialTheme.typography.labelLarge,
-            color = accentTextColor(),
-        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+        ) {
+            Text(
+                text = "\u2039 Read previous replies",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = accentTextColor(),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun ThreadPostEmbed(post: AppBskyFeedDefsPostView, modifier: Modifier = Modifier) {
+private fun ThreadPostEmbed(
+    post: AppBskyFeedDefsPostView,
+    onPostClick: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val domainModel = remember(post) { post.toFeedPost() }
     val embed = domainModel?.embed
     if (embed != null) {
         PostEmbed(
             embed = embed,
             postUri = post.uri.value,
+            onQuotePostClick = onPostClick,
             modifier = modifier,
         )
     }
