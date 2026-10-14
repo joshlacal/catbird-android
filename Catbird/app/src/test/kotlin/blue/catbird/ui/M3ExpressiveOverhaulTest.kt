@@ -338,4 +338,108 @@ class M3ExpressiveOverhaulTest {
         composeTestRule.onNodeWithText("Manage").performClick()
         assertTrue(manageClicked)
     }
+
+    // =========================================================================
+    // Wave 4: Facet Highlighting, LoadLatestPill States & ComposerFooter
+    // =========================================================================
+
+    @Test
+    fun `rememberHighlightedPostText styles mentions hashtags and links while preserving raw text`() {
+        var annotated: androidx.compose.ui.text.AnnotatedString? = null
+        var plainAnnotated: androidx.compose.ui.text.AnnotatedString? = null
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                annotated = blue.catbird.ui.components.rememberHighlightedPostText(
+                    "Shoutout to @alice.bsky.social for #Material3Expressive at https://catbird.blue!"
+                )
+                plainAnnotated = blue.catbird.ui.components.rememberHighlightedPostText(
+                    "Plain text with no facets at all."
+                )
+            }
+        }
+
+        val result = annotated!!
+        assertEquals(
+            "Shoutout to @alice.bsky.social for #Material3Expressive at https://catbird.blue!",
+            result.text,
+        )
+        assertEquals("Should highlight @mention, #hashtag, and URL", 3, result.spanStyles.size)
+
+        val plainResult = plainAnnotated!!
+        assertEquals("Plain text with no facets at all.", plainResult.text)
+        assertTrue("Plain text should have zero span styles", plainResult.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun `LoadLatestPill distinguishes Load new posts from Back to top`() {
+        var clickedCount = 0
+        val showNewState = androidx.compose.runtime.mutableStateOf(true)
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                blue.catbird.ui.feed.LoadLatestPill(
+                    visible = true,
+                    hasNewPosts = showNewState.value,
+                    onClick = { clickedCount++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Load new posts").assertIsDisplayed().performClick()
+        assertEquals(1, clickedCount)
+
+        showNewState.value = false
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Back to top").assertIsDisplayed().performClick()
+        assertEquals(2, clickedCount)
+    }
+
+    @Test
+    fun `ComposerFooter renders expressive interaction pill language pill and character progress`() {
+        val draft = blue.catbird.feature.composer.state.ComposerPostDraft(
+            id = "draft-1",
+            text = "Building expressive Android UI!",
+        )
+        val threadState = blue.catbird.feature.composer.state.ComposerThreadState(
+            posts = listOf(draft),
+            languages = listOf("en"),
+        )
+        var openedInteraction = false
+        var openedLanguages = false
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                blue.catbird.feature.composer.ComposerFooter(
+                    activePost = draft,
+                    threadState = threadState,
+                    requireAltText = false,
+                    suggestedLanguage = null,
+                    isLandscape = false,
+                    isImeOpen = false,
+                    onAddPost = {},
+                    onOpenPhotos = {},
+                    onOpenVideo = {},
+                    onOpenGif = {},
+                    onOpenInteractionSettings = { openedInteraction = true },
+                    onOpenLanguages = { openedLanguages = true },
+                    onOpenLabels = {},
+                    onAcceptLanguage = {},
+                    onDismissLanguage = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Anybody can reply").assertIsDisplayed().performClick()
+        assertTrue(openedInteraction)
+
+        composeTestRule.onNodeWithText("EN").assertIsDisplayed().performClick()
+        assertTrue(openedLanguages)
+
+        // 300 - 31 chars = 269 remaining
+        composeTestRule.onNodeWithText("269").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add").assertIsDisplayed()
+    }
 }
+

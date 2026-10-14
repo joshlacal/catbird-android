@@ -265,7 +265,10 @@ fun PostComposerScreen(
                         uiState.threadState.isThread -> "Thread"
                         else -> "New Post"
                     }
-                    Text(title)
+                    Text(
+                        text = title,
+                        style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = { handleBackPress() }) {
@@ -274,15 +277,31 @@ fun PostComposerScreen(
                 },
                 actions = {
                     if (!uiState.isReplying) {
-                        IconButton(onClick = { showDraftsSheet = true }) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "Drafts")
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.padding(end = 6.dp),
+                        ) {
+                            IconButton(
+                                onClick = { showDraftsSheet = true },
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.FolderOpen,
+                                    contentDescription = "Drafts",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
 
                     Button(
                         onClick = viewModel::publish,
                         enabled = uiState.canPost && !uiState.isPosting,
-                        modifier = Modifier.padding(end = 8.dp),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(end = 12.dp),
                     ) {
                         if (uiState.isPosting) {
                             CircularProgressIndicator(
@@ -291,7 +310,10 @@ fun PostComposerScreen(
                                 modifier = Modifier.size(16.dp),
                             )
                         } else {
-                            Text(postButtonText)
+                            Text(
+                                text = postButtonText,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 },
@@ -313,7 +335,7 @@ fun PostComposerScreen(
         ) {
             if (uiState.error != null) {
                 Card(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -323,14 +345,14 @@ fun PostComposerScreen(
                         text = uiState.error!!,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                     )
                 }
             }
 
             if (uiState.missingAltWarning) {
                 Card(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -357,16 +379,17 @@ fun PostComposerScreen(
 
             if (uiState.targetAuthorHandle != null && uiState.isReplying) {
                 Card(
-                    shape = RoundedCornerShape(8.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = "Replying to @${uiState.targetAuthorHandle}",
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         if (!uiState.targetText.isNullOrBlank()) {
@@ -376,6 +399,7 @@ fun PostComposerScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                     }
@@ -581,18 +605,78 @@ private fun ComposerPostCard(
             .fillMaxWidth()
             .alpha(if (isActive) 1f else 0.5f)
             .clickable(enabled = !isActive, onClick = onFocus)
-            .padding(if (isLandscape) 8.dp else 16.dp),
+            .padding(horizontal = if (isLandscape) 12.dp else 16.dp, vertical = if (isLandscape) 6.dp else 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
-            AvatarImage(
-                avatarUrl = null,
-                contentDescription = "Avatar",
-                modifier = Modifier.size(if (isLandscape) 28.dp else 40.dp),
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(top = 10.dp),
+            ) {
+                AvatarImage(
+                    avatarUrl = null,
+                    contentDescription = "Avatar",
+                    modifier = Modifier.size(if (isLandscape) 32.dp else 44.dp),
+                )
+                if (isThread) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(2.dp)
+                            .height(48.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape,
+                            )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                var textFieldValue by rememberSaveable(post.id, stateSaver = TextFieldValue.Saver) {
+                    mutableStateOf(TextFieldValue(text = post.text, selection = TextRange(post.text.length)))
+                }
+
+                LaunchedEffect(post.text) {
+                    if (post.text != textFieldValue.text) {
+                        textFieldValue = textFieldValue.copy(
+                            text = post.text,
+                            selection = TextRange(post.text.length),
+                        )
+                    }
+                }
+
+                TextField(
+                    value = textFieldValue,
+                    onValueChange = { newTfv ->
+                        textFieldValue = newTfv
+                        onTextChange(newTfv.text, newTfv.selection.end)
+                    },
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    placeholder = {
+                        Text(
+                            text = "What's up?",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        )
+                    },
+                    minLines = 3,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("composer_input"),
+                )
+            }
 
             if (isThread && isActive) {
                 IconButton(onClick = onRemovePost) {
@@ -601,53 +685,18 @@ private fun ComposerPostCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 8.dp))
-
-        var textFieldValue by rememberSaveable(post.id, stateSaver = TextFieldValue.Saver) {
-            mutableStateOf(TextFieldValue(text = post.text, selection = TextRange(post.text.length)))
-        }
-
-        LaunchedEffect(post.text) {
-            if (post.text != textFieldValue.text) {
-                textFieldValue = textFieldValue.copy(
-                    text = post.text,
-                    selection = TextRange(post.text.length),
-                )
-            }
-        }
-
-        TextField(
-            value = textFieldValue,
-            onValueChange = { newTfv ->
-                textFieldValue = newTfv
-                onTextChange(newTfv.text, newTfv.selection.end)
-            },
-            placeholder = { Text("What's up?") },
-            minLines = 3,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("composer_input"),
-        )
-
         // Images preview
         if (post.images.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 items(post.images, key = { it.id }) { img ->
                     Box(
                         modifier = Modifier
-                            .size(100.dp)
-                            .clip(RoundedCornerShape(8.dp)),
+                            .size(112.dp)
+                            .clip(RoundedCornerShape(16.dp)),
                     ) {
                         AsyncImage(
                             model = img.uri,
@@ -658,14 +707,14 @@ private fun ComposerPostCard(
                         Row(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(4.dp),
+                                .padding(6.dp),
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .size(24.dp)
+                                    .size(26.dp)
                                     .clickable(role = Role.Button, onClickLabel = "Crop image") { onCropImage(img.id, img.uri) },
                             ) {
                                 Icon(
@@ -677,10 +726,10 @@ private fun ComposerPostCard(
                             Spacer(modifier = Modifier.width(4.dp))
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .size(24.dp)
+                                    .size(26.dp)
                                     .clickable(role = Role.Button, onClickLabel = "Remove image") { onRemoveImage(img.id) },
                             ) {
                                 Icon(
@@ -691,19 +740,19 @@ private fun ComposerPostCard(
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (img.altText.isNotBlank()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (img.altText.isNotBlank()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(4.dp)
+                                .padding(6.dp)
                                 .minimumInteractiveComponentSize()
                                 .clickable(role = Role.Button, onClickLabel = if (img.altText.isNotBlank()) "Edit alt text: ${img.altText}" else "Add alt text") { onEditAlt(img.id, img.altText) },
                         ) {
                             Text(
-                                text = "ALT",
+                                text = if (img.altText.isNotBlank()) "ALT ✓" else "+ ALT",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
@@ -715,8 +764,8 @@ private fun ComposerPostCard(
         post.video?.let { vid ->
             Spacer(modifier = Modifier.height(8.dp))
             Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -726,7 +775,7 @@ private fun ComposerPostCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Videocam, contentDescription = null)
+                            Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when (vid) {
@@ -738,6 +787,7 @@ private fun ComposerPostCard(
                                     is ComposerVideoState.Error -> "Video error: ${vid.message}"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
                         IconButton(onClick = onRemoveVideo) {
@@ -755,7 +805,7 @@ private fun ComposerPostCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(180.dp)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(16.dp)),
             ) {
                 AsyncImage(
                     model = gif.previewUrl,
@@ -767,9 +817,9 @@ private fun ComposerPostCard(
                     onClick = onRemoveGif,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp),
+                        .padding(6.dp),
                 ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
                         Icon(Icons.Default.Close, contentDescription = "Remove GIF", modifier = Modifier.padding(4.dp))
                     }
                 }
@@ -780,8 +830,8 @@ private fun ComposerPostCard(
         post.linkUrl?.let { url ->
             Spacer(modifier = Modifier.height(8.dp))
             Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -794,6 +844,8 @@ private fun ComposerPostCard(
                     Text(
                         text = url,
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -809,8 +861,8 @@ private fun ComposerPostCard(
         post.quoteUri?.let { uri ->
             Spacer(modifier = Modifier.height(8.dp))
             Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -835,4 +887,5 @@ private fun ComposerPostCard(
         }
     }
 }
+
 

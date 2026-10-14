@@ -144,6 +144,9 @@ fun ConversationListScreen(
                 onClick = onNewConversation,
                 expanded = isNewChatFabExpanded,
                 modifier = Modifier.displayCutoutPadding(),
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 icon = {
                     Icon(Icons.Default.Edit, contentDescription = null)
                 },
@@ -204,6 +207,8 @@ fun ConversationListScreen(
             } else {
                 LazyColumn(
                     state = listState,
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("conversation_list"),
@@ -472,15 +477,15 @@ private fun ConversationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(20.dp))
             .background(
                 if (hasUnread && !isMuted) {
-                    MaterialTheme.colorScheme.surfaceContainerLow
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
                 } else {
-                    androidx.compose.ui.graphics.Color.Transparent
+                    MaterialTheme.colorScheme.surfaceContainerLow
                 },
-                RoundedCornerShape(18.dp),
+                RoundedCornerShape(20.dp),
             )
             .testTag("conversation_item")
             .semantics(mergeDescendants = true) {
@@ -488,7 +493,7 @@ private fun ConversationRow(
                 contentDescription = rowDescription
             }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -507,14 +512,14 @@ private fun ConversationRow(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     if (conversation is UnifiedConversation.Mls) {
                         Icon(
                             Icons.Default.Lock,
                             contentDescription = "Encrypted",
                             modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = androidx.compose.ui.graphics.Color(0xFF34C759),
                         )
                     }
                     Text(

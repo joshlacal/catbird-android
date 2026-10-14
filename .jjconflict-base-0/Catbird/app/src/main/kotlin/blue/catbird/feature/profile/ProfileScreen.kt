@@ -265,11 +265,6 @@ fun ProfileScreen(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        border = if (isSelected) {
-                                            null
-                                        } else {
-                                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                                        },
                                     ) {
                                         Text(
                                             text = tab.label,
@@ -282,7 +277,7 @@ fun ProfileScreen(
                             }
                             HorizontalDivider(
                                 thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                             )
                         }
                     }

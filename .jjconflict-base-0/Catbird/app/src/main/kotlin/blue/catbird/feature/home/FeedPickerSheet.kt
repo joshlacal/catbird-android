@@ -155,10 +155,13 @@ fun FeedPickerDrawerContent(
                         maxLines = 1,
                     )
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onManageFeeds,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -293,11 +296,6 @@ private fun ExpressiveFeedDrawerRow(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        border = if (selected) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-        } else {
-            null
-        },
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))

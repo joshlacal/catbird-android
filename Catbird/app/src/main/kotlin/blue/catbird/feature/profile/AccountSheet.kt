@@ -97,6 +97,7 @@ fun AccountSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
         LazyColumn(
@@ -104,6 +105,7 @@ fun AccountSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 AccountHeaderRow(
@@ -119,7 +121,6 @@ fun AccountSheet(
             }
 
             state.pushTokenTerminalFailureNotice?.let { notice ->
-                item { SectionSpacer() }
                 item {
                     PushTokenFailureRow(
                         notice = notice,
@@ -128,30 +129,30 @@ fun AccountSheet(
                 }
             }
 
-            item { SectionSpacer() }
-            item { SectionTitle("Settings") }
-            items(settingsGroup) { row ->
-                AccountRow(row = row, onClick = { onRowSelected(row); close() })
+            item {
+                AccountSectionGroup(
+                    title = "Settings",
+                    rows = settingsGroup,
+                    onRowClick = { row -> onRowSelected(row); close() },
+                )
             }
 
-            item { SectionSpacer() }
-            items(presentationGroup) { row ->
-                AccountRow(row = row, onClick = { onRowSelected(row); close() })
+            item {
+                AccountSectionGroup(
+                    title = "Personalization & Alerts",
+                    rows = presentationGroup + notificationsGroup,
+                    onRowClick = { row -> onRowSelected(row); close() },
+                )
             }
 
-            item { SectionSpacer() }
-            item { SectionTitle("App & Notifications") }
-            items(notificationsGroup) { row ->
-                AccountRow(row = row, onClick = { onRowSelected(row); close() })
+            item {
+                AccountSectionGroup(
+                    title = "Support & Information",
+                    rows = supportGroup,
+                    onRowClick = { row -> onRowSelected(row); close() },
+                )
             }
 
-            item { SectionSpacer() }
-            item { SectionTitle("Support & Information") }
-            items(supportGroup) { row ->
-                AccountRow(row = row, onClick = { onRowSelected(row); close() })
-            }
-
-            item { SectionSpacer() }
             item {
                 LogOutRow(
                     isLoggingOut = state.isLoggingOut,
@@ -210,6 +211,37 @@ private val supportGroup = listOf(
 )
 
 @Composable
+private fun AccountSectionGroup(
+    title: String,
+    rows: List<AccountSheetRow>,
+    onRowClick: (AccountSheetRow) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(title)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column {
+                rows.forEachIndexed { index, row ->
+                    AccountRow(row = row, onClick = { onRowClick(row) })
+                    if (index < rows.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp, end = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PushTokenFailureRow(
     notice: MLSPushTokenTerminalFailureNotice,
     onDismiss: () -> Unit,
@@ -218,7 +250,7 @@ private fun PushTokenFailureRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Row(
@@ -270,7 +302,6 @@ private fun AccountHeaderRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
-        tonalElevation = 2.dp,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
@@ -290,7 +321,7 @@ private fun AccountHeaderRow(
                 Text(
                     text = displayName ?: handle?.let { "@$it" } ?: "Catbird",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                 )
                 if (!handle.isNullOrBlank()) {
                     Text(
@@ -311,23 +342,41 @@ private fun AccountHeaderRow(
 
 @Composable
 private fun AccountRow(row: AccountSheetRow, onClick: () -> Unit) {
+    val (badgeBg, badgeTint) = when (row) {
+        AccountSheetRow.Appearance,
+        AccountSheetRow.Notifications -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        AccountSheetRow.PrivacySecurity,
+        AccountSheetRow.Moderation,
+        AccountSheetRow.Devices -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 20.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = row.icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = badgeBg,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = row.icon,
+                    contentDescription = null,
+                    tint = badgeTint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         Spacer(Modifier.width(16.dp))
         Text(
             text = row.title,
             style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
         Icon(
@@ -340,32 +389,50 @@ private fun AccountRow(row: AccountSheetRow, onClick: () -> Unit) {
 
 @Composable
 private fun LogOutRow(isLoggingOut: Boolean, onClick: () -> Unit) {
-    Row(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !isLoggingOut, onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
     ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.Logout,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
-        )
-        Spacer(Modifier.width(16.dp))
-        Text(
-            text = "Sign Out",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.weight(1f),
-        )
-        if (isLoggingOut) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !isLoggingOut, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Logout,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Text(
+                text = "Sign Out",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
             )
+            if (isLoggingOut) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }
@@ -375,18 +442,9 @@ private fun SectionTitle(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
     )
 }
 
-@Composable
-private fun SectionSpacer() {
-    Column {
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        )
-        Spacer(Modifier.height(4.dp))
-    }
-}

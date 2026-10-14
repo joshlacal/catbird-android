@@ -354,11 +354,6 @@ private fun ExpressiveFeedSwitcherBar(
                         shape = CircleShape,
                         color = containerColor,
                         contentColor = contentColor,
-                        border = if (isSelected) {
-                            null
-                        } else {
-                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                        },
                     ) {
                         Row(
                             modifier = Modifier.padding(
@@ -467,9 +462,10 @@ private fun FeedPageContainer(
         }
     }
 
-    val showPill by remember {
+    val showPill by remember(pageState.isLoading, pageState.isRefreshing, hasNew) {
         derivedStateOf {
-            hasNew || listState.firstVisibleItemIndex > 6
+            !pageState.isLoading && !pageState.isRefreshing &&
+                (hasNew || listState.firstVisibleItemIndex > 6)
         }
     }
 
@@ -507,11 +503,13 @@ private fun FeedPageContainer(
                 scope.launch {
                     listState.animateScrollToItem(0)
                 }
-                pageViewModel.onLoadLatest()
+                if (hasNew) {
+                    pageViewModel.onLoadLatest()
+                }
             },
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp),
+                .padding(top = 12.dp),
         )
     }
 }
