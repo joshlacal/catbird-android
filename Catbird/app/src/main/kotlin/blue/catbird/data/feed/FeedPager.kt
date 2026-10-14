@@ -348,18 +348,18 @@ class FeedPager(
 
     suspend fun hasNewPosts(): Boolean {
         return try {
+            val currentPosts = rawPosts.value
+            if (currentPosts.isEmpty()) return false
             val peeked = deps.feedSource.peekLatest() ?: return false
+            if (currentPosts.any { it.uri == peeked.uri }) {
+                return false
+            }
             if (descriptor is FeedDescriptor.Feedgen && descriptor.uri == FeedConstants.DISCOVER_FEED_URI) {
                 return true
             }
-            val pipeline = FeedTuners.forDescriptor(
-                descriptor = descriptor,
-                feedViewPrefs = deps.preferencesRepository.preferences.value.feedViewPrefs,
-                userDid = deps.userDid,
-                contentLanguages = emptySet(),
-            )
-            val dryTuner = FeedTuner(pipeline)
-            dryTuner.tune(listOf(peeked), dryRun = true).isNotEmpty()
+            synchronized(rowCalcLock) {
+                currentTuner.tune(listOf(peeked), dryRun = true).isNotEmpty()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -411,6 +411,7 @@ class FeedPager(
         // 1. FeedTuner tuning (slicing + dedupe + pipeline filters)
         val tuner = FeedTuner(pipeline)
         val tunedSlices = tuner.tune(posts)
+        currentTuner = tuner
 
         // 2. Moderation filter & Shadow filters
         val isAuthorFeed = descriptor is FeedDescriptor.Author
