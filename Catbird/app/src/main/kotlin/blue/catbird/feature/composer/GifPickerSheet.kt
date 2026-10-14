@@ -132,6 +132,9 @@ fun GifPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         modifier = modifier,
     ) {
         Column(
@@ -142,6 +145,7 @@ fun GifPickerSheet(
             Text(
                 text = "Choose a GIF",
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 12.dp),
             )
 
@@ -158,6 +162,7 @@ fun GifPickerSheet(
                     }
                 },
                 singleLine = true,
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -222,8 +227,8 @@ fun GifPickerSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(ratio.coerceIn(0.5f, 2.5f))
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .clickable {
                                         onGifSelected(gif)
                                         scope.launch { sheetState.hide() }

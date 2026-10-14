@@ -121,10 +121,16 @@ class UnreadNotificationsManager @Inject constructor(
             result.onSuccess { page ->
                 currentUnreadCount = page.unreadCountOnPage
                 if (shouldHydrate) {
-                    cachedFirstPage = page
+                    val hasUnhydratedPost = page.items.any { item ->
+                        item.subjectPost == null && item.subjectUri?.contains("app.bsky.feed.post") == true
+                    }
+                    cachedFirstPage = if (hasUnhydratedPost) null else page
                 } else if (
-                    cachedFirstPage != null &&
-                    page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key
+                    cachedFirstPage != null && (
+                        page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key ||
+                            page.unreadCountOnPage != cachedFirstPage?.unreadCountOnPage ||
+                            page.items.firstOrNull()?.additional?.size != cachedFirstPage?.items?.firstOrNull()?.additional?.size
+                        )
                 ) {
                     cachedFirstPage = null
                 }

@@ -43,7 +43,14 @@ fun DeleteAccountDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Delete Account") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Delete Account",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -79,6 +86,7 @@ fun DeleteAccountDialog(
                             label = { Text("Confirmation Code") },
                             singleLine = true,
                             enabled = !uiState.deletePending,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -88,6 +96,7 @@ fun DeleteAccountDialog(
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             enabled = !uiState.deletePending,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -118,6 +127,7 @@ fun DeleteAccountDialog(
                     Button(
                         onClick = onSendCode,
                         enabled = !uiState.deletePending,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Send Code")
                     }
@@ -126,6 +136,7 @@ fun DeleteAccountDialog(
                     Button(
                         onClick = { onAdvanceToConfirm(code, password) },
                         enabled = !uiState.deletePending && code.isNotBlank() && password.length >= 8,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
@@ -138,6 +149,7 @@ fun DeleteAccountDialog(
                     Button(
                         onClick = { onConfirmDelete(code, password) },
                         enabled = !uiState.deletePending,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
@@ -152,16 +164,26 @@ fun DeleteAccountDialog(
             when (uiState.deleteStep) {
                 DeleteStep.SEND_CODE -> {
                     Row {
-                        TextButton(onClick = onSwitchToDeactivate) {
+                        TextButton(
+                            onClick = onSwitchToDeactivate,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                        ) {
                             Text("Deactivate instead")
                         }
-                        TextButton(onClick = onDismiss) {
+                        TextButton(
+                            onClick = onDismiss,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                        ) {
                             Text("Cancel")
                         }
                     }
                 }
                 DeleteStep.VERIFY_CODE, DeleteStep.CONFIRM -> {
-                    TextButton(onClick = onDismiss, enabled = !uiState.deletePending) {
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = !uiState.deletePending,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Cancel")
                     }
                 }

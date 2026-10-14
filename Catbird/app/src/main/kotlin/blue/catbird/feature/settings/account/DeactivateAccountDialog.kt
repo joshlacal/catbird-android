@@ -30,7 +30,14 @@ fun DeactivateAccountDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Deactivate Account") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Deactivate Account",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -70,6 +77,7 @@ fun DeactivateAccountDialog(
             Button(
                 onClick = onConfirmDeactivate,
                 enabled = !isPending,
+                shape = androidx.compose.foundation.shape.CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
@@ -82,6 +90,7 @@ fun DeactivateAccountDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isPending,
+                shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Text("Cancel")
             }

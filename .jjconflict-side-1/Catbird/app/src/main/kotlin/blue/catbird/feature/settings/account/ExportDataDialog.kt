@@ -28,7 +28,14 @@ fun ExportDataDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Export Your Data") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Export Your Data",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -60,6 +67,7 @@ fun ExportDataDialog(
             Button(
                 onClick = onExportRepo,
                 enabled = !isExporting,
+                shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Text("Download Profile Data")
             }
@@ -68,6 +76,7 @@ fun ExportDataDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isExporting,
+                shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Text("Close")
             }

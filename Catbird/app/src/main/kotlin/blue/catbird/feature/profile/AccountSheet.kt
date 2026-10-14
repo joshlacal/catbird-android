@@ -97,6 +97,7 @@ fun AccountSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
@@ -278,7 +279,10 @@ private fun PushTokenFailureRow(
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
-            Button(onClick = onDismiss) {
+            Button(
+                onClick = onDismiss,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Dismiss")
             }
         }

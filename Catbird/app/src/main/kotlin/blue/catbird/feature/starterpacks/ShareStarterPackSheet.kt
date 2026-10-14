@@ -93,6 +93,9 @@ fun ShareStarterPackSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -113,8 +116,8 @@ fun ShareStarterPackSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1.91f),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 SubcomposeAsyncImage(
                     model = ogCardUrl,
@@ -163,6 +166,7 @@ fun ShareStarterPackSheet(
                     }
                     context.startActivity(Intent.createChooser(intent, "Share Starter Pack"))
                 },
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.Share, contentDescription = null)
@@ -176,6 +180,7 @@ fun ShareStarterPackSheet(
                     clipboardManager.setText(AnnotatedString(shareUrl))
                     Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
                 },
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null)
@@ -186,6 +191,7 @@ fun ShareStarterPackSheet(
             // QR Code
             OutlinedButton(
                 onClick = { showQrDialog = true },
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.QrCode, contentDescription = null)
@@ -226,7 +232,16 @@ fun StarterPackQrDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text(packName, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                packName,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -240,7 +255,7 @@ fun StarterPackQrDialog(
                     contentDescription = "QR Code",
                     modifier = Modifier
                         .size(240.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(18.dp))
                 )
 
                 Row(
@@ -251,6 +266,7 @@ fun StarterPackQrDialog(
                         onClick = {
                             saveQrImage(context, qrBitmap, packName)
                         },
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -262,6 +278,7 @@ fun StarterPackQrDialog(
                         onClick = {
                             shareQrImage(context, qrBitmap, packName)
                         },
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -272,7 +289,10 @@ fun StarterPackQrDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Close")
             }
         }

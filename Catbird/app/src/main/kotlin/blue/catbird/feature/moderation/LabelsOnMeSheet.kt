@@ -67,6 +67,9 @@ fun LabelsOnMeSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -92,6 +95,7 @@ fun LabelsOnMeSheet(
                 Text(
                     text = if (appealState.selectedLabel != null) "Appeal Label" else "Labels on this content",
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
@@ -131,10 +135,13 @@ fun LabelsOnMeSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
                             )
-                            Button(onClick = {
-                                appealViewModel.clear()
-                                onDismiss()
-                            }) {
+                            Button(
+                                onClick = {
+                                    appealViewModel.clear()
+                                    onDismiss()
+                                },
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                            ) {
                                 Text("Done")
                             }
                         }
@@ -160,6 +167,7 @@ fun LabelsOnMeSheet(
                         supportingText = { Text("${appealState.reasonText.length} / 300") },
                         minLines = 4,
                         maxLines = 6,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -180,6 +188,7 @@ fun LabelsOnMeSheet(
                     ) {
                         OutlinedButton(
                             onClick = { appealViewModel.clear() },
+                            shape = androidx.compose.foundation.shape.CircleShape,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Back")
@@ -187,6 +196,7 @@ fun LabelsOnMeSheet(
                         Button(
                             onClick = { appealViewModel.submitAppeal() },
                             enabled = appealState.reasonText.isNotBlank() && !appealState.isSubmitting,
+                            shape = androidx.compose.foundation.shape.CircleShape,
                             modifier = Modifier.weight(1f)
                         ) {
                             if (appealState.isSubmitting) {
@@ -255,8 +265,8 @@ private fun LabelOnMeCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(
             modifier = Modifier
@@ -310,6 +320,7 @@ private fun LabelOnMeCard(
 
                 OutlinedButton(
                     onClick = onAppeal,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.align(Alignment.End)
                 ) {
                     Text("Appeal")

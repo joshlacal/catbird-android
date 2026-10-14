@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
@@ -31,7 +32,14 @@ fun AltTextDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Alt Text") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Alt Text",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -47,6 +55,7 @@ fun AltTextDialog(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     label = { Text("Describe this image") },
                     supportingText = {
                         Text(
@@ -61,13 +70,17 @@ fun AltTextDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(text) }
+                onClick = { onSave(text) },
+                shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            TextButton(
+                onClick = onDismissRequest,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Cancel")
             }
         }

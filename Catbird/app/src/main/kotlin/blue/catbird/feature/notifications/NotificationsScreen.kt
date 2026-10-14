@@ -492,7 +492,8 @@ fun NotificationsScreen(
                                         onBookmarkToggle = { viewModel.toggleBookmark(it) },
                                     )
                                     HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                     )
                                 }
 

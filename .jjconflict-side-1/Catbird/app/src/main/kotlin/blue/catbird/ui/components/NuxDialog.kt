@@ -27,6 +27,8 @@ fun NuxDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -51,12 +53,18 @@ fun NuxDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onTryIt) {
+            Button(
+                onClick = onTryIt,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Got It")
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Not Now")
             }
         },
