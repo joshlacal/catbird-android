@@ -152,4 +152,40 @@ class NotificationsViewModelTest {
 
         assertEquals(8, vm.uiState.value.items.size)
     }
+
+    @Test
+    fun `unhydrated cached first page triggers immediate hydrated reload`() = runTest {
+        val now = Instant.parse("2026-08-24T12:00:00Z")
+        val unhydratedItem = NotificationItem(
+            key = "notif-unhydrated",
+            type = NotificationType.POST_LIKE,
+            primary = AppNotification(
+                uri = "at://did:plc:user1/app.bsky.feed.like/1",
+                cid = "cid-1",
+                author = NotificationAuthor("did:plc:user1", "user1", "User 1", null),
+                reason = NotificationReason.LIKE,
+                reasonSubject = "at://did:plc:me/app.bsky.feed.post/1",
+                record = null,
+                isRead = false,
+                indexedAt = now.toString(),
+            ),
+            subjectUri = "at://did:plc:me/app.bsky.feed.post/1",
+            subjectPost = null,
+        )
+        val unhydratedPage = NotificationFeedPage(
+            items = listOf(unhydratedItem),
+            cursor = "c1",
+            seenAt = now,
+            unreadCountOnPage = 1,
+        )
+        every { unreadManager.consumeCachedFirstPage() } returns unhydratedPage
+        coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), hydrateSubjects = true, any()) } returns
+            Result.success(samplePage(4, NotificationFilter.ALL))
+
+        val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+        advanceUntilIdle()
+
+        coVerify(atLeast = 1) { repository.getFeedPage(NotificationFilter.ALL, any(), any(), hydrateSubjects = true, any()) }
+        assertEquals(4, vm.uiState.value.items.size)
+    }
 }
