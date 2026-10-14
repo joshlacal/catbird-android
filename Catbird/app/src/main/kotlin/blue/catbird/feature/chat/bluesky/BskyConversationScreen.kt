@@ -268,7 +268,7 @@ fun BskyConversationScreen(
                     ) {
                         Text(
                             text = uiState.conversationName,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
                         )
                         if (uiState.isGroup && uiState.memberCount > 0) {
                             Text(
@@ -961,7 +961,7 @@ private fun MessageBubble(
         val normalBg = when {
             isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
             isOwn -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
         val bubbleBg by animateColorAsState(
             targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
@@ -1005,13 +1005,14 @@ private fun MessageBubble(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (message.text.isNotBlank()) {
+                        val highlightedText = blue.catbird.ui.components.rememberHighlightedPostText(message.text)
                         Text(
-                            text = message.text,
+                            text = highlightedText,
                             style = MaterialTheme.typography.bodyLarge,
                             color = when {
                                 isFailed -> MaterialTheme.colorScheme.onErrorContainer
                                 isOwn -> MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.onSurface
                             },
                         )
                     }
@@ -1107,7 +1108,7 @@ fun TypingIndicatorBubble(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Row(
@@ -1165,23 +1166,31 @@ private fun MessageInputBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             OutlinedTextField(
                 value = text,
                 onValueChange = onTextChange,
                 placeholder = {
-                    Text(text = "Message")
+                    Text(
+                        text = "Message…",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
                 singleLine = false,
                 maxLines = 4,
@@ -1207,8 +1216,8 @@ private fun MessageInputBar(
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
             ),
         ) {
             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
