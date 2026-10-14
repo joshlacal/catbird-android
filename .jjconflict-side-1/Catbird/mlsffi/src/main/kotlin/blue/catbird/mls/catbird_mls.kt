@@ -1899,6 +1899,38 @@ internal open class UniffiVTableCallbackInterfaceOrchestratorStorageCallback(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -2237,6 +2269,38 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_join_or_rejoin(`ptr`: Pointer,`convoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_archive_status(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_clear_archive_reports(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_create_recovery_code(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_delete_account(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_enable_backup(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_flush_archive(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_import_history(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_list_threads(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_load_history_page(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`fromMs`: RustBuffer.ByValue,`untilMs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_propose_repin(`ptr`: Pointer,`did`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_repin_peer(`ptr`: Pointer,`did`: RustBuffer.ByValue,`newHeadHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_restore_with_recovery_code(`ptr`: Pointer,`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_retry_quarantined(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_retry_remote_deletion(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_revoke_device(`ptr`: Pointer,`deviceKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    fun uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_sign_out(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_leave_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_orchestratorbridge_leave_group(`ptr`: Pointer,`convoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2862,6 +2926,38 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_join_group(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_join_or_rejoin(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_archive_status(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_clear_archive_reports(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_create_recovery_code(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_delete_account(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_enable_backup(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_flush_archive(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_import_history(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_list_threads(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_load_history_page(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_propose_repin(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_repin_peer(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_restore_with_recovery_code(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_retry_quarantined(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_retry_remote_deletion(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_revoke_device(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_sign_out(
     ): Short
     fun uniffi_catbird_mls_checksum_method_orchestratorbridge_leave_conversation(
     ): Short
@@ -3670,6 +3766,54 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_join_or_rejoin() != 36176.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_archive_status() != 48156.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_clear_archive_reports() != 53397.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_create_recovery_code() != 55022.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_delete_account() != 53128.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_enable_backup() != 48619.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_flush_archive() != 35191.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_import_history() != 50211.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_list_threads() != 27839.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_load_history_page() != 29804.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_propose_repin() != 328.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_repin_peer() != 16050.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_restore_with_recovery_code() != 46432.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_retry_quarantined() != 35706.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_retry_remote_deletion() != 46636.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_revoke_device() != 15568.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_labyrinth_sign_out() != 46632.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_orchestratorbridge_leave_conversation() != 20896.toShort()) {
@@ -8449,6 +8593,105 @@ public interface OrchestratorBridgeInterface {
     fun `joinOrRejoin`(`convoId`: kotlin.String): FfiJoinOrRejoinResult
     
     /**
+     * What background archiving and deletion could not do (show it):
+     * quarantined messages, members left out of a conversation's archive
+     * (with pin conflicts to resolve), dropped messages, and a pending
+     * remote deletion.
+     */
+    fun `labyrinthArchiveStatus`(): FfiLabyrinthArchiveStatus
+    
+    /**
+     * Forget the recorded exclusions and dropped messages (the user saw them).
+     */
+    fun `labyrinthClearArchiveReports`()
+    
+    /**
+     * Create a recovery code. Show it to the user once; it is not stored.
+     */
+    fun `labyrinthCreateRecoveryCode`(): kotlin.String
+    
+    /**
+     * Delete the account's history backup everywhere: the server mailbox
+     * and every message the account archived (shown to others as removed),
+     * the PDS `mailboxKeys` records, and this device's state. This
+     * device's state is erased even if the server cannot be reached; the
+     * remote half is then retried (`remote_pending`).
+     */
+    fun `labyrinthDeleteAccount`(): FfiLabyrinthDeletion
+    
+    /**
+     * Turn on encrypted history backup for the signed-in account on this
+     * device. Returns this device's Labyrinth device key (hex).
+     */
+    fun `labyrinthEnableBackup`(): kotlin.String
+    
+    /**
+     * Archive every queued sent message now. Call it when the app is about
+     * to suspend and at launch (a killed process leaves its queue saved).
+     * Returns how many messages were archived.
+     */
+    fun `labyrinthFlushArchive`(): kotlin.ULong
+    
+    /**
+     * Store a conversation's archived history locally (new device).
+     */
+    fun `labyrinthImportHistory`(`conversationId`: kotlin.String): FfiLabyrinthImport
+    
+    /**
+     * The conversations this account has backed-up history in. A
+     * non-empty `incomplete_sequencers` means the list is partial.
+     */
+    fun `labyrinthListThreads`(): FfiLabyrinthThreads
+    
+    /**
+     * Decrypted history of a conversation in `[from_ms, until_ms)`.
+     */
+    fun `labyrinthLoadHistoryPage`(`conversationId`: kotlin.String, `fromMs`: kotlin.ULong?, `untilMs`: kotlin.ULong?): FfiLabyrinthHistory
+    
+    /**
+     * A contact's history keys changed (they reset their backup): the
+     * safety-number change to show, like Signal. Fails if the new keys are
+     * not vouched for by one of the contact's current chat devices.
+     */
+    fun `labyrinthProposeRepin`(`did`: kotlin.String): FfiLabyrinthRepinProposal
+    
+    /**
+     * The user accepted the new safety number: trust the contact's new
+     * history keys (`new_head_hex` from the proposal).
+     */
+    fun `labyrinthRepinPeer`(`did`: kotlin.String, `newHeadHex`: kotlin.String)
+    
+    /**
+     * Enroll this device into the account's backup with a recovery code.
+     * Returns this device's Labyrinth device key (hex).
+     */
+    fun `labyrinthRestoreWithRecoveryCode`(`code`: kotlin.String): kotlin.String
+    
+    /**
+     * Retry every quarantined message now. Returns how many there were.
+     */
+    fun `labyrinthRetryQuarantined`(): kotlin.ULong
+    
+    /**
+     * Retry a pending remote account deletion now. Returns true when
+     * nothing is pending any more.
+     */
+    fun `labyrinthRetryRemoteDeletion`(): kotlin.Boolean
+    
+    /**
+     * Revoke another device of this account from the backup.
+     */
+    fun `labyrinthRevokeDevice`(`deviceKeyHex`: kotlin.String): kotlin.ULong
+    
+    /**
+     * Sign-out or account removal on this device: erase this device's
+     * backup state and queue. The account's backup on the server stays, so
+     * a later sign-in restores with a recovery code. Returns whether any
+     * state was saved.
+     */
+    fun `labyrinthSignOut`(): kotlin.Boolean
+    
+    /**
      * Leave a conversation through the Rust-owned engine and return the
      * identifiers Swift needs to clean up local state immediately.
      */
@@ -9307,6 +9550,279 @@ open class OrchestratorBridge: Disposable, AutoCloseable, OrchestratorBridgeInte
     uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_join_or_rejoin(
         it, FfiConverterString.lower(`convoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What background archiving and deletion could not do (show it):
+     * quarantined messages, members left out of a conversation's archive
+     * (with pin conflicts to resolve), dropped messages, and a pending
+     * remote deletion.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthArchiveStatus`(): FfiLabyrinthArchiveStatus {
+            return FfiConverterTypeFfiLabyrinthArchiveStatus.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_archive_status(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Forget the recorded exclusions and dropped messages (the user saw them).
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthClearArchiveReports`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_clear_archive_reports(
+        it, _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Create a recovery code. Show it to the user once; it is not stored.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthCreateRecoveryCode`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_create_recovery_code(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Delete the account's history backup everywhere: the server mailbox
+     * and every message the account archived (shown to others as removed),
+     * the PDS `mailboxKeys` records, and this device's state. This
+     * device's state is erased even if the server cannot be reached; the
+     * remote half is then retried (`remote_pending`).
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthDeleteAccount`(): FfiLabyrinthDeletion {
+            return FfiConverterTypeFfiLabyrinthDeletion.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_delete_account(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Turn on encrypted history backup for the signed-in account on this
+     * device. Returns this device's Labyrinth device key (hex).
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthEnableBackup`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_enable_backup(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Archive every queued sent message now. Call it when the app is about
+     * to suspend and at launch (a killed process leaves its queue saved).
+     * Returns how many messages were archived.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthFlushArchive`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_flush_archive(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Store a conversation's archived history locally (new device).
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthImportHistory`(`conversationId`: kotlin.String): FfiLabyrinthImport {
+            return FfiConverterTypeFfiLabyrinthImport.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_import_history(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The conversations this account has backed-up history in. A
+     * non-empty `incomplete_sequencers` means the list is partial.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthListThreads`(): FfiLabyrinthThreads {
+            return FfiConverterTypeFfiLabyrinthThreads.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_list_threads(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Decrypted history of a conversation in `[from_ms, until_ms)`.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthLoadHistoryPage`(`conversationId`: kotlin.String, `fromMs`: kotlin.ULong?, `untilMs`: kotlin.ULong?): FfiLabyrinthHistory {
+            return FfiConverterTypeFfiLabyrinthHistory.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_load_history_page(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterOptionalULong.lower(`fromMs`),FfiConverterOptionalULong.lower(`untilMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A contact's history keys changed (they reset their backup): the
+     * safety-number change to show, like Signal. Fails if the new keys are
+     * not vouched for by one of the contact's current chat devices.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthProposeRepin`(`did`: kotlin.String): FfiLabyrinthRepinProposal {
+            return FfiConverterTypeFfiLabyrinthRepinProposal.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_propose_repin(
+        it, FfiConverterString.lower(`did`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The user accepted the new safety number: trust the contact's new
+     * history keys (`new_head_hex` from the proposal).
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthRepinPeer`(`did`: kotlin.String, `newHeadHex`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_repin_peer(
+        it, FfiConverterString.lower(`did`),FfiConverterString.lower(`newHeadHex`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Enroll this device into the account's backup with a recovery code.
+     * Returns this device's Labyrinth device key (hex).
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthRestoreWithRecoveryCode`(`code`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_restore_with_recovery_code(
+        it, FfiConverterString.lower(`code`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Retry every quarantined message now. Returns how many there were.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthRetryQuarantined`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_retry_quarantined(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Retry a pending remote account deletion now. Returns true when
+     * nothing is pending any more.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthRetryRemoteDeletion`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_retry_remote_deletion(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Revoke another device of this account from the backup.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthRevokeDevice`(`deviceKeyHex`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_revoke_device(
+        it, FfiConverterString.lower(`deviceKeyHex`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Sign-out or account removal on this device: erase this device's
+     * backup state and queue. The account's backup on the server stays, so
+     * a later sign-in restores with a recovery code. Returns whether any
+     * state was saved.
+     */
+    @Throws(OrchestratorBridgeException::class)override fun `labyrinthSignOut`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OrchestratorBridgeException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_orchestratorbridge_labyrinth_sign_out(
+        it, _status)
 }
     }
     )
@@ -12978,6 +13494,520 @@ public object FfiConverterTypeFfiKeyPackageBindingClassification: FfiConverterRu
 
 
 
+/**
+ * What background Labyrinth work could not do.
+ */
+data class FfiLabyrinthArchiveStatus (
+    var `pending`: kotlin.ULong, 
+    var `quarantined`: List<FfiLabyrinthQuarantined>, 
+    var `excludedMembers`: List<FfiLabyrinthExcludedMember>, 
+    var `dropped`: List<FfiLabyrinthDropped>, 
+    /**
+     * The last error of an account deletion whose remote half is pending.
+     */
+    var `remoteDeletionPending`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthArchiveStatus: FfiConverterRustBuffer<FfiLabyrinthArchiveStatus> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthArchiveStatus {
+        return FfiLabyrinthArchiveStatus(
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeFfiLabyrinthQuarantined.read(buf),
+            FfiConverterSequenceTypeFfiLabyrinthExcludedMember.read(buf),
+            FfiConverterSequenceTypeFfiLabyrinthDropped.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthArchiveStatus) = (
+            FfiConverterULong.allocationSize(value.`pending`) +
+            FfiConverterSequenceTypeFfiLabyrinthQuarantined.allocationSize(value.`quarantined`) +
+            FfiConverterSequenceTypeFfiLabyrinthExcludedMember.allocationSize(value.`excludedMembers`) +
+            FfiConverterSequenceTypeFfiLabyrinthDropped.allocationSize(value.`dropped`) +
+            FfiConverterOptionalString.allocationSize(value.`remoteDeletionPending`)
+    )
+
+    override fun write(value: FfiLabyrinthArchiveStatus, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`pending`, buf)
+            FfiConverterSequenceTypeFfiLabyrinthQuarantined.write(value.`quarantined`, buf)
+            FfiConverterSequenceTypeFfiLabyrinthExcludedMember.write(value.`excludedMembers`, buf)
+            FfiConverterSequenceTypeFfiLabyrinthDropped.write(value.`dropped`, buf)
+            FfiConverterOptionalString.write(value.`remoteDeletionPending`, buf)
+    }
+}
+
+
+
+/**
+ * What account deletion did.
+ */
+data class FfiLabyrinthDeletion (
+    /**
+     * Publishers that could not retract their records.
+     */
+    var `publishersNotRetracted`: kotlin.ULong, 
+    /**
+     * The remote half failed with this error and is retried in the
+     * background; this device's state is erased regardless.
+     */
+    var `remotePending`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthDeletion: FfiConverterRustBuffer<FfiLabyrinthDeletion> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthDeletion {
+        return FfiLabyrinthDeletion(
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthDeletion) = (
+            FfiConverterULong.allocationSize(value.`publishersNotRetracted`) +
+            FfiConverterOptionalString.allocationSize(value.`remotePending`)
+    )
+
+    override fun write(value: FfiLabyrinthDeletion, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`publishersNotRetracted`, buf)
+            FfiConverterOptionalString.write(value.`remotePending`, buf)
+    }
+}
+
+
+
+/**
+ * A queued message dropped unarchived.
+ */
+data class FfiLabyrinthDropped (
+    var `conversationId`: kotlin.String, 
+    var `messageId`: kotlin.String, 
+    var `reason`: kotlin.String, 
+    var `atMs`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthDropped: FfiConverterRustBuffer<FfiLabyrinthDropped> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthDropped {
+        return FfiLabyrinthDropped(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthDropped) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterString.allocationSize(value.`messageId`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterULong.allocationSize(value.`atMs`)
+    )
+
+    override fun write(value: FfiLabyrinthDropped, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterString.write(value.`messageId`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterULong.write(value.`atMs`, buf)
+    }
+}
+
+
+
+/**
+ * A member left out of a conversation's archive (it cannot read the
+ * messages archived meanwhile).
+ */
+data class FfiLabyrinthExcludedMember (
+    var `conversationId`: kotlin.String, 
+    var `did`: kotlin.String, 
+    var `reason`: kotlin.String, 
+    /**
+     * A pin conflict: offer `labyrinth_propose_repin(did)`.
+     */
+    var `needsRepin`: kotlin.Boolean, 
+    var `atMs`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthExcludedMember: FfiConverterRustBuffer<FfiLabyrinthExcludedMember> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthExcludedMember {
+        return FfiLabyrinthExcludedMember(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthExcludedMember) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterString.allocationSize(value.`did`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterBoolean.allocationSize(value.`needsRepin`) +
+            FfiConverterULong.allocationSize(value.`atMs`)
+    )
+
+    override fun write(value: FfiLabyrinthExcludedMember, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterString.write(value.`did`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterBoolean.write(value.`needsRepin`, buf)
+            FfiConverterULong.write(value.`atMs`, buf)
+    }
+}
+
+
+
+/**
+ * One page of decrypted history.
+ */
+data class FfiLabyrinthHistory (
+    var `messages`: List<FfiLabyrinthMessage>, 
+    var `undecryptableCount`: kotlin.ULong, 
+    var `spaceReadable`: kotlin.Boolean, 
+    var `redacted`: List<FfiLabyrinthRedacted>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthHistory: FfiConverterRustBuffer<FfiLabyrinthHistory> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthHistory {
+        return FfiLabyrinthHistory(
+            FfiConverterSequenceTypeFfiLabyrinthMessage.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeFfiLabyrinthRedacted.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthHistory) = (
+            FfiConverterSequenceTypeFfiLabyrinthMessage.allocationSize(value.`messages`) +
+            FfiConverterULong.allocationSize(value.`undecryptableCount`) +
+            FfiConverterBoolean.allocationSize(value.`spaceReadable`) +
+            FfiConverterSequenceTypeFfiLabyrinthRedacted.allocationSize(value.`redacted`)
+    )
+
+    override fun write(value: FfiLabyrinthHistory, buf: ByteBuffer) {
+            FfiConverterSequenceTypeFfiLabyrinthMessage.write(value.`messages`, buf)
+            FfiConverterULong.write(value.`undecryptableCount`, buf)
+            FfiConverterBoolean.write(value.`spaceReadable`, buf)
+            FfiConverterSequenceTypeFfiLabyrinthRedacted.write(value.`redacted`, buf)
+    }
+}
+
+
+
+/**
+ * What importing a conversation's history stored.
+ */
+data class FfiLabyrinthImport (
+    var `imported`: kotlin.ULong, 
+    var `alreadyPresent`: kotlin.ULong, 
+    var `skipped`: kotlin.ULong, 
+    var `undecryptable`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthImport: FfiConverterRustBuffer<FfiLabyrinthImport> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthImport {
+        return FfiLabyrinthImport(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthImport) = (
+            FfiConverterULong.allocationSize(value.`imported`) +
+            FfiConverterULong.allocationSize(value.`alreadyPresent`) +
+            FfiConverterULong.allocationSize(value.`skipped`) +
+            FfiConverterULong.allocationSize(value.`undecryptable`)
+    )
+
+    override fun write(value: FfiLabyrinthImport, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`imported`, buf)
+            FfiConverterULong.write(value.`alreadyPresent`, buf)
+            FfiConverterULong.write(value.`skipped`, buf)
+            FfiConverterULong.write(value.`undecryptable`, buf)
+    }
+}
+
+
+
+/**
+ * One decrypted history message.
+ */
+data class FfiLabyrinthMessage (
+    var `messageId`: kotlin.String, 
+    /**
+     * Absent for owner-archive copies, which carry no sender.
+     */
+    var `senderDid`: kotlin.String?, 
+    var `timestampMs`: kotlin.ULong, 
+    /**
+     * The archived frame: the sent `MLSMessagePayload` JSON.
+     */
+    var `frame`: kotlin.ByteArray, 
+    /**
+     * True for a copy from this account's own re-archive.
+     */
+    var `fromOwnerArchive`: kotlin.Boolean, 
+    /**
+     * Another copy shares this message id ([CB-31]); show both.
+     */
+    var `conflict`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthMessage: FfiConverterRustBuffer<FfiLabyrinthMessage> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthMessage {
+        return FfiLabyrinthMessage(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthMessage) = (
+            FfiConverterString.allocationSize(value.`messageId`) +
+            FfiConverterOptionalString.allocationSize(value.`senderDid`) +
+            FfiConverterULong.allocationSize(value.`timestampMs`) +
+            FfiConverterByteArray.allocationSize(value.`frame`) +
+            FfiConverterBoolean.allocationSize(value.`fromOwnerArchive`) +
+            FfiConverterBoolean.allocationSize(value.`conflict`)
+    )
+
+    override fun write(value: FfiLabyrinthMessage, buf: ByteBuffer) {
+            FfiConverterString.write(value.`messageId`, buf)
+            FfiConverterOptionalString.write(value.`senderDid`, buf)
+            FfiConverterULong.write(value.`timestampMs`, buf)
+            FfiConverterByteArray.write(value.`frame`, buf)
+            FfiConverterBoolean.write(value.`fromOwnerArchive`, buf)
+            FfiConverterBoolean.write(value.`conflict`, buf)
+    }
+}
+
+
+
+/**
+ * A queued message the archive skips until retried.
+ */
+data class FfiLabyrinthQuarantined (
+    var `conversationId`: kotlin.String, 
+    var `messageId`: kotlin.String, 
+    var `failures`: kotlin.UInt, 
+    var `lastError`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthQuarantined: FfiConverterRustBuffer<FfiLabyrinthQuarantined> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthQuarantined {
+        return FfiLabyrinthQuarantined(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthQuarantined) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterString.allocationSize(value.`messageId`) +
+            FfiConverterUInt.allocationSize(value.`failures`) +
+            FfiConverterOptionalString.allocationSize(value.`lastError`)
+    )
+
+    override fun write(value: FfiLabyrinthQuarantined, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterString.write(value.`messageId`, buf)
+            FfiConverterUInt.write(value.`failures`, buf)
+            FfiConverterOptionalString.write(value.`lastError`, buf)
+    }
+}
+
+
+
+/**
+ * One redacted history message.
+ */
+data class FfiLabyrinthRedacted (
+    var `messageId`: kotlin.String, 
+    var `senderDid`: kotlin.String, 
+    var `timestampMs`: kotlin.ULong, 
+    var `label`: FfiLabyrinthRedactionLabel
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthRedacted: FfiConverterRustBuffer<FfiLabyrinthRedacted> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthRedacted {
+        return FfiLabyrinthRedacted(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterTypeFfiLabyrinthRedactionLabel.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthRedacted) = (
+            FfiConverterString.allocationSize(value.`messageId`) +
+            FfiConverterString.allocationSize(value.`senderDid`) +
+            FfiConverterULong.allocationSize(value.`timestampMs`) +
+            FfiConverterTypeFfiLabyrinthRedactionLabel.allocationSize(value.`label`)
+    )
+
+    override fun write(value: FfiLabyrinthRedacted, buf: ByteBuffer) {
+            FfiConverterString.write(value.`messageId`, buf)
+            FfiConverterString.write(value.`senderDid`, buf)
+            FfiConverterULong.write(value.`timestampMs`, buf)
+            FfiConverterTypeFfiLabyrinthRedactionLabel.write(value.`label`, buf)
+    }
+}
+
+
+
+/**
+ * A safety-number change to confirm before re-pinning a peer.
+ */
+data class FfiLabyrinthRepinProposal (
+    var `did`: kotlin.String, 
+    var `pinnedEpoch`: kotlin.ULong?, 
+    var `oldSafetyNumber`: kotlin.String?, 
+    var `newEpoch`: kotlin.ULong, 
+    /**
+     * Pass back to `labyrinth_repin_peer` once the user accepts.
+     */
+    var `newHeadHex`: kotlin.String, 
+    var `newSafetyNumber`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthRepinProposal: FfiConverterRustBuffer<FfiLabyrinthRepinProposal> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthRepinProposal {
+        return FfiLabyrinthRepinProposal(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthRepinProposal) = (
+            FfiConverterString.allocationSize(value.`did`) +
+            FfiConverterOptionalULong.allocationSize(value.`pinnedEpoch`) +
+            FfiConverterOptionalString.allocationSize(value.`oldSafetyNumber`) +
+            FfiConverterULong.allocationSize(value.`newEpoch`) +
+            FfiConverterString.allocationSize(value.`newHeadHex`) +
+            FfiConverterString.allocationSize(value.`newSafetyNumber`)
+    )
+
+    override fun write(value: FfiLabyrinthRepinProposal, buf: ByteBuffer) {
+            FfiConverterString.write(value.`did`, buf)
+            FfiConverterOptionalULong.write(value.`pinnedEpoch`, buf)
+            FfiConverterOptionalString.write(value.`oldSafetyNumber`, buf)
+            FfiConverterULong.write(value.`newEpoch`, buf)
+            FfiConverterString.write(value.`newHeadHex`, buf)
+            FfiConverterString.write(value.`newSafetyNumber`, buf)
+    }
+}
+
+
+
+/**
+ * The conversations this account has history in.
+ */
+data class FfiLabyrinthThreads (
+    var `conversationIds`: List<kotlin.String>, 
+    /**
+     * Sequencer DSes mls-ds could not reach: the list may miss their
+     * conversations.
+     */
+    var `incompleteSequencers`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthThreads: FfiConverterRustBuffer<FfiLabyrinthThreads> {
+    override fun read(buf: ByteBuffer): FfiLabyrinthThreads {
+        return FfiLabyrinthThreads(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLabyrinthThreads) = (
+            FfiConverterSequenceString.allocationSize(value.`conversationIds`) +
+            FfiConverterSequenceString.allocationSize(value.`incompleteSequencers`)
+    )
+
+    override fun write(value: FfiLabyrinthThreads, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`conversationIds`, buf)
+            FfiConverterSequenceString.write(value.`incompleteSequencers`, buf)
+    }
+}
+
+
+
 data class FfiPeerBadErrorClassification (
     var `peerBad`: kotlin.Boolean, 
     var `quarantineTriggerEligible`: kotlin.Boolean, 
@@ -15202,6 +16232,50 @@ public object FfiConverterTypeFfiKeyPackageBindingStatus: FfiConverterRustBuffer
     override fun allocationSize(value: FfiKeyPackageBindingStatus) = 4UL
 
     override fun write(value: FfiKeyPackageBindingStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How a redacted history message must be labelled.
+ */
+
+enum class FfiLabyrinthRedactionLabel {
+    
+    /**
+     * Signed by one of the author's chat devices: "unsent".
+     */
+    UNSENT,
+    /**
+     * Signed by the conversation's sequencer DS: "deleted (account
+     * removed)".
+     */
+    ACCOUNT_DELETED,
+    /**
+     * Nothing proves why: "removed by server".
+     */
+    REMOVED_BY_SERVER;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLabyrinthRedactionLabel: FfiConverterRustBuffer<FfiLabyrinthRedactionLabel> {
+    override fun read(buf: ByteBuffer) = try {
+        FfiLabyrinthRedactionLabel.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiLabyrinthRedactionLabel) = 4UL
+
+    override fun write(value: FfiLabyrinthRedactionLabel, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -20447,6 +21521,146 @@ public object FfiConverterSequenceTypeFFISequencerReceipt: FfiConverterRustBuffe
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFFISequencerReceipt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiLabyrinthDropped: FfiConverterRustBuffer<List<FfiLabyrinthDropped>> {
+    override fun read(buf: ByteBuffer): List<FfiLabyrinthDropped> {
+        val len = buf.getInt()
+        return List<FfiLabyrinthDropped>(len) {
+            FfiConverterTypeFfiLabyrinthDropped.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiLabyrinthDropped>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiLabyrinthDropped.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiLabyrinthDropped>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiLabyrinthDropped.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiLabyrinthExcludedMember: FfiConverterRustBuffer<List<FfiLabyrinthExcludedMember>> {
+    override fun read(buf: ByteBuffer): List<FfiLabyrinthExcludedMember> {
+        val len = buf.getInt()
+        return List<FfiLabyrinthExcludedMember>(len) {
+            FfiConverterTypeFfiLabyrinthExcludedMember.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiLabyrinthExcludedMember>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiLabyrinthExcludedMember.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiLabyrinthExcludedMember>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiLabyrinthExcludedMember.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiLabyrinthMessage: FfiConverterRustBuffer<List<FfiLabyrinthMessage>> {
+    override fun read(buf: ByteBuffer): List<FfiLabyrinthMessage> {
+        val len = buf.getInt()
+        return List<FfiLabyrinthMessage>(len) {
+            FfiConverterTypeFfiLabyrinthMessage.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiLabyrinthMessage>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiLabyrinthMessage.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiLabyrinthMessage>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiLabyrinthMessage.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiLabyrinthQuarantined: FfiConverterRustBuffer<List<FfiLabyrinthQuarantined>> {
+    override fun read(buf: ByteBuffer): List<FfiLabyrinthQuarantined> {
+        val len = buf.getInt()
+        return List<FfiLabyrinthQuarantined>(len) {
+            FfiConverterTypeFfiLabyrinthQuarantined.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiLabyrinthQuarantined>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiLabyrinthQuarantined.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiLabyrinthQuarantined>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiLabyrinthQuarantined.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiLabyrinthRedacted: FfiConverterRustBuffer<List<FfiLabyrinthRedacted>> {
+    override fun read(buf: ByteBuffer): List<FfiLabyrinthRedacted> {
+        val len = buf.getInt()
+        return List<FfiLabyrinthRedacted>(len) {
+            FfiConverterTypeFfiLabyrinthRedacted.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiLabyrinthRedacted>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiLabyrinthRedacted.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiLabyrinthRedacted>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiLabyrinthRedacted.write(it, buf)
         }
     }
 }
