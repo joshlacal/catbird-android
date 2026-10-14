@@ -53,7 +53,14 @@ fun ReportMessageDialog(
   AlertDialog(
     onDismissRequest = onDismiss,
     modifier = Modifier.adaptiveDialogWidth(),
-    title = { Text(text = title) },
+    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    title = {
+      Text(
+        text = title,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+      )
+    },
     text = {
       Column(
         modifier = Modifier
@@ -93,6 +100,7 @@ fun ReportMessageDialog(
           onValueChange = { if (it.length <= 300) details = it },
           label = { Text("Details (optional)") },
           placeholder = { Text("Describe the issue...") },
+          shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
           modifier = Modifier.fillMaxWidth(),
           maxLines = 3,
           supportingText = { Text("${details.length}/300") },
@@ -104,12 +112,16 @@ fun ReportMessageDialog(
         onClick = {
           onSubmit(selectedReason, details.takeIf { it.isNotBlank() })
         },
+        shape = androidx.compose.foundation.shape.CircleShape,
       ) {
         Text("Submit Report")
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) {
+      TextButton(
+        onClick = onDismiss,
+        shape = androidx.compose.foundation.shape.CircleShape,
+      ) {
         Text("Cancel")
       }
     },
@@ -124,19 +136,35 @@ fun AfterReportDialog(
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Report Submitted") },
+    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    title = {
+      Text(
+        "Report Submitted",
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+      )
+    },
     text = {
       Text("Thank you for submitting this report. Would you like to block this account or leave the conversation?")
     },
     confirmButton = {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { onBlock(); onDismiss() }) {
+        TextButton(
+          onClick = { onBlock(); onDismiss() },
+          shape = androidx.compose.foundation.shape.CircleShape,
+        ) {
           Text("Block", color = MaterialTheme.colorScheme.error)
         }
-        TextButton(onClick = { onLeave(); onDismiss() }) {
+        TextButton(
+          onClick = { onLeave(); onDismiss() },
+          shape = androidx.compose.foundation.shape.CircleShape,
+        ) {
           Text("Leave", color = MaterialTheme.colorScheme.error)
         }
-        TextButton(onClick = onDismiss) {
+        TextButton(
+          onClick = onDismiss,
+          shape = androidx.compose.foundation.shape.CircleShape,
+        ) {
           Text("Done")
         }
       }

@@ -103,6 +103,7 @@ fun NotificationFeedRow(
                         onQuotePostClick = onPostClick,
                         onLikeClick = { onLikeToggle(post) },
                         onBookmarkClick = { onBookmarkToggle(post) },
+                        showDivider = false,
                     )
                 }
             }
@@ -126,7 +127,7 @@ fun NotificationFeedRow(
                         NotificationType.REPOST,
                         NotificationType.LIKE_VIA_REPOST,
                         NotificationType.REPOST_VIA_REPOST -> {
-                            item.subjectUri?.let { onPostClick(it) }
+                            (item.subjectUri ?: item.subjectPost?.uri ?: item.primary.reasonSubject)?.let { onPostClick(it) }
                         }
                         NotificationType.FEEDGEN_LIKE -> {
                             item.subjectUri?.let { onFeedClick(it) }
