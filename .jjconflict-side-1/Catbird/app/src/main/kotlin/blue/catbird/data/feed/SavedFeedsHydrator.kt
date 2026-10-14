@@ -12,6 +12,7 @@ import blue.catbird.petrel.generated.AppBskyGraphDefsListView
 import blue.catbird.petrel.generated.AppBskyGraphGetListParameters
 import blue.catbird.petrel.generated.getFeedGenerators
 import blue.catbird.petrel.generated.getList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -58,19 +59,20 @@ class SavedFeedsHydrator @Inject constructor(
         val feedUris = feeds.filter { it.type == SavedFeedType.FEED }.map { it.value }
         val listUris = feeds.filter { it.type == SavedFeedType.LIST }.map { it.value }
 
-        // 1. Batch fetch feed generators
+        // 1. Batch fetch feed generators in chunks of 25 (ATProto getFeedGenerators limit)
         val missingFeedUris = feedUris.filterNot { cachedGenerators.containsKey(it) }
-        if (missingFeedUris.isNotEmpty()) {
+        for (chunk in missingFeedUris.chunked(25)) {
             try {
                 val response = client.app.bsky.feed.getFeedGenerators(
-                    AppBskyFeedGetFeedGeneratorsParameters(feeds = missingFeedUris.map { ATProtocolURI(it) })
+                    AppBskyFeedGetFeedGeneratorsParameters(feeds = chunk.map { ATProtocolURI(it) })
                 )
                 response.data?.feeds?.forEach { gen ->
                     cachedGenerators[gen.uri.value] = gen
                 }
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to batch fetch feed generators")
+            } catch (e: CancellationException) {
                 throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to batch fetch feed generators; using fallback cards")
             }
         }
 

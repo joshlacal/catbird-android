@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import blue.catbird.brand.BrandConstants
@@ -153,17 +154,27 @@ private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): Col
     return if (darkTheme) {
         copy(
             primary = accent.dark,
+            onPrimary = Color(0xFFFFFFFF),
             inversePrimary = accent.seed,
-            primaryContainer = accent.dark.copy(alpha = 0.24f),
+            primaryContainer = lerp(surfaceContainer, accent.dark, 0.30f),
             onPrimaryContainer = accent.textDark,
+            secondary = accent.textDark,
+            onSecondary = Color(0xFF111318),
+            secondaryContainer = lerp(surfaceContainerHigh, accent.dark, 0.34f),
+            onSecondaryContainer = accent.textDark,
             surfaceTint = accent.dark,
         )
     } else {
         copy(
             primary = accent.seed,
+            onPrimary = Color(0xFFFFFFFF),
             inversePrimary = accent.dark,
-            primaryContainer = accent.seed.copy(alpha = 0.16f),
+            primaryContainer = lerp(surfaceContainerLow, accent.seed, 0.18f),
             onPrimaryContainer = accent.text,
+            secondary = accent.text,
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = lerp(surfaceContainerLow, accent.seed, 0.22f),
+            onSecondaryContainer = accent.text,
             surfaceTint = accent.seed,
         )
     }

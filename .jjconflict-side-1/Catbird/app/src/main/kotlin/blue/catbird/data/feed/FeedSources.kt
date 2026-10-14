@@ -24,7 +24,9 @@ import blue.catbird.petrel.generated.getFeed
 import blue.catbird.petrel.generated.getListFeed
 import blue.catbird.petrel.generated.getPosts
 import blue.catbird.petrel.generated.getTimeline
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -43,7 +45,9 @@ class FollowingFeedSource(
         )
         val data = response.data
             ?: throw IllegalStateException("Failed to load timeline (code ${response.responseCode})")
-        val posts = data.feed.mapNotNull { it.toDomainModel() }
+        val posts = withContext(Dispatchers.Default) {
+            data.feed.mapNotNull { it.toDomainModel() }
+        }
         return FeedFetchResult(posts = posts, cursor = data.cursor)
     }
 
@@ -70,10 +74,11 @@ class CustomFeedSource(
         )
         val data = response.data
             ?: throw IllegalStateException("Failed to load custom feed ${descriptor.uri} (code ${response.responseCode})")
-        val posts = data.feed.mapNotNull { it.toDomainModel() }
-
-        // Custom feeds may over-return: truncate client-side to limit
-        val truncatedPosts = if (posts.size > limit) posts.take(limit) else posts
+        val truncatedPosts = withContext(Dispatchers.Default) {
+            val posts = data.feed.mapNotNull { it.toDomainModel() }
+            // Custom feeds may over-return: truncate client-side to limit
+            if (posts.size > limit) posts.take(limit) else posts
+        }
         // Cursor is dropped when a page returns empty
         val nextCursor = if (truncatedPosts.isEmpty()) null else data.cursor
 
@@ -101,7 +106,9 @@ class ListFeedSource(
         )
         val data = response.data
             ?: throw IllegalStateException("Failed to load list feed ${descriptor.uri} (code ${response.responseCode})")
-        val posts = data.feed.mapNotNull { it.toDomainModel() }
+        val posts = withContext(Dispatchers.Default) {
+            data.feed.mapNotNull { it.toDomainModel() }
+        }
         val nextCursor = if (posts.isEmpty()) null else data.cursor
         return FeedFetchResult(posts = posts, cursor = nextCursor)
     }
@@ -128,7 +135,9 @@ class AuthorFeedSource(
         )
         val data = response.data
             ?: throw IllegalStateException("Failed to load author feed ${descriptor.did} (code ${response.responseCode})")
-        val posts = data.feed.mapNotNull { it.toDomainModel() }
+        val posts = withContext(Dispatchers.Default) {
+            data.feed.mapNotNull { it.toDomainModel() }
+        }
         val nextCursor = if (posts.isEmpty()) null else data.cursor
         return FeedFetchResult(posts = posts, cursor = nextCursor)
     }
@@ -154,7 +163,9 @@ class LikesFeedSource(
         )
         val data = response.data
             ?: throw IllegalStateException("Failed to load likes for ${descriptor.did} (code ${response.responseCode})")
-        val posts = data.feed.mapNotNull { it.toDomainModel() }
+        val posts = withContext(Dispatchers.Default) {
+            data.feed.mapNotNull { it.toDomainModel() }
+        }
         val nextCursor = if (posts.isEmpty()) null else data.cursor
         return FeedFetchResult(posts = posts, cursor = nextCursor)
     }
@@ -178,7 +189,9 @@ class PostListFeedSource(
         )
         val data = response.data
             ?: throw IllegalStateException("Failed to load posts (code ${response.responseCode})")
-        val posts = data.posts.mapNotNull { it.toFeedPost() }
+        val posts = withContext(Dispatchers.Default) {
+            data.posts.mapNotNull { it.toFeedPost() }
+        }
         return FeedFetchResult(posts = posts, cursor = null)
     }
 

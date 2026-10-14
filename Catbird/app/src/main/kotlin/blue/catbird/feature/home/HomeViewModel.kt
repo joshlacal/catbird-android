@@ -11,6 +11,7 @@ import blue.catbird.data.feed.SavedFeedsHydrator
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.util.Tid
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -39,6 +40,7 @@ class HomeViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val accountManager: AccountManager,
     private val authRepository: AuthRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -52,14 +54,39 @@ class HomeViewModel @Inject constructor(
 
     private fun loadUserAvatar() {
         viewModelScope.launch {
-            val auth = authRepository.authState.value
-            val did = if (auth is AuthState.Authenticated) auth.did else ""
-            val accounts = accountManager.accounts.value
-            val currentAccount = accounts.firstOrNull { it.did == did }
-            _uiState.value = _uiState.value.copy(
-                userAvatarUrl = currentAccount?.avatarUrl,
-                currentUserDid = did,
-            )
+            combine(
+                authRepository.authState,
+                accountManager.accounts,
+                accountManager.currentDid,
+            ) { auth, accounts, currentDid ->
+                val did = when {
+                    auth is AuthState.Authenticated && auth.did.isNotBlank() -> auth.did
+                    !currentDid.isNullOrBlank() -> currentDid
+                    else -> accounts.firstOrNull()?.did.orEmpty()
+                }
+                val currentAccount = accounts.firstOrNull { it.did == did }
+                did to currentAccount?.avatarUrl
+            }.collectLatest { (did, cachedAvatarUrl) ->
+                _uiState.value = _uiState.value.copy(
+                    userAvatarUrl = cachedAvatarUrl ?: _uiState.value.userAvatarUrl,
+                    currentUserDid = did,
+                )
+                if (did.isNotBlank() && cachedAvatarUrl.isNullOrBlank()) {
+                    profileRepository.getProfile(did).onSuccess { profile ->
+                        _uiState.value = _uiState.value.copy(
+                            userAvatarUrl = profile.avatarUrl,
+                            currentUserDid = did,
+                        )
+                        if (!profile.avatarUrl.isNullOrBlank()) {
+                            accountManager.upsertAccount(
+                                did = did,
+                                handle = profile.handle,
+                                avatarUrl = profile.avatarUrl,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 

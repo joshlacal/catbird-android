@@ -3,10 +3,12 @@ package blue.catbird.feature.search
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -30,12 +34,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -289,13 +292,13 @@ fun SearchScreen(
                         )
                     }
 
-                    // Tab bar
-                    ScrollableTabRow(
-                        selectedTabIndex = uiState.visibleTabs.indexOf(uiState.selectedTab).coerceAtLeast(0),
-                        edgePadding = 16.dp,
+                    // Expressive tonal pill tab bar
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        uiState.visibleTabs.forEach { tab ->
+                        items(uiState.visibleTabs, key = { it.name }) { tab ->
                             val label = when (tab) {
                                 SearchTab.TOP -> "Top"
                                 SearchTab.LATEST -> "Latest"
@@ -303,13 +306,39 @@ fun SearchScreen(
                                 SearchTab.FEEDS -> "Feeds"
                                 SearchTab.STARTER_PACKS -> "Starter packs"
                             }
-                            Tab(
-                                selected = uiState.selectedTab == tab,
+                            val isSelected = uiState.selectedTab == tab
+                            Surface(
                                 onClick = { viewModel.selectTab(tab) },
-                                text = { Text(label) },
-                            )
+                                shape = CircleShape,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                contentColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                border = if (isSelected) {
+                                    null
+                                } else {
+                                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                },
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
                         }
                     }
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
 
                     // Tab Content
                     val hasFilters = !uiState.filters.isEmpty()

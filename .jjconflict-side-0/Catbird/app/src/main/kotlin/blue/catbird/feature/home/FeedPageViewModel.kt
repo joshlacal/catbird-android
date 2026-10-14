@@ -137,6 +137,12 @@ class FeedPageViewModel @Inject constructor(
         }
     }
 
+    fun toggleBookmark(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleBookmark(post)
+        }
+    }
+
     fun showLess(postUri: String) {
         pager?.showLess(postUri)
         feedbackSession?.send(

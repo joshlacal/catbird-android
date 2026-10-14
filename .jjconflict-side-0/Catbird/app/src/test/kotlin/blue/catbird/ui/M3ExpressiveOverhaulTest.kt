@@ -142,6 +142,11 @@ class M3ExpressiveOverhaulTest {
     @Test
     fun `CatbirdEditorialTypography differentiates headline and title styles from standard CatbirdTypography`() {
         assertNotEquals(
+            "Editorial typography should differ from standard typography on displaySmall",
+            CatbirdTypography.displaySmall.fontFamily,
+            CatbirdEditorialTypography.displaySmall.fontFamily,
+        )
+        assertNotEquals(
             "Editorial typography should differ from standard typography on headlineLarge",
             CatbirdTypography.headlineLarge.fontFamily,
             CatbirdEditorialTypography.headlineLarge.fontFamily,
@@ -151,6 +156,16 @@ class M3ExpressiveOverhaulTest {
             CatbirdTypography.titleLarge.fontFamily,
             CatbirdEditorialTypography.titleLarge.fontFamily,
         )
+        assertNotEquals(
+            "Editorial typography should differ from standard typography on titleMedium",
+            CatbirdTypography.titleMedium.fontFamily,
+            CatbirdEditorialTypography.titleMedium.fontFamily,
+        )
+        assertNotEquals(
+            "Editorial typography should differ from standard typography on titleSmall",
+            CatbirdTypography.titleSmall.fontFamily,
+            CatbirdEditorialTypography.titleSmall.fontFamily,
+        )
         assertEquals(
             "Body medium should remain readable sans-serif across both scales",
             CatbirdTypography.bodyMedium,
@@ -159,11 +174,22 @@ class M3ExpressiveOverhaulTest {
     }
 
     @Test
-    fun `CatbirdTheme applies selected accent color and editorial typography`() {
+    fun `CatbirdTheme applies selected accent color to primary and secondaryContainer roles`() {
         var sunrisePrimary: androidx.compose.ui.graphics.Color? = null
-        var auroraPrimary: androidx.compose.ui.graphics.Color? = null
+        var sunriseSecondaryContainer: androidx.compose.ui.graphics.Color? = null
+        var duskPrimary: androidx.compose.ui.graphics.Color? = null
+        var duskSecondaryContainer: androidx.compose.ui.graphics.Color? = null
+        var catbirdSecondaryContainer: androidx.compose.ui.graphics.Color? = null
 
         composeTestRule.setContent {
+            CatbirdTheme(
+                darkTheme = true,
+                dynamicColor = false,
+                accentColor = AccentColor.Catbird,
+                useEditorialTypography = false,
+            ) {
+                catbirdSecondaryContainer = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+            }
             CatbirdTheme(
                 darkTheme = true,
                 dynamicColor = false,
@@ -171,22 +197,34 @@ class M3ExpressiveOverhaulTest {
                 useEditorialTypography = true,
             ) {
                 sunrisePrimary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                sunriseSecondaryContainer = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
             }
             CatbirdTheme(
                 darkTheme = true,
                 dynamicColor = false,
-                accentColor = AccentColor.Aurora,
+                accentColor = AccentColor.Dusk,
                 useEditorialTypography = false,
             ) {
-                auroraPrimary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                duskPrimary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                duskSecondaryContainer = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
             }
         }
 
         assertNotNull(sunrisePrimary)
-        assertNotNull(auroraPrimary)
-        assertNotEquals("Sunrise and Aurora accents must produce distinct primary colors", sunrisePrimary, auroraPrimary)
+        assertNotNull(duskPrimary)
+        assertNotEquals("Sunrise and Dusk accents must produce distinct primary colors", sunrisePrimary, duskPrimary)
+        assertNotEquals(
+            "Dusk accent must tint secondaryContainer away from default Catbird Blue so NavigationBar pills match",
+            catbirdSecondaryContainer,
+            duskSecondaryContainer,
+        )
+        assertNotEquals(
+            "Sunrise and Dusk accents must produce distinct secondaryContainer colors",
+            sunriseSecondaryContainer,
+            duskSecondaryContainer,
+        )
         assertEquals(AccentColor.Sunrise.dark, sunrisePrimary)
-        assertEquals(AccentColor.Aurora.dark, auroraPrimary)
+        assertEquals(AccentColor.Dusk.dark, duskPrimary)
     }
 
     // =========================================================================
@@ -203,13 +241,17 @@ class M3ExpressiveOverhaulTest {
             isBookmarked = true,
         )
 
-        var overflowClicked = false
+        var showMoreClicked = false
+        var reportClicked = false
         composeTestRule.setContent {
             CatbirdTheme(darkTheme = true, dynamicColor = false) {
                 PostCard(
                     post = post,
                     precomputedCardData = post.toPostCardData(),
-                    onOverflow = { overflowClicked = true },
+                    onBookmark = {},
+                    onShowMore = { showMoreClicked = true },
+                    onShowLess = {},
+                    onReport = { reportClicked = true },
                 )
             }
         }
@@ -218,7 +260,13 @@ class M3ExpressiveOverhaulTest {
         composeTestRule.onNodeWithText(" · 5m", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("@alice.bsky.social", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("More options", useUnmergedTree = true).assertIsDisplayed().performClick()
-        assertTrue("Overflow menu button should invoke onOverflow when custom handler provided", overflowClicked)
+
+        // Default overflow menu should show Bookmark, Show more/less, and Report post
+        composeTestRule.onNodeWithText("Remove bookmark").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Show less like this").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Report post").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Show more like this").assertIsDisplayed().performClick()
+        assertTrue("Clicking Show more like this in overflow menu must invoke onShowMoreClick", showMoreClicked)
     }
 
     @Test

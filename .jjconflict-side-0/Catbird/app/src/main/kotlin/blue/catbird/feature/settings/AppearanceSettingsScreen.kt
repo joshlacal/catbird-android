@@ -1,11 +1,13 @@
 package blue.catbird.feature.settings
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,12 +35,14 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -166,29 +172,36 @@ fun AppearanceSettingsScreen(
             }
 
             item {
+                val context = LocalContext.current
+                val dynamicSwatchColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    dynamicLightColorScheme(context).primary
+                } else {
+                    Color(0xFF3B608F)
+                }
                 val brandColors = listOf(
-                    "dynamic" to (MaterialTheme.colorScheme.primary to "Dynamic (Material You)"),
+                    "dynamic" to (dynamicSwatchColor to "Dynamic (Material You)"),
                     "catbird" to (blue.catbird.brand.BrandConstants.CatbirdAccentLight to "Catbird Blue"),
                     "twilight" to (blue.catbird.brand.BrandConstants.TwilightAccentLight to "Twilight Indigo"),
                     "lavender" to (blue.catbird.brand.BrandConstants.LavenderAccentLight to "Lavender Purple"),
                     "aurora" to (blue.catbird.brand.BrandConstants.AuroraAccentLight to "Aurora Teal"),
                     "sunrise" to (blue.catbird.brand.BrandConstants.SunriseAccentLight to "Sunrise Orange"),
                     "dusk" to (blue.catbird.brand.BrandConstants.DuskAccentLight to "Dusk Rose"),
+                    "midnight" to (blue.catbird.brand.BrandConstants.MidnightAccentLight to "Midnight Slate"),
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    brandColors.forEach { (key, colorPair) ->
+                    items(brandColors, key = { it.first }) { (key, colorPair) ->
                         val (color, name) = colorPair
                         val isSelected = when (val choice = uiState.accentColor) {
                             is AccentChoice.Dynamic -> key == "dynamic"
                             is AccentChoice.Brand -> {
                                 choice.tokenKey == key ||
                                     (choice.tokenKey == "blue" && key == "catbird") ||
+                                    (choice.tokenKey == "indigo" && key == "twilight") ||
                                     (choice.tokenKey == "purple" && key == "lavender") ||
                                     (choice.tokenKey == "teal" && key == "aurora") ||
                                     (choice.tokenKey == "orange" && key == "sunrise") ||
