@@ -68,6 +68,11 @@ fun PostResultsList(
     onLoadMore: () -> Unit,
     onRefresh: () -> Unit,
     isRefreshing: Boolean,
+    onLikePost: (FeedPost) -> Unit = {},
+    onRepostPost: (FeedPost) -> Unit = {},
+    onBookmarkPost: (FeedPost) -> Unit = {},
+    onReplyToPost: (String) -> Unit = {},
+    onQuotePost: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
@@ -111,6 +116,11 @@ fun PostResultsList(
                             post = post,
                             onPostClick = { onPostClick(post.uri) },
                             onAuthorClick = { onAuthorClick(post.author.did) },
+                            onLike = { onLikePost(post) },
+                            onRepost = { onRepostPost(post) },
+                            onBookmark = { onBookmarkPost(post) },
+                            onReply = { onReplyToPost(post.uri) },
+                            onQuote = { onQuotePost(post.uri) },
                             onQuotePostClick = onPostClick,
                         )
                     }
@@ -553,28 +563,38 @@ fun SearchEmptyState(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = if (hasFilters) {
-                    "No results found for “$query” with advanced search filters applied."
-                } else if (query.isNotBlank()) {
-                    "No results found for “$query”."
-                } else {
-                    "No results found."
-                },
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Try a different search term or remove some filters.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = if (hasFilters) {
+                        "No results found for “$query” with advanced search filters applied."
+                    } else if (query.isNotBlank()) {
+                        "No results found for “$query”."
+                    } else {
+                        "No results found."
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Try a different search term or remove some filters.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
@@ -588,25 +608,38 @@ fun SearchErrorState(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "An error occurred while searching.",
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onRetry) {
-                Text("Retry")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "An error occurred while searching.",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = onRetry,
+                    shape = CircleShape,
+                ) {
+                    Text("Retry")
+                }
             }
         }
     }

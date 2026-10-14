@@ -1,6 +1,7 @@
 package blue.catbird.feature.search
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchHistoryRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.FeedAuthor
@@ -13,6 +14,7 @@ import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationDecision
 import blue.catbird.services.moderation.ModerationEngine
@@ -45,6 +47,8 @@ class SearchViewModelTest {
     private val historyRepository: SearchHistoryRepository = mockk(relaxed = true)
     private val moderationEngine: ModerationEngine = mockk(relaxed = true)
     private val postShadowManager: PostShadowManager = mockk(relaxed = true)
+    private val postInteractionService: PostInteractionService = mockk(relaxed = true)
+    private val profileRepository: ProfileRepository = mockk(relaxed = true)
 
     private fun makePost(uri: String): FeedPost {
         return FeedPost(
@@ -110,6 +114,8 @@ class SearchViewModelTest {
             historyRepository,
             moderationEngine,
             postShadowManager,
+            postInteractionService,
+            profileRepository,
             SavedStateHandle(),
         )
 
@@ -136,6 +142,8 @@ class SearchViewModelTest {
             historyRepository,
             moderationEngine,
             postShadowManager,
+            postInteractionService,
+            profileRepository,
             SavedStateHandle(),
         )
 
@@ -158,6 +166,8 @@ class SearchViewModelTest {
             historyRepository,
             moderationEngine,
             postShadowManager,
+            postInteractionService,
+            profileRepository,
             handle,
         )
 
@@ -179,6 +189,8 @@ class SearchViewModelTest {
             historyRepository,
             moderationEngine,
             postShadowManager,
+            postInteractionService,
+            profileRepository,
             SavedStateHandle(),
         )
 

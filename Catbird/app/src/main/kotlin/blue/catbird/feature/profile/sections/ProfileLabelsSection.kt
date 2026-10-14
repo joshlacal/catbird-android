@@ -3,25 +3,22 @@ package blue.catbird.feature.profile.sections
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -47,7 +44,9 @@ fun ProfileLabelsSection(
 ) {
     if (isLoading && labelerDetails == null) {
         Box(
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(32.dp),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
@@ -56,21 +55,29 @@ fun ProfileLabelsSection(
     }
 
     if (error != null && labelerDetails == null) {
-        Column(
+        Surface(
             modifier = modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            Text(
-                text = "There was a problem communicating with the labeling service.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onSubscribeClick) {
-                Text("Retry")
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = "There was a problem communicating with the labeling service.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(onClick = onSubscribeClick, shape = CircleShape) {
+                    Text("Retry", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
         return
@@ -78,45 +85,43 @@ fun ProfileLabelsSection(
 
     val definitions = labelerDetails?.labelValues.orEmpty()
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ),
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Labels are annotations on users and content. They can be used to hide, warn, and categorize the network.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!isSubscribed) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Labels are annotations on users and content. They can be used to hide, warn, and categorize the network.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = "Subscribe to @$labelerHandle to use these labels.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    if (!isSubscribed) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Subscribe to @$labelerHandle to use these labels.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
                 }
             }
         }
 
         if (definitions.isEmpty()) {
-            item {
-                ProfileEmptyState(
-                    message = "This labeler has not defined any custom labels.",
-                )
-            }
+            ProfileEmptyState(
+                message = "This labeler has not defined any custom labels.",
+            )
         } else {
-            items(definitions, key = { it.identifier }) { def ->
+            definitions.forEach { def ->
                 LabelPreferenceCard(
                     definition = def,
                     isSubscribed = isSubscribed,
@@ -138,7 +143,7 @@ private fun LabelPreferenceCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -146,12 +151,12 @@ private fun LabelPreferenceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
         ) {
             Text(
                 text = definition.localizedName ?: definition.identifier,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
             )
 
             if (!definition.localizedDescription.isNullOrBlank()) {
@@ -181,7 +186,7 @@ private fun LabelPreferenceCard(
                         selected = currentPref == pref,
                         enabled = isSubscribed,
                     ) {
-                        Text(label, style = MaterialTheme.typography.labelSmall)
+                        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

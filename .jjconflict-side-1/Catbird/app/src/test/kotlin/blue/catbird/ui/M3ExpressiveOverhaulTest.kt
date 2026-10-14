@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.prefs.model.SavedFeed
@@ -596,6 +597,170 @@ class M3ExpressiveOverhaulTest {
         composeTestRule.onNodeWithText("Follows you", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Follow back", useUnmergedTree = true).assertIsDisplayed().performClick()
         assertTrue(followToggled)
+    }
+
+    // =========================================================================
+    // Wave 6: Profile Sections in LazyColumn, LiveAvatar Monogram & PostResultsList Actions
+    // =========================================================================
+
+    @Test
+    fun `ProfileFeedsSection ProfileListsSection and ProfileStarterPacksSection compose inside LazyColumn without nested scroll crash`() {
+        val sampleCreator = blue.catbird.domain.model.ProfileView(
+            did = "did:plc:alice",
+            handle = "alice.bsky.social",
+            displayName = "Alice",
+            avatarUrl = null,
+            description = null,
+        )
+        val sampleFeed = blue.catbird.domain.model.FeedGenerator(
+            uri = "at://did:plc:alice/app.bsky.feed.generator/catbird-dev",
+            cid = "cid-feed-1",
+            did = "did:web:feed.catbird.blue",
+            creator = sampleCreator,
+            displayName = "Catbird Dev Feed",
+            description = "Curated updates for #Android and @catbird.blue",
+            avatarUrl = null,
+            likeCount = 42,
+            isOnline = true,
+            isValid = true,
+        )
+        val sampleList = blue.catbird.domain.model.AppList(
+            uri = "at://did:plc:alice/app.bsky.graph.list/core-team",
+            cid = "cid-list-1",
+            name = "Core Contributors",
+            purpose = blue.catbird.domain.model.ListPurpose.CURATE_LIST,
+            description = "Engineers working on #Catbird",
+            avatarUrl = null,
+            creator = blue.catbird.domain.model.ListCreator(
+                did = "did:plc:alice",
+                handle = "alice.bsky.social",
+                displayName = "Alice",
+                avatarUrl = null,
+            ),
+            memberCount = 12,
+            indexedAt = "2026-04-01T12:00:00Z",
+        )
+        var clickedFeedUri: String? = null
+        var clickedListUri: String? = null
+        var createStarterPackClicked = false
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    item {
+                        blue.catbird.feature.profile.sections.ProfileFeedsSection(
+                            feeds = listOf(sampleFeed),
+                            isLoading = false,
+                            isOwnProfile = false,
+                            onFeedClick = { clickedFeedUri = it },
+                        )
+                    }
+                    item {
+                        blue.catbird.feature.profile.sections.ProfileListsSection(
+                            lists = listOf(sampleList),
+                            isLoading = false,
+                            isOwnProfile = false,
+                            onListClick = { clickedListUri = it },
+                        )
+                    }
+                    item {
+                        blue.catbird.feature.profile.sections.ProfileStarterPacksSection(
+                            starterPacks = emptyList(),
+                            isLoading = false,
+                            isOwnProfile = true,
+                            onStarterPackClick = {},
+                            onCreateStarterPackClick = { createStarterPackClicked = true },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("Catbird Dev Feed", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertEquals(sampleFeed.uri, clickedFeedUri)
+
+        composeTestRule.onNodeWithText("Core Contributors", useUnmergedTree = true).assertIsDisplayed().performClick()
+        assertEquals(sampleList.uri, clickedListUri)
+
+        composeTestRule.onNodeWithText("Create a starter pack").performScrollTo().performClick()
+        assertTrue(createStarterPackClicked)
+    }
+
+    @Test
+    fun `LiveAvatar and KnownFollowersRow render monogram initials instead of question marks when avatarUrl is null`() {
+        val follower = blue.catbird.domain.model.ProfileView(
+            did = "did:plc:dan",
+            handle = "dan.bsky.social",
+            displayName = "Dan Abramov",
+            avatarUrl = null,
+            description = null,
+            isFollowing = true,
+            isFollowedBy = true,
+        )
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                androidx.compose.foundation.layout.Column {
+                    blue.catbird.ui.components.LiveAvatar(
+                        avatarUrl = null,
+                        sizeDp = 80.dp,
+                        isLive = false,
+                        displayName = "Josh Lacalamito",
+                    )
+                    blue.catbird.ui.components.KnownFollowersRow(
+                        followers = listOf(follower),
+                        totalCount = 1,
+                        onClick = {},
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("J", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("D", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Followed by Dan Abramov", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `PostResultsList wires reply like and bookmark interaction callbacks to PostCard`() {
+        val post = sampleFeedPost(
+            uri = "at://did:plc:alice/app.bsky.feed.post/search-1",
+            text = "Search result post with #M3Expressive",
+        )
+        var likedPost: FeedPost? = null
+        var repliedUri: String? = null
+        var bookmarkedPost: FeedPost? = null
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                blue.catbird.feature.search.PostResultsList(
+                    page = blue.catbird.feature.search.TabPage(
+                        items = listOf(post),
+                        isFetched = true,
+                    ),
+                    query = "M3Expressive",
+                    hasFilters = false,
+                    onPostClick = {},
+                    onAuthorClick = {},
+                    onHashtagClick = {},
+                    onLoadMore = {},
+                    onRefresh = {},
+                    isRefreshing = false,
+                    onLikePost = { likedPost = it },
+                    onBookmarkPost = { bookmarkedPost = it },
+                    onReplyToPost = { repliedUri = it },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Like", substring = true, useUnmergedTree = true).performClick()
+        assertEquals(post.uri, likedPost?.uri)
+
+        composeTestRule.onNodeWithContentDescription("Reply", substring = true, useUnmergedTree = true).performClick()
+        assertEquals(post.uri, repliedUri)
+
+        composeTestRule.onNodeWithContentDescription("Bookmark", substring = true, useUnmergedTree = true).performClick()
+        assertEquals(post.uri, bookmarkedPost?.uri)
     }
 }
 

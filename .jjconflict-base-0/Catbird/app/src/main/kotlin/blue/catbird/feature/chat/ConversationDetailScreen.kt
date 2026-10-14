@@ -324,6 +324,8 @@ fun ConversationDetailScreen(
                             DropdownMenu(
                                 expanded = showOverflow,
                                 onDismissRequest = { showOverflow = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 if (uiState.isGroup) {
                                     DropdownMenuItem(

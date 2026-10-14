@@ -1,10 +1,16 @@
 package blue.catbird.feature.notifications
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -14,18 +20,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.components.toPostCardData
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,7 +52,7 @@ fun ActivityPostsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Notifications") },
+                title = { Text("Notifications", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -76,19 +86,30 @@ fun ActivityPostsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        androidx.compose.foundation.layout.Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .padding(horizontal = 24.dp)
+                                .fillMaxWidth(),
                         ) {
-                            Text(
-                                text = uiState.error ?: "Failed to load posts",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Button(
-                                onClick = { viewModel.refresh() },
-                                modifier = Modifier.padding(top = 8.dp),
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(24.dp),
                             ) {
-                                Text("Retry")
+                                Text(
+                                    text = uiState.error ?: "Failed to load posts",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = { viewModel.refresh() },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("Retry")
+                                }
                             }
                         }
                     }
@@ -99,34 +120,32 @@ fun ActivityPostsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "No posts here",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .padding(horizontal = 32.dp)
+                                .fillMaxWidth(),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(24.dp),
+                            ) {
+                                Text(
+                                    text = "No posts here",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                     }
                 }
 
                 else -> {
                     LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(uiState.posts, key = { it.uri }) { post ->
-                            val cardData = PostCardData(
-                                authorName = post.author.displayName ?: post.author.handle,
-                                authorHandle = post.author.handle,
-                                authorAvatarUrl = post.author.avatarUrl,
-                                authorDid = post.author.did,
-                                text = post.text,
-                                likeCount = post.likeCount,
-                                repostCount = post.repostCount,
-                                replyCount = post.replyCount,
-                                timeAgo = post.indexedAt,
-                                postUri = post.uri,
-                                embed = post.embed,
-                                cid = post.cid,
-                                likeUri = post.likeUri,
-                                repostUri = post.repostUri,
-                                isBookmarked = post.isBookmarked,
-                            )
+                            val cardData = remember(post) { post.toPostCardData() }
                             PostCard(
                                 post = cardData,
                                 onPostClick = { onPostClick(post.uri) },
@@ -134,6 +153,7 @@ fun ActivityPostsScreen(
                                 onReplyClick = { onReplyClick(post.uri) },
                                 onRepostClick = { viewModel.toggleRepost(post) },
                                 onQuoteClick = { onQuoteClick(post.uri) },
+                                onQuotePostClick = onPostClick,
                                 onLikeClick = { viewModel.toggleLike(post) },
                                 onBookmarkClick = { viewModel.toggleBookmark(post) },
                             )

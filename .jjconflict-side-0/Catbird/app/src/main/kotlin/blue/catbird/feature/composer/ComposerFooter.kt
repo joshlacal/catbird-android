@@ -86,18 +86,21 @@ fun ComposerFooter(
 
     if (isCompact) {
         // Landscape / Compact Height: Single-row horizontal scrollable strip in tonal surface
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            modifier = modifier.fillMaxWidth(),
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                ),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 val hasMedia = activePost.hasMedia
                 IconButton(
@@ -135,7 +138,7 @@ fun ComposerFooter(
                         Icons.Default.Gif,
                         contentDescription = "Add GIF",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -193,16 +196,16 @@ fun ComposerFooter(
                     VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
                 }
 
-                CharacterProgressBadge(charCount = charCount, remaining = remaining)
+                CharacterProgressBadge(charCount = charCount, remaining = remaining, compact = true)
 
                 if (!activePost.isEmpty) {
                     FilledTonalButton(
                         onClick = onAddPost,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier.height(32.dp),
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
                         Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -211,7 +214,7 @@ fun ComposerFooter(
                     Button(
                         onClick = onPublish,
                         enabled = canPost && !isPosting,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                         modifier = Modifier.height(32.dp),
                     ) {
                         Text(postButtonText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
@@ -332,10 +335,13 @@ fun ComposerFooter(
                 }
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    ),
             ) {
                 Row(
                     modifier = Modifier
@@ -423,6 +429,7 @@ fun ComposerFooter(
 private fun CharacterProgressBadge(
     charCount: Int,
     remaining: Int,
+    compact: Boolean = false,
 ) {
     val progress = (charCount.toFloat() / 300f).coerceIn(0f, 1f)
     val ringColor = when {
@@ -438,32 +445,34 @@ private fun CharacterProgressBadge(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+        modifier = Modifier.padding(horizontal = if (compact) 2.dp else 4.dp),
     ) {
         Text(
             text = "$remaining",
-            style = MaterialTheme.typography.labelMedium,
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
         )
-        Box(
-            modifier = Modifier.size(22.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(
-                progress = { 1f },
+        if (!compact) {
+            Box(
                 modifier = Modifier.size(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                strokeWidth = 2.5.dp,
-            )
-            CircularProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.size(22.dp),
-                color = ringColor,
-                strokeWidth = 2.5.dp,
-                strokeCap = StrokeCap.Round,
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    progress = { 1f },
+                    modifier = Modifier.size(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    strokeWidth = 2.5.dp,
+                )
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.size(22.dp),
+                    color = ringColor,
+                    strokeWidth = 2.5.dp,
+                    strokeCap = StrokeCap.Round,
+                )
+            }
         }
     }
 }

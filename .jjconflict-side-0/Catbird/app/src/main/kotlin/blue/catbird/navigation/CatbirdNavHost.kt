@@ -277,6 +277,8 @@ fun CatbirdNavHost(
                 onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
                 onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
         composable(Routes.SEARCH) {
@@ -287,6 +289,8 @@ fun CatbirdNavHost(
                 onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
                 onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
         composable(Routes.NOTIFICATIONS) {
@@ -426,6 +430,11 @@ fun CatbirdNavHost(
                 onListClick = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
                 onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
                 onStarterPackCreate = { navController.navigate(Routes.starterPackWizard()) },
+                onComposerClick = { mention ->
+                    navController.navigate(Routes.composer(mention = mention))
+                },
+                onNavigateToChat = { navController.navigate(Routes.NEW_CONVERSATION) },
+                onInviteFriends = { navController.navigate(Routes.SETTINGS) },
                 onReplyToPost = { uri ->
                     navController.navigate(Routes.composer(replyToUri = uri))
                 },
@@ -1089,6 +1098,9 @@ fun CatbirdNavHost(
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToComposer = { navController.navigate(Routes.composer()) },
                 onPostClick = { post -> navController.navigate(Routes.thread(post.uri)) },
+                onPostUriClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
 
@@ -1122,6 +1134,8 @@ fun CatbirdNavHost(
                 onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
 
@@ -1136,23 +1150,8 @@ fun CatbirdNavHost(
                 onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
-            )
-        }
-
-        composable(
-            route = Routes.PROFILE_SEARCH,
-            arguments = listOf(
-                navArgument("did") { type = NavType.StringType },
-            ),
-        ) {
-            SearchScreen(
-                onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
-                onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
-                onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
-                onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
-                onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
-                onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
-                onBack = { navController.popBackStack() },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
 

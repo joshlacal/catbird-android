@@ -104,6 +104,9 @@ fun ListDetailScreen(
     onNavigateToProfile: (String) -> Unit = {},
     onNavigateToComposer: () -> Unit = {},
     onPostClick: (FeedPost) -> Unit = {},
+    onPostUriClick: (String) -> Unit = {},
+    onReplyToPost: (String) -> Unit = {},
+    onQuotePost: (String) -> Unit = {},
     viewModel: ListDetailViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -165,13 +168,16 @@ fun ListDetailScreen(
                                 Box {
                                     OutlinedButton(
                                         onClick = { showSubscribeMenu = true },
+                                        shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp)
                                     ) {
                                         Text("Subscribe")
                                     }
                                     DropdownMenu(
                                         expanded = showSubscribeMenu,
-                                        onDismissRequest = { showSubscribeMenu = false }
+                                        onDismissRequest = { showSubscribeMenu = false },
+                                        shape = RoundedCornerShape(18.dp),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         DropdownMenuItem(
                                             text = { Text("Mute accounts") },
@@ -195,6 +201,7 @@ fun ListDetailScreen(
                                 if (state.isMuted) {
                                     OutlinedButton(
                                         onClick = { viewModel.toggleMute() },
+                                        shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp)
                                     ) {
                                         Text("Unmute")
@@ -203,6 +210,7 @@ fun ListDetailScreen(
                                 if (state.blockedUri != null) {
                                     OutlinedButton(
                                         onClick = { viewModel.toggleBlock() },
+                                        shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp)
                                     ) {
                                         Text("Unblock")
@@ -218,7 +226,9 @@ fun ListDetailScreen(
                             }
                             DropdownMenu(
                                 expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false }
+                                onDismissRequest = { showOverflowMenu = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 DropdownMenuItem(
                                     text = { Text("Share via...") },
@@ -343,6 +353,12 @@ fun ListDetailScreen(
                             onRefresh = { viewModel.refresh() },
                             onSelectTab = { viewModel.selectTab(it) },
                             onPostClick = onPostClick,
+                            onPostUriClick = onPostUriClick,
+                            onLikePost = { viewModel.toggleLike(it) },
+                            onRepostPost = { viewModel.toggleRepost(it) },
+                            onBookmarkPost = { viewModel.toggleBookmark(it) },
+                            onReplyToPost = onReplyToPost,
+                            onQuotePost = onQuotePost,
                             onLoadMoreFeed = { viewModel.loadMoreFeed() },
                             onLoadMoreMembers = { viewModel.loadMoreMembers() },
                             onRemoveMember = { viewModel.removeMember(it) },
@@ -502,6 +518,12 @@ private fun CurateListContent(
     onRefresh: () -> Unit,
     onSelectTab: (ListDetailTab) -> Unit,
     onPostClick: (FeedPost) -> Unit,
+    onPostUriClick: (String) -> Unit,
+    onLikePost: (FeedPost) -> Unit,
+    onRepostPost: (FeedPost) -> Unit,
+    onBookmarkPost: (FeedPost) -> Unit,
+    onReplyToPost: (String) -> Unit,
+    onQuotePost: (String) -> Unit,
     onLoadMoreFeed: () -> Unit,
     onLoadMoreMembers: () -> Unit,
     onRemoveMember: (String) -> Unit,
@@ -635,7 +657,13 @@ private fun CurateListContent(
                                 PostCard(
                                     post = post,
                                     onPostClick = { onPostClick(post) },
-                                    onAuthorClick = { onNavigateToProfile(post.author.did) }
+                                    onAuthorClick = { onNavigateToProfile(post.author.did) },
+                                    onLike = { onLikePost(post) },
+                                    onRepost = { onRepostPost(post) },
+                                    onBookmark = { onBookmarkPost(post) },
+                                    onReply = { onReplyToPost(post.uri) },
+                                    onQuote = { onQuotePost(post.uri) },
+                                    onQuotePostClick = onPostUriClick,
                                 )
                             }
                         }

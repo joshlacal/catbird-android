@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -35,10 +37,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.repository.AllowIncoming
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,7 +64,7 @@ fun ChatSettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Chat Settings") },
+                title = { Text("Chat Settings", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -90,6 +94,7 @@ fun ChatSettingsScreen(
                 Text(
                     text = "Allow new messages from",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                 )
 
                 Text(
@@ -98,50 +103,82 @@ fun ChatSettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Column(modifier = Modifier.selectableGroup()) {
-                    RadioOptionRow(
-                        title = "Everybody",
-                        selected = uiState.allowIncoming == AllowIncoming.ALL,
-                        onClick = { viewModel.setAllowIncoming(AllowIncoming.ALL) },
-                    )
-                    RadioOptionRow(
-                        title = "People I follow",
-                        selected = uiState.allowIncoming == AllowIncoming.FOLLOWING,
-                        onClick = { viewModel.setAllowIncoming(AllowIncoming.FOLLOWING) },
-                    )
-                    RadioOptionRow(
-                        title = "No one",
-                        selected = uiState.allowIncoming == AllowIncoming.NONE,
-                        onClick = { viewModel.setAllowIncoming(AllowIncoming.NONE) },
-                    )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .selectableGroup()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        RadioOptionRow(
+                            title = "Everybody",
+                            selected = uiState.allowIncoming == AllowIncoming.ALL,
+                            onClick = { viewModel.setAllowIncoming(AllowIncoming.ALL) },
+                        )
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                        RadioOptionRow(
+                            title = "People I follow",
+                            selected = uiState.allowIncoming == AllowIncoming.FOLLOWING,
+                            onClick = { viewModel.setAllowIncoming(AllowIncoming.FOLLOWING) },
+                        )
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                        RadioOptionRow(
+                            title = "No one",
+                            selected = uiState.allowIncoming == AllowIncoming.NONE,
+                            onClick = { viewModel.setAllowIncoming(AllowIncoming.NONE) },
+                        )
+                    }
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
                     text = "Notifications",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                 )
 
-                ToggleSettingRow(
-                    title = "New messages (push notifications)",
-                    checked = uiState.notificationPrefs.newMessagesPush,
-                    onCheckedChange = { checked ->
-                        viewModel.updateNotificationPrefs(
-                            uiState.notificationPrefs.copy(newMessagesPush = checked)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        ToggleSettingRow(
+                            title = "New messages (push notifications)",
+                            checked = uiState.notificationPrefs.newMessagesPush,
+                            onCheckedChange = { checked ->
+                                viewModel.updateNotificationPrefs(
+                                    uiState.notificationPrefs.copy(newMessagesPush = checked)
+                                )
+                            },
                         )
-                    },
-                )
-
-                ToggleSettingRow(
-                    title = "New requests (push notifications)",
-                    checked = uiState.notificationPrefs.requestsPush,
-                    onCheckedChange = { checked ->
-                        viewModel.updateNotificationPrefs(
-                            uiState.notificationPrefs.copy(requestsPush = checked)
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         )
-                    },
-                )
+                        ToggleSettingRow(
+                            title = "New requests (push notifications)",
+                            checked = uiState.notificationPrefs.requestsPush,
+                            onCheckedChange = { checked ->
+                                viewModel.updateNotificationPrefs(
+                                    uiState.notificationPrefs.copy(requestsPush = checked)
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -161,7 +198,7 @@ private fun RadioOptionRow(
                 onClick = onClick,
                 role = Role.RadioButton,
             )
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
@@ -171,6 +208,7 @@ private fun RadioOptionRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.padding(start = 12.dp),
         )
     }

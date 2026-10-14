@@ -71,6 +71,8 @@ fun NotificationFeedRow(
     onAuthorClick: (String) -> Unit,
     onFeedClick: (String) -> Unit,
     onActivityClick: (List<String>) -> Unit,
+    onReplyClick: (String) -> Unit = onPostClick,
+    onQuoteClick: (String) -> Unit = onPostClick,
     onRepostToggle: (FeedPost) -> Unit = {},
     onLikeToggle: (FeedPost) -> Unit = {},
     onBookmarkToggle: (FeedPost) -> Unit = {},
@@ -94,9 +96,10 @@ fun NotificationFeedRow(
                         post = cardData,
                         onPostClick = { onPostClick(post.uri) },
                         onAuthorClick = { onAuthorClick(post.author.did) },
-                        onReplyClick = { onPostClick(post.uri) },
+                        onReplyClick = { onReplyClick(post.uri) },
                         onRepostClick = { onRepostToggle(post) },
-                        onQuoteClick = { onPostClick(post.uri) },
+                        onQuoteClick = { onQuoteClick(post.uri) },
+                        onQuotePostClick = onPostClick,
                         onLikeClick = { onLikeToggle(post) },
                         onBookmarkClick = { onBookmarkToggle(post) },
                     )
@@ -210,6 +213,7 @@ private fun AggregatedNotificationRow(
                         displayAuthors.forEach { author ->
                             AvatarImage(
                                 avatarUrl = author.avatarUrl,
+                                displayName = author.displayName ?: author.handle,
                                 contentDescription = author.displayName ?: author.handle,
                                 size = 32.dp,
                                 modifier = Modifier
@@ -280,6 +284,7 @@ private fun AggregatedNotificationRow(
                             ) {
                                 AvatarImage(
                                     avatarUrl = author.avatarUrl,
+                                    displayName = author.displayName ?: author.handle,
                                     contentDescription = null,
                                     size = 24.dp,
                                 )

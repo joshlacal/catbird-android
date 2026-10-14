@@ -16,6 +16,8 @@ import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.petrel.generated.ComAtprotoLabelDefsLabel
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationSubjectProfile
@@ -81,6 +83,8 @@ class ListDetailViewModel @Inject constructor(
     private val moderationEngine: ModerationEngine,
     private val searchRepository: SearchRepository,
     private val sessionManager: SessionManager,
+    private val postInteractionService: PostInteractionService,
+    private val postShadowManager: PostShadowManager,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -97,6 +101,36 @@ class ListDetailViewModel @Inject constructor(
     init {
         loadList()
         observePreferences()
+        observePostShadows()
+    }
+
+    private fun observePostShadows() {
+        viewModelScope.launch {
+            postShadowManager.revision.collect {
+                val current = _uiState.value as? ListDetailUiState.Success ?: return@collect
+                _uiState.value = current.copy(
+                    feedPosts = current.feedPosts.mapNotNull { postShadowManager.mergeInto(it) }
+                )
+            }
+        }
+    }
+
+    fun toggleLike(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleLike(post)
+        }
+    }
+
+    fun toggleRepost(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleRepost(post)
+        }
+    }
+
+    fun toggleBookmark(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleBookmark(post)
+        }
     }
 
     private fun observePreferences() {
