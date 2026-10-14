@@ -340,35 +340,50 @@ class M3ExpressiveOverhaulTest {
     }
 
     // =========================================================================
-    // Wave 4: Facet Highlighting, LoadLatestPill States & ComposerFooter
+    // Wave 4: Facet Highlighting, LoadLatestPill States, ComposerFooter & Avatar Monogram
     // =========================================================================
 
     @Test
-    fun `rememberHighlightedPostText styles mentions hashtags and links while preserving raw text`() {
+    fun `rememberHighlightedPostText styles mentions Unicode hashtags and links while stripping trailing punctuation and skipping abbreviations`() {
         var annotated: androidx.compose.ui.text.AnnotatedString? = null
+        var unicodeAnnotated: androidx.compose.ui.text.AnnotatedString? = null
         var plainAnnotated: androidx.compose.ui.text.AnnotatedString? = null
 
         composeTestRule.setContent {
             CatbirdTheme(darkTheme = true, dynamicColor = false) {
                 annotated = blue.catbird.ui.components.rememberHighlightedPostText(
-                    "Shoutout to @alice.bsky.social for #Material3Expressive at https://catbird.blue!"
+                    "Shoutout to (@alice.bsky.social). For #Material3Expressive at https://catbird.blue! Visit bsky.app/profile/alice."
+                )
+                unicodeAnnotated = blue.catbird.ui.components.rememberHighlightedPostText(
+                    "Unicode tags #йобанарусня and #日本語タグ work, while #123 does not."
                 )
                 plainAnnotated = blue.catbird.ui.components.rememberHighlightedPostText(
-                    "Plain text with no facets at all."
+                    "Plain text e.g. version 1.5 or i.e. done.Now with no facets."
                 )
             }
         }
 
         val result = annotated!!
+        val matchedTokens = result.spanStyles.map { result.text.substring(it.start, it.end) }
         assertEquals(
-            "Shoutout to @alice.bsky.social for #Material3Expressive at https://catbird.blue!",
-            result.text,
+            listOf("@alice.bsky.social", "#Material3Expressive", "https://catbird.blue", "bsky.app/profile/alice"),
+            matchedTokens,
         )
-        assertEquals("Should highlight @mention, #hashtag, and URL", 3, result.spanStyles.size)
+
+        val unicodeResult = unicodeAnnotated!!
+        val unicodeTokens = unicodeResult.spanStyles.map { unicodeResult.text.substring(it.start, it.end) }
+        assertEquals(
+            listOf("#йобанарусня", "#日本語タグ"),
+            unicodeTokens,
+        )
 
         val plainResult = plainAnnotated!!
-        assertEquals("Plain text with no facets at all.", plainResult.text)
-        assertTrue("Plain text should have zero span styles", plainResult.spanStyles.isEmpty())
+        assertTrue(
+            "Abbreviations (e.g., i.e.), decimals (1.5), and sentence-boundary typos (done.Now) must have zero span styles, got: ${
+                plainResult.spanStyles.map { plainResult.text.substring(it.start, it.end) }
+            }",
+            plainResult.spanStyles.isEmpty(),
+        )
     }
 
     @Test
@@ -397,7 +412,7 @@ class M3ExpressiveOverhaulTest {
     }
 
     @Test
-    fun `ComposerFooter renders expressive interaction pill language pill and character progress`() {
+    fun `ComposerFooter preserves expressive portrait pills even when IME keyboard is open`() {
         val draft = blue.catbird.feature.composer.state.ComposerPostDraft(
             id = "draft-1",
             text = "Building expressive Android UI!",
@@ -417,7 +432,7 @@ class M3ExpressiveOverhaulTest {
                     requireAltText = false,
                     suggestedLanguage = null,
                     isLandscape = false,
-                    isImeOpen = false,
+                    isImeOpen = true,
                     onAddPost = {},
                     onOpenPhotos = {},
                     onOpenVideo = {},
@@ -440,6 +455,21 @@ class M3ExpressiveOverhaulTest {
         // 300 - 31 chars = 269 remaining
         composeTestRule.onNodeWithText("269").assertIsDisplayed()
         composeTestRule.onNodeWithText("Add").assertIsDisplayed()
+    }
+
+    @Test
+    fun `AvatarImage renders expressive monogram initial when avatarUrl is null`() {
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                blue.catbird.ui.components.AvatarImage(
+                    avatarUrl = null,
+                    displayName = "@catbird.blue",
+                    size = 44.dp,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("C", useUnmergedTree = true).assertIsDisplayed()
     }
 }
 

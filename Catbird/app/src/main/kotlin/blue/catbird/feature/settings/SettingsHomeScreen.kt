@@ -91,7 +91,7 @@ fun SettingsHomeScreen(
                 title = {
                     Text(
                         text = "Settings",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
                     )
                 },
                 navigationIcon = {
@@ -120,9 +120,9 @@ fun SettingsHomeScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable { onNavigate(Routes.SETTINGS_ACCOUNT) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),

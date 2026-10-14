@@ -320,11 +320,6 @@ fun SearchScreen(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                border = if (isSelected) {
-                                    null
-                                } else {
-                                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                                },
                             ) {
                                 Text(
                                     text = label,
