@@ -287,7 +287,7 @@ fun ProfileScreen(
                     when (uiState.selectedTab) {
                         ProfileTab.POSTS, ProfileTab.REPLIES, ProfileTab.MEDIA, ProfileTab.VIDEOS, ProfileTab.LIKES -> {
                             val posts = uiState.currentPosts
-                            if (posts.isEmpty()) {
+                            if (posts.isEmpty() && !uiState.isLoadingMore) {
                                 item(key = "empty_posts") {
                                     val (msg, cta) = when (uiState.selectedTab) {
                                         ProfileTab.POSTS -> "No posts yet" to if (uiState.isOwnProfile) "Write a post" else null
@@ -304,7 +304,7 @@ fun ProfileScreen(
                                         modifier = Modifier.padding(top = 32.dp),
                                     )
                                 }
-                            } else {
+                            } else if (posts.isNotEmpty()) {
                                 items(posts, key = { it.uri }) { post ->
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         if (post.isPinned && uiState.selectedTab == ProfileTab.POSTS) {

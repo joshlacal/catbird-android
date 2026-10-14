@@ -29,7 +29,14 @@ fun EmbedConsentDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("External Media") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "External Media",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -52,13 +59,15 @@ fun EmbedConsentDialog(
             Column(modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onEnableAll,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Enable external media")
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 FilledTonalButton(
                     onClick = onEnableSource,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Enable ${source.label} only")
@@ -66,6 +75,7 @@ fun EmbedConsentDialog(
                 Spacer(Modifier.height(4.dp))
                 TextButton(
                     onClick = onHide,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("No thanks")

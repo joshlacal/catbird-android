@@ -762,5 +762,63 @@ class M3ExpressiveOverhaulTest {
         composeTestRule.onNodeWithContentDescription("Bookmark", substring = true, useUnmergedTree = true).performClick()
         assertEquals(post.uri, bookmarkedPost?.uri)
     }
+
+    @Test
+    fun `NotificationFeedRow renders media fallback preview snippet for blank-text post`() {
+        val mediaOnlySubjectPost = sampleFeedPost(
+            uri = "at://did:plc:alice/app.bsky.feed.post/photo-1",
+            text = "",
+        ).copy(
+            embed = blue.catbird.domain.model.FeedEmbed.Images(
+                images = listOf(
+                    blue.catbird.domain.model.FeedImage(
+                        thumb = "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/img1@jpeg",
+                        fullsize = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/img1@jpeg",
+                        alt = "Sunset over the bay",
+                        aspectRatio = null,
+                    ),
+                ),
+            ),
+        )
+        val likeNotification = blue.catbird.domain.model.NotificationItem(
+            key = "notif-like-photo",
+            type = blue.catbird.domain.model.NotificationType.POST_LIKE,
+            primary = blue.catbird.domain.model.AppNotification(
+                uri = "at://did:plc:bob/app.bsky.feed.like/1",
+                cid = "cid-like-1",
+                author = blue.catbird.domain.model.NotificationAuthor(
+                    did = "did:plc:bob",
+                    handle = "bob.bsky.social",
+                    displayName = "Bob Photographer",
+                    avatarUrl = null,
+                ),
+                reason = blue.catbird.domain.model.NotificationReason.LIKE,
+                reasonSubject = mediaOnlySubjectPost.uri,
+                record = null,
+                isRead = true,
+                indexedAt = "2026-10-14T12:00:00Z",
+            ),
+            additional = emptyList(),
+            subjectPost = mediaOnlySubjectPost,
+        )
+
+        var clickedPostUri: String? = null
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, dynamicColor = false) {
+                blue.catbird.feature.notifications.NotificationFeedRow(
+                    item = likeNotification,
+                    onPostClick = { clickedPostUri = it },
+                    onAuthorClick = {},
+                    onFeedClick = {},
+                    onActivityClick = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("📷 Photo · Sunset over the bay", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(mediaOnlySubjectPost.uri, clickedPostUri)
+    }
 }
 

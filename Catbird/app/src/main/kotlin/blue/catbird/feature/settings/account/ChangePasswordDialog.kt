@@ -42,13 +42,16 @@ fun ChangePasswordDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                when (uiState.stage) {
+                text = when (uiState.stage) {
                     ChangePasswordStage.REQUEST_CODE -> "Change Password"
                     ChangePasswordStage.CHANGE_PASSWORD -> "Enter Reset Code"
                     ChangePasswordStage.DONE -> "Password Changed"
-                }
+                },
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
         },
         text = {
@@ -88,6 +91,7 @@ fun ChangePasswordDialog(
                             label = { Text("Code (XXXXX-XXXXX)") },
                             singleLine = true,
                             enabled = !uiState.isProcessing,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -97,6 +101,7 @@ fun ChangePasswordDialog(
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             enabled = !uiState.isProcessing,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (uiState.isProcessing) {
@@ -121,6 +126,7 @@ fun ChangePasswordDialog(
                     Button(
                         onClick = onRequestCode,
                         enabled = !uiState.isProcessing,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Send Code")
                     }
@@ -129,12 +135,16 @@ fun ChangePasswordDialog(
                     Button(
                         onClick = { onChangePassword(code, password) },
                         enabled = !uiState.isProcessing && code.isNotBlank() && password.length >= 8,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Save Password")
                     }
                 }
                 ChangePasswordStage.DONE -> {
-                    Button(onClick = onDismiss) {
+                    Button(
+                        onClick = onDismiss,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Close")
                     }
                 }
@@ -144,16 +154,26 @@ fun ChangePasswordDialog(
             when (uiState.stage) {
                 ChangePasswordStage.REQUEST_CODE -> {
                     Row {
-                        TextButton(onClick = onSkipToCode) {
+                        TextButton(
+                            onClick = onSkipToCode,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                        ) {
                             Text("Already have a code?")
                         }
-                        TextButton(onClick = onDismiss) {
+                        TextButton(
+                            onClick = onDismiss,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                        ) {
                             Text("Cancel")
                         }
                     }
                 }
                 ChangePasswordStage.CHANGE_PASSWORD -> {
-                    TextButton(onClick = onBack, enabled = !uiState.isProcessing) {
+                    TextButton(
+                        onClick = onBack,
+                        enabled = !uiState.isProcessing,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Back")
                     }
                 }
