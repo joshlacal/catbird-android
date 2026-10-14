@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.ProfileView
@@ -46,12 +48,17 @@ fun SearchHistoryList(
     onProfileRemove: (ProfileView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier = modifier.fillMaxWidth()) {
+    LazyColumn(
+        contentPadding = PaddingValues(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
         if (profiles.isNotEmpty()) {
             item {
                 Text(
                     text = "Recent profiles",
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -60,7 +67,7 @@ fun SearchHistoryList(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp),
+                        .padding(bottom = 8.dp),
                 ) {
                     items(profiles.take(10), key = { it.did }) { profile ->
                         RecentProfileItem(
@@ -70,7 +77,6 @@ fun SearchHistoryList(
                         )
                     }
                 }
-                HorizontalDivider()
             }
         }
 
@@ -79,16 +85,35 @@ fun SearchHistoryList(
                 Text(
                     text = "Recent searches",
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-            }
-            items(terms.take(5), key = { "${it.first}:${it.second.hashCode()}" }) { term ->
-                RecentTermRow(
-                    term = term,
-                    onClick = { onTermClick(term) },
-                    onRemove = { onTermRemove(term) },
-                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Column {
+                        val visibleTerms = terms.take(5)
+                        visibleTerms.forEachIndexed { index, term ->
+                            RecentTermRow(
+                                term = term,
+                                onClick = { onTermClick(term) },
+                                onRemove = { onTermRemove(term) },
+                            )
+                            if (index < visibleTerms.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -103,18 +128,19 @@ private fun RecentProfileItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(64.dp)
+            .width(68.dp)
             .clickable { onClick() },
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
             AvatarImage(
                 avatarUrl = profile.avatarUrl,
+                displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
                 contentDescription = profile.displayName ?: profile.handle,
-                size = 52.dp,
+                size = 54.dp,
             )
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier
                     .offset(x = 4.dp, y = (-4).dp)
                     .size(20.dp)
@@ -124,16 +150,17 @@ private fun RecentProfileItem(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Remove ${profile.handle}",
                     modifier = Modifier
-                        .padding(2.dp)
-                        .size(16.dp),
+                        .padding(3.dp)
+                        .size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = profile.displayName ?: profile.handle,
+            text = profile.displayName?.ifBlank { null } ?: profile.handle,
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -162,10 +189,11 @@ private fun RecentTermRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Text(
             text = query.ifEmpty { "Search" },
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -181,7 +209,7 @@ private fun RecentTermRow(
         }
         IconButton(
             onClick = onRemove,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(28.dp),
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
