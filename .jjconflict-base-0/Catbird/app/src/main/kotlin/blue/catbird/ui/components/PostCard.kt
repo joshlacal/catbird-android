@@ -1,6 +1,7 @@
 package blue.catbird.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,7 +12,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.accentTextColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -173,6 +178,37 @@ fun buildPostA11yDescription(post: PostCardData, timeAgo: String, isBookmarked: 
         if (post.repostUri != null) append("Reposted. ")
         if (isBookmarked) append("Bookmarked. ")
     }.trim()
+}
+
+private val FACET_HIGHLIGHT_REGEX = Regex(
+    """(?<![\w@])(@[a-zA-Z0-9._-]+|#[a-zA-Z0-9_]+|https?://\S+|\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:[/?#]\S*)?)"""
+)
+
+@Composable
+fun rememberHighlightedPostText(text: String): AnnotatedString {
+    val accentColor = accentTextColor()
+    return remember(text, accentColor) {
+        buildAnnotatedString {
+            append(text)
+            for (match in FACET_HIGHLIGHT_REGEX.findAll(text)) {
+                val token = match.value
+                // Avoid matching plain decimal numbers like "1.5"
+                if (!token.startsWith("@") && !token.startsWith("#") && !token.startsWith("http") &&
+                    token.all { it.isDigit() || it == '.' }
+                ) {
+                    continue
+                }
+                addStyle(
+                    style = SpanStyle(
+                        color = accentColor,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    start = match.range.first,
+                    end = match.range.last + 1,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -447,10 +483,10 @@ fun PostCard(
                     }
                 }
 
-                // Post body
+                // Post body with facet highlighting (@mentions, #hashtags, links)
                 if (post.text.isNotBlank()) {
                     Text(
-                        text = post.text,
+                        text = rememberHighlightedPostText(post.text),
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(top = 6.dp),
                     )
@@ -874,7 +910,7 @@ private fun ThreadContextRow(
             }
             if (context.text.isNotBlank()) {
                 Text(
-                    text = context.text,
+                    text = rememberHighlightedPostText(context.text),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -916,7 +952,8 @@ private fun ViewFullThreadRow(onClick: () -> Unit) {
         Text(
             text = "View full thread",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = accentTextColor(),
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(vertical = 8.dp),
         )
     }
@@ -954,20 +991,27 @@ internal fun ActionButton(
         }
     }
 
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        label = "action_button_tint",
+    )
+    val targetBgColor = when {
+        isActive && activeContainerColor != Color.Transparent -> activeContainerColor
+        isPressed -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> Color.Transparent
+    }
+    val animatedBgColor by animateColorAsState(
+        targetValue = targetBgColor,
+        label = "action_button_bg",
+    )
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .background(
-                if (isActive && activeContainerColor != Color.Transparent) {
-                    activeContainerColor
-                } else {
-                    Color.Transparent
-                },
-                CircleShape,
-            )
+            .background(animatedBgColor, CircleShape)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 this.contentDescription = fullDescription
@@ -983,19 +1027,20 @@ internal fun ActionButton(
                 enabled = enabled,
                 onClick = onClick,
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
-            tint = tint,
+            tint = animatedTint,
         )
         if (count > 0) {
             Text(
                 text = formatCount(count),
                 style = MaterialTheme.typography.labelMedium,
-                color = tint,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                color = animatedTint,
             )
         }
     }
@@ -1035,7 +1080,7 @@ fun PostEmbed(
     }
 }
 /**
- * Quote-post card (QA-4): a nested outlined card showing the quoted post's author,
+ * Quote-post card (QA-4): a nested expressive tonal card showing the quoted post's author,
  * text (up to 6 lines), and a compact media thumbnail row when the quoted post
  * itself carries media. Blocked / not-found / detached quotes render a muted
  * placeholder instead. Tapping a viewable quote opens its thread.
@@ -1054,34 +1099,35 @@ private fun QuoteEmbedCard(
     }
     if (placeholder != null) {
         OutlinedCard(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.outlinedCardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             modifier = modifier.fillMaxWidth(),
         ) {
             Text(
                 text = placeholder,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(14.dp),
             )
         }
         return
     }
 
     OutlinedCard(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AvatarImage(
                     avatarUrl = quote.author.avatarUrl,
@@ -1091,6 +1137,7 @@ private fun QuoteEmbedCard(
                 Text(
                     text = quote.author.displayName ?: quote.author.handle,
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
@@ -1106,11 +1153,11 @@ private fun QuoteEmbedCard(
             }
             if (quote.text.isNotBlank()) {
                 Text(
-                    text = quote.text,
+                    text = rememberHighlightedPostText(quote.text),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
             QuoteMediaThumbnails(
@@ -1403,13 +1450,14 @@ private fun ExternalEmbed(
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     OutlinedCard(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickable(
                 onClick = {
                     if (LinkWarningHelper.linkRequiresWarning(link.uri, link.title)) {
@@ -1451,22 +1499,23 @@ private fun ExternalEmbed(
             }
 
             if (params?.hideDetails != true) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     if (domain.isNotBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
                                 imageVector = CatbirdIcons.globe,
                                 contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp),
+                                tint = accentTextColor(),
                             )
                             Text(
                                 text = domain,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accentTextColor(),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1476,9 +1525,10 @@ private fun ExternalEmbed(
                         Text(
                             text = link.title,
                             style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp),
+                            modifier = Modifier.padding(top = 4.dp),
                         )
                     }
                     if (link.description.isNotBlank()) {

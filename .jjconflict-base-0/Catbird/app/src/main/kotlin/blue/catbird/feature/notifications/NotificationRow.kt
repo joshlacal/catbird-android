@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +59,7 @@ import blue.catbird.domain.model.NotificationType
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.ui.components.toPostCardData
 import java.time.Duration
 import java.time.Instant
@@ -81,7 +84,7 @@ fun NotificationFeedRow(
             if (post != null) {
                 val cardData = remember(post) { post.toPostCardData() }
                 val unreadBackground = if (!item.primary.isRead) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
                 } else {
                     Color.Transparent
                 }
@@ -156,12 +159,12 @@ private fun AggregatedNotificationRow(
     var isExpanded by rememberSaveable(item.key) { mutableStateOf(false) }
 
     val unreadBackground = if (!item.primary.isRead) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
     } else {
         Color.Transparent
     }
 
-    val (icon, iconTint) = getNotificationIconAndColor(item.type)
+    val (icon, iconTint, badgeContainerColor) = getNotificationBadgeStyle(item.type)
 
     Column(
         modifier = modifier
@@ -174,18 +177,18 @@ private fun AggregatedNotificationRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) {
-            // Icon column
+            // Expressive tonal squircle icon badge
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .padding(top = 2.dp),
-                contentAlignment = Alignment.TopCenter,
+                    .background(badgeContainerColor, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -210,6 +213,7 @@ private fun AggregatedNotificationRow(
                                 contentDescription = author.displayName ?: author.handle,
                                 size = 32.dp,
                                 modifier = Modifier
+                                    .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
                                     .clip(CircleShape)
                                     .clickable { onAuthorClick(author.did) },
                             )
@@ -222,25 +226,35 @@ private fun AggregatedNotificationRow(
                             modifier = Modifier
                                 .padding(start = 8.dp)
                                 .background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.secondaryContainer,
                                     CircleShape,
                                 )
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "+$extra",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.weight(1f))
 
+                    if (!item.primary.isRead) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(8.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        )
+                    }
+
                     Text(
                         text = formatRelativeTime(item.primary.indexedAt),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -304,14 +318,21 @@ private fun AggregatedNotificationRow(
                 // Subject post preview if present
                 item.subjectPost?.let { post ->
                     if (post.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = post.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = rememberHighlightedPostText(post.text),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -319,21 +340,31 @@ private fun AggregatedNotificationRow(
     }
 }
 
-private fun getNotificationIconAndColor(type: NotificationType): Pair<ImageVector, Color> = when (type) {
-    NotificationType.POST_LIKE,
-    NotificationType.LIKE_VIA_REPOST -> Icons.Filled.Favorite to Color(0xFFE91E63)
-    NotificationType.FEEDGEN_LIKE -> Icons.Filled.AutoAwesome to Color(0xFF9C27B0)
-    NotificationType.REPOST,
-    NotificationType.REPOST_VIA_REPOST -> Icons.Filled.Repeat to Color(0xFF4CAF50)
-    NotificationType.FOLLOW -> Icons.Filled.PersonAdd to Color(0xFF2196F3)
-    NotificationType.MENTION -> Icons.Filled.AlternateEmail to Color(0xFF2196F3)
-    NotificationType.REPLY -> Icons.Filled.ChatBubbleOutline to Color(0xFF2196F3)
-    NotificationType.QUOTE -> Icons.Filled.FormatQuote to Color(0xFF2196F3)
-    NotificationType.STARTERPACK_JOINED -> Icons.Filled.Category to Color(0xFF9C27B0)
-    NotificationType.VERIFIED -> Icons.Filled.CheckCircle to Color(0xFF2196F3)
-    NotificationType.UNVERIFIED -> Icons.Filled.RemoveCircleOutline to Color(0xFF757575)
-    NotificationType.SUBSCRIBED_POST -> Icons.Filled.NotificationsActive to Color(0xFF2196F3)
-    NotificationType.UNKNOWN -> Icons.Filled.ChatBubbleOutline to Color(0xFF757575)
+@Composable
+private fun getNotificationBadgeStyle(type: NotificationType): Triple<ImageVector, Color, Color> {
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    val neutral = MaterialTheme.colorScheme.onSurfaceVariant
+    val neutralBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val likeColor = Color(0xFFE5484D)
+    val repostColor = Color(0xFF30A46C)
+    val feedColor = Color(0xFF8E4EC6)
+    return when (type) {
+        NotificationType.POST_LIKE,
+        NotificationType.LIKE_VIA_REPOST -> Triple(Icons.Filled.Favorite, likeColor, likeColor.copy(alpha = 0.14f))
+        NotificationType.FEEDGEN_LIKE -> Triple(Icons.Filled.AutoAwesome, feedColor, feedColor.copy(alpha = 0.14f))
+        NotificationType.REPOST,
+        NotificationType.REPOST_VIA_REPOST -> Triple(Icons.Filled.Repeat, repostColor, repostColor.copy(alpha = 0.14f))
+        NotificationType.FOLLOW -> Triple(Icons.Filled.PersonAdd, primary, primaryBg)
+        NotificationType.MENTION -> Triple(Icons.Filled.AlternateEmail, primary, primaryBg)
+        NotificationType.REPLY -> Triple(Icons.Filled.ChatBubbleOutline, primary, primaryBg)
+        NotificationType.QUOTE -> Triple(Icons.Filled.FormatQuote, primary, primaryBg)
+        NotificationType.STARTERPACK_JOINED -> Triple(Icons.Filled.Category, feedColor, feedColor.copy(alpha = 0.14f))
+        NotificationType.VERIFIED -> Triple(Icons.Filled.CheckCircle, primary, primaryBg)
+        NotificationType.UNVERIFIED -> Triple(Icons.Filled.RemoveCircleOutline, neutral, neutralBg)
+        NotificationType.SUBSCRIBED_POST -> Triple(Icons.Filled.NotificationsActive, primary, primaryBg)
+        NotificationType.UNKNOWN -> Triple(Icons.Filled.ChatBubbleOutline, neutral, neutralBg)
+    }
 }
 
 private fun buildHeadlineText(item: NotificationItem) = buildAnnotatedString {

@@ -67,6 +67,9 @@ class FeedPageViewModel @Inject constructor(
 
         viewModelScope.launch {
             p.state.collect { pagerState ->
+                if (_state.value.isLoading && !pagerState.isLoading) {
+                    lastFetchTime = System.currentTimeMillis()
+                }
                 _state.value = pagerState
             }
         }
@@ -77,7 +80,7 @@ class FeedPageViewModel @Inject constructor(
         pollJob?.cancel()
         if (focused) {
             val elapsed = System.currentTimeMillis() - lastFetchTime
-            if (elapsed > 30_000 && !_hasNew.value) {
+            if (lastFetchTime > 0L && elapsed > 60_000 && !_hasNew.value && !_state.value.isLoading) {
                 checkNewPosts()
             }
             startPolling()

@@ -35,15 +35,18 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.data.repository.BadgeState
 import blue.catbird.data.repository.badgeState
 import blue.catbird.domain.model.ProfileDetailed
@@ -260,9 +264,11 @@ fun ProfileHeader(
                         .statusBarsPadding()
                         .displayCutoutPadding()
                         .padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 ) {
-                    menu()
+                    CompositionLocalProvider(LocalContentColor provides Color.White) {
+                        menu()
+                    }
                 }
             }
 
@@ -304,12 +310,20 @@ fun ProfileHeader(
             ) {
                 when {
                     isMe -> {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onEditProfile,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
                             modifier = Modifier.height(36.dp),
                         ) {
-                            Text("Edit Profile", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "Edit Profile",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
@@ -334,7 +348,7 @@ fun ProfileHeader(
                             Button(
                                 onClick = { showUnblockConfirmDialog = true },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = CircleShape,
                                 modifier = Modifier.height(36.dp),
                             ) {
                                 Text("Unblock")
@@ -349,9 +363,9 @@ fun ProfileHeader(
                     isLabeler -> {
                         // Subscribe button
                         if (isLabelerSubscribed) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onToggleLabelerSubscribe,
-                                shape = RoundedCornerShape(20.dp),
+                                shape = CircleShape,
                                 modifier = Modifier.height(36.dp),
                             ) {
                                 Text("Subscribed", style = MaterialTheme.typography.labelLarge)
@@ -359,7 +373,7 @@ fun ProfileHeader(
                         } else {
                             Button(
                                 onClick = onToggleLabelerSubscribe,
-                                shape = RoundedCornerShape(20.dp),
+                                shape = CircleShape,
                                 modifier = Modifier.height(36.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             ) {
@@ -372,7 +386,7 @@ fun ProfileHeader(
                         // Like labeler heart button
                         OutlinedButton(
                             onClick = onToggleLabelerLike,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = CircleShape,
                             modifier = Modifier.height(36.dp),
                         ) {
                             Icon(
@@ -412,9 +426,13 @@ fun ProfileHeader(
 
                         // Follow / Unfollow button
                         if (isFollowing) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onUnfollow,
-                                shape = RoundedCornerShape(20.dp),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
                                 modifier = Modifier.height(36.dp),
                             ) {
                                 Text("Following", style = MaterialTheme.typography.labelLarge)
@@ -422,7 +440,7 @@ fun ProfileHeader(
                         } else {
                             Button(
                                 onClick = onFollow,
-                                shape = RoundedCornerShape(20.dp),
+                                shape = CircleShape,
                                 modifier = Modifier.height(36.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             ) {
@@ -471,25 +489,26 @@ fun ProfileHeader(
             ) {
                 if (isFollowedBy && !isBlocked && !isBlockedByThem) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
                             text = "Follows you",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
                 }
 
                 if (profile.handle == "handle.invalid") {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = CircleShape,
                         color = MaterialTheme.colorScheme.errorContainer,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -522,63 +541,83 @@ fun ProfileHeader(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.clickable(onClick = onFollowersClick),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                        onClick = onFollowersClick,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Text(
-                            text = formatCount(profile.followersCount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "followers",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formatCount(profile.followersCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "followers",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
 
-                    Row(
-                        modifier = Modifier.clickable(onClick = onFollowingClick),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                        onClick = onFollowingClick,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Text(
-                            text = formatCount(profile.followsCount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "following",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formatCount(profile.followsCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "following",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = formatCount(profile.postsCount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "posts",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formatCount(profile.postsCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "posts",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 
-                // Bio
+                // Bio with facet highlighting
                 if (!profile.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = profile.description,
+                        text = rememberHighlightedPostText(profile.description),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 15,

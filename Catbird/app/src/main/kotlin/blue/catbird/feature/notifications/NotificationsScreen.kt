@@ -26,8 +26,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
@@ -297,10 +297,11 @@ fun NotificationsScreen(
             FloatingActionButton(
                 onClick = onComposeClick,
                 modifier = Modifier.displayCutoutPadding(),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Compose")
+                Icon(Icons.Filled.Edit, contentDescription = "Compose")
             }
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -460,42 +461,55 @@ fun NotificationsScreen(
                 }
             }
 
-            // "Load new notifications" floating pill
-            val showPill = isScrolledDown || (uiState.filter == NotificationFilter.ALL && uiState.hasUnread)
+            // "New notifications" / "Back to top" floating pill
+            val hasNewNotifications = uiState.filter == NotificationFilter.ALL && uiState.hasUnread
+            val showPill = !uiState.isLoading && (isScrolledDown || hasNewNotifications)
             AnimatedVisibility(
                 visible = showPill,
-                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                enter = slideInVertically(initialOffsetY = { -it - 24 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it - 24 }) + fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp),
             ) {
+                val pillBg = if (hasNewNotifications) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                }
+                val pillFg = if (hasNewNotifications) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
                 Box(
                     modifier = Modifier
                         .shadow(elevation = 6.dp, shape = CircleShape)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .background(pillBg)
                         .clickable {
                             coroutineScope.launch {
                                 listState.animateScrollToItem(0)
-                                viewModel.onLoadLatest()
+                                if (hasNewNotifications) {
+                                    viewModel.onLoadLatest()
+                                }
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Filled.ArrowUpward,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = pillFg,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (uiState.filter == NotificationFilter.ALL && uiState.hasUnread) "New notifications" else "Load latest",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = if (hasNewNotifications) "New notifications" else "Back to top",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = pillFg,
                         )
                     }
                 }
