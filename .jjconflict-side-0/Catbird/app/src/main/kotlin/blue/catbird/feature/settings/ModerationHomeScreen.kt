@@ -57,10 +57,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.services.moderation.LabelerView
+import blue.catbird.theme.expressiveSectionHeaderStyle
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import coil.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,7 +84,7 @@ fun ModerationHomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Moderation") },
+                title = { Text("Moderation", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -113,14 +116,14 @@ fun ModerationHomeScreen(
             item {
                 Text(
                     text = "Moderation tools",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
                 )
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column {
                         NavigationToolRow(
@@ -128,31 +131,51 @@ fun ModerationHomeScreen(
                             title = "Interaction settings",
                             onClick = onNavigateToInteractionSettings
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         NavigationToolRow(
                             icon = Icons.Default.Tune,
                             title = "Muted words & tags",
                             onClick = { showMutedWordsSheet = true }
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         NavigationToolRow(
                             icon = Icons.Default.FormatListBulleted,
                             title = "Moderation lists",
                             onClick = onNavigateToModLists
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         NavigationToolRow(
                             icon = Icons.Default.VolumeOff,
                             title = "Muted accounts",
                             onClick = onNavigateToMutedAccounts
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         NavigationToolRow(
                             icon = Icons.Default.Block,
                             title = "Blocked accounts",
                             onClick = onNavigateToBlockedAccounts
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         NavigationToolRow(
                             icon = Icons.Default.CheckCircle,
                             title = "Verification settings",
@@ -166,14 +189,14 @@ fun ModerationHomeScreen(
             item {
                 Text(
                     text = "Content filters",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
                 )
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -184,7 +207,8 @@ fun ModerationHomeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Enable adult content",
-                                    style = MaterialTheme.typography.bodyLarge
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
                                     text = "Allow mature or sensitive content to appear on Bluesky.",
@@ -201,7 +225,10 @@ fun ModerationHomeScreen(
 
                         if (uiState.adultContentEnabled) {
                             Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider()
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
                             Spacer(modifier = Modifier.height(8.dp))
 
                             for (item in uiState.globalLabelPrefs) {
@@ -220,7 +247,7 @@ fun ModerationHomeScreen(
             item {
                 Text(
                     text = "Advanced",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                 )
@@ -230,7 +257,7 @@ fun ModerationHomeScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
                     ) {
                         Row(
@@ -244,6 +271,7 @@ fun ModerationHomeScreen(
                                 Text(
                                     text = "Unavailable labelers",
                                     style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Text(
@@ -255,6 +283,7 @@ fun ModerationHomeScreen(
                             Button(
                                 onClick = { viewModel.removeUnavailableLabelers() },
                                 enabled = !uiState.isRemovingUnavailable,
+                                shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                             ) {
                                 Text("Remove")
@@ -294,23 +323,32 @@ private fun NavigationToolRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
-            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }

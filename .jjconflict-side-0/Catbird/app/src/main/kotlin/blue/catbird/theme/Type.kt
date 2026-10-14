@@ -94,6 +94,13 @@ fun expressiveTopAppBarTitleStyle(): TextStyle =
         else -> TitleMediumEmphasized
     }
 
+@Composable
+fun expressiveSectionHeaderStyle(): TextStyle =
+    MaterialTheme.typography.titleSmall.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.04.em,
+    )
+
 val CatbirdTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = DisplayLargeFamily,

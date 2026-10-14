@@ -192,8 +192,11 @@ fun FeedDetailScreen(
                 // Feed Generator Header
                 uiState.generator?.let { gen ->
                     Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -202,6 +205,7 @@ fun FeedDetailScreen(
                             ) {
                                 AvatarImage(
                                     avatarUrl = gen.avatar?.toString(),
+                                    displayName = gen.displayName,
                                     contentDescription = gen.displayName,
                                     size = 56.dp,
                                 )
@@ -227,14 +231,14 @@ fun FeedDetailScreen(
                                 if (desc.isNotBlank()) {
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = desc,
+                                        text = blue.catbird.ui.components.rememberHighlightedPostText(desc),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
 
                             // Like & Save & Pin Action Buttons
                             Row(
@@ -242,28 +246,44 @@ fun FeedDetailScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Surface(
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = if (uiState.likeUri != null) {
+                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
                                     modifier = Modifier.clickable { onLikedByClick(feedUri) },
                                 ) {
-                                    IconButton(onClick = { viewModel.toggleLike() }) {
-                                        Icon(
-                                            imageVector = if (uiState.likeUri != null) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                            contentDescription = "Like feed",
-                                            tint = if (uiState.likeUri != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(end = 12.dp),
+                                    ) {
+                                        IconButton(
+                                            onClick = { viewModel.toggleLike() },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (uiState.likeUri != null) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                contentDescription = "Like feed",
+                                                tint = if (uiState.likeUri != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = "${uiState.likeCount} likes",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Text(
-                                        text = "${uiState.likeCount} likes",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = { viewModel.toggleSaved() },
                                         enabled = !uiState.isMutationPending,
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                     ) {
                                         Icon(
                                             imageVector = if (uiState.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -277,6 +297,7 @@ fun FeedDetailScreen(
                                     Button(
                                         onClick = { viewModel.togglePinned() },
                                         enabled = !uiState.isMutationPending,
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                     ) {
                                         Icon(
                                             imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
@@ -290,7 +311,6 @@ fun FeedDetailScreen(
                             }
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 }
 
                 // Feed Posts List

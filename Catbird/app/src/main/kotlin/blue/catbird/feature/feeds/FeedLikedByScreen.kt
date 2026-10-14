@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -44,7 +46,9 @@ import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
 import blue.catbird.petrel.generated.AppBskyFeedGetLikesParameters
 import blue.catbird.petrel.generated.getLikes
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.rememberHighlightedPostText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,7 +150,7 @@ fun FeedLikedByScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Liked By") },
+                title = { Text("Liked By", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -164,14 +168,22 @@ fun FeedLikedByScreen(
         ) {
             if (uiState.profiles.isEmpty() && !uiState.isLoading) {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = uiState.error ?: "No likes yet",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Text(
+                            text = uiState.error ?: "No likes yet",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
@@ -179,6 +191,7 @@ fun FeedLikedByScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(uiState.profiles, key = { it.did.toString() }) { profile ->
+                        val label = profile.displayName?.takeIf { it.isNotBlank() } ?: profile.handle.toString()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -188,14 +201,15 @@ fun FeedLikedByScreen(
                         ) {
                             AvatarImage(
                                 avatarUrl = profile.avatar?.toString(),
-                                contentDescription = profile.displayName,
-                                size = 44.dp,
+                                contentDescription = label,
+                                displayName = label,
+                                size = 46.dp,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = profile.displayName ?: profile.handle.toString(),
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    text = label,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -209,18 +223,22 @@ fun FeedLikedByScreen(
                                 )
                                 profile.description?.let { desc ->
                                     if (desc.isNotBlank()) {
+                                        val highlightedDesc = rememberHighlightedPostText(desc)
                                         Text(
-                                            text = desc,
+                                            text = highlightedDesc,
                                             style = MaterialTheme.typography.bodySmall,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(top = 2.dp),
+                                            modifier = Modifier.padding(top = 4.dp),
                                         )
                                     }
                                 }
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        )
                     }
 
                     if (uiState.isLoadingMore) {

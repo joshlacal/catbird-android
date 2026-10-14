@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,10 +57,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import coil.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,7 +133,7 @@ fun EditProfileScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Edit Profile") },
+                title = { Text("Edit Profile", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -152,11 +156,16 @@ fun EditProfileScreen(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        TextButton(
+                        Button(
                             onClick = { viewModel.saveProfile() },
                             enabled = state.canSave,
+                            shape = CircleShape,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .height(36.dp),
                         ) {
-                            Text("Save")
+                            Text("Save", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -340,6 +349,7 @@ fun EditProfileScreen(
                     if (state.showVerificationLossWarning) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -369,6 +379,7 @@ fun EditProfileScreen(
                         onValueChange = { viewModel.onDisplayNameChanged(it) },
                         label = { Text("Display Name") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         isError = state.isDisplayNameOverLimit,
                         modifier = Modifier.fillMaxWidth(),
                         supportingText = {
@@ -385,6 +396,7 @@ fun EditProfileScreen(
                         value = state.description,
                         onValueChange = { viewModel.onDescriptionChanged(it) },
                         label = { Text("Bio") },
+                        shape = RoundedCornerShape(16.dp),
                         isError = state.isDescriptionOverLimit,
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3,

@@ -35,6 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.BorderStroke
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,8 +46,15 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.VolumeMute
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -462,52 +473,120 @@ fun PostCard(
                             DropdownMenu(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 onShowMoreClick?.let { showMore ->
                                     DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ThumbUp,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
                                         text = { Text("Show more like this") },
                                         onClick = {
                                             showOverflowMenu = false
                                             showMore()
-                                        }
+                                        },
                                     )
                                 }
                                 onShowLessClick?.let { showLess ->
                                     DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ThumbDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
                                         text = { Text("Show less like this") },
                                         onClick = {
                                             showOverflowMenu = false
                                             showLess()
-                                        }
+                                        },
                                     )
                                 }
                                 DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
                                     text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
                                     onClick = {
                                         showOverflowMenu = false
                                         onBookmarkClick?.invoke()
-                                    }
+                                    },
                                 )
+                                if (post.text.isNotBlank()) {
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        text = { Text("Copy post text") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("Post Text", post.text))
+                                            Toast.makeText(context, "Copied post text", Toast.LENGTH_SHORT).show()
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
-                                    text = { Text("Report post") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onReportClick?.invoke()
-                                    }
-                                )
-                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.VolumeMute,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
                                     text = { Text("Mute author") },
                                     onClick = {
                                         showOverflowMenu = false
                                         onMuteAuthorClick?.invoke()
-                                    }
+                                    },
                                 )
                                 DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Block,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
                                     text = { Text("Block author") },
                                     onClick = {
                                         showOverflowMenu = false
                                         onBlockAuthorClick?.invoke()
-                                    }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Flag,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = "Report post",
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onReportClick?.invoke()
+                                    },
                                 )
                             }
                         }
@@ -568,23 +647,40 @@ fun PostCard(
                             DropdownMenu(
                                 expanded = showRepostMenu,
                                 onDismissRequest = { showRepostMenu = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Repost") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = CatbirdIcons.repeat2,
+                                            contentDescription = null,
+                                            tint = repostColor,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    text = { Text(if (isReposted) "Undo repost" else "Repost") },
                                     onClick = {
                                         showRepostMenu = false
                                         hapticController.performSuccess()
                                         onRepostClick()
-                                    }
+                                    },
                                 )
                                 DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.FormatQuote,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
                                     text = { Text("Quote") },
                                     enabled = !post.viewerEmbeddingDisabled,
                                     onClick = {
                                         showRepostMenu = false
                                         hapticController.performTap()
                                         onQuoteClick()
-                                    }
+                                    },
                                 )
                             }
                         }

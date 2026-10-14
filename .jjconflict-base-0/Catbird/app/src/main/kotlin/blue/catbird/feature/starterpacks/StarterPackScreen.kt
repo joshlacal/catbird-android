@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,8 +48,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -76,9 +75,10 @@ import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackFeed
 import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.util.starterPackShareUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,7 +113,14 @@ fun StarterPackScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text((uiState as? StarterPackUiState.Success)?.pack?.name ?: "Starter Pack") },
+                title = {
+                    Text(
+                        text = (uiState as? StarterPackUiState.Success)?.pack?.name ?: "Starter Pack",
+                        style = expressiveTopAppBarTitleStyle(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -133,7 +140,9 @@ fun StarterPackScreen(
 
                             DropdownMenu(
                                 expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false }
+                                onDismissRequest = { showOverflowMenu = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 DropdownMenuItem(
                                     text = { Text("Share via...") },
@@ -147,7 +156,7 @@ fun StarterPackScreen(
                                             putExtra(Intent.EXTRA_TEXT, shareUrl)
                                         }
                                         context.startActivity(Intent.createChooser(intent, "Share Starter Pack"))
-                                    }
+                                    },
                                 )
 
                                 if (state.isOwner) {
@@ -158,7 +167,7 @@ fun StarterPackScreen(
                                             showOverflowMenu = false
                                             val rkey = state.pack.uri.substringAfterLast("/")
                                             onNavigateToEditWizard(rkey)
-                                        }
+                                        },
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Create list from members") },
@@ -166,7 +175,7 @@ fun StarterPackScreen(
                                         onClick = {
                                             showOverflowMenu = false
                                             viewModel.createListFromMembers()
-                                        }
+                                        },
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Delete starter pack", color = MaterialTheme.colorScheme.error) },
@@ -174,7 +183,7 @@ fun StarterPackScreen(
                                         onClick = {
                                             showOverflowMenu = false
                                             showDeleteDialog = true
-                                        }
+                                        },
                                     )
                                 } else {
                                     DropdownMenuItem(
@@ -183,26 +192,26 @@ fun StarterPackScreen(
                                         onClick = {
                                             showOverflowMenu = false
                                             showReportSheet = true
-                                        }
+                                        },
                                     )
                                 }
                             }
                         }
                     }
-                }
+                },
             )
-        }
+        },
     ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
         ) {
             when (val state = uiState) {
                 is StarterPackUiState.Loading -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
                     }
@@ -213,12 +222,12 @@ fun StarterPackScreen(
                             .fillMaxSize()
                             .padding(16.dp),
                         verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
                             text = state.message,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(onClick = { viewModel.loadPack() }) {
@@ -229,7 +238,7 @@ fun StarterPackScreen(
                 is StarterPackUiState.InvalidOwnPack -> {
                     InvalidOwnPackContent(
                         onDelete = { viewModel.deleteInvalidPack(onSuccess = onBack) },
-                        onBack = onBack
+                        onBack = onBack,
                     )
                 }
                 is StarterPackUiState.Success -> {
@@ -242,13 +251,13 @@ fun StarterPackScreen(
                         onPostClick = onPostClick,
                         onLoadMorePosts = { viewModel.loadMorePosts() },
                         onLoadMoreMembers = { viewModel.loadMoreMembers() },
-                        onNavigateToProfile = onNavigateToProfile
+                        onNavigateToProfile = onNavigateToProfile,
                     )
 
                     if (state.showShareDialog) {
                         ShareStarterPackSheet(
                             pack = state.pack,
-                            onDismiss = { viewModel.dismissShareDialog() }
+                            onDismiss = { viewModel.dismissShareDialog() },
                         )
                     }
                 }
@@ -266,7 +275,7 @@ fun StarterPackScreen(
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteStarterPack(onSuccess = onBack)
-                    }
+                    },
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
@@ -275,7 +284,7 @@ fun StarterPackScreen(
                 TextButton(onClick = { showDeleteDialog = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -284,7 +293,7 @@ fun StarterPackScreen(
         if (state != null) {
             ReportSheet(
                 subject = ReportSubject.Record(uri = state.pack.uri, cid = state.pack.cid),
-                onDismiss = { showReportSheet = false }
+                onDismiss = { showReportSheet = false },
             )
         }
     }
@@ -336,26 +345,54 @@ private fun StarterPackContent(
             isFollowingAll = state.isFollowingAll,
             onFollowAll = onFollowAll,
             onOpenShare = onOpenShare,
-            onCreatorClick = { onNavigateToProfile(state.pack.creator.did) }
+            onCreatorClick = { onNavigateToProfile(state.pack.creator.did) },
         )
 
-        // Tabs
+        // M3 Expressive Pill Tabs
         if (state.tabs.size > 1) {
-            TabRow(selectedTabIndex = state.tabs.indexOf(state.selectedTab).coerceAtLeast(0)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 state.tabs.forEach { tab ->
-                    Tab(
-                        selected = state.selectedTab == tab,
-                        onClick = { onSelectTab(tab) },
-                        text = {
+                    val isSelected = state.selectedTab == tab
+                    val label = when (tab) {
+                        StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
+                        StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
+                        StarterPackTab.POSTS -> "Posts"
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .clickable { onSelectTab(tab) },
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text(
-                                when (tab) {
-                                    StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
-                                    StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
-                                    StarterPackTab.POSTS -> "Posts"
-                                }
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -363,7 +400,7 @@ private fun StarterPackContent(
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
         ) {
             when (state.selectedTab) {
                 StarterPackTab.PEOPLE -> {
@@ -371,12 +408,12 @@ private fun StarterPackContent(
                         state = membersListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.members, key = { it.did }) { member ->
                             MemberRow(
                                 member = member,
-                                onClick = { onNavigateToProfile(member.did) }
+                                onClick = { onNavigateToProfile(member.did) },
                             )
                         }
                     }
@@ -385,7 +422,7 @@ private fun StarterPackContent(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.pack.feeds, key = { it.uri }) { feed ->
                             FeedRow(feed = feed)
@@ -396,41 +433,25 @@ private fun StarterPackContent(
                     if (state.posts.isEmpty() && !state.isPostsLoading) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "No posts found from members yet.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     } else {
                         LazyColumn(
                             state = postsListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 16.dp)
+                            contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
                             items(state.posts, key = { it.uri }) { post ->
                                 PostCard(
-                                    post = PostCardData(
-                                        authorName = post.author.displayName ?: post.author.handle,
-                                        authorHandle = post.author.handle,
-                                        authorAvatarUrl = post.author.avatarUrl,
-                                        authorDid = post.author.did,
-                                        text = post.text,
-                                        likeCount = post.likeCount,
-                                        repostCount = post.repostCount,
-                                        replyCount = post.replyCount,
-                                        timeAgo = post.indexedAt,
-                                        postUri = post.uri,
-                                        embed = post.embed,
-                                        cid = post.cid,
-                                        likeUri = post.likeUri,
-                                        repostUri = post.repostUri,
-                                        isBookmarked = post.isBookmarked,
-                                    ),
+                                    post = post,
                                     onPostClick = { onPostClick(post) },
-                                    onAuthorClick = { onNavigateToProfile(post.author.did) }
+                                    onAuthorClick = { onNavigateToProfile(post.author.did) },
                                 )
                             }
                         }
@@ -452,30 +473,33 @@ private fun StarterPackHeader(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
                     modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
                         modifier = Modifier.padding(14.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
 
@@ -485,48 +509,48 @@ private fun StarterPackHeader(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = "by @${pack.creator.handle}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = onCreatorClick)
+                        modifier = Modifier.clickable(onClick = onCreatorClick),
                     )
                 }
             }
 
             if (!pack.description.isNullOrBlank()) {
                 Text(
-                    text = pack.description,
+                    text = rememberHighlightedPostText(pack.description),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
             // Trending / joined count row when >= 25
             if (pack.joinedAllTimeCount >= 25) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Default.TrendingUp,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = "${pack.joinedAllTimeCount} people have joined Bluesky via this starter pack!",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -536,29 +560,31 @@ private fun StarterPackHeader(
             if (isOwner) {
                 Button(
                     onClick = onOpenShare,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Share Starter Pack")
+                    Text("Share Starter Pack", fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 Button(
                     onClick = onFollowAll,
                     enabled = !isFollowingAll,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (isFollowingAll) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = MaterialTheme.colorScheme.onPrimary,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     } else {
                         Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Follow All")
+                    Text("Follow All", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -574,20 +600,22 @@ private fun MemberRow(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AvatarImage(
                 avatarUrl = member.avatarUrl,
+                displayName = member.displayName ?: member.handle,
                 contentDescription = member.displayName ?: member.handle,
-                size = 44.dp
+                size = 44.dp,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -596,26 +624,27 @@ private fun MemberRow(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "@${member.handle}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (member.isFollowing) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
                         text = "Following",
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -630,25 +659,25 @@ private fun FeedRow(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                modifier = Modifier.size(40.dp),
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Icon(
                     imageVector = Icons.Default.RssFeed,
                     contentDescription = null,
-                    modifier = Modifier.padding(10.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    modifier = Modifier.padding(11.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -656,12 +685,12 @@ private fun FeedRow(
                 Text(
                     text = feed.displayName,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = "by @${feed.creatorHandle}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -677,40 +706,42 @@ private fun InvalidOwnPackContent(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Icon(
                 imageVector = Icons.Default.Warning,
                 contentDescription = null,
                 modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.error
+                tint = MaterialTheme.colorScheme.error,
             )
             Text(
                 text = "Starter pack is invalid",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
             Text(
                 text = "This starter pack is missing its backing member list. You can delete it to clean up your profile.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Button(
                 onClick = onDelete,
-                modifier = Modifier.fillMaxWidth()
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Delete Starter Pack", color = MaterialTheme.colorScheme.onError)
             }
             OutlinedButton(
                 onClick = onBack,
-                modifier = Modifier.fillMaxWidth()
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Go Back")
             }
