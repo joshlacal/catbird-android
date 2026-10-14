@@ -416,6 +416,8 @@ fun PostComposerScreen(
                     val isActive = index == uiState.threadState.activePostIndex
                     ComposerPostCard(
                         post = post,
+                        userAvatarUrl = uiState.userAvatarUrl,
+                        userHandle = uiState.userHandle,
                         isActive = isActive,
                         isThread = uiState.threadState.isThread,
                         isLandscape = isLandscape,
@@ -453,7 +455,7 @@ fun PostComposerScreen(
                 requireAltText = uiState.requireAltText,
                 suggestedLanguage = uiState.suggestedLanguage,
                 isLandscape = isLandscape,
-                onPublish = viewModel::publish,
+                onPublish = if (isLandscape) viewModel::publish else null,
                 canPost = uiState.canPost,
                 isPosting = uiState.isPosting,
                 postButtonText = postButtonText,
@@ -585,6 +587,8 @@ fun PostComposerScreen(
 @Composable
 private fun ComposerPostCard(
     post: ComposerPostDraft,
+    userAvatarUrl: String? = null,
+    userHandle: String? = null,
     isActive: Boolean,
     isThread: Boolean,
     onFocus: () -> Unit,
@@ -600,6 +604,7 @@ private fun ComposerPostCard(
     modifier: Modifier = Modifier,
     isLandscape: Boolean = false,
 ) {
+    val avatarSize = if (isLandscape) 32.dp else 44.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -616,9 +621,11 @@ private fun ComposerPostCard(
                 modifier = Modifier.padding(top = 10.dp),
             ) {
                 AvatarImage(
-                    avatarUrl = null,
+                    avatarUrl = userAvatarUrl,
+                    displayName = userHandle,
+                    size = avatarSize,
                     contentDescription = "Avatar",
-                    modifier = Modifier.size(if (isLandscape) 32.dp else 44.dp),
+                    modifier = Modifier.size(avatarSize),
                 )
                 if (isThread) {
                     Spacer(modifier = Modifier.height(6.dp))
