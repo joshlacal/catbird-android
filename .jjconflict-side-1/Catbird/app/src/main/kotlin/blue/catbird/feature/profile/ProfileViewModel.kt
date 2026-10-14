@@ -183,6 +183,19 @@ class ProfileViewModel @Inject constructor(
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val secondaryStateRevision = combine(
+        rawFeeds,
+        rawLists,
+        rawStarterPacks,
+        rawLabelerDetails,
+        rawLoadingByTab,
+        rawHasMoreByTab,
+        suggestedFollowsList,
+        showSuggestedFollowsState,
+    ) { _, _, _, _, _, _, _, _ ->
+        System.nanoTime()
+    }
+
     // Combined UI State
     val uiState: StateFlow<ProfileUiState> =
         combine(
@@ -193,7 +206,7 @@ class ProfileViewModel @Inject constructor(
             preferencesRepository.preferences,
             isLoadingProfile,
             profileError,
-            isResolveErrorState,
+            combine(isResolveErrorState, secondaryStateRevision) { resolveErr, _ -> resolveErr },
         ) { p, tab, rawPosts, _, prefs, loading, err, resolveErr ->
             val isMe = p != null && p.did == myDid
             val hasSession = myDid != null
@@ -509,6 +522,64 @@ class ProfileViewModel @Inject constructor(
     fun dismissSuggestedFollows() {
         showSuggestedFollowsState.value = false
         hasSeenAllSuggestedFollows = true
+    }
+
+    fun toggleSuggestedFollow(target: ProfileView) {
+        val wasFollowing = target.isFollowing
+        val prevFollowUri = target.followUri
+        val targetDid = target.did
+
+        if (wasFollowing) {
+            suggestedFollowsList.update { list ->
+                list.map { if (it.did == targetDid) it.copy(isFollowing = false, followUri = null) else it }
+            }
+            profileShadowManager.update(targetDid) { it.copy(followingUri = ShadowUri.Cleared) }
+            viewModelScope.launch {
+                if (prevFollowUri != null && prevFollowUri != "pending") {
+                    profileRepository.unfollowUser(prevFollowUri)
+                        .onFailure {
+                            suggestedFollowsList.update { list ->
+                                list.map { if (it.did == targetDid) it.copy(isFollowing = true, followUri = prevFollowUri) else it }
+                            }
+                            profileShadowManager.update(targetDid) { it.copy(followingUri = ShadowUri.Set(prevFollowUri)) }
+                            _events.emit(ProfileEvent.Error("Couldn't unfollow @${target.handle}"))
+                        }
+                }
+            }
+        } else {
+            suggestedFollowsList.update { list ->
+                list.map { if (it.did == targetDid) it.copy(isFollowing = true, followUri = "pending") else it }
+            }
+            profileShadowManager.update(targetDid) { it.copy(followingUri = ShadowUri.Pending) }
+            viewModelScope.launch {
+                profileRepository.followUser(targetDid)
+                    .onSuccess { newUri ->
+                        suggestedFollowsList.update { list ->
+                            list.map { if (it.did == targetDid) it.copy(isFollowing = true, followUri = newUri) else it }
+                        }
+                        profileShadowManager.update(targetDid) { it.copy(followingUri = ShadowUri.Set(newUri)) }
+                        _events.emit(ProfileEvent.Toast("Following @${target.handle}"))
+                    }
+                    .onFailure {
+                        suggestedFollowsList.update { list ->
+                            list.map { if (it.did == targetDid) it.copy(isFollowing = false, followUri = null) else it }
+                        }
+                        profileShadowManager.update(targetDid) { it.copy(followingUri = ShadowUri.Cleared) }
+                        _events.emit(ProfileEvent.Error("Couldn't follow @${target.handle}"))
+                    }
+            }
+        }
+    }
+
+    fun toggleLabelerLike() {
+        rawLabelerDetails.update { details ->
+            if (details == null) return@update null
+            val wasLiked = details.likedByViewer != null
+            details.copy(
+                likedByViewer = if (wasLiked) null else "liked",
+                likeCount = if (wasLiked) (details.likeCount - 1).coerceAtLeast(0) else details.likeCount + 1,
+            )
+        }
     }
 
     fun toggleMute() {

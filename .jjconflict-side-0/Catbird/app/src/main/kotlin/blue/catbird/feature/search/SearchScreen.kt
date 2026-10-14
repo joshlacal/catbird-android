@@ -72,6 +72,8 @@ fun SearchScreen(
     onStarterPackClick: (String) -> Unit = {},
     onHashtagClick: (String) -> Unit = {},
     onTopicClick: (String) -> Unit = {},
+    onReplyToPost: (String) -> Unit = onPostClick,
+    onQuotePost: (String) -> Unit = onPostClick,
     onBack: (() -> Unit)? = null,
     viewModel: SearchViewModel = hiltViewModel(),
     exploreViewModel: ExploreViewModel = hiltViewModel(),
@@ -350,6 +352,11 @@ fun SearchScreen(
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
                                     isRefreshing = uiState.isRefreshing,
+                                    onLikePost = { viewModel.toggleLike(it) },
+                                    onRepostPost = { viewModel.toggleRepost(it) },
+                                    onBookmarkPost = { viewModel.toggleBookmark(it) },
+                                    onReplyToPost = onReplyToPost,
+                                    onQuotePost = onQuotePost,
                                 )
                             }
                             SearchTab.LATEST -> {
@@ -363,6 +370,11 @@ fun SearchScreen(
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
                                     isRefreshing = uiState.isRefreshing,
+                                    onLikePost = { viewModel.toggleLike(it) },
+                                    onRepostPost = { viewModel.toggleRepost(it) },
+                                    onBookmarkPost = { viewModel.toggleBookmark(it) },
+                                    onReplyToPost = onReplyToPost,
+                                    onQuotePost = onQuotePost,
                                 )
                             }
                             SearchTab.PEOPLE -> {
@@ -370,6 +382,7 @@ fun SearchScreen(
                                     page = uiState.people,
                                     query = uiState.query,
                                     onAuthorClick = onAuthorClick,
+                                    onFollowClick = { viewModel.toggleFollow(it) },
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
                                     isRefreshing = uiState.isRefreshing,
@@ -446,6 +459,7 @@ private fun TypeaheadProfileRow(
     ) {
         AvatarImage(
             avatarUrl = profile.avatarUrl,
+            displayName = profile.displayName ?: profile.handle,
             contentDescription = profile.displayName ?: profile.handle,
             size = 40.dp,
         )

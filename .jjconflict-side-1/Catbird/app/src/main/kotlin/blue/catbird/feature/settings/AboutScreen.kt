@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
@@ -20,8 +21,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -31,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -39,6 +43,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.BuildConfig
+import blue.catbird.theme.expressiveSectionHeaderStyle
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
 object LegalLinks {
     const val TOS = "https://bsky.social/about/support/tos"
@@ -82,7 +88,7 @@ fun AboutScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("About") },
+                title = { Text("About", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -101,28 +107,34 @@ fun AboutScreen(
         ) {
             // App Header
             item {
-                Column(
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    Text(
-                        text = "Catbird",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "A modern Bluesky client with End-to-End Encrypted MLS messaging",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Catbird",
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "A modern Bluesky client with End-to-End Encrypted MLS messaging",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-
-            item { HorizontalDivider() }
 
             // Legal links
             item {
@@ -130,86 +142,107 @@ fun AboutScreen(
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Terms of Service") },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 4.dp),
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Column {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Terms of Service") },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                uriHandler.openUri(LegalLinks.TOS)
+                            },
                         )
-                    },
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri(LegalLinks.TOS)
-                    },
-                )
-            }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Privacy Policy") },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 4.dp),
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         )
-                    },
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri(LegalLinks.PRIVACY)
-                    },
-                )
-            }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Community Guidelines") },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 4.dp),
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Privacy Policy") },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                uriHandler.openUri(LegalLinks.PRIVACY)
+                            },
                         )
-                    },
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri(LegalLinks.COMMUNITY_GUIDELINES)
-                    },
-                )
-            }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Copyright Policy") },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 4.dp),
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         )
-                    },
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri(LegalLinks.COPYRIGHT)
-                    },
-                )
-            }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Status Page") },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 4.dp),
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Community Guidelines") },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                uriHandler.openUri(LegalLinks.COMMUNITY_GUIDELINES)
+                            },
                         )
-                    },
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri(LegalLinks.STATUS)
-                    },
-                )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Copyright Policy") },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                uriHandler.openUri(LegalLinks.COPYRIGHT)
+                            },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Status Page") },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                uriHandler.openUri(LegalLinks.STATUS)
+                            },
+                        )
+                    }
+                }
             }
-
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             // Build information
             item {
@@ -218,38 +251,49 @@ fun AboutScreen(
 
             item {
                 val versionString = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
-                ListItem(
-                    headlineContent = { Text("Version") },
-                    supportingContent = {
-                        Text(
-                            text = versionString,
-                            fontFamily = FontFamily.Monospace,
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Column {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Version") },
+                            supportingContent = {
+                                Text(
+                                    text = versionString,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                val diagnosticInfo = "Version: ${BuildConfig.VERSION_NAME} ; Build: ${BuildConfig.VERSION_CODE} ; Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) ; Device: ${Build.MANUFACTURER} ${Build.MODEL}"
+                                clipboardManager.setText(AnnotatedString(diagnosticInfo))
+                                Toast.makeText(context, "Diagnostic info copied to clipboard", Toast.LENGTH_SHORT).show()
+                            },
                         )
-                    },
-                    modifier = Modifier.clickable {
-                        val diagnosticInfo = "Version: ${BuildConfig.VERSION_NAME} ; Build: ${BuildConfig.VERSION_CODE} ; Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) ; Device: ${Build.MANUFACTURER} ${Build.MODEL}"
-                        clipboardManager.setText(AnnotatedString(diagnosticInfo))
-                        Toast.makeText(context, "Diagnostic info copied to clipboard", Toast.LENGTH_SHORT).show()
-                    },
-                )
-            }
-
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
-
-            // Open Source Licenses
-            item {
-                ListItem(
-                    headlineContent = { Text("Open Source Licenses") },
-                    trailingContent = {
-                        Icon(
-                            imageVector = if (showLicenses) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = if (showLicenses) "Collapse" else "Expand",
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         )
-                    },
-                    modifier = Modifier.clickable {
-                        showLicenses = !showLicenses
-                    },
-                )
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Open Source Licenses") },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = if (showLicenses) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = if (showLicenses) "Collapse" else "Expand",
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                showLicenses = !showLicenses
+                            },
+                        )
+                    }
+                }
             }
 
             if (showLicenses) {
@@ -273,8 +317,8 @@ fun AboutScreen(
 private fun SectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = expressiveSectionHeaderStyle(),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
     )
 }

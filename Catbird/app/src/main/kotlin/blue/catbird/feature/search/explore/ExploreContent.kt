@@ -216,6 +216,8 @@ private fun TrendingTopicsModule(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
                         text = { Text("Hide trending topics") },
@@ -706,6 +708,7 @@ private fun ExploreUserRow(
     ) {
         AvatarImage(
             avatarUrl = profile.avatarUrl,
+            displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
             contentDescription = profile.displayName ?: profile.handle,
             size = 44.dp,
         )

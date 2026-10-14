@@ -219,10 +219,11 @@ fun ProfileScreen(
                             onFollowingClick = { onFollowingClick(profile.did) },
                             onKnownFollowersClick = { onKnownFollowersClick(profile.did) },
                             onToggleLabelerSubscribe = { viewModel.toggleLabelerSubscribe() },
+                            onToggleLabelerLike = { viewModel.toggleLabelerLike() },
                             onShowModerationDetails = { showModerationDetailsSheet = true },
                             onDismissSuggestedFollows = { viewModel.dismissSuggestedFollows() },
                             onSuggestedProfileClick = { onAuthorClick(it) },
-                            onSuggestedProfileToggleFollow = { viewModel.toggleFollow() },
+                            onSuggestedProfileToggleFollow = { viewModel.toggleSuggestedFollow(it) },
                             onBack = onBack,
                             menu = {
                                 ProfileMenu(
@@ -494,7 +495,13 @@ private fun ProfileErrorScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isResolveError) "Oops!" else "Not Found") },
+                title = {
+                    Text(
+                        text = if (isResolveError) "Oops!" else "Not Found",
+                        style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -503,22 +510,38 @@ private fun ProfileErrorScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onRetry) {
-                Text("Try again")
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = onRetry,
+                        shape = CircleShape,
+                    ) {
+                        Text("Try again", fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }

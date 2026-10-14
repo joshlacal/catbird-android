@@ -3,6 +3,7 @@ package blue.catbird.feature.search
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchHistoryRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.FeedGenerator
@@ -13,6 +14,7 @@ import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.domain.search.SearchQueryParser
 import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationSubjectPost
@@ -76,6 +78,8 @@ class SearchViewModel @Inject constructor(
     private val historyRepository: SearchHistoryRepository,
     private val moderationEngine: ModerationEngine,
     private val postShadowManager: PostShadowManager,
+    private val postInteractionService: PostInteractionService,
+    private val profileRepository: ProfileRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -138,6 +142,87 @@ class SearchViewModel @Inject constructor(
                         ),
                     )
                 }
+            }
+        }
+    }
+
+    fun toggleLike(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleLike(post)
+        }
+    }
+
+    fun toggleRepost(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleRepost(post)
+        }
+    }
+
+    fun toggleBookmark(post: FeedPost) {
+        viewModelScope.launch {
+            postInteractionService.toggleBookmark(post)
+        }
+    }
+
+    fun toggleFollow(profile: ProfileView) {
+        viewModelScope.launch {
+            val wasFollowing = profile.isFollowing
+            val prevFollowUri = profile.followUri
+            _uiState.update { state ->
+                state.copy(
+                    people = state.people.copy(
+                        items = state.people.items.map {
+                            if (it.did == profile.did) {
+                                it.copy(
+                                    isFollowing = !wasFollowing,
+                                    followUri = if (wasFollowing) null else it.followUri,
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                    )
+                )
+            }
+            if (wasFollowing) {
+                if (prevFollowUri != null) {
+                    profileRepository.unfollowUser(prevFollowUri).onFailure {
+                        _uiState.update { state ->
+                            state.copy(
+                                people = state.people.copy(
+                                    items = state.people.items.map {
+                                        if (it.did == profile.did) it.copy(isFollowing = true, followUri = prevFollowUri) else it
+                                    }
+                                )
+                            )
+                        }
+                    }
+                }
+            } else {
+                profileRepository.followUser(profile.did).fold(
+                    onSuccess = { newUri ->
+                        _uiState.update { state ->
+                            state.copy(
+                                people = state.people.copy(
+                                    items = state.people.items.map {
+                                        if (it.did == profile.did) it.copy(isFollowing = true, followUri = newUri) else it
+                                    }
+                                )
+                            )
+                        }
+                    },
+                    onFailure = {
+                        _uiState.update { state ->
+                            state.copy(
+                                people = state.people.copy(
+                                    items = state.people.items.map {
+                                        if (it.did == profile.did) it.copy(isFollowing = false, followUri = null) else it
+                                    }
+                                )
+                            )
+                        }
+                    },
+                )
             }
         }
     }

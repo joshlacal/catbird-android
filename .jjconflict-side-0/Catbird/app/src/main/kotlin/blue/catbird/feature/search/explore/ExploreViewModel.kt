@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.SavedFeedType
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.FeedGenerator
@@ -49,6 +50,7 @@ class ExploreViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
     private val preferencesRepository: PreferencesRepository,
     private val settingsRepository: SettingsRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ExploreUiState())
@@ -112,13 +114,66 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun onFollowClick(profile: ProfileView) {
-        // Optimistic toggle in suggested users list
-        _uiState.update { state ->
-            val users = (state.suggestedUsers as? ModuleState.Loaded)?.value ?: return@update state
-            val updated = users.map {
-                if (it.did == profile.did) it.copy(isFollowing = !it.isFollowing) else it
+        viewModelScope.launch {
+            val wasFollowing = profile.isFollowing
+            val prevFollowUri = profile.followUri
+            _uiState.update { state ->
+                val users = (state.suggestedUsers as? ModuleState.Loaded)?.value ?: return@update state
+                val updated = users.map {
+                    if (it.did == profile.did) {
+                        it.copy(
+                            isFollowing = !wasFollowing,
+                            followUri = if (wasFollowing) null else it.followUri,
+                        )
+                    } else {
+                        it
+                    }
+                }
+                state.copy(suggestedUsers = ModuleState.Loaded(updated))
             }
-            state.copy(suggestedUsers = ModuleState.Loaded(updated))
+            if (wasFollowing) {
+                if (prevFollowUri != null) {
+                    profileRepository.unfollowUser(prevFollowUri).onFailure {
+                        _uiState.update { state ->
+                            val users = (state.suggestedUsers as? ModuleState.Loaded)?.value ?: return@update state
+                            state.copy(
+                                suggestedUsers = ModuleState.Loaded(
+                                    users.map {
+                                        if (it.did == profile.did) it.copy(isFollowing = true, followUri = prevFollowUri) else it
+                                    }
+                                )
+                            )
+                        }
+                    }
+                }
+            } else {
+                profileRepository.followUser(profile.did).fold(
+                    onSuccess = { newUri ->
+                        _uiState.update { state ->
+                            val users = (state.suggestedUsers as? ModuleState.Loaded)?.value ?: return@update state
+                            state.copy(
+                                suggestedUsers = ModuleState.Loaded(
+                                    users.map {
+                                        if (it.did == profile.did) it.copy(isFollowing = true, followUri = newUri) else it
+                                    }
+                                )
+                            )
+                        }
+                    },
+                    onFailure = {
+                        _uiState.update { state ->
+                            val users = (state.suggestedUsers as? ModuleState.Loaded)?.value ?: return@update state
+                            state.copy(
+                                suggestedUsers = ModuleState.Loaded(
+                                    users.map {
+                                        if (it.did == profile.did) it.copy(isFollowing = false, followUri = null) else it
+                                    }
+                                )
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 

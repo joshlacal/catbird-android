@@ -282,6 +282,7 @@ fun ProfileHeader(
                     avatarUrl = profile.avatarUrl,
                     sizeDp = 80.dp,
                     isLive = resolvedLiveStatus.isActive,
+                    displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
                     isLabeler = isLabeler,
                     modifier = Modifier
                         .then(if (avatarUi.blur) Modifier.blur(24.dp) else Modifier),

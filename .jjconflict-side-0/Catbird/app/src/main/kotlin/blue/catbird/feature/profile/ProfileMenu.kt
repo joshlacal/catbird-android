@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.BlockConfirmDialog
@@ -131,6 +132,8 @@ fun ProfileMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { expanded = false },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         // 1. Share
         DropdownMenuItem(

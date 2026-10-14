@@ -88,6 +88,8 @@ fun NotificationsScreen(
     onActivityClick: (List<String>) -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onComposeClick: () -> Unit = {},
+    onReplyToPost: (String) -> Unit = onNotificationClick,
+    onQuotePost: (String) -> Unit = onNotificationClick,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -331,18 +333,34 @@ fun NotificationsScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(24.dp),
+                            Card(
+                                shape = RoundedCornerShape(24.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                                modifier = Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = uiState.error ?: "Failed to load notifications",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = { viewModel.refresh() }) {
-                                    Text("Retry")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                ) {
+                                    Text(
+                                        text = uiState.error ?: "Failed to load notifications",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Button(
+                                        onClick = { viewModel.refresh() },
+                                        shape = CircleShape,
+                                    ) {
+                                        Text("Retry")
+                                    }
                                 }
                             }
                         }
@@ -361,6 +379,7 @@ fun NotificationsScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(16.dp),
+                                        shape = RoundedCornerShape(20.dp),
                                         colors = CardDefaults.cardColors(
                                             containerColor = MaterialTheme.colorScheme.errorContainer,
                                         ),
@@ -404,14 +423,36 @@ fun NotificationsScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 100.dp),
+                                            .padding(top = 64.dp, start = 24.dp, end = 24.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            text = "No notifications yet!",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Card(
+                                            shape = RoundedCornerShape(24.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            ),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(24.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                Text(
+                                                    text = "No notifications yet!",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = "Likes, reposts, replies, and mentions will appear here.",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -434,6 +475,8 @@ fun NotificationsScreen(
                                         onAuthorClick = onAuthorClick,
                                         onFeedClick = onFeedClick,
                                         onActivityClick = onActivityClick,
+                                        onReplyClick = onReplyToPost,
+                                        onQuoteClick = onQuotePost,
                                         onLikeToggle = { viewModel.toggleLike(it) },
                                         onRepostToggle = { viewModel.toggleRepost(it) },
                                         onBookmarkToggle = { viewModel.toggleBookmark(it) },
