@@ -1,10 +1,14 @@
 package blue.catbird.ui.feed
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import blue.catbird.theme.CatbirdMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -38,41 +42,54 @@ fun LoadLatestPill(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { -it },
-        exit = fadeOut() + slideOutVertically { -it },
+        enter = fadeIn(animationSpec = CatbirdMotion.enter()) +
+            slideInVertically(animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)) { -it - 24 } +
+            scaleIn(initialScale = 0.85f, animationSpec = CatbirdMotion.emphasis()),
+        exit = fadeOut(animationSpec = CatbirdMotion.exit()) +
+            slideOutVertically(animationSpec = CatbirdMotion.exit()) { -it - 24 } +
+            scaleOut(targetScale = 0.88f, animationSpec = CatbirdMotion.exit()),
         modifier = modifier,
     ) {
+        val containerColor = if (hasNewPosts) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        }
+        val contentColor = if (hasNewPosts) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        }
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = CircleShape,
+            color = containerColor,
+            contentColor = contentColor,
+            tonalElevation = 6.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
-                .shadow(elevation = 6.dp, shape = RoundedCornerShape(24.dp))
-                .clip(RoundedCornerShape(24.dp))
+                .clip(CircleShape)
                 .clickable(onClick = onClick),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowUpward,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 if (hasNewPosts) {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
-                            .background(MaterialTheme.colorScheme.tertiary, CircleShape),
+                            .size(7.dp)
+                            .background(contentColor.copy(alpha = 0.9f), CircleShape),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.ArrowUpward,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
-
                 Text(
-                    text = "Load new posts",
+                    text = if (hasNewPosts) "Load new posts" else "Back to top",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -80,3 +97,4 @@ fun LoadLatestPill(
         }
     }
 }
+

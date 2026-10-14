@@ -95,6 +95,7 @@ import blue.catbird.petrel.generated.AppBskyFeedPost
 import blue.catbird.services.interactions.PostShareService
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.accentTextColor
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostEmbed
@@ -103,6 +104,7 @@ import blue.catbird.ui.components.PostMenuSheet
 import blue.catbird.ui.components.PostMenuVisibility
 import blue.catbird.ui.components.PostShareMenu
 import blue.catbird.ui.components.computePostMenuVisibility
+import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.ui.icons.CatbirdIcons
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -180,7 +182,7 @@ fun ThreadScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Thread", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("Thread", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -550,8 +552,9 @@ private fun RootPostItem(
 
         // Post body
         if (text.isNotEmpty()) {
+            val highlightedText = rememberHighlightedPostText(text)
             Text(
-                text = text,
+                text = highlightedText,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(top = 12.dp),
             )
@@ -561,8 +564,8 @@ private fun RootPostItem(
         when (val state = translationState) {
             is TranslationService.TranslationState.Success -> {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
@@ -905,8 +908,9 @@ private fun ThreadRowItem(
                 }
 
                 if (text.isNotEmpty()) {
+                    val highlightedText = rememberHighlightedPostText(text)
                     Text(
-                        text = text,
+                        text = highlightedText,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 4.dp)
                     )
@@ -1003,29 +1007,35 @@ private fun ThreadRowItem(
             }
         }
     }
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable
 private fun EngagementStat(count: Int, label: String, onClick: () -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        Text(
-            text = "$count",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Normal,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
+            )
+        }
     }
 }
 
@@ -1039,11 +1049,11 @@ private fun TombstoneItem(kind: TombstoneKind) {
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(16.dp)
     ) {
         Text(
             text = message,
@@ -1059,25 +1069,34 @@ private fun ReplyComposerPromptRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(20.dp)
-                )
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
         ) {
-            Text(
-                text = "Write your reply…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = CatbirdIcons.messageSquare,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Write your reply…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
