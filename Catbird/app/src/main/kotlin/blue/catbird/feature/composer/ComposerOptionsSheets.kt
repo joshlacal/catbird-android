@@ -11,15 +11,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +37,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,15 +99,18 @@ fun LanguageSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Text(
                 text = "Post Languages",
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "Select up to 3 languages. Selected: ${selectedLanguages.size}/3",
@@ -110,6 +123,20 @@ fun LanguageSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search languages...") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -119,14 +146,17 @@ fun LanguageSheet(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (searchQuery.isBlank()) {
                     if (history.isNotEmpty()) {
                         item {
                             Text(
                                 text = "Recent Languages",
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.padding(vertical = 8.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                             )
                         }
                         items(history) { historyCodeStr ->
@@ -135,107 +165,82 @@ fun LanguageSheet(
                                 "${java.util.Locale(code).displayLanguage} ($code)"
                             }
                             val isSelected = codes.toSet() == selectedLanguages
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedLanguages = codes.take(3).toSet()
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = isSelected,
-                                    onCheckedChange = {
-                                        selectedLanguages = codes.take(3).toSet()
-                                    },
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(text = label)
-                            }
+                            LanguageOptionRow(
+                                label = label,
+                                isSelected = isSelected,
+                                onToggle = { selectedLanguages = codes.take(3).toSet() },
+                            )
                         }
                         item {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
                         }
                     }
 
                     item {
                         Text(
                             text = "Common Languages",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                         )
                     }
                     items(commonLanguages) { (code, name) ->
                         val isSelected = code in selectedLanguages
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { toggleCode(code) }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { toggleCode(code) },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = "$name ($code)")
-                        }
+                        LanguageOptionRow(
+                            label = "$name ($code)",
+                            isSelected = isSelected,
+                            onToggle = { toggleCode(code) },
+                        )
                     }
                     item {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
                         Text(
                             text = "All Languages",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                         )
                     }
                     val nonCommonAll = allLanguages.filter { it.first !in commonCodes }
                     items(nonCommonAll) { (code, name) ->
                         val isSelected = code in selectedLanguages
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { toggleCode(code) }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { toggleCode(code) },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = "$name ($code)")
-                        }
+                        LanguageOptionRow(
+                            label = "$name ($code)",
+                            isSelected = isSelected,
+                            onToggle = { toggleCode(code) },
+                        )
                     }
                 } else {
                     items(filteredLanguages) { (code, name) ->
                         val isSelected = code in selectedLanguages
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { toggleCode(code) }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { toggleCode(code) },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = "$name ($code)")
-                        }
+                        LanguageOptionRow(
+                            label = "$name ($code)",
+                            isSelected = isSelected,
+                            onToggle = { toggleCode(code) },
+                        )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                OutlinedButton(onClick = onDismiss) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                ) {
                     Text("Cancel")
                 }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -243,10 +248,49 @@ fun LanguageSheet(
                     onClick = {
                         onSave(selectedLanguages.toList().ifEmpty { listOf("en") })
                     },
+                    shape = CircleShape,
                 ) {
                     Text("Save")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageOptionRow(
+    label: String,
+    isSelected: Boolean,
+    onToggle: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onToggle),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { onToggle() },
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            )
         }
     }
 }
@@ -291,15 +335,18 @@ fun SelfLabelSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Text(
                 text = "Content Warning",
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "Add content labels to your post.",
@@ -308,30 +355,28 @@ fun SelfLabelSheet(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            labels.forEach { (code, name) ->
-                val isSelected = code in selectedLabels
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { toggleLabel(code) }
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = isSelected,
-                        onCheckedChange = { toggleLabel(code) },
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                labels.forEach { (code, name) ->
+                    val isSelected = code in selectedLabels
+                    LanguageOptionRow(
+                        label = name,
+                        isSelected = isSelected,
+                        onToggle = { toggleLabel(code) },
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = name)
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                OutlinedButton(onClick = onDismiss) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                ) {
                     Text("Cancel")
                 }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -339,6 +384,7 @@ fun SelfLabelSheet(
                     onClick = {
                         onSave(selectedLabels.toList())
                     },
+                    shape = CircleShape,
                 ) {
                     Text("Save")
                 }

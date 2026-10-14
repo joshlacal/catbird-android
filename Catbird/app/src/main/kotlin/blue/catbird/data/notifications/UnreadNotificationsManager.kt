@@ -110,16 +110,24 @@ class UnreadNotificationsManager @Inject constructor(
         if (accountManager.currentDid.value == null) return
         mutex.withLock {
             val isPriority = notificationPrefsRepository.isPriorityEnabled.value
+            val shouldHydrate = !isPoll || invalidate
             val result = repository.getFeedPage(
                 filter = NotificationFilter.ALL,
                 cursor = null,
                 limit = 40,
-                hydrateSubjects = invalidate,
+                hydrateSubjects = shouldHydrate,
                 priority = if (isPriority) true else null,
             )
             result.onSuccess { page ->
                 currentUnreadCount = page.unreadCountOnPage
-                cachedFirstPage = page
+                if (shouldHydrate) {
+                    cachedFirstPage = page
+                } else if (
+                    cachedFirstPage != null &&
+                    page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key
+                ) {
+                    cachedFirstPage = null
+                }
                 val maxIndexedAt = page.items.maxOfOrNull { it.primary.indexedAtInstant }
                 cachedSyncedAt = if (maxIndexedAt != null && maxIndexedAt.isAfter(page.seenAt)) {
                     maxIndexedAt
