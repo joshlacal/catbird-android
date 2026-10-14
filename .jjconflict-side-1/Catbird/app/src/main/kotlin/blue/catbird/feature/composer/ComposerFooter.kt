@@ -79,7 +79,7 @@ fun ComposerFooter(
     isPosting: Boolean = false,
     postButtonText: String = "Post",
 ) {
-    val isCompact = isLandscape || isImeOpen
+    val isCompact = isLandscape
     val charCount = FacetDetector.shortenedGraphemeLength(activePost.text)
     val remaining = 300 - charCount
     val isLimited = threadState.threadgate.any { it !is ThreadgateSetting.Everybody } || threadState.quotesDisabled

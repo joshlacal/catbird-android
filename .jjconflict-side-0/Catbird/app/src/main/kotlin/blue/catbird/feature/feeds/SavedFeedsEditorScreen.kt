@@ -57,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.prefs.model.SavedFeedType
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -89,7 +90,12 @@ fun SavedFeedsEditorScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Edit Feeds") },
+                title = {
+                    Text(
+                        text = "Edit Feeds",
+                        style = expressiveTopAppBarTitleStyle(),
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

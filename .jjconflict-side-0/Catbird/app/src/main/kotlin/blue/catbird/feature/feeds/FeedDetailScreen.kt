@@ -75,6 +75,7 @@ import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.home.FeedPageViewModel
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.navigation.Routes
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
@@ -124,6 +125,7 @@ fun FeedDetailScreen(
                 title = {
                     Text(
                         text = uiState.generator?.displayName ?: "Feed",
+                        style = expressiveTopAppBarTitleStyle(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -298,7 +298,7 @@ fun ConversationDetailScreen(
                         ) {
                             Text(
                                 text = uiState.conversationName,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
                             )
                             if (uiState.isGroup && uiState.memberCount > 0) {
                                 Text(
@@ -904,8 +904,13 @@ private fun MessageBubble(
                             )
                         }
                         is ParsedMlsMessage.PlainText -> {
+                            val displayText = if (isOwn) {
+                                androidx.compose.ui.text.AnnotatedString(parsed.text)
+                            } else {
+                                blue.catbird.ui.components.rememberHighlightedPostText(parsed.text)
+                            }
                             Text(
-                                text = parsed.text,
+                                text = displayText,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = when {
                                     isFailed -> MaterialTheme.colorScheme.onErrorContainer

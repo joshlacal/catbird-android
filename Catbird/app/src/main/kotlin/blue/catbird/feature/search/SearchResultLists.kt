@@ -17,6 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,8 +28,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -33,6 +39,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +54,7 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.components.StarterPackCard
+import coil.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,31 +103,15 @@ fun PostResultsList(
             else -> {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(vertical = 8.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(page.items, key = { it.uri }) { post ->
                         PostCard(
-                            post = PostCardData(
-                                authorName = post.author.displayName ?: post.author.handle,
-                                authorHandle = post.author.handle,
-                                authorAvatarUrl = post.author.avatarUrl,
-                                authorDid = post.author.did,
-                                text = post.text,
-                                likeCount = post.likeCount,
-                                repostCount = post.repostCount,
-                                replyCount = post.replyCount,
-                                timeAgo = post.indexedAt,
-                                postUri = post.uri,
-                                embed = post.embed,
-                                cid = post.cid,
-                                likeUri = post.likeUri,
-                                repostUri = post.repostUri,
-                                isBookmarked = post.isBookmarked,
-                            ),
+                            post = post,
                             onPostClick = { onPostClick(post.uri) },
                             onAuthorClick = { onAuthorClick(post.author.did) },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            onQuotePostClick = onPostClick,
                         )
                     }
 
@@ -212,7 +207,10 @@ fun PeopleResultsList(
                             onClick = { onAuthorClick(profile.did) },
                             onFollowClick = { onFollowClick(profile) },
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        )
                     }
 
                     if (page.isLoadingMore) {
@@ -248,6 +246,7 @@ private fun PersonRowItem(
     ) {
         AvatarImage(
             avatarUrl = profile.avatarUrl,
+            displayName = profile.displayName ?: profile.handle,
             contentDescription = profile.displayName ?: profile.handle,
             size = 48.dp,
         )
@@ -256,6 +255,7 @@ private fun PersonRowItem(
             Text(
                 text = profile.displayName ?: profile.handle,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -278,11 +278,17 @@ private fun PersonRowItem(
         }
         Spacer(modifier = Modifier.width(8.dp))
         if (profile.isFollowing) {
-            OutlinedButton(onClick = onFollowClick) {
+            FilledTonalButton(
+                onClick = onFollowClick,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Following")
             }
         } else {
-            Button(onClick = onFollowClick) {
+            Button(
+                onClick = onFollowClick,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Follow")
             }
         }
@@ -341,7 +347,10 @@ fun FeedResultsList(
                             feed = feed,
                             onClick = { onFeedClick(feed.uri) },
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        )
                     }
 
                     if (page.isLoadingMore) {
@@ -372,43 +381,91 @@ fun FeedRowItem(
             .fillMaxWidth()
             .clickable { onClick() }
             .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        AvatarImage(
-            avatarUrl = feed.avatarUrl,
-            contentDescription = feed.displayName,
-            size = 48.dp,
-        )
+        if (!feed.avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = feed.avatarUrl,
+                contentDescription = feed.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp)),
+            )
+        } else {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = feed.displayName.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = feed.displayName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "By @${feed.creator.handle}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = feed.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "by @${feed.creator.handle}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = Color(0xFFE5484D),
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = "${feed.likeCount}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             if (!feed.description.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = feed.description,
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "❤️ ${feed.likeCount} likes",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

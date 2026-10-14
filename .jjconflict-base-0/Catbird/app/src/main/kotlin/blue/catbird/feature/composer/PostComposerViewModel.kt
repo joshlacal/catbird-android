@@ -36,8 +36,9 @@ import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyFeedGetPostsParameters
-import blue.catbird.petrel.generated.getPosts
 import blue.catbird.petrel.generated.getLists
+import blue.catbird.petrel.generated.getPosts
+import blue.catbird.petrel.generated.getProfile
 import blue.catbird.services.posting.FacetDetector
 import blue.catbird.services.posting.LinkCardSuggester
 import blue.catbird.services.media.MediaCompressor
@@ -115,6 +116,8 @@ data class ComposerUiState(
     val suggestedLanguage: LanguageSuggester.Suggestion? = null,
     val requireAltText: Boolean = false,
     val openGalleryOnStart: Boolean = false,
+    val userAvatarUrl: String? = null,
+    val userHandle: String? = null,
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
 
@@ -304,13 +307,49 @@ class PostComposerViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            // Curate lists for threadgate
             val session = sessionManager.getSession()
-            if (session != null) {
+            val gatewaySession = sessionManager.getGatewaySession()
+            val activeDid = gatewaySession?.did ?: session?.did ?: atProtoClient.getDid()
+            if (activeDid != null) {
+                val meta = runCatching { sessionManager.getAccountsMetadata()[activeDid] }.getOrNull()
+                val cachedHandle = meta?.first ?: gatewaySession?.handle ?: session?.handle
+                val cachedAvatar = meta?.second
+                if (cachedHandle != null || cachedAvatar != null) {
+                    _uiState.update {
+                        it.copy(
+                            userAvatarUrl = cachedAvatar ?: it.userAvatarUrl,
+                            userHandle = cachedHandle ?: it.userHandle,
+                        )
+                    }
+                }
+                if (cachedAvatar == null) {
+                    runCatching {
+                        val resp = atProtoClient.app.bsky.actor.getProfile(
+                            blue.catbird.petrel.generated.AppBskyActorGetProfileParameters(
+                                actor = blue.catbird.petrel.core.types.ATIdentifier.parse(activeDid),
+                            )
+                        )
+                        resp.data
+                    }.onSuccess { profile ->
+                        if (profile != null) {
+                            val avatar = profile.avatar?.toString()
+                            val handle = profile.handle.toString()
+                            _uiState.update {
+                                it.copy(
+                                    userAvatarUrl = avatar ?: it.userAvatarUrl,
+                                    userHandle = handle.ifBlank { it.userHandle },
+                                )
+                            }
+                            runCatching { sessionManager.setAccountMetadata(activeDid, handle, avatar) }
+                        }
+                    }
+                }
+
+                // Curate lists for threadgate
                 runCatching {
                     val resp = atProtoClient.app.bsky.graph.getLists(
                         blue.catbird.petrel.generated.AppBskyGraphGetListsParameters(
-                            actor = blue.catbird.petrel.core.types.ATIdentifier.parse(session.did),
+                            actor = blue.catbird.petrel.core.types.ATIdentifier.parse(activeDid),
                             limit = 50,
                         )
                     )

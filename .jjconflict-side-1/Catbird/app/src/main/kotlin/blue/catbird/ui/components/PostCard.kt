@@ -181,8 +181,14 @@ fun buildPostA11yDescription(post: PostCardData, timeAgo: String, isBookmarked: 
 }
 
 private val FACET_HIGHLIGHT_REGEX = Regex(
-    """(?<![\w@])(@[a-zA-Z0-9._-]+|#[a-zA-Z0-9_]+|https?://\S+|\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:[/?#]\S*)?)"""
+    """(?<![\p{L}\p{M}\p{N}_@])(@[a-zA-Z0-9._-]+|#[\p{L}\p{M}\p{N}_]+|https?://\S+|\b[a-zA-Z0-9-]{2,}(?:\.[a-zA-Z0-9-]+)*\.[a-z]{2,12}(?:[/?#]\S*)?)"""
 )
+
+private val NON_DOMAIN_ABBREVIATIONS = setOf(
+    "e.g", "i.e", "etc", "vs", "fig", "dr", "mr", "mrs", "ms", "jr", "sr", "st", "inc", "ltd"
+)
+
+private const val TRAILING_PUNCTUATION = ".,!?;:'\"’”)]}>"
 
 @Composable
 fun rememberHighlightedPostText(text: String): AnnotatedString {
@@ -191,20 +197,45 @@ fun rememberHighlightedPostText(text: String): AnnotatedString {
         buildAnnotatedString {
             append(text)
             for (match in FACET_HIGHLIGHT_REGEX.findAll(text)) {
-                val token = match.value
-                // Avoid matching plain decimal numbers like "1.5"
-                if (!token.startsWith("@") && !token.startsWith("#") && !token.startsWith("http") &&
-                    token.all { it.isDigit() || it == '.' }
-                ) {
-                    continue
+                var start = match.range.first
+                var end = match.range.last + 1
+
+                // Strip trailing sentence punctuation while preserving balanced parentheses in URLs
+                while (end > start && text[end - 1] in TRAILING_PUNCTUATION) {
+                    if (text[end - 1] == ')') {
+                        val sub = text.substring(start, end)
+                        if (sub.count { it == '(' } >= sub.count { it == ')' }) break
+                    }
+                    end--
                 }
+
+                if (end <= start + 1) continue
+                val token = text.substring(start, end)
+
+                when {
+                    token.startsWith("#") -> {
+                        val tagBody = token.substring(1)
+                        // Hashtags must contain at least one non-digit character
+                        if (tagBody.isEmpty() || tagBody.all { it.isDigit() }) continue
+                    }
+                    token.startsWith("@") -> {
+                        val handleBody = token.substring(1)
+                        if (handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }) continue
+                    }
+                    !token.startsWith("http://") && !token.startsWith("https://") -> {
+                        val lower = token.lowercase()
+                        if (lower in NON_DOMAIN_ABBREVIATIONS) continue
+                        if (token.all { it.isDigit() || it == '.' }) continue
+                    }
+                }
+
                 addStyle(
                     style = SpanStyle(
                         color = accentColor,
                         fontWeight = FontWeight.Medium,
                     ),
-                    start = match.range.first,
-                    end = match.range.last + 1,
+                    start = start,
+                    end = end,
                 )
             }
         }
@@ -981,14 +1012,16 @@ internal fun ActionButton(
     )
 
     val emphasisScale = remember { Animatable(1f) }
+    var previousActive by remember { mutableStateOf(isActive) }
     LaunchedEffect(isActive) {
-        if (isActive) {
+        if (isActive && !previousActive) {
             emphasisScale.snapTo(0.75f)
             emphasisScale.animateTo(
                 targetValue = 1f,
                 animationSpec = CatbirdMotion.emphasis(),
             )
         }
+        previousActive = isActive
     }
 
     val animatedTint by animateColorAsState(

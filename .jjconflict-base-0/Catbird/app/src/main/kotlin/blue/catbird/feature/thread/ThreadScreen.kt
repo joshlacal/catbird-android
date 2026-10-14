@@ -679,6 +679,8 @@ private fun RootPostItem(
                     count = repostCount + quoteCount,
                     contentDescription = "Repost",
                     tint = repostColor,
+                    activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
+                    isActive = isReposted,
                     onClick = { showRepostMenu = true }
                 )
                 DropdownMenu(
@@ -713,6 +715,8 @@ private fun RootPostItem(
                 count = likeCount,
                 contentDescription = "Like",
                 tint = likeColor,
+                activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),
+                isActive = isLiked,
                 onClick = onLikeClick
             )
 
@@ -726,6 +730,8 @@ private fun RootPostItem(
                 count = 0,
                 contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
                 tint = bookmarkColor,
+                activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                isActive = isBookmarked,
                 onClick = onBookmarkClick
             )
 
@@ -948,6 +954,8 @@ private fun ThreadRowItem(
                             count = (post.repostCount?.toInt() ?: 0) + (post.quoteCount?.toInt() ?: 0),
                             contentDescription = "Repost",
                             tint = repostColor,
+                            activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
+                            isActive = isReposted,
                             onClick = { showRepostMenu = true }
                         )
                         DropdownMenu(
@@ -982,6 +990,8 @@ private fun ThreadRowItem(
                         count = post.likeCount?.toInt() ?: 0,
                         contentDescription = "Like",
                         tint = likeColor,
+                        activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),
+                        isActive = isLiked,
                         onClick = onLikeClick
                     )
 
