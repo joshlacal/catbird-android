@@ -42,7 +42,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

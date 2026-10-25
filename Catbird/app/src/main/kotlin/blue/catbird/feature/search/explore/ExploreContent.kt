@@ -70,7 +70,7 @@ import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.StarterPackCard
 import blue.catbird.ui.components.StarterPackCardSkeleton
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
