@@ -41,6 +41,7 @@ fun localBuildSetting(
 android {
     namespace = "blue.catbird"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.compileSdkMinor.get().toInt()
     ndkVersion = libs.versions.ndk.get()
     defaultConfig {
         applicationId = "blue.catbird"
@@ -451,6 +452,9 @@ dependencies {
     implementation(libs.camerax.view)
     // hCaptcha (signup) — JitPack submodule notation (not valid in version catalog)
     implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.1.0")
+    // hCaptcha still requests Jackson 2.13.5. Align its JSON runtime on the
+    // maintained compatible 2.x line rather than retaining vulnerable transitives.
+    implementation(platform("com.fasterxml.jackson:jackson-bom:2.22.4"))
 
     // Security
     implementation(libs.androidx.security.crypto)

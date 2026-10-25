@@ -82,13 +82,14 @@ androidx-profileinstaller = "1.4.1"
 
 # Build Configuration
 # @keep
-compileSdk = "36"
+compileSdk = "37"
+compileSdkMinor = "2"
 # @keep
 minSdk = "26"
 # @keep
 targetSdk = "35"
 # @keep
-ndk = "27.2.12479018"
+ndk = "30.0.16248370"
 
 [libraries]
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
