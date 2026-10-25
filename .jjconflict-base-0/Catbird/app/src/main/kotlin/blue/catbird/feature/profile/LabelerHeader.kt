@@ -39,7 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import blue.catbird.services.moderation.LabelerView
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 @Composable
 fun LabelerHeader(

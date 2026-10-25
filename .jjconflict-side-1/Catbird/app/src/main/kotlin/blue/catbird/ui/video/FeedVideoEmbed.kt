@@ -62,7 +62,7 @@ import androidx.media3.ui.PlayerView
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.GifBadge
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.max

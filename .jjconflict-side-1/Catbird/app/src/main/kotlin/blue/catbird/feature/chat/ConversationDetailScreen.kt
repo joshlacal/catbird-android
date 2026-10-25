@@ -134,8 +134,9 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.filled.Warning
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.MLSImageEmbedData
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.crossfade
+import coil3.request.ImageRequest
 import androidx.compose.ui.graphics.painter.ColorPainter
 import timber.log.Timber
 import kotlin.math.roundToInt

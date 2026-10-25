@@ -68,7 +68,7 @@ import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.util.QrCodeGenerator
 import blue.catbird.util.starterPackShareUrl
-import coil.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream

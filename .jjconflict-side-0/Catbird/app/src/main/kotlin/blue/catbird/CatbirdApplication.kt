@@ -4,8 +4,8 @@ import android.app.Application
 import android.os.Build
 import android.os.StrictMode
 import blue.catbird.BuildConfig
-import coil.ImageLoader
-import coil.ImageLoaderFactory
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -22,7 +22,7 @@ import javax.inject.Inject
  * - Manage Coil memory cache on system memory pressure events
  */
 @HiltAndroidApp
-class CatbirdApplication : Application(), androidx.work.Configuration.Provider, ImageLoaderFactory {
+class CatbirdApplication : Application(), androidx.work.Configuration.Provider, SingletonImageLoader.Factory {
     @Inject
     lateinit var authRepository: blue.catbird.data.auth.AuthRepository
 
@@ -61,7 +61,7 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
         restoreSession()
     }
 
-    override fun newImageLoader(): ImageLoader = injectedImageLoader.get()
+    override fun newImageLoader(context: android.content.Context): ImageLoader = injectedImageLoader.get()
 
     private fun restoreSession() {
         applicationScope.launch {
