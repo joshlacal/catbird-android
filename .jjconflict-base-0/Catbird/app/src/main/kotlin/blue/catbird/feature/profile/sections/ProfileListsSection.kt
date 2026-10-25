@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.AppList
 import blue.catbird.ui.components.rememberHighlightedPostText
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 @Composable
 fun ProfileListsSection(

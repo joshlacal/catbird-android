@@ -118,8 +118,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import blue.catbird.domain.model.ThreadContextPost
 import blue.catbird.domain.model.ThreadSliceKind
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.crossfade
+import coil3.request.ImageRequest
 import androidx.compose.ui.graphics.painter.ColorPainter
 import java.time.Duration
 import java.time.Instant

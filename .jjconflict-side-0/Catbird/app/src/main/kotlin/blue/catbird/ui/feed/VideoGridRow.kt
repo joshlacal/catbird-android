@@ -23,7 +23,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 @Composable
 fun VideoGridRow(

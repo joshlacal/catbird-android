@@ -2,11 +2,17 @@ package blue.catbird.di
 
 import android.content.Context
 import android.os.Build
-import coil.ImageLoader
-import coil.decode.GifDecoder
-import coil.decode.ImageDecoderDecoder
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
+import coil3.ImageLoader
+import coil3.decode.GifDecoder
+import coil3.decode.AnimatedImageDecoder
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.network.cachecontrol.CacheControlCacheStrategy
+import coil3.request.allowHardware
+import coil3.request.allowRgb565
+import coil3.request.crossfade
+import okio.Path.Companion.toOkioPath
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -26,21 +32,24 @@ object ImageLoaderModule {
         okHttpClient: OkHttpClient,
     ): ImageLoader {
         return ImageLoader.Builder(context)
-            .okHttpClient(okHttpClient)
             .memoryCache {
-                MemoryCache.Builder(context)
-                    .maxSizePercent(0.16)
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.16)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(context.cacheDir.resolve("image_cache"))
+                    .directory(context.cacheDir.resolve("image_cache").toOkioPath())
                     .maxSizeBytes(250L * 1024 * 1024)
                     .build()
             }
             .components {
+                add(OkHttpNetworkFetcherFactory(
+                    callFactory = { okHttpClient },
+                    cacheStrategy = { CacheControlCacheStrategy() },
+                ))
                 if (Build.VERSION.SDK_INT >= 28) {
-                    add(ImageDecoderDecoder.Factory())
+                    add(AnimatedImageDecoder.Factory())
                 } else {
                     add(GifDecoder.Factory())
                 }

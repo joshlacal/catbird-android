@@ -38,7 +38,7 @@ import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.services.live.LiveStatusResolver
 import blue.catbird.services.moderation.ModerationDecision
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import java.net.URI
 
 @Composable

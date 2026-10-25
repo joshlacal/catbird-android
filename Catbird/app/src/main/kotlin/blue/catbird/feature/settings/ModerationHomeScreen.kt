@@ -64,7 +64,7 @@ import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.services.moderation.LabelerView
 import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -58,7 +58,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.petrel.generated.ComAtprotoModerationDefsReasonType
 import blue.catbird.services.moderation.LabelerView
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

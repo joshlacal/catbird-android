@@ -47,7 +47,7 @@ import androidx.media3.ui.PlayerView
 import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.GifBadge
 import blue.catbird.util.embed.EmbedPlayerParams
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import kotlin.math.max
 
 @Composable

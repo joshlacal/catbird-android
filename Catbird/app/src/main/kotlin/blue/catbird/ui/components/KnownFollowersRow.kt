@@ -21,7 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.ProfileView
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 fun knownFollowersText(names: List<String>, serverCount: Int): String = when {
     names.size >= 2 && serverCount > 2 ->

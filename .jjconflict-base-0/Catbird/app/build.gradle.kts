@@ -152,24 +152,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-
-        // Enable explicit API mode for better code quality
-        freeCompilerArgs += listOf(
-            "-opt-in=kotlin.RequiresOptIn",
-            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
-            "-opt-in=kotlinx.coroutines.FlowPreview"
-        )
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
     }
 
     composeCompiler {
-        stabilityConfigurationFile = project.layout.projectDirectory.file("compose-stability.conf")
+        stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose-stability.conf"))
         reportsDestination = layout.buildDirectory.dir("compose_compiler")
         metricsDestination = layout.buildDirectory.dir("compose_compiler")
     }
@@ -262,12 +251,14 @@ fun resolveCli(name: String): String {
 val pklCodegenKotlinBin = resolveCli("pkl-codegen-kotlin")
 val pklBin = resolveCli("pkl")
 
-val tokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens")
+val tokensDir = providers.gradleProperty("catbirdBrandTokensDir")
+    .map { file(it) }
+    .getOrElse(file("${rootProject.projectDir}/../../docs/brand/tokens"))
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
 val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")
 
-val generateBrandKotlin by tasks.registering(Exec::class) {
+val generateBrandKotlin = tasks.register<Exec>("generateBrandKotlin") {
     description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
     workingDir = rootProject.projectDir
     // pkl-codegen-kotlin emits <out>/kotlin/<pkg>/*.kt so we pass the
@@ -293,7 +284,7 @@ val generateBrandKotlin by tasks.registering(Exec::class) {
     outputs.dir(outputRoot)
 }
 
-val generateBrandJson by tasks.registering(Exec::class) {
+val generateBrandJson = tasks.register<Exec>("generateBrandJson") {
     description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
     workingDir = rootProject.projectDir
     val outputFile = brandAssetDir.file("tokens.json").asFile
@@ -306,7 +297,7 @@ val generateBrandJson by tasks.registering(Exec::class) {
     outputs.file(outputFile)
 }
 
-val postProcessBrandTokens by tasks.registering(Exec::class) {
+val postProcessBrandTokens = tasks.register<Exec>("postProcessBrandTokens") {
     description = "Inject @Serializable + emit BrandConstants.kt"
     dependsOn(generateBrandKotlin, generateBrandJson)
     workingDir = rootProject.projectDir
@@ -428,6 +419,8 @@ dependencies {
     // Coil (Image Loading)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.coil.network.cache.control)
 
     // Media3 (ExoPlayer for video playback)
     implementation(libs.media3.exoplayer)
@@ -457,18 +450,18 @@ dependencies {
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
     // hCaptcha (signup) — JitPack submodule notation (not valid in version catalog)
-    implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.0.1")
+    implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.1.0")
 
     // Security
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.biometric)
 
     // Browser (Chrome Custom Tabs for OAuth)
-    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.browser:browser:1.10.0")
 
     // Firebase Cloud Messaging (configured manually; no Google Services plugin required)
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-    implementation("com.google.firebase:firebase-messaging-ktx")
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
 
     // Google Fonts
     implementation("androidx.compose.ui:ui-text-google-fonts")
@@ -492,4 +485,15 @@ dependencies {
 // https://github.com/google/dagger/issues/3965
 ksp {
     arg("dagger.hilt.internal.useAggregatingRootProcessor", "false")
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        optIn.addAll(
+            "kotlin.RequiresOptIn",
+            "kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "kotlinx.coroutines.FlowPreview",
+        )
+    }
 }
