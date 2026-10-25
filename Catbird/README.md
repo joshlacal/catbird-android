@@ -13,10 +13,27 @@ Native Android client for [Bluesky](https://bsky.app) with end-to-end encrypted 
 
 ## Build
 
+Use a current Java 21 patch release for Gradle, Android SDK 37.2, and NDK
+30.0.16248370. The Gradle daemon requires Java 21 without restricting the JVM
+vendor; application bytecode still targets Java 17. `./gradlew --version` shows
+the launcher JVM and daemon requirements; use `--info` on a build to confirm
+the selected JVM, because daemon criteria take precedence over `JAVA_HOME`.
+Gradle and Android library versions are pinned in the wrapper and
+`gradle/libs.versions.toml`.
+
 ```bash
-JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew :app:compileDebugKotlin   # build
-JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew :app:testDebugUnitTest    # tests
-./gradlew :app:installDebug                                                   # deploy to device/emulator
+./gradlew :app:assembleDebug                              # build APK
+./gradlew :app:testDebugUnitTest :app:lintDebug            # tests and lint
+./gradlew :app:installDebug                               # deploy to device/emulator
 ```
+
+Sibling workspaces can supply brand tokens with
+`-PcatbirdBrandTokensDir=/absolute/path/to/workspace/docs/brand/tokens`.
+
+Unit-test JVMs include Robolectric's required Java module-access flags. On macOS
+ARM64 they also use HotSpot's C1 compiler: the Robolectric/MockK test process
+reproducibly stalled with the optimizing compiler on Java 21.0.10 and 21.0.13.
+This affects only local JVM tests, keeps every test assertion enabled, and does
+not change the Android application runtime or native-library compiler settings.
 
 Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.

@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -284,9 +285,10 @@ private fun TrendingRow(
     onClick: () -> Unit,
 ) {
     val isHot = topic.status?.equals("hot", ignoreCase = true) == true || rank <= 2
+    val displayLocale = LocalConfiguration.current.locales[0]
     val categoryLabel = topic.category
         ?.replace("-", " ")
-        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(displayLocale) else it.toString() }
 
     Surface(
         onClick = onClick,

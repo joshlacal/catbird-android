@@ -61,41 +61,18 @@ fi
 
 SOURCE_DIR="$(cd "$(dirname "$RUST_SOURCE")/.." && pwd)"
 
-# Resolve the revision of THIS checkout — nothing else.
-#
-# STALENESS TRAP, SECOND ORDER: a secondary jj workspace has no .git of its
-# own, so `git -C <workspace> rev-parse HEAD` does not fail. It walks UP to the
-# nearest enclosing Git repo (the Catbird+Petrel workspace root) and succeeds
-# with a revision from a completely different project. That is a silent-success
-# trap: an `|| echo unknown` fallback never fires, and the header ends up
-# attesting a docs commit as the provenance of a native library. So: ask jj
-# first, and accept a Git answer only when the resolved repo root IS this
-# directory.
-resolve_source_rev() {
-    local dir="$1" rev git_top
-    if command -v jj >/dev/null 2>&1 && jj -R "$dir" root >/dev/null 2>&1; then
-        # Empty commits carry no content, so the file tree being compiled
-        # belongs to the nearest non-empty ancestor (typically @- when the
-        # working copy is a clean checkout).
-        rev="$(jj -R "$dir" log --no-graph -r 'latest(::@ & ~empty())' \
-            -T 'commit_id.short(8)' 2>/dev/null || true)"
-        if [[ -n "$rev" ]]; then
-            printf '%s\n' "$rev"
-            return 0
-        fi
-    fi
-    git_top="$(/usr/bin/git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
-    if [[ -n "$git_top" && "$git_top" -ef "$dir" ]]; then
-        rev="$(/usr/bin/git -C "$dir" rev-parse --short=8 HEAD 2>/dev/null || true)"
-        if [[ -n "$rev" ]]; then
-            printf '%s\n' "$rev"
-            return 0
-        fi
-    fi
-    printf 'unknown\n'
-}
+# The exact source revision comes only from the verified build receipt.
+source "$SOURCE_DIR/scripts/rust-env.sh"
+PACKAGED_MANIFEST="$SCRIPT_DIR/native-packaged-manifest.json"
+python3 "$SOURCE_DIR/scripts/native-artifact-manifest.py" verify-android \
+  --manifest "$PACKAGED_MANIFEST" --root "$SCRIPT_DIR" --require-complete
+SOURCE_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs"]["native_source_revision"])' "$PACKAGED_MANIFEST")"
+if [[ ! "$SOURCE_REV" =~ ^[a-f0-9]{40}$ ]]; then
+    echo "emit-contract-version: missing exact source identity" >&2
+    exit 1
+fi
+SOURCE_INPUTS_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs_sha256"])' "$PACKAGED_MANIFEST")"
 
-SOURCE_REV="$(resolve_source_rev "$SOURCE_DIR")"
 
 # Fingerprint the artifacts this invocation just produced. Hashing ~1.7 GB of
 # .so costs a few seconds inside a ~12-minute regen; the test side decides what
@@ -127,6 +104,7 @@ cat > "$OUT_FILE" <<KOTLIN
 // src/bridge_mappers.rs (SECURITY_STORAGE_CAPABILITIES_VERSION).
 //
 // Source: catbird-mls @ $SOURCE_REV
+// Source inputs SHA-256: $SOURCE_INPUTS_SHA
 //
 // Exists so :app unit tests can pin MLSClient's hand-declared capabilities
 // version against the library this module actually ships, without loading the
