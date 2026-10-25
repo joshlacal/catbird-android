@@ -402,6 +402,7 @@ class DrawerHierarchyZOrderAdversarialTest {
     // =========================================================================
 
     @Test
+    @Config(qualifiers = "w840dp-h900dp")
     fun test_hoistedDrawer_scrimCoversAndBlocksTouchesToNavigationRail_onTablet() {
         var searchRailClicked = false
         var homeRailClicked = false

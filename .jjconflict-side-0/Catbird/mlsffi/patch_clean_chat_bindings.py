@@ -76,11 +76,16 @@ def patch_text(text: str) -> str:
     converter_start, converter_end, converter_block = _one_block(text, CONVERTER_HEAD, CONVERTER_TAIL, "CleanChat converter")
     raw_class, patched_class = _class_template("message"), _class_template("errorMessage")
     raw_converter, patched_converter = _converter_template("message"), _converter_template("errorMessage")
-    if class_block == patched_class and converter_block == patched_converter:
+    # UniFFI 0.32 adds blank lines before the companion; ignore only blank
+    # lines and indentation. Every nonblank line remains an exact template
+    # match, including statements, property types and string contents.
+    def lines(block):
+        return [line.strip() for line in block.splitlines() if line.strip()]
+    if lines(class_block) == lines(patched_class) and lines(converter_block) == lines(patched_converter):
         return text
-    if class_block != raw_class or converter_block != raw_converter:
+    if lines(class_block) != lines(raw_class) or lines(converter_block) != lines(raw_converter):
         raise ValueError("unknown, partial, mixed, or reordered CleanChat layout")
-    return text[:class_start] + patched_class + text[class_end:converter_start] + patched_converter + text[converter_end:]
+    return text[:class_start] + class_block.replace("`message`", "`errorMessage`") + text[class_end:converter_start] + converter_block.replace("`message`", "`errorMessage`") + text[converter_end:]
 
 
 def _write_atomically(path: Path, data: bytes) -> None:

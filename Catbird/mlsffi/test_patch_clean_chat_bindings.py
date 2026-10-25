@@ -30,6 +30,12 @@ class PatchCleanChatBindingsTest(unittest.TestCase):
     def test_raw_to_patched(self):
         self.assertEqual(patch_text(RAW), PATCHED)
 
+    def test_uniffi_032_blank_lines_preserved(self):
+        raw = RAW.replace(CLASS_TAIL, "\n    \n" + CLASS_TAIL)
+        patched = PATCHED.replace(CLASS_TAIL, "\n    \n" + CLASS_TAIL)
+        self.assertEqual(patch_text(raw), patched)
+        self.assertEqual(patch_text(patched), patched)
+
     def test_patched_is_idempotent(self):
         self.assertEqual(patch_text(PATCHED), PATCHED)
 

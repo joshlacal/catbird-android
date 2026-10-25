@@ -170,6 +170,26 @@ android {
             isReturnDefaultValues = true
             all {
                 it.jvmArgs("-Xmx4096m", "-XX:+UseG1GC")
+                // Robolectric 4.17 needs these JDK internals on Java 17+.
+                // https://robolectric.org/getting-started/#running-with-java-17-and-higher
+                it.jvmArgs(
+                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                    "--add-opens=java.base/java.util=ALL-UNNAMED",
+                    "--add-opens=java.base/java.io=ALL-UNNAMED",
+                    "--add-opens=java.base/java.net=ALL-UNNAMED",
+                    "--add-opens=java.base/java.security=ALL-UNNAMED",
+                    "--add-opens=java.base/java.text=ALL-UNNAMED",
+                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                    "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+                )
+                // Instrumented Robolectric/MockK tests can stall in HotSpot's
+                // optimizing JIT on macOS ARM64. Keep this workaround test-only.
+                if (System.getProperty("os.name").startsWith("Mac") &&
+                    System.getProperty("os.arch") in setOf("aarch64", "arm64")
+                ) {
+                    it.jvmArgs("-XX:TieredStopAtLevel=1")
+                }
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
                 it.forkEvery = 40
                 it.systemProperty("robolectric.logging.enabled", "false")
@@ -475,6 +495,7 @@ dependencies {
     baselineProfile(project(":baselineprofile"))
 
     // Testing
+    testImplementation("com.fasterxml.jackson.core:jackson-databind")
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
