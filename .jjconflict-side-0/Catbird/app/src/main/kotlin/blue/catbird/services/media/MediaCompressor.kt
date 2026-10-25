@@ -14,7 +14,6 @@ import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
-import androidx.media3.transformer.TransformationRequest
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import blue.catbird.di.IoDispatcher
@@ -162,11 +161,6 @@ class MediaCompressor @Inject constructor(
             .setEffects(Effects(emptyList(), videoEffects))
             .build()
 
-        val transformationRequest = TransformationRequest.Builder()
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .build()
-
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                 if (continuation.isActive) {
@@ -187,7 +181,8 @@ class MediaCompressor @Inject constructor(
         }
 
         val transformer = Transformer.Builder(context)
-            .setTransformationRequest(transformationRequest)
+            .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(
                 DefaultEncoderFactory.Builder(context)
                     .setRequestedVideoEncoderSettings(

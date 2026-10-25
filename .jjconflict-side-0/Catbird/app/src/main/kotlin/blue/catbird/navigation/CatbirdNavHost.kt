@@ -131,9 +131,8 @@ fun CatbirdNavHost(
 ) {
     val context = LocalContext.current
     val settings = remember(context) { SettingsRepository(context) }
-    val effectiveLightboxController = lightboxController
-        ?: runCatching { LocalLightboxController.current }.getOrNull()
-        ?: remember { LightboxController() }
+    // The scaffold passes its shared controller; standalone navigation owns a local one.
+    val effectiveLightboxController = lightboxController ?: remember { LightboxController() }
     val playbackCoordinator = remember(context, settings) { FeedPlaybackCoordinator(context, settings) }
 
     DisposableEffect(navController) {

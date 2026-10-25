@@ -3,8 +3,8 @@ package blue.catbird.di
 import android.content.Context
 import android.os.Build
 import coil3.ImageLoader
-import coil3.decode.GifDecoder
-import coil3.decode.AnimatedImageDecoder
+import coil3.gif.GifDecoder
+import coil3.gif.AnimatedImageDecoder
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
