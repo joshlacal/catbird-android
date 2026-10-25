@@ -46,6 +46,7 @@ internal fun canonicalIncomingEnvelope(
         if (actorDid.isEmpty()) invalidCanonicalEntry("actorDid")
         if (ciphertext.isEmpty()) invalidCanonicalEntry("MLS artifact bytes")
         return FfiIncomingEnvelope(
+            canonicalEntryJson = null,
             conversationId = conversationId,
             senderDid = actorDid,
             ciphertext = ciphertext,
