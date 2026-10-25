@@ -40,7 +40,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
