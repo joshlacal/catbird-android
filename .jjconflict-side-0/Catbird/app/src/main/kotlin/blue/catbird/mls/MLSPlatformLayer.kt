@@ -435,6 +435,11 @@ class MLSPlatformLayer @Inject constructor(
 
     // ── OrchestratorStorageCallback ─────────────────────────────────────
 
+    override fun commitConversationProjectionJson(requestJson: String): String {
+        assertNotMain()
+        throw OrchestratorBridgeException.Storage("Atomic conversation projection callback is unavailable")
+    }
+
     override fun ensureConversationExists(
         userDid: String, conversationId: String, groupId: String,
     ) = runBlocking {
@@ -1630,6 +1635,58 @@ class MLSPlatformLayer @Inject constructor(
             )
         }
         bytes
+    }
+
+    override fun submitLabyrinthRequest(
+        method: String,
+        nsid: String,
+        path: String,
+        body: ByteArray?,
+        headers: List<FfiLabyrinthHeader>,
+    ): FfiGatewayResponse {
+        assertNotMain()
+        throw OrchestratorBridgeException.Api("Labyrinth requests unavailable on this platform")
+    }
+
+    override fun labyrinthPdsEnabled(): Boolean = false
+
+    override fun putLabyrinthMailboxKeys(rkey: String, record: ByteArray) {
+        assertNotMain()
+        throw OrchestratorBridgeException.Api("Labyrinth mailbox keys unavailable")
+    }
+
+    override fun getLabyrinthMailboxKeys(did: String, rkey: String): ByteArray? {
+        assertNotMain()
+        return null
+    }
+
+    override fun deleteLabyrinthMailboxKeys() {
+        assertNotMain()
+        throw OrchestratorBridgeException.Api("Labyrinth mailbox keys unavailable")
+    }
+
+    override fun labyrinthSpaceEnabled(): Boolean = false
+
+    override fun submitLabyrinthSpaceRequest(
+        method: String,
+        nsid: String,
+        path: String,
+        body: ByteArray?,
+    ): FfiGatewayResponse {
+        assertNotMain()
+        throw OrchestratorBridgeException.Api("Labyrinth Space requests unavailable on this platform")
+    }
+
+    // ── OrchestratorCredentialCallback ──────────────────────────────────
+
+    override fun directRequestReceiptAuthorityDocument(expectedAuthorityDid: String): ByteArray? {
+        assertNotMain()
+        return null
+    }
+
+    override fun getChatDeclarationAuthority(userDid: String): String? {
+        assertNotMain()
+        throw OrchestratorBridgeException.Credential("Chat declaration authority resolver unavailable")
     }
 
     override fun storeSigningKey(userDid: String, keyData: ByteArray) {
