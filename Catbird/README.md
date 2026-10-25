@@ -31,8 +31,9 @@ Sibling workspaces can supply brand tokens with
 `-PcatbirdBrandTokensDir=/absolute/path/to/workspace/docs/brand/tokens`.
 
 Unit-test JVMs include Robolectric's required Java module-access flags. On macOS
-ARM64 they also use HotSpot's C1 compiler: the Robolectric/MockK test process
-reproducibly stalled with the optimizing compiler on Java 21.0.10 and 21.0.13.
+ARM64 they also use HotSpot's C1 compiler and a fresh JVM per test class: the
+Robolectric/MockK test process reproducibly stalled with the optimizing compiler
+on Java 21.0.10 and 21.0.13, and C1 alone still stalled when classes shared a JVM.
 This affects only local JVM tests, keeps every test assertion enabled, and does
 not change the Android application runtime or native-library compiler settings.
 

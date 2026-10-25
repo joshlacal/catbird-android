@@ -183,15 +183,15 @@ android {
                     "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
                     "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
                 )
-                // Instrumented Robolectric/MockK tests can stall in HotSpot's
-                // optimizing JIT on macOS ARM64. Keep this workaround test-only.
-                if (System.getProperty("os.name").startsWith("Mac") &&
+                val isMacArm64 = System.getProperty("os.name").startsWith("Mac") &&
                     System.getProperty("os.arch") in setOf("aarch64", "arm64")
-                ) {
+                // Isolate instrumented Robolectric/MockK classes and avoid the
+                // observed optimizing-JIT stalls on macOS ARM64. Test-only.
+                if (isMacArm64) {
                     it.jvmArgs("-XX:TieredStopAtLevel=1")
                 }
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-                it.forkEvery = 40
+                it.forkEvery = if (isMacArm64) 1 else 40
                 it.systemProperty("robolectric.logging.enabled", "false")
                 it.testLogging {
                     events("started", "passed", "skipped", "failed")
