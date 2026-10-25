@@ -11,8 +11,20 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 # an old revision.
 CATBIRD_MLS_DIR="${CATBIRD_MLS_DIR:-$REPO_ROOT/catbird-mls}"
 export CATBIRD_MLS_DIR
+source "$CATBIRD_MLS_DIR/scripts/rust-env.sh"
+# This wrapper packages a complete tracked bundle. Partial ABI builds belong in
+# separate diagnostic staging directories and cannot emit the module contract.
+for arg in "$@"; do
+  if [[ "$arg" == "--abi" || "$arg" == "--no-sync-android-module" ]]; then
+    echo "regenerate.sh: a packaged bundle requires all four ABIs from one build" >&2
+    exit 1
+  fi
+done
 
 "$CATBIRD_MLS_DIR/build-android.sh" --android-module-dir "$SCRIPT_DIR" "$@"
+
+python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" verify-android \
+  --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" --require-complete
 
 # Strip debuginfo from the packaged .so files while preserving dynamic symbol
 # tables needed by UniFFI runtime resolution. This shrinks tracked repository
@@ -62,16 +74,17 @@ for abi in arm64-v8a armeabi-v7a x86 x86_64; do
     echo "regenerate.sh: warning: library not found at $so_file" >&2
   fi
 done
-# The Rust generator's Kotlin compatibility pass currently covers the legacy
-# OrchestratorBridgeException and MlsCommitException message-field collisions.
-# CleanChatTransportFfiException has the same UniFFI shape (a Generic-like
-# `message` field plus Throwable.message override), so extend that pass here in
-# the Android wrapper. The helper is fail-closed against marker multiplicity,
+# The Rust generator patches all three known UniFFI Throwable.message
+# collisions. This Android compatibility guard also validates the CleanChat
+# layout and is idempotent when the native pipeline already patched it. The helper is fail-closed against marker multiplicity,
 # token-count drift, mixed raw/patched blocks, and unknown layouts. Generated
 # Kotlin remains generator-owned, and the emitter below fingerprints the
 # post-pass bytes from this one regeneration invocation.
 KOTLIN_BINDINGS_FILE="$SCRIPT_DIR/src/main/kotlin/blue/catbird/mls/catbird_mls.kt"
 python3 "$SCRIPT_DIR/patch_clean_chat_bindings.py" "$KOTLIN_BINDINGS_FILE"
+python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" record-android-postprocess \
+  --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" \
+  --tool "$LLVM_STRIP" --output "$SCRIPT_DIR/native-packaged-manifest.json"
 
 # Re-emit the contract-version constant from the same catbird-mls source the
 # bindings were just built from, so a contract bump fails the next :app unit
