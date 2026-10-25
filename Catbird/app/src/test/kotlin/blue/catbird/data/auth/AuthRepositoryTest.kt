@@ -411,6 +411,7 @@ class AuthRepositoryTest {
 
         val bob1Started = CompletableDeferred<Unit>()
         val bob1Release = CompletableDeferred<Unit>()
+        val bob2Started = CompletableDeferred<Unit>()
         val bob2Release = CompletableDeferred<Unit>()
 
         var callCount = 0
@@ -421,6 +422,7 @@ class AuthRepositoryTest {
                 bob1Release.await()
                 "bob-session-1"
             } else {
+                bob2Started.complete(Unit)
                 bob2Release.await()
                 "bob-session-2"
             }
@@ -432,6 +434,9 @@ class AuthRepositoryTest {
 
         // Switch B2 starts (same DID: Bob)
         val switchB2Job = launch { repo.switchAccount("did:plc:bob") }
+        // switchAccount enters Dispatchers.IO; launching alone does not prove
+        // that B2 owns the in-flight generation before B1 resumes.
+        bob2Started.await()
 
         // Resume B1, allowing it to complete/fail as superseded
         bob1Release.complete(Unit)
