@@ -1546,6 +1546,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_catbird_mls_checksum_method_mlscontext_propose_self_update(
     ): Int
+    external fun uniffi_catbird_mls_checksum_method_mlscontext_reload_group(
+    ): Int
     external fun uniffi_catbird_mls_checksum_method_mlscontext_remove_members(
     ): Int
     external fun uniffi_catbird_mls_checksum_method_mlscontext_remove_members_with_aad(
@@ -2175,6 +2177,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_catbird_mls_fn_method_mlscontext_propose_self_update(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_catbird_mls_fn_method_mlscontext_reload_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_catbird_mls_fn_method_mlscontext_remove_members(`ptr`: Long,`groupId`: RustBuffer.ByValue,`memberIdentities`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_catbird_mls_fn_method_mlscontext_remove_members_with_aad(`ptr`: Long,`groupId`: RustBuffer.ByValue,`memberIdentities`: RustBuffer.ByValue,`aad`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2952,6 +2956,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_catbird_mls_checksum_method_mlscontext_propose_self_update() and 0xFFFF) != 42564) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_catbird_mls_checksum_method_mlscontext_reload_group() and 0xFFFF) != 18623) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_catbird_mls_checksum_method_mlscontext_remove_members() and 0xFFFF) != 37187) {
@@ -5614,6 +5621,15 @@ public interface MlsContextInterface {
     fun `proposeSelfUpdate`(`groupId`: kotlin.ByteArray): ProposeResult
     
     /**
+     * Reloads the specified group from SQLite storage into the in-memory cache.
+     *
+     * This evicts any in-memory group state and re-reads the authoritative state
+     * from storage. Returns `Ok(true)` if the group was loaded, `Ok(false)` if
+     * the group was not found in storage (and was evicted from memory), or an error.
+     */
+    fun `reloadGroup`(`groupId`: kotlin.ByteArray): kotlin.Boolean
+    
+    /**
      * Remove members from the group (cryptographically secure)
      *
      * Creates a commit with Remove proposals. Follows send-then-merge pattern:
@@ -7594,6 +7610,28 @@ open class MlsContext: Disposable, AutoCloseable, MlsContextInterface
     callWithHandle {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.uniffi_catbird_mls_fn_method_mlscontext_propose_self_update(
+        it,
+        
+        FfiConverterByteArray.lower(`groupId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Reloads the specified group from SQLite storage into the in-memory cache.
+     *
+     * This evicts any in-memory group state and re-reads the authoritative state
+     * from storage. Returns `Ok(true)` if the group was loaded, `Ok(false)` if
+     * the group was not found in storage (and was evicted from memory), or an error.
+     */
+    @Throws(MlsException::class)override fun `reloadGroup`(`groupId`: kotlin.ByteArray): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.uniffi_catbird_mls_fn_method_mlscontext_reload_group(
         it,
         
         FfiConverterByteArray.lower(`groupId`),_status)
