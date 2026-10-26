@@ -7,31 +7,31 @@
   ],
   "artifacts": {
     "src/main/jniLibs/arm64-v8a/libcatbird_mls.so": {
-      "bytes": 783195208,
-      "sha256": "2ae1cbd3e8bcad3268cb030d1d006ebdab20c4321223eebebfe61075ecb913aa"
+      "bytes": 783581216,
+      "sha256": "a02e90649ff027f132e43837e3edaedf4bc1e9226f1fd4ad450f36ddbeeec565"
     },
     "src/main/jniLibs/armeabi-v7a/libcatbird_mls.so": {
-      "bytes": 625470000,
-      "sha256": "8e9b5309ec3ab671c70fdb2a313ac76955ef58648e6c7909a046cc191bfd5201"
+      "bytes": 625944760,
+      "sha256": "9837e6cd8ac3bd3a714a0914a87d16f5a3758cadf9137a958eb7f3fd07e3230e"
     },
     "src/main/jniLibs/x86/libcatbird_mls.so": {
-      "bytes": 630442948,
-      "sha256": "e1c7dcfc9ff3ba006a8a6bd9eaeaabcb6f5addb270d45ad25c84be0bf9692db2"
+      "bytes": 632262812,
+      "sha256": "c758e7602d043cab32dab8df991d025338242306a2f4156a41348362272c7aa5"
     },
     "src/main/jniLibs/x86_64/libcatbird_mls.so": {
-      "bytes": 767223600,
-      "sha256": "8d7f1d6420079fcb3980aeb0851a4385e801bcb244496fba2d522918b206ec5d"
+      "bytes": 768519400,
+      "sha256": "8d7ec52a3995ded1a38c02fe7d03313dd5c0e82a3219be0831736b811af6f1d9"
     },
     "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
       "bytes": 935372,
       "sha256": "548b3721896700f2e98d9df64ebc341258536d7c97c25751f0345a05078421b3"
     }
   },
-  "build_id": "883b331c-d02a-470a-9935-d674890b5ccc",
+  "build_id": "2e05a78f-8fc4-4076-9567-1e5cbe220190",
   "inputs": {
     "binding_config_sha256": "9c694c215cb76355011429f209c4e208e80d3c3495065fdf740dc40205badba2",
     "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
-    "cargo_lock_sha256": "e059670d562d5244036463a8719127ef7f338af1617931f891a11c1d9856ae5a",
+    "cargo_lock_sha256": "5c39e759c900cd361d0841bc11f78d875e119e73086166a5051687c7bec318d0",
     "external_build_options": {
       "CMAKE_POLICY_VERSION_MINIMUM": "3.5"
     },
@@ -46,14 +46,14 @@
     },
     "features": "labyrinth",
     "global_binding_config_sha256": "f081d122aa34c0ff679c088ecbcf2d04e653b484b3c3c51beb489fb6dbab1e7e",
-    "native_source_revision": "0756d96ba1f9a70985a37a42681f888c1525e3eb",
+    "native_source_revision": "1b34865afc30a69c9b7fc78784c433513b40b656",
     "native_source_root": "/Users/joshlacalamito/Developer/.workspaces/dependency-refresh-20261025/catbird-mls",
     "path_packages": [
       {
         "files": {
           ".cargo/config.toml": "a1e1646ff2006eba63cf65a03f6f690ba5d42dbbbaf4126531ac5170fa784d6a",
-          "Cargo.lock": "e059670d562d5244036463a8719127ef7f338af1617931f891a11c1d9856ae5a",
-          "Cargo.toml": "053a2e9ed5417cc15df51021d8bcf5fc3a05046fc9a325ad6257b3d44e4646d6",
+          "Cargo.lock": "5c39e759c900cd361d0841bc11f78d875e119e73086166a5051687c7bec318d0",
+          "Cargo.toml": "f9d4b2e4983a411b21e1a425479370304fa555f5f62d2a2e1f18a298da55f510",
           "build.rs": "7337d5cfa659a9608e7de83db52769f6bb11344d8532f8244f6b0ee9139d6436",
           "rust-toolchain.toml": "d13306be0ecda81ce779baa290ffb417380d525928477f16200884b5169cca33",
           "src/api.rs": "a44101d286073684534577482767678f59e1c1997d9501e43456c3eec0c019ab",
@@ -135,7 +135,7 @@
           "src/error.rs": "f31b95c5a4c29a7ee101c29f39655b8c23fd0cff015db14a6774c4cc7bc213ce",
           "src/field_encryption.rs": "e2bede1f4377bc915e086825349b667d6eb98bc743b23ba044041eb5b1c6005f",
           "src/high_level_contract.rs": "a2297fdd9f40b6e187e815aab1ac471a7654c552f0509d5e7b69f8b813dfb140",
-          "src/hybrid_storage.rs": "0cc24fa23caeae5ebf32c9bdfb3f6a5b5e4c2607a86c93a902b44c1ae92bb4d7",
+          "src/hybrid_storage.rs": "359c79e56bb8e5e38d767dced1daace3ac52fe15be435fa01947446739e4be95",
           "src/keychain.rs": "9d4c932927c1693b499a6e82a39e4d91b47a556be4881376ada29170e8819f14",
           "src/labyrinth/ffi.rs": "87aa940763e51f2457ebb77a22cfbc4ccd73a37199ebe0a4965a2b46847404aa",
           "src/labyrinth/flush.rs": "43cfbb2e693a84ce341dda6f59067cae7ff9bf91fe84388f46011b26d1d945b9",
@@ -155,11 +155,11 @@
           "src/labyrinth/tests.rs": "45d1dad7b0fb2d420353c5da18bf38746798355c6224f202a016707515d476c9",
           "src/labyrinth/transport.rs": "67b5ba6f7fa0a94e0abc94f86716ac4290a996e8b6de586c022a222898b7fae7",
           "src/labyrinth/write_auth.rs": "c057d1175d60d29460f46790605f73490cc0bfe62e7715a71e37346b6b645e94",
-          "src/lib.rs": "0c036bb0ce3247e6fcd69e4b4ad228c76e2c28da0f48770b31e8b79f60683e43",
+          "src/lib.rs": "2f0d4f5b1d22cc76e9274b551f35f35ed2d06c39fa6c363e86767f2000bcc953",
           "src/logging.rs": "15068ca2e49266191ab35809e85d804c4492e48ab764a8e4c97acde88b691433",
           "src/message_limits.rs": "1c210ad9a148273912fc7289c135c46e40afeaa5ba8776a9ae50f51ab523f23c",
           "src/metadata.rs": "a17b6f138202199f8e6a9f4b6b8c0002796faef1a104505fa77f4eb0a0ed8f24",
-          "src/mls_context.rs": "d2971d3d0877044bee69855dc0bede8d593617ab48330130d6117bfdc949a80b",
+          "src/mls_context.rs": "75a79bb0954275c9a4957ea6017de16dfe8a1db95f75018a8e5813bc312489d3",
           "src/orchestrator/account_exit.rs": "0fd00de79c72d1df53506092eb852d6f81534672bc80b26a148c4f1a0e25b448",
           "src/orchestrator/account_removal.rs": "40e74396cd74c429525a41509741fe4319020cbecb81764c1fa34b7e3326f20e",
           "src/orchestrator/admission.rs": "d8e51abbfb5d1a9c4a3e54836294c0565fc1e01d08f7d65ad802bf8e3fdde0aa",
@@ -785,44 +785,61 @@
         "space",
         "xrpc"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#0.9.2": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#0.9.2": [
         "draft-ietf-mls-pq-ciphersuites",
         "extensions-draft",
         "fork-resolution",
         "js"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_basic_credential@0.6.0": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_basic_credential@0.6.0": [
         "clonable",
         "draft-ietf-mls-pq-ciphersuites",
         "test-utils"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_libcrux_crypto@0.4.0": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_libcrux_crypto@0.4.0": [
         "draft-ietf-mls-pq-ciphersuites",
         "extensions-draft"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_memory_storage@0.6.0": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_memory_storage@0.6.0": [
         "draft-ietf-mls-pq-ciphersuites",
         "extensions-draft",
         "hex",
         "test-utils"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_rust_crypto@0.6.0": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_rust_crypto@0.6.0": [
         "draft-ietf-mls-pq-ciphersuites",
         "extensions-draft"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_serialization_helpers@0.1.0": [],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_sqlite_storage@0.3.0": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_serialization_helpers@0.1.0": [],
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_sqlite_storage@0.3.0": [
         "draft-ietf-mls-pq-ciphersuites",
         "extensions-draft"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_test@0.3.0": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_test@0.3.0": [
         "draft-ietf-mls-pq-ciphersuites"
       ],
-      "git+https://github.com/joshlacal/openmls?rev=c8327bfb64c986efd6c57bac4fd9c2bbcf584a62#openmls_traits@0.6.0": [
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#openmls_traits@0.6.0": [
         "default",
         "draft-ietf-mls-pq-ciphersuites",
         "extensions-draft",
         "test-utils"
+      ],
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#refinery-core@0.10.0": [
+        "config",
+        "default",
+        "rusqlite",
+        "serde",
+        "toml"
+      ],
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#refinery-macros@0.10.0": [
+        "enums"
+      ],
+      "git+https://github.com/joshlacal/openmls?rev=6874b636d3ada1f5608514441bb24ead5e34f5fa#refinery@0.10.0": [
+        "config",
+        "default",
+        "enums",
+        "rusqlite",
+        "toml"
       ],
       "path+file:///Users/joshlacalamito/Developer/.workspaces/dependency-refresh-20261025/catbird-mls#catbird_mls@0.1.0": [
         "labyrinth"
@@ -1357,7 +1374,6 @@
         "impl-error",
         "serde"
       ],
-      "registry+https://github.com/rust-lang/crates.io-index#foldhash@0.1.5": [],
       "registry+https://github.com/rust-lang/crates.io-index#foldhash@0.2.0": [],
       "registry+https://github.com/rust-lang/crates.io-index#form_urlencoded@1.2.2": [
         "alloc",
@@ -1468,10 +1484,6 @@
       "registry+https://github.com/rust-lang/crates.io-index#hashbrown@0.14.5": [
         "raw"
       ],
-      "registry+https://github.com/rust-lang/crates.io-index#hashbrown@0.15.5": [
-        "default-hasher",
-        "inline-more"
-      ],
       "registry+https://github.com/rust-lang/crates.io-index#hashbrown@0.17.1": [
         "allocator-api2",
         "default",
@@ -1480,7 +1492,7 @@
         "inline-more",
         "raw-entry"
       ],
-      "registry+https://github.com/rust-lang/crates.io-index#hashlink@0.10.0": [],
+      "registry+https://github.com/rust-lang/crates.io-index#hashlink@0.12.2": [],
       "registry+https://github.com/rust-lang/crates.io-index#hax-lib-macros-types@0.3.7": [],
       "registry+https://github.com/rust-lang/crates.io-index#hax-lib-macros@0.3.7": [],
       "registry+https://github.com/rust-lang/crates.io-index#hax-lib@0.3.7": [
@@ -1672,14 +1684,14 @@
       "registry+https://github.com/rust-lang/crates.io-index#libcrux-sha3@0.0.10": [],
       "registry+https://github.com/rust-lang/crates.io-index#libcrux-traits@0.0.8": [],
       "registry+https://github.com/rust-lang/crates.io-index#libloading@0.8.9": [],
-      "registry+https://github.com/rust-lang/crates.io-index#libsqlite3-sys@0.35.0": [
+      "registry+https://github.com/rust-lang/crates.io-index#libsqlite3-sys@0.39.1": [
         "bundled",
         "bundled-sqlcipher",
         "bundled-sqlcipher-vendored-openssl",
         "bundled_bindings",
         "cc",
         "default",
-        "min_sqlite_version_3_14_0",
+        "min_sqlite_version_3_45_3",
         "openssl-sys",
         "pkg-config",
         "vcpkg"
@@ -1961,23 +1973,6 @@
       ],
       "registry+https://github.com/rust-lang/crates.io-index#ref-cast-impl@1.0.27": [],
       "registry+https://github.com/rust-lang/crates.io-index#ref-cast@1.0.27": [],
-      "registry+https://github.com/rust-lang/crates.io-index#refinery-core@0.9.2": [
-        "config",
-        "default",
-        "rusqlite",
-        "serde",
-        "toml"
-      ],
-      "registry+https://github.com/rust-lang/crates.io-index#refinery-macros@0.9.2": [
-        "enums"
-      ],
-      "registry+https://github.com/rust-lang/crates.io-index#refinery@0.9.2": [
-        "config",
-        "default",
-        "enums",
-        "rusqlite",
-        "toml"
-      ],
       "registry+https://github.com/rust-lang/crates.io-index#regex-automata@0.4.18": [
         "alloc",
         "dfa-build",
@@ -2045,10 +2040,15 @@
       "registry+https://github.com/rust-lang/crates.io-index#ring@0.17.14": [
         "alloc"
       ],
-      "registry+https://github.com/rust-lang/crates.io-index#rusqlite@0.37.0": [
+      "registry+https://github.com/rust-lang/crates.io-index#rsqlite-vfs@0.2.0": [],
+      "registry+https://github.com/rust-lang/crates.io-index#rusqlite@0.41.0": [
         "bundled",
         "bundled-sqlcipher",
         "bundled-sqlcipher-vendored-openssl",
+        "cache",
+        "default",
+        "ffi-sqlite-wasm-rs",
+        "hashlink",
         "modern_sqlite"
       ],
       "registry+https://github.com/rust-lang/crates.io-index#rustc-hash@2.1.3": [
@@ -2251,6 +2251,8 @@
         "std"
       ],
       "registry+https://github.com/rust-lang/crates.io-index#sponge-cursor@0.1.0": [],
+      "registry+https://github.com/rust-lang/crates.io-index#sqlcipher-src@419.0.6+sqlcipher-4.19.0-sqlite-3.53.4-libtomcrypt-1.18.2": [],
+      "registry+https://github.com/rust-lang/crates.io-index#sqlite-wasm-rs@0.6.2": [],
       "registry+https://github.com/rust-lang/crates.io-index#stable_deref_trait@1.2.1": [],
       "registry+https://github.com/rust-lang/crates.io-index#static_assertions@1.1.0": [],
       "registry+https://github.com/rust-lang/crates.io-index#strsim@0.11.1": [],
@@ -2674,7 +2676,7 @@
     "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
     "uniffi_version": "0.32.2"
   },
-  "inputs_sha256": "723eee20997a6eca31e6fa7bb0cd8686764e8b37212fb2139c60feaf8db3a074",
+  "inputs_sha256": "d76c6f000e2760d90c45494fbdb52e0f1aa0e7a040cdacde6eb7d3bf4f4071a5",
   "kind": "android",
   "schema": 1
 }
