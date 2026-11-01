@@ -1151,6 +1151,14 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1204,6 +1212,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_enroll_device(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_flush_labyrinth_queue(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_group_metadata(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_handle_darwin_push_wakeup(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1220,6 +1230,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_messages(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`beforeSeq`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_pending_labyrinth_queue(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_requests(`ptr`: Pointer,`consentFilter`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pre_cutover_wipe_report(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1230,6 +1242,10 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_group_member(`ptr`: Pointer,`actorRole`: RustBuffer.ByValue,`conversationId`: RustBuffer.ByValue,`targetDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_rescue_conversation_on_kick(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_conversation_from_owner_mailbox(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_with_recovery_code(`ptr`: Pointer,`recoveryCodeInput`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_resume_from_background(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1504,6 +1520,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_handle_darwin_push_wakeup(
@@ -1520,6 +1538,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_messages(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_pending_labyrinth_queue(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_requests(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pre_cutover_wipe_report(
@@ -1529,6 +1549,10 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_rescue_conversation_on_kick(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_conversation_from_owner_mailbox(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_with_recovery_code(
     ): Short
@@ -1685,6 +1709,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device() != 1871.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue() != 4710.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata() != 6138.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1709,6 +1736,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_messages() != 5959.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_pending_labyrinth_queue() != 20194.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_requests() != 27470.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1722,6 +1752,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member() != 53894.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_rescue_conversation_on_kick() != 59676.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_conversation_from_owner_mailbox() != 1893.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_with_recovery_code() != 46957.toShort()) {
@@ -1982,6 +2018,29 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
  * @suppress
  * */
 object NoPointer
+
+/**
+ * @suppress
+ */
+public object FfiConverterUByte: FfiConverter<UByte, Byte> {
+    override fun lift(value: Byte): UByte {
+        return value.toUByte()
+    }
+
+    override fun read(buf: ByteBuffer): UByte {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: UByte): Byte {
+        return value.toByte()
+    }
+
+    override fun allocationSize(value: UByte) = 1UL
+
+    override fun write(value: UByte, buf: ByteBuffer) {
+        buf.put(value.toByte())
+    }
+}
 
 /**
  * @suppress
@@ -2359,6 +2418,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `enrollDevice`(`grantedOauthScopes`: List<kotlin.String>): EnrollmentReceipt
     
+    fun `flushLabyrinthQueue`(): kotlin.UInt
+    
     fun `getGroupMetadata`(`conversationId`: kotlin.String): GroupMetadataRow?
     
     fun `handleDarwinPushWakeup`()
@@ -2375,6 +2436,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `listMessages`(`conversationId`: kotlin.String, `beforeSeq`: kotlin.Long?, `limit`: kotlin.UInt): List<MessageRow>
     
+    fun `listPendingLabyrinthQueue`(`conversationId`: kotlin.String?, `limit`: kotlin.UInt): List<QueuedLabyrinthArchivePayload>
+    
     fun `listRequests`(`consentFilter`: kotlin.String?): List<RequestRow>
     
     fun `preCutoverWipeReport`(): PreCutoverWipeReport
@@ -2384,6 +2447,10 @@ public interface CatbirdMlsClientInterface {
     fun `registerPasskeyPrf`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray): LabyrinthBackupStatus
     
     fun `removeGroupMember`(`actorRole`: MemberRole, `conversationId`: kotlin.String, `targetDid`: kotlin.String)
+    
+    fun `rescueConversationOnKick`(`conversationId`: kotlin.String): kotlin.UInt
+    
+    fun `restoreConversationFromOwnerMailbox`(`conversationId`: kotlin.String): kotlin.UInt
     
     fun `restoreWithRecoveryCode`(`recoveryCodeInput`: kotlin.String): LabyrinthBackupStatus
     
@@ -2599,6 +2666,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `flushLabyrinthQueue`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_flush_labyrinth_queue(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `getGroupMetadata`(`conversationId`: kotlin.String): GroupMetadataRow? {
             return FfiConverterOptionalTypeGroupMetadataRow.lift(
     callWithPointer {
@@ -2701,6 +2781,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `listPendingLabyrinthQueue`(`conversationId`: kotlin.String?, `limit`: kotlin.UInt): List<QueuedLabyrinthArchivePayload> {
+            return FfiConverterSequenceTypeQueuedLabyrinthArchivePayload.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_pending_labyrinth_queue(
+        it, FfiConverterOptionalString.lower(`conversationId`),FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `listRequests`(`consentFilter`: kotlin.String?): List<RequestRow> {
             return FfiConverterSequenceTypeRequestRow.lift(
     callWithPointer {
@@ -2761,6 +2854,32 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    @Throws(MlsException::class)override fun `rescueConversationOnKick`(`conversationId`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_rescue_conversation_on_kick(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `restoreConversationFromOwnerMailbox`(`conversationId`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_conversation_from_owner_mailbox(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -7206,6 +7325,94 @@ public object FfiConverterTypePushWakePayload: FfiConverterRustBuffer<PushWakePa
 
 
 
+/**
+ * Durable outbox envelope persisted in `labyrinth_queue.payload_bytes` atomically inside
+ * `CatbirdMlsClient::send_message`'s `write_tx` (`Spec §5 I6`, `[CB-30]`, `[CB-22]`).
+ */
+data class QueuedLabyrinthArchivePayload (
+    var `version`: kotlin.UByte, 
+    var `messageId`: kotlin.String, 
+    var `conversationId`: kotlin.String, 
+    var `groupIdHex`: kotlin.String, 
+    var `epoch`: kotlin.Long, 
+    var `seq`: kotlin.Long, 
+    var `senderDid`: kotlin.String, 
+    var `senderDeviceId`: kotlin.String, 
+    var `sequencerDid`: kotlin.String, 
+    var `spaceUri`: kotlin.String?, 
+    var `plaintextJson`: kotlin.String, 
+    var `labyrinthFrameJson`: kotlin.String, 
+    var `mlsCiphertextB64`: kotlin.String, 
+    var `frameNonceB64`: kotlin.String?, 
+    var `createdAtMs`: kotlin.Long
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuffer<QueuedLabyrinthArchivePayload> {
+    override fun read(buf: ByteBuffer): QueuedLabyrinthArchivePayload {
+        return QueuedLabyrinthArchivePayload(
+            FfiConverterUByte.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: QueuedLabyrinthArchivePayload) = (
+            FfiConverterUByte.allocationSize(value.`version`) +
+            FfiConverterString.allocationSize(value.`messageId`) +
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterString.allocationSize(value.`groupIdHex`) +
+            FfiConverterLong.allocationSize(value.`epoch`) +
+            FfiConverterLong.allocationSize(value.`seq`) +
+            FfiConverterString.allocationSize(value.`senderDid`) +
+            FfiConverterString.allocationSize(value.`senderDeviceId`) +
+            FfiConverterString.allocationSize(value.`sequencerDid`) +
+            FfiConverterOptionalString.allocationSize(value.`spaceUri`) +
+            FfiConverterString.allocationSize(value.`plaintextJson`) +
+            FfiConverterString.allocationSize(value.`labyrinthFrameJson`) +
+            FfiConverterString.allocationSize(value.`mlsCiphertextB64`) +
+            FfiConverterOptionalString.allocationSize(value.`frameNonceB64`) +
+            FfiConverterLong.allocationSize(value.`createdAtMs`)
+    )
+
+    override fun write(value: QueuedLabyrinthArchivePayload, buf: ByteBuffer) {
+            FfiConverterUByte.write(value.`version`, buf)
+            FfiConverterString.write(value.`messageId`, buf)
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterString.write(value.`groupIdHex`, buf)
+            FfiConverterLong.write(value.`epoch`, buf)
+            FfiConverterLong.write(value.`seq`, buf)
+            FfiConverterString.write(value.`senderDid`, buf)
+            FfiConverterString.write(value.`senderDeviceId`, buf)
+            FfiConverterString.write(value.`sequencerDid`, buf)
+            FfiConverterOptionalString.write(value.`spaceUri`, buf)
+            FfiConverterString.write(value.`plaintextJson`, buf)
+            FfiConverterString.write(value.`labyrinthFrameJson`, buf)
+            FfiConverterString.write(value.`mlsCiphertextB64`, buf)
+            FfiConverterOptionalString.write(value.`frameNonceB64`, buf)
+            FfiConverterLong.write(value.`createdAtMs`, buf)
+    }
+}
+
+
+
 data class RemoveMembersResult (
     var `commitData`: kotlin.ByteArray, 
     var `nextConfirmationTag`: kotlin.ByteArray?, 
@@ -11042,6 +11249,34 @@ public object FfiConverterSequenceTypePlatformHttpHeader: FfiConverterRustBuffer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePlatformHttpHeader.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuffer<List<QueuedLabyrinthArchivePayload>> {
+    override fun read(buf: ByteBuffer): List<QueuedLabyrinthArchivePayload> {
+        val len = buf.getInt()
+        return List<QueuedLabyrinthArchivePayload>(len) {
+            FfiConverterTypeQueuedLabyrinthArchivePayload.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<QueuedLabyrinthArchivePayload>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeQueuedLabyrinthArchivePayload.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<QueuedLabyrinthArchivePayload>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeQueuedLabyrinthArchivePayload.write(it, buf)
         }
     }
 }
