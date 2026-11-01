@@ -3,10 +3,9 @@ package blue.catbird.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import blue.catbird.data.local.db.dao.MemberDao
-import blue.catbird.data.local.db.dao.MembershipEventDao
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.local.db.entity.MembershipEventEntity
+import blue.catbird.mls.MlsSdkManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,8 +29,7 @@ data class MemberHistoryUiState(
 @HiltViewModel
 class MemberHistoryViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val membershipEventDao: MembershipEventDao,
-    private val memberDao: MemberDao,
+    private val mlsSdkManager: MlsSdkManager,
 ) : ViewModel() {
 
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
@@ -45,10 +43,8 @@ class MemberHistoryViewModel @Inject constructor(
 
     private fun observeEvents() {
         viewModelScope.launch {
-            membershipEventDao.observeForConversation(conversationId).collect { events ->
-                // Resolve member display names from the (active or removed) member rows.
-                // We pull both active and historic rows by reading without an isActive filter.
-                val members = memberDao.getMembersList(conversationId)
+            mlsSdkManager.observeMembershipEvents(conversationId).collect { events ->
+                val members = mlsSdkManager.getMembersSnapshot(conversationId)
                     .associateBy { it.did }
                 _uiState.value = MemberHistoryUiState(
                     isLoading = false,

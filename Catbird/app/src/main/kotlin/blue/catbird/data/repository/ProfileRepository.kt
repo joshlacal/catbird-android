@@ -1,6 +1,5 @@
 package blue.catbird.data.repository
 
-import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.mapper.toProfileView
@@ -129,11 +128,14 @@ interface ProfileRepository {
 @Singleton
 class ProfileRepositoryImpl @Inject constructor(
     private val atProtoClient: ATProtoClient,
-    private val memberDao: MemberDao,
 ) : ProfileRepository {
 
+    private val cachedMembers = kotlinx.coroutines.flow.MutableStateFlow<Map<String, MemberEntity>>(emptyMap())
+
     override fun getMember(did: String): Flow<MemberEntity?> {
-        return kotlinx.coroutines.flow.flowOf(null)
+        return kotlinx.coroutines.flow.flow {
+            cachedMembers.collect { emit(it[did]) }
+        }
     }
 
     override suspend fun resolveHandle(handle: String): Result<String> = runCatching {
@@ -615,16 +617,24 @@ class ProfileRepositoryImpl @Inject constructor(
                     )
                 )
                 if (response.responseCode in 200..299) {
+                    val now = Date()
+                    val updated = cachedMembers.value.toMutableMap()
                     response.data?.profiles.orEmpty().forEach { profile ->
-                        memberDao.updateProfileInfoByDidForUser(
-                            ownerUserDID = ownerUserDID,
-                            did = profile.did.toString(),
+                        val didStr = profile.did.toString()
+                        updated[didStr] = MemberEntity(
+                            memberID = didStr,
+                            conversationID = "",
+                            currentUserDID = ownerUserDID,
+                            did = didStr,
                             handle = profile.handle.toString(),
                             displayName = profile.displayName,
                             avatar = profile.avatar?.toString(),
-                            updatedAt = Date(),
+                            leafIndex = 0,
+                            addedAt = now,
+                            updatedAt = now,
                         )
                     }
+                    cachedMembers.value = updated
                 }
             }
         } catch (e: Exception) {

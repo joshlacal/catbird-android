@@ -61,6 +61,7 @@ object Routes {
     const val SETTINGS_CONTENT = "settings/content"
     const val SETTINGS_NOTIFICATIONS = "settings/notifications"
     const val SETTINGS_CHAT = "settings/chat"
+    const val SETTINGS_LABYRINTH = "settings/labyrinth"
     const val SETTINGS_ACCOUNT = "settings/account"
     const val SETTINGS_ABOUT = "settings/about"
     const val SETTINGS_EXTERNAL_MEDIA = "settings/external_media"
