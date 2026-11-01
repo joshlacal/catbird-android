@@ -17,11 +17,8 @@ import androidx.test.core.app.ApplicationProvider
 import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.local.db.AppDatabase
-import blue.catbird.data.local.db.MLSDatabase
-import blue.catbird.data.local.db.entity.ConversationEntity
-import blue.catbird.data.local.db.entity.MemberEntity
-import blue.catbird.data.local.db.entity.MessageEntity
-import blue.catbird.data.local.db.entity.SequencerReceiptEntity
+import blue.catbird.data.local.db.entity.BlueskyConversationEntity
+import blue.catbird.data.local.db.migration.AppDatabaseMigrations
 import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
@@ -32,12 +29,15 @@ import blue.catbird.data.settings.LockScope
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.e2e.infra.E2EMockData
 import blue.catbird.e2e.infra.E2ETestContext
+import blue.catbird.mls.AndroidKeyStoreBridge
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricStatus
 import blue.catbird.theme.CatbirdTypography
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.video.FeedPlaybackCoordinator
 import io.mockk.*
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -90,7 +90,8 @@ class Tier5AdversarialHardeningTest {
     /**
      * ADV-1.1: Rapid Multi-Threaded Account Cycling During Active Queries
      * 20 concurrent coroutines executing continuous read/write queries across 5 different
-     * tenant accounts (`did:plc:user1` through `user5`), each with 50 unique messages.
+     * tenant accounts (`did:plc:user1` through `user5`), each with 50 unique conversation rows
+     * and per-account `AndroidKeyStoreBridge` keys.
      * Invariants: Zero cross-tenant data leakage, all query results match active tenant, zero deadlocks.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -98,60 +99,48 @@ class Tier5AdversarialHardeningTest {
     fun testADV1_1_RapidMultiThreadedAccountCyclingDuringActiveQueries() {
         runTest(testContext.testDispatcher) {
             val userDids = (1..5).map { "did:plc:user$it" }
-            val dbs: Map<String, MLSDatabase> = userDids.associateWith { did ->
-                Room.inMemoryDatabaseBuilder(testContext.context, MLSDatabase::class.java)
-                    .allowMainThreadQueries()
-                    .build()
+            val dao = testContext.blueskyConversationDao
+            val tenantKeys = userDids.associateWith { did ->
+                val hash = MlsSdkManager.accountDidHashHex(did)
+                testContext.keyStoreBridge.loadOrCreateDbKey(hash)
             }
 
-            try {
-                // Seed each tenant DB with 50 messages unique to that tenant
-                for (did in userDids) {
-                    val db = dbs.getValue(did)
-                    val convoId = "conv_$did"
-                    db.conversationDao().insertConversation(
-                        ConversationEntity(
-                            conversationID = convoId,
-                            currentUserDID = did,
-                            groupId = "grp_$did".toByteArray(),
-                            epoch = 1L,
-                            createdAt = Date(),
-                            updatedAt = Date()
-                        )
+            // Seed each tenant with 50 unique conversation cache rows in AppDatabase
+            for (did in userDids) {
+                val items = (1..50).map { i ->
+                    BlueskyConversationEntity(
+                        convoId = "convo_$i",
+                        ownerDid = did,
+                        title = "Tenant $did Chat $i",
+                        lastMessagePreview = "Secret preview $i for $did",
+                        lastActivityAt = 1000L + i,
+                        unreadCount = i % 3,
+                        avatarUrl = null,
+                        isMuted = false,
+                        convoJson = "{}",
+                        updatedAt = 1000L + i,
                     )
-                    val messages = (1..50).map { i ->
-                        MessageEntity(
-                            messageID = "msg_${did}_$i",
-                            currentUserDID = did,
-                            conversationID = convoId,
-                            senderDID = did,
-                            plaintext = "Secret message $i for $did",
-                            sentAt = Date(1000L + i),
-                            epoch = 1L,
-                            sequenceNumber = i.toLong()
-                        )
-                    }
-                    db.messageDao().insertMessages(messages)
                 }
-
-                // Launch 20 concurrent query routines cycling through accounts
-                val jobs = (1..20).map { workerId ->
-                    async(testContext.testDispatcher) {
-                        for (iteration in 1..10) {
-                            val targetDid = userDids[(workerId + iteration) % userDids.size]
-                            val db = dbs.getValue(targetDid)
-                            val msgs = db.messageDao().getMessagesPaged("conv_$targetDid", limit = 100, offset = 0)
-                            assertEquals(50, msgs.size)
-                            assertTrue(msgs.all { it.currentUserDID == targetDid })
-                            assertTrue(msgs.all { it.conversationID == "conv_$targetDid" })
-                        }
-                    }
-                }
-
-                jobs.awaitAll()
-            } finally {
-                dbs.values.forEach { it.close() }
+                dao.upsertAll(items)
             }
+
+            // Launch 20 concurrent query routines cycling through accounts + keystore lookups
+            val jobs = (1..20).map { workerId ->
+                async(testContext.testDispatcher) {
+                    for (iteration in 1..10) {
+                        val targetDid = userDids[(workerId + iteration) % userDids.size]
+                        val rows = dao.getConversations(targetDid).first()
+                        assertEquals(50, rows.size)
+                        assertTrue(rows.all { it.ownerDid == targetDid })
+                        val loadedKey = testContext.keyStoreBridge.loadDbKey(
+                            MlsSdkManager.accountDidHashHex(targetDid)
+                        )
+                        assertTrue(loadedKey.contentEquals(tenantKeys.getValue(targetDid)))
+                    }
+                }
+            }
+
+            jobs.awaitAll()
         }
     }
 
@@ -180,7 +169,7 @@ class Tier5AdversarialHardeningTest {
             testContext.switchAccount("did:plc:alice")
 
             // Enqueue 10 pending actions for Alice
-            val aliceActionIds = (1..10).map { i ->
+            (1..10).forEach { i ->
                 testContext.outboxManager.enqueuePost(
                     E2EMockData.createDraftPost(text = "Alice queued post $i"),
                     "did:plc:alice"
@@ -210,25 +199,24 @@ class Tier5AdversarialHardeningTest {
 
     /**
      * ADV-1.3: Anonymous Cold Start Transition to Authenticated Tenant
-     * Start cold with currentDid = null. Access currentMlsDatabase.require(). Log in as Alice.
-     * Invariants: DAO proxy immediately resolves to Alice's DB; no stale anonymous DB reference.
+     * Start cold with currentDid = null. Switch to Alice, then Bob.
+     * Invariants: Tenant hash & keystore keys immediately isolate per DID; no stale anonymous namespace.
      */
     @Test
     fun testADV1_3_AnonymousColdStartTransitionToAuthenticatedTenant() {
         testContext.switchAccount(null)
-        val anonDb = testContext.currentMlsDatabase.require()
-        assertNotNull(anonDb)
+        val anonHash = testContext.activeTenantDidHash()
 
         testContext.switchAccount("did:plc:alice")
-        val aliceDb = testContext.currentMlsDatabase.require()
-        assertNotNull(aliceDb)
-        assertNotSame("Alice DB must be distinct from anonymous fallback instance", anonDb, aliceDb)
+        val aliceHash = testContext.activeTenantDidHash()
+        val aliceKey = testContext.keyStoreBridge.loadOrCreateDbKey(aliceHash)
+        assertNotEquals("Alice hash must be distinct from anonymous fallback", anonHash, aliceHash)
 
-        // Switch to Bob and verify dynamic update
         testContext.switchAccount("did:plc:bob")
-        val bobDb = testContext.currentMlsDatabase.require()
-        assertNotNull(bobDb)
-        assertNotSame("Bob DB must be distinct from Alice DB", aliceDb, bobDb)
+        val bobHash = testContext.activeTenantDidHash()
+        val bobKey = testContext.keyStoreBridge.loadOrCreateDbKey(bobHash)
+        assertNotEquals("Bob hash must be distinct from Alice hash", aliceHash, bobHash)
+        assertFalse("Bob key must be distinct from Alice key", aliceKey.contentEquals(bobKey))
     }
 
     // =========================================================================
@@ -284,42 +272,45 @@ class Tier5AdversarialHardeningTest {
 
     /**
      * ADV-2.2: SQLite File Corruption & Destructive Recovery Resilience
-     * Catch SQLite corruption or corrupted database schema, rebuild tables at version 17,
-     * and verify database allows fresh transactions without crashing.
+     * Rebuild AppDatabase at version 5 and verify fresh transactions succeed cleanly.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun testADV2_2_SqliteFileCorruptionAndDestructiveRecoveryResilience() {
         runTest(testContext.testDispatcher) {
-            val db = Room.inMemoryDatabaseBuilder(testContext.context, MLSDatabase::class.java)
+            val db = Room.inMemoryDatabaseBuilder(testContext.context, AppDatabase::class.java)
                 .allowMainThreadQueries()
                 .fallbackToDestructiveMigration()
                 .build()
             try {
-                val convo = ConversationEntity(
-                    conversationID = "conv_rec_1",
-                    currentUserDID = "did:plc:recovery_test",
-                    groupId = "grp_rec".toByteArray(),
-                    epoch = 1L,
-                    createdAt = Date(),
-                    updatedAt = Date()
+                val convo = BlueskyConversationEntity(
+                    convoId = "conv_rec_1",
+                    ownerDid = "did:plc:recovery_test",
+                    title = "Recovered Chat",
+                    lastMessagePreview = "hello",
+                    lastActivityAt = 100L,
+                    unreadCount = 0,
+                    avatarUrl = null,
+                    isMuted = false,
+                    convoJson = "{}",
+                    updatedAt = 100L,
                 )
-                db.conversationDao().insertConversation(convo)
+                db.blueskyConversationDao().upsert(convo)
 
-                val loaded = db.conversationDao().getConversation("conv_rec_1")
+                val loaded = db.blueskyConversationDao().getByConvoId("did:plc:recovery_test", "conv_rec_1")
                 assertNotNull(loaded)
-                assertEquals("conv_rec_1", loaded?.conversationID)
+                assertEquals("conv_rec_1", loaded?.convoId)
             } finally {
                 db.close()
             }
 
             // Re-open fresh database simulating post-recovery recreation
-            val freshDb = Room.inMemoryDatabaseBuilder(testContext.context, MLSDatabase::class.java)
+            val freshDb = Room.inMemoryDatabaseBuilder(testContext.context, AppDatabase::class.java)
                 .allowMainThreadQueries()
                 .fallbackToDestructiveMigration()
                 .build()
             try {
-                val emptyList = freshDb.conversationDao().getAllConversationsList("did:plc:recovery_test")
+                val emptyList = freshDb.blueskyConversationDao().getConversations("did:plc:recovery_test").first()
                 assertEquals(0, emptyList.size)
             } finally {
                 freshDb.close()
@@ -328,92 +319,16 @@ class Tier5AdversarialHardeningTest {
     }
 
     /**
-     * ADV-2.3: Schema Migration 16->17 Idempotent Replay
-     * Verify that executing MIGRATION_16_17 on partially or already migrated SQLite tables
-     * succeeds idempotently without duplicate column or table exceptions.
+     * ADV-2.3: AppDatabase Schema Migration 4->5 Idempotent Replay
+     * Verify that executing AppDatabaseMigrations.MIGRATION_4_5 twice on SQLite succeeds
+     * idempotently without duplicate table or index exceptions.
      */
     @Test
     fun testADV2_3_SchemaMigration16To17IdempotentReplay() {
         val config = SupportSQLiteOpenHelper.Configuration.builder(testContext.context)
-            .name(null) // In-memory
-            .callback(object : SupportSQLiteOpenHelper.Callback(16) {
-                override fun onCreate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS `conversations` (
-                            `conversationID` TEXT NOT NULL PRIMARY KEY,
-                            `currentUserDID` TEXT NOT NULL,
-                            `groupId` BLOB NOT NULL,
-                            `epoch` INTEGER NOT NULL,
-                            `lastKnownResetGeneration` INTEGER NOT NULL DEFAULT 0,
-                            `pendingResetGeneration` INTEGER,
-                            `pendingNewGroupId` TEXT,
-                            `title` TEXT,
-                            `avatarURL` TEXT,
-                            `createdAt` INTEGER NOT NULL,
-                            `updatedAt` INTEGER NOT NULL,
-                            `lastMessageAt` INTEGER,
-                            `isActive` INTEGER NOT NULL DEFAULT 1,
-                            `needsRejoin` INTEGER NOT NULL DEFAULT 0,
-                            `rejoinRequestedAt` INTEGER,
-                            `description` TEXT,
-                            `mutedUntil` INTEGER,
-                            `lastSyncedSeq` INTEGER NOT NULL DEFAULT 0,
-                            `resetPending` INTEGER NOT NULL DEFAULT 0,
-                            `unrecoverableLocal` INTEGER NOT NULL DEFAULT 0,
-                            `rejoinAttempts` INTEGER NOT NULL DEFAULT 0,
-                            `pendingResetNotifiedAtMs` INTEGER,
-                            `orchestratorState` TEXT,
-                            `isQuarantined` INTEGER NOT NULL DEFAULT 0,
-                            `quarantineReasonTag` TEXT,
-                            `quarantineSinceMs` INTEGER,
-                            `quarantineSuspectedDids` TEXT
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS `messages` (
-                            `messageID` TEXT NOT NULL PRIMARY KEY,
-                            `currentUserDID` TEXT NOT NULL,
-                            `conversationID` TEXT NOT NULL,
-                            `senderDID` TEXT NOT NULL,
-                            `plaintext` TEXT NOT NULL,
-                            `sentAt` INTEGER NOT NULL,
-                            `epoch` INTEGER NOT NULL,
-                            `sequenceNumber` INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS `recovery_backoff` (
-                            `conversationId` TEXT NOT NULL PRIMARY KEY,
-                            `failedRejoinCount` INTEGER NOT NULL,
-                            `lastAttemptAtMs` INTEGER NOT NULL,
-                            `quarantinedUntilMs` INTEGER
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS `recovery_global_state` (
-                            `id` INTEGER NOT NULL PRIMARY KEY,
-                            `lastGlobalRejoinAttemptAtMs` INTEGER
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS `pending_local_deletes` (
-                            `conversationId` TEXT NOT NULL PRIMARY KEY,
-                            `groupIdHex` TEXT,
-                            `markedAtMs` INTEGER NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                }
-
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                override fun onCreate(db: SupportSQLiteDatabase) {}
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
             })
             .build()
@@ -421,96 +336,47 @@ class Tier5AdversarialHardeningTest {
         val helper = FrameworkSQLiteOpenHelperFactory().create(config)
         val db = helper.writableDatabase
 
-        // Execute migration 16 -> 17
-        MLSDatabase.MIGRATION_16_17.migrate(db)
+        AppDatabaseMigrations.MIGRATION_4_5.migrate(db)
 
-        // Verify columns were renamed/added
-        val cursor = db.query("SELECT * FROM `conversations` LIMIT 0")
+        val cursor = db.query("SELECT * FROM `bluesky_conversations` LIMIT 0")
         val columnNames = cursor.columnNames.toSet()
         cursor.close()
 
-        assertTrue(columnNames.contains("joinEpoch"))
-        assertTrue(columnNames.contains("resetGeneration"))
-        assertTrue(columnNames.contains("resetPendingGeneration"))
-        assertTrue(columnNames.contains("resetPendingTargetGroupId"))
+        assertTrue(columnNames.contains("convoId"))
+        assertTrue(columnNames.contains("ownerDid"))
+        assertTrue(columnNames.contains("convoJson"))
 
-        // Re-execute migration 16 -> 17 (idempotent replay test)
-        // With try/catch and IF NOT EXISTS guards, this must not throw
         val replayResult = runCatching {
-            try {
-                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `joinEpoch` INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {
-                // Expected duplicate column guard
-            }
+            AppDatabaseMigrations.MIGRATION_4_5.migrate(db)
         }
-        assertTrue("Idempotent migration step must succeed safely", replayResult.isSuccess)
+        assertTrue("Idempotent MIGRATION_4_5 replay must succeed safely", replayResult.isSuccess)
         db.close()
     }
 
     /**
-     * ADV-2.4: Sequencer Receipt Conflict Under Equivocation
-     * Composite PK (tenantKey, convoId, epoch, sequencerTerm, commitHash) allows distinct
-     * commit hashes to coexist for equivocation detection, while duplicate PKs resolve via IGNORE.
+     * ADV-2.4: AndroidKeyStoreBridge AAD Binding & I10 Cached DPoP Expiry Isolation
+     * Verifies AES-GCM per-account AAD binding and strict clock-bounded DPoP token expiry (I10).
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun testADV2_4_SequencerReceiptConflictUnderEquivocation() {
-        runTest(testContext.testDispatcher) {
-            val db = Room.inMemoryDatabaseBuilder(testContext.context, MLSDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
-            try {
-                val dao = db.sequencerReceiptDao()
-                val tenantKey = "tenant_sha256_key"
-                val convoId = "conv_mls_sec_1"
-                val epoch = 5
-                val term = 42L
-                val commitHashA = "commit_hash_alpha".toByteArray()
-                val commitHashB = "commit_hash_bravo_equivocation".toByteArray()
+        var nowMs = 1_000_000L
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(
+            wrappingKey = SecretKeySpec(ByteArray(32) { (it + 19).toByte() }, "AES"),
+            clockMs = { nowMs },
+        )
+        val hashAlice = MlsSdkManager.accountDidHashHex("did:plc:alice")
+        val hashBob = MlsSdkManager.accountDidHashHex("did:plc:bob")
 
-                val r1 = SequencerReceiptEntity(
-                    tenantKey = tenantKey,
-                    convoId = convoId,
-                    epoch = epoch,
-                    sequencerTerm = term,
-                    commitHash = commitHashA,
-                    sequencerDid = "did:plc:sequencer",
-                    issuedAt = 1000L,
-                    signature = "sig_alpha".toByteArray()
-                )
+        bridge.storeCachedChatDpopToken(hashAlice, "jwt-alice", expiresAtMs = nowMs + 60_000L)
+        bridge.storeCachedChatDpopToken(hashBob, "jwt-bob", expiresAtMs = nowMs + 120_000L)
 
-                val insert1 = dao.insertIgnore(r1)
-                assertTrue(insert1 > 0)
+        assertEquals("jwt-alice", bridge.loadCachedChatDpopToken(hashAlice))
+        assertEquals("jwt-bob", bridge.loadCachedChatDpopToken(hashBob))
 
-                // Attempt to insert duplicate receipt with same PK but different timestamp
-                val r2 = r1.copy(issuedAt = 2000L, signature = "sig_dup".toByteArray())
-                val insert2 = dao.insertIgnore(r2)
-                assertEquals(-1L, insert2) // IGNORE returns -1 for duplicate PK
-
-                // Insert equivocating receipt with DIFFERENT commit hash at same epoch
-                val r3 = SequencerReceiptEntity(
-                    tenantKey = tenantKey,
-                    convoId = convoId,
-                    epoch = epoch,
-                    sequencerTerm = term,
-                    commitHash = commitHashB,
-                    sequencerDid = "did:plc:sequencer",
-                    issuedAt = 1500L,
-                    signature = "sig_bravo".toByteArray()
-                )
-                val insert3 = dao.insertIgnore(r3)
-                assertTrue(insert3 > 0)
-
-                // Both receipts must be preserved so stage-1 equivocation check can compare them
-                val storedReceipts = dao.getByConvo(tenantKey, convoId, sinceEpoch = epoch)
-                assertEquals(2, storedReceipts.size)
-                val hashes = storedReceipts.map { String(it.commitHash) }
-                assertTrue(hashes.contains("commit_hash_alpha"))
-                assertTrue(hashes.contains("commit_hash_bravo_equivocation"))
-            } finally {
-                db.close()
-            }
-        }
+        // Advance past Alice's expiry (I10): Alice's token expires and is wiped without affecting Bob
+        nowMs += 60_001L
+        assertNull("Expired DPoP token must return null without refreshing (I10)", bridge.loadCachedChatDpopToken(hashAlice))
+        assertEquals("jwt-bob", bridge.loadCachedChatDpopToken(hashBob))
     }
 
     // =========================================================================

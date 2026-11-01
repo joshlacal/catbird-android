@@ -5,12 +5,12 @@ import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.local.db.dao.BlueskyConversationDao
-import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.entity.BlueskyConversationEntity
 import blue.catbird.di.ApplicationScope
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.ChatLogEntry
 import blue.catbird.domain.model.UnifiedConversation
+import blue.catbird.mls.MlsSdkManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +23,7 @@ import javax.inject.Singleton
 
 @Singleton
 class UnifiedChatRepository @Inject constructor(
-    private val conversationDao: ConversationDao,
+    private val mlsSdkManager: MlsSdkManager,
     private val blueskyConversationDao: BlueskyConversationDao,
     private val blueskyRepo: BlueskyConversationRepository,
     private val sessionManager: SessionManager,
@@ -44,25 +44,35 @@ class UnifiedChatRepository @Inject constructor(
     }
 
     fun conversations(userDid: String): Flow<List<UnifiedConversation>> {
-        val mlsFlow = conversationDao.getConversationsWithDetails(userDid)
-            .map { list ->
-                list.filter { it.conversation.isActive }
-                    .map { details ->
+        val mlsFlow = combine(
+            mlsSdkManager.mlsEnabledFlow,
+            mlsSdkManager.observeConversationsForOwner(userDid),
+        ) { mlsEnabled, list ->
+            if (!mlsEnabled) {
+                emptyList()
+            } else {
+                list.filter { it.isActive }
+                    .map { convo ->
+                        val activeMembers = mlsSdkManager.getActiveMembersSnapshot(convo.conversationID)
+                        val latestMsg = mlsSdkManager.peekMessagesSnapshot(convo.conversationID).lastOrNull()
+                        val unreadCount = mlsSdkManager.peekMessagesSnapshot(convo.conversationID)
+                            .count { !it.isRead && !it.isSent }
                         UnifiedConversation.Mls(
-                            id = details.conversation.conversationID,
-                            title = details.conversation.title ?: "Conversation",
-                            lastMessagePreview = details.lastMessagePreview,
-                            lastActivityAt = details.conversation.lastMessageAt?.time ?: details.conversation.createdAt.time,
-                            unreadCount = details.unreadCount,
-                            avatarUrl = details.conversation.avatarURL,
-                            mutedUntil = details.conversation.mutedUntil,
-                            isGroup = details.members.size > 2,
-                            isActive = details.conversation.isActive,
-                            needsRejoin = details.conversation.needsRejoin,
-                            memberCount = details.members.size
+                            id = convo.conversationID,
+                            title = convo.title ?: "Conversation",
+                            lastMessagePreview = latestMsg?.displayText,
+                            lastActivityAt = convo.lastMessageAt?.time ?: convo.createdAt.time,
+                            unreadCount = unreadCount,
+                            avatarUrl = convo.avatarURL,
+                            mutedUntil = convo.mutedUntil,
+                            isGroup = activeMembers.size > 2,
+                            isActive = convo.isActive,
+                            needsRejoin = convo.needsRejoin,
+                            memberCount = activeMembers.size,
                         )
                     }
             }
+        }
 
         // Cache-first: Bluesky rows are served from Room so a cold start paints
         // last-known conversations immediately; refreshBluesky() reconciles in
