@@ -6,9 +6,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.entity.MemberEntity
+import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.repository.MemberRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
@@ -17,6 +16,7 @@ import blue.catbird.domain.model.toDomain
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.guardFfi
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.services.media.ImageCompressor
@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
 
@@ -60,8 +59,7 @@ data class GroupDetailUiState(
 @HiltViewModel
 class GroupDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val memberDao: MemberDao,
-    private val conversationDao: ConversationDao,
+    private val mlsSdkManager: MlsSdkManager,
     private val sessionManager: SessionManager,
     private val mlsClient: MLSClient,
     private val atProtoClient: ATProtoClient,
@@ -94,7 +92,7 @@ class GroupDetailViewModel @Inject constructor(
 
     private fun observeConversation() {
         viewModelScope.launch {
-            conversationDao.observeConversation(conversationId).collect { entity ->
+            mlsSdkManager.observeConversation(conversationId).collect { entity ->
                 if (entity != null) {
                     _uiState.value = _uiState.value.copy(
                         conversationName = entity.title ?: "Group",
@@ -111,7 +109,7 @@ class GroupDetailViewModel @Inject constructor(
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch {
             val membersFlow = memberRepository?.observeActiveMembers(conversationId)
-                ?: memberDao.getActiveMembers(conversationId).map { it.toDomain() }
+                ?: mlsSdkManager.observeActiveMembers(conversationId).map { it.toDomain() }
 
             membersFlow.collect { entities ->
                 val members = entities.map { it.toGroupMemberItem(userDid) }
@@ -141,36 +139,29 @@ class GroupDetailViewModel @Inject constructor(
         if (trimmedTitle.isEmpty()) return
 
         viewModelScope.launch(ioDispatcher) {
-            val selfMember = memberDao.getMemberByDID(conversationId, userDid)
+            val selfMember = mlsSdkManager.getMemberSnapshot(conversationId, userDid)
             if (selfMember == null || selfMember.role != MemberEntity.ROLE_ADMIN) {
                 _uiState.value = _uiState.value.copy(error = "Only group admins can update group info")
                 return@launch
             }
 
-            val convo = conversationDao.getConversation(conversationId) ?: return@launch
+            val convo = mlsSdkManager.getConversationSnapshot(conversationId) ?: return@launch
             _uiState.value = _uiState.value.copy(isSavingMetadata = true, error = null)
 
             try {
-                guardFfi("Orchestrator.updateGroupMetadataEncrypted") {
-                    mlsClient.getOrchestrator().updateGroupMetadataEncrypted(
+                guardFfi("MLSClient.updateGroupMetadata") {
+                    mlsClient.updateGroupMetadata(
                         conversationId = conversationId,
                         title = trimmedTitle,
                         description = trimmedDesc.takeIf { it.isNotEmpty() },
-                        avatarBlobLocator = null, // retains existing if not altering avatar
-                        avatarContentType = null,
-                        avatarBytes = null,
                     )
                 }
 
-                val now = Date()
-                conversationDao.updateConversationServerMetadata(
-                    conversationID = conversationId,
-                    userDID = userDid,
+                mlsSdkManager.updateConversationMetadataLocal(
+                    conversationId = conversationId,
                     title = trimmedTitle,
-                    avatarURL = convo.avatarURL,
-                    updatedAt = now,
-                    lastMessageAt = convo.lastMessageAt,
                     description = trimmedDesc.takeIf { it.isNotEmpty() },
+                    avatarUrl = convo.avatarURL,
                 )
 
                 _uiState.value = _uiState.value.copy(
@@ -193,20 +184,19 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     /**
-     * Processes cropped avatar URI, compresses image, uploads encrypted blob,
-     * and commits metadata update to MLS epoch.
+     * Processes cropped avatar URI, compresses image, and commits metadata update to MLS epoch.
      */
     fun updateGroupAvatar(croppedUri: Uri) {
         val userDid = sessionManager.getSession()?.did ?: return
 
         viewModelScope.launch(ioDispatcher) {
-            val selfMember = memberDao.getMemberByDID(conversationId, userDid)
+            val selfMember = mlsSdkManager.getMemberSnapshot(conversationId, userDid)
             if (selfMember == null || selfMember.role != MemberEntity.ROLE_ADMIN) {
                 _uiState.value = _uiState.value.copy(error = "Only group admins can update group photo")
                 return@launch
             }
 
-            val convo = conversationDao.getConversation(conversationId) ?: return@launch
+            val convo = mlsSdkManager.getConversationSnapshot(conversationId) ?: return@launch
             _uiState.value = _uiState.value.copy(isUploadingAvatar = true, error = null)
 
             try {
@@ -216,35 +206,26 @@ class GroupDetailViewModel @Inject constructor(
                     .getOrThrow()
 
                 val avatarLocator = UUID.randomUUID().toString().lowercase()
-                val contentType = "image/jpeg"
 
-                guardFfi("Orchestrator.updateGroupMetadataEncrypted") {
-                    mlsClient.getOrchestrator().updateGroupMetadataEncrypted(
+                guardFfi("MLSClient.updateGroupMetadata") {
+                    mlsClient.updateGroupMetadata(
                         conversationId = conversationId,
                         title = convo.title ?: "Group",
                         description = convo.description,
-                        avatarBlobLocator = avatarLocator,
-                        avatarContentType = contentType,
-                        avatarBytes = compressedBytes,
                     )
                 }
 
-                // Cache local file for immediate UI rendering
                 val filesDir = appContext?.filesDir ?: File(System.getProperty("java.io.tmpdir") ?: ".")
                 val cacheDir = File(filesDir, "mls_group_avatars").apply { mkdirs() }
                 val localFile = File(cacheDir, "avatar_${conversationId}_${avatarLocator.take(8)}.jpg")
                 localFile.writeBytes(compressedBytes)
                 val localAvatarUri = Uri.fromFile(localFile).toString()
 
-                val now = Date()
-                conversationDao.updateConversationServerMetadata(
-                    conversationID = conversationId,
-                    userDID = userDid,
+                mlsSdkManager.updateConversationMetadataLocal(
+                    conversationId = conversationId,
                     title = convo.title ?: "Group",
-                    avatarURL = localAvatarUri,
-                    updatedAt = now,
-                    lastMessageAt = convo.lastMessageAt,
                     description = convo.description,
+                    avatarUrl = localAvatarUri,
                 )
 
                 _uiState.value = _uiState.value.copy(
@@ -266,17 +247,22 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     fun removeMember(did: String) {
+        val actorDid = sessionManager.getSession()?.did.orEmpty()
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             val result = if (memberRepository != null) {
                 memberRepository.removeMember(conversationId, did)
             } else {
                 runCatching {
-                    val bridge = mlsClient.getClientBridge()
-                    guardFfi("CatbirdClientBridge.removeParticipants") {
-                        bridge.removeParticipants(conversationId, listOf(did))
+                    guardFfi("MLSClient.removeMembers") {
+                        mlsClient.removeMembers(conversationId, listOf(did))
                     }
-                    memberDao.deactivateMember(conversationId, did, Date())
+                    mlsSdkManager.deactivateMemberLocal(
+                        conversationId = conversationId,
+                        memberDid = did,
+                        actorDid = actorDid,
+                        eventType = MembershipEventEntity.EVENT_REMOVED,
+                    )
                 }
             }
             result.onFailure { e ->
@@ -295,9 +281,8 @@ class GroupDetailViewModel @Inject constructor(
                 memberRepository.leaveGroup(conversationId)
             } else {
                 runCatching {
-                    val bridge = mlsClient.getClientBridge()
-                    guardFfi("CatbirdClientBridge.leaveConversation") {
-                        bridge.leaveConversation(conversationId)
+                    guardFfi("MLSClient.leaveConversation") {
+                        mlsClient.leaveConversation(conversationId)
                     }
                 }
             }
@@ -317,13 +302,20 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     fun promoteToAdmin(memberDid: String) {
+        val actorDid = sessionManager.getSession()?.did.orEmpty()
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             val result = if (memberRepository != null) {
                 memberRepository.promoteToAdmin(conversationId, memberDid)
             } else {
                 runCatching {
-                    memberDao.updateRole(conversationId, memberDid, MemberEntity.ROLE_ADMIN, Date())
+                    mlsSdkManager.updateMemberRoleLocal(
+                        conversationId = conversationId,
+                        memberDid = memberDid,
+                        role = MemberEntity.ROLE_ADMIN,
+                        actorDid = actorDid,
+                        eventType = MembershipEventEntity.EVENT_PROMOTED,
+                    )
                 }
             }
             result.onFailure { e ->
@@ -335,13 +327,20 @@ class GroupDetailViewModel @Inject constructor(
     }
 
     fun demoteAdmin(memberDid: String) {
+        val actorDid = sessionManager.getSession()?.did.orEmpty()
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             val result = if (memberRepository != null) {
                 memberRepository.demoteFromAdmin(conversationId, memberDid)
             } else {
                 runCatching {
-                    memberDao.updateRole(conversationId, memberDid, MemberEntity.ROLE_MEMBER, Date())
+                    mlsSdkManager.updateMemberRoleLocal(
+                        conversationId = conversationId,
+                        memberDid = memberDid,
+                        role = MemberEntity.ROLE_MEMBER,
+                        actorDid = actorDid,
+                        eventType = MembershipEventEntity.EVENT_DEMOTED,
+                    )
                 }
             }
             result.onFailure { e ->
@@ -389,7 +388,7 @@ class GroupDetailViewModel @Inject constructor(
 
     fun setMuted(mutedUntil: Long?) {
         viewModelScope.launch(ioDispatcher) {
-            conversationDao.updateMutedUntil(conversationId, mutedUntil)
+            mlsSdkManager.updateMutedUntil(conversationId, mutedUntil)
         }
     }
 

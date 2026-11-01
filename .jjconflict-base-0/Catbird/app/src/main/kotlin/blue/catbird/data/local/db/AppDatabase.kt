@@ -16,15 +16,17 @@ import blue.catbird.data.local.entities.PreferencesCacheEntity
 import blue.catbird.data.local.entities.LabelerDefsCacheEntity
 import blue.catbird.data.local.dao.LabelerDefsCacheDao
 import blue.catbird.data.local.dao.SearchHistoryDao
+import blue.catbird.data.local.db.dao.BlueskyConversationDao
+import blue.catbird.data.local.db.entity.BlueskyConversationEntity
 import blue.catbird.data.local.entities.RecentProfileEntity
 import blue.catbird.data.local.entities.SearchHistoryEntity
 
 /**
- * Standard unencrypted SQLite Room database for performance-critical local caching,
- * instant cold-start feed rendering, and offline resilience.
+ * Standard SQLite Room database for performance-critical local caching,
+ * instant cold-start feed and Bluesky DM rendering, and offline resilience.
  *
- * Distinct from [MLSDatabase] (which is encrypted with SQLCipher and dedicated to
- * MLS E2EE keys and ratchets).
+ * MLS E2EE conversations, epochs, receipts, and messages live exclusively in
+ * the Rust `CatbirdMlsClient` SQLCipher (`sqlite3mc`) per-account database.
  */
 @Database(
     entities = [
@@ -35,8 +37,9 @@ import blue.catbird.data.local.entities.SearchHistoryEntity
         LabelerDefsCacheEntity::class,
         SearchHistoryEntity::class,
         RecentProfileEntity::class,
+        BlueskyConversationEntity::class,
     ],
-    version = 4,
+    version = 5,
 )
 @TypeConverters(AppDatabaseConverters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -47,6 +50,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun preferencesCacheDao(): PreferencesCacheDao
     abstract fun labelerDefsCacheDao(): LabelerDefsCacheDao
     abstract fun searchHistoryDao(): SearchHistoryDao
+    abstract fun blueskyConversationDao(): BlueskyConversationDao
 
     companion object {
         const val DATABASE_NAME = "catbird_app.db"
@@ -57,7 +61,10 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 DATABASE_NAME
             )
-            .addMigrations(blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_3_4)
+            .addMigrations(
+                blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_3_4,
+                blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_4_5,
+            )
             .fallbackToDestructiveMigration()
             .build()
         }

@@ -10,23 +10,19 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import blue.catbird.mls.MLSKeyPackageManager
+import blue.catbird.mls.MlsSdkManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
 
 /**
- * One-shot key-package replenishment, enqueued when the delivery service
- * pushes a `key_package_replenish_request` (server observed our KP inventory
- * running low). Delegates to [MLSKeyPackageManager.replenishIfNeeded], the
- * same guarded path the periodic [MLSSyncWorker] uses, so double-enqueue is
- * harmless.
+ * One-shot key-package replenishment wake worker delegating to [MlsSdkManager].
  */
 @HiltWorker
 class MLSKeyPackageRefreshWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
-    private val keyPackageManager: MLSKeyPackageManager,
+    private val sdkManager: MlsSdkManager,
 ) : CoroutineWorker(context, params) {
 
     companion object {
@@ -55,8 +51,12 @@ class MLSKeyPackageRefreshWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result {
+        if (!sdkManager.isMlsChatEnabled()) {
+            return Result.success()
+        }
         return try {
-            keyPackageManager.replenishIfNeeded()
+            sdkManager.resumeFromBackground()
+            sdkManager.prepareForBackground()
             Timber.d("Push-triggered key package replenishment completed")
             Result.success()
         } catch (e: Exception) {

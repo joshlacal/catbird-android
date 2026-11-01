@@ -88,6 +88,7 @@ fun ConversationListScreen(
     onBlueskyConversationClick: (String) -> Unit = {},
     onRequestsClick: () -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
+    onOpenLabyrinthSettings: () -> Unit = {},
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -178,30 +179,39 @@ fun ConversationListScreen(
                     )
                 }
             } else if (uiState.conversations.isEmpty() && uiState.requestCount == 0 && !uiState.isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                Column(modifier = Modifier.fillMaxSize()) {
+                    blue.catbird.mls.SpacesRequiredBanner(
+                        status = uiState.spacesStatus,
+                        mlsEnabled = uiState.mlsEnabled,
+                        onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Default.ChatBubbleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        )
-                        Text(
-                            "No conversations yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "Start one!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.ChatBubbleOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(64.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                            Text(
+                                "No conversations yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "Start one!",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            )
+                        }
                     }
                 }
             } else {
@@ -213,6 +223,13 @@ fun ConversationListScreen(
                         .fillMaxSize()
                         .testTag("conversation_list"),
                 ) {
+                    item(key = "spaces_required_banner") {
+                        blue.catbird.mls.SpacesRequiredBanner(
+                            status = uiState.spacesStatus,
+                            mlsEnabled = uiState.mlsEnabled,
+                            onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                        )
+                    }
                     val inlineError = uiState.error
                     if (inlineError != null) {
                         item(key = "conversation_list_error") {

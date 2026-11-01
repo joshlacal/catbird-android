@@ -193,16 +193,15 @@ class NewConversationViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             _uiState.update { it.copy(isCreating = true, error = null) }
             try {
-                val bridge = mlsClient.getClientBridge()
                 val name = state.groupName.takeIf { it.isNotBlank() }
                 val participantDids = state.selectedParticipants.map { it.did }
-                val conversation = guardFfi("CatbirdClientBridge.createConversation") {
-                    bridge.createConversation(name, participantDids)
+                val conversation = guardFfi("MLSClient.createConversation") {
+                    mlsClient.createConversation(memberDids = participantDids, title = name)
                 }
                 _uiState.update {
                     it.copy(
                         isCreating = false,
-                        createdConversationId = conversation.id,
+                        createdConversationId = conversation.conversationID,
                     )
                 }
             } catch (e: MlsFfiPanicException) {

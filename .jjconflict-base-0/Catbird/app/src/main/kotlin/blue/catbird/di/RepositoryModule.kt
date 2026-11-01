@@ -1,6 +1,5 @@
 package blue.catbird.di
 
-import blue.catbird.data.local.db.dao.MemberDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -9,16 +8,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Singleton
 
 /**
- * Hilt module providing repository dependencies
- *
- * This module is installed in the SingletonComponent, meaning all provided
- * dependencies will be singletons scoped to the application lifecycle.
- *
- * Repositories act as the single source of truth for data, coordinating
- * between local (Room) and remote (Petrel ATProto client) data sources and
- * exposing a clean API to the UI layer. MLS conversation data does not go
- * through this module — it flows through the Rust orchestrator's storage
- * callbacks (see blue.catbird.mls.MLSPlatformLayer) into MLSDatabase DAOs.
+ * Hilt module providing repository dependencies.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -47,10 +37,9 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideProfileRepository(
-        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
-        memberDao: MemberDao
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient
     ): blue.catbird.data.repository.ProfileRepository {
-        return blue.catbird.data.repository.ProfileRepositoryImpl(atProtoClient, memberDao)
+        return blue.catbird.data.repository.ProfileRepositoryImpl(atProtoClient)
     }
 
     /**

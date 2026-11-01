@@ -98,8 +98,9 @@ class Tier2Boundary01To04Test {
         for (i in 0..100) {
             val did = if (i % 2 == 0) "did:plc:alice" else "did:plc:bob"
             testContext.switchAccount(did)
-            val resolvedDb = testContext.currentMlsDatabase.require()
+            val resolvedDb = testContext.databaseProvider.accountDbFile(did)
             assertNotNull(resolvedDb)
+            assertTrue(resolvedDb.name.endsWith(".db"))
         }
     }
 
@@ -107,8 +108,9 @@ class Tier2Boundary01To04Test {
     fun testB2_2_SpecialCharacterAndUrlEncodedDids() {
         val specialDid = "did:web:example.com%3Auser%2Fsub"
         testContext.switchAccount(specialDid)
-        val db = testContext.currentMlsDatabase.require()
-        assertNotNull(db)
+        val dbFile = testContext.databaseProvider.accountDbFile(specialDid)
+        assertNotNull(dbFile)
+        assertEquals(67, dbFile.name.length)
     }
 
     @Test
@@ -116,8 +118,12 @@ class Tier2Boundary01To04Test {
         val jobs = (1..20).map { index ->
             launch {
                 val did = "did:plc:tenant_$index"
-                val db = testContext.databaseProvider.getDatabase(did)
-                assertNotNull(db)
+                val dbFile = testContext.databaseProvider.accountDbFile(did)
+                val key = testContext.keyStoreBridge.loadOrCreateDbKey(
+                    blue.catbird.mls.MlsSdkManager.accountDidHashHex(did)
+                )
+                assertNotNull(dbFile)
+                assertEquals(32, key.size)
             }
         }
         jobs.joinAll()
@@ -126,18 +132,23 @@ class Tier2Boundary01To04Test {
     @Test
     fun testB2_4_ClearDatabaseDuringActiveLookup() {
         val did = "did:plc:transient"
-        val db = testContext.databaseProvider.getDatabase(did)
-        assertNotNull(db)
+        val dbFile = testContext.databaseProvider.accountDbFile(did).apply {
+            parentFile?.mkdirs()
+            writeText("stub")
+        }
+        assertTrue(dbFile.exists())
         testContext.databaseProvider.clearDatabase(did)
-        val newDb = testContext.databaseProvider.getDatabase(did)
-        assertNotNull(newDb)
+        val newDb = testContext.databaseProvider.accountDbFile(did)
+        assertNotSame(dbFile, newDb)
+        testContext.databaseProvider.deleteDatabase(did)
+        assertFalse(dbFile.exists())
     }
 
     @Test
     fun testB2_5_EmptyAndBlankTenantDidHandling() {
         testContext.switchAccount("")
-        val db = testContext.currentMlsDatabase.require()
-        assertNotNull(db)
+        val hash = testContext.activeTenantDidHash()
+        assertEquals(64, hash.length)
     }
 
     // ==========================================

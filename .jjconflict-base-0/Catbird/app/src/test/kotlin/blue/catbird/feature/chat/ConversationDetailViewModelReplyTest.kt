@@ -2,10 +2,6 @@ package blue.catbird.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.auth.SessionManager
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.MemberDao
-import blue.catbird.data.local.db.dao.MessageDao
-import blue.catbird.data.local.db.dao.ReactionDao
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.mls.MLSBlockCoordinator
@@ -14,7 +10,7 @@ import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MLSImageSender
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.MLSReplyRef
-import io.mockk.coEvery
+import blue.catbird.mls.MlsSdkManager
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -41,10 +37,7 @@ class ConversationDetailViewModelReplyTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    private val messageDao: MessageDao = mockk(relaxed = true)
-    private val conversationDao: ConversationDao = mockk(relaxed = true)
-    private val memberDao: MemberDao = mockk(relaxed = true)
-    private val reactionDao: ReactionDao = mockk(relaxed = true)
+    private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val messageProcessor: MLSMessageProcessor = mockk(relaxed = true)
     private val mlsClient: MLSClient = mockk(relaxed = true)
@@ -59,9 +52,9 @@ class ConversationDetailViewModelReplyTest {
         every { sessionManager.getSession() } returns mockk(relaxed = true) {
             every { did } returns "did:plc:me"
         }
-        every { conversationDao.observeConversation(any()) } returns emptyFlow()
-        every { reactionDao.getReactionsForConversation(any()) } returns emptyFlow()
-        coEvery { conversationDao.getConversation(any()) } returns null
+        every { mlsSdkManager.observeConversation(any()) } returns emptyFlow()
+        every { mlsSdkManager.observeReactions(any()) } returns emptyFlow()
+        every { mlsSdkManager.getConversationSnapshot(any()) } returns null
     }
 
     @After
@@ -81,14 +74,11 @@ class ConversationDetailViewModelReplyTest {
     )
 
     private fun createViewModel(): ConversationDetailViewModel {
-        every { messageDao.getRecentMessages(any(), any()) } returns flowOf(listOf(parentEntity()))
+        every { mlsSdkManager.observeMessages(any()) } returns flowOf(listOf(parentEntity()))
         val savedState = SavedStateHandle(mapOf("conversationId" to "convo-1"))
         return ConversationDetailViewModel(
             savedStateHandle = savedState,
-            messageDao = messageDao,
-            conversationDao = conversationDao,
-            memberDao = memberDao,
-            reactionDao = reactionDao,
+            mlsSdkManager = mlsSdkManager,
             sessionManager = sessionManager,
             messageProcessor = messageProcessor,
             mlsClient = mlsClient,

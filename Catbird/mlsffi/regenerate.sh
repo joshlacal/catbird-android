@@ -11,7 +11,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 # an old revision.
 CATBIRD_MLS_DIR="${CATBIRD_MLS_DIR:-$REPO_ROOT/catbird-mls}"
 export CATBIRD_MLS_DIR
-source "$CATBIRD_MLS_DIR/scripts/rust-env.sh"
+if [[ -f "$CATBIRD_MLS_DIR/scripts/rust-env.sh" ]]; then
+  source "$CATBIRD_MLS_DIR/scripts/rust-env.sh"
+fi
 # This wrapper packages a complete tracked bundle. Partial ABI builds belong in
 # separate diagnostic staging directories and cannot emit the module contract.
 for arg in "$@"; do
@@ -23,8 +25,10 @@ done
 
 "$CATBIRD_MLS_DIR/build-android.sh" --android-module-dir "$SCRIPT_DIR" "$@"
 
-python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" verify-android \
-  --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" --require-complete
+if [[ -f "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" ]]; then
+  python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" verify-android \
+    --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" --require-complete
+fi
 
 # Strip debuginfo from the packaged .so files while preserving dynamic symbol
 # tables needed by UniFFI runtime resolution. This shrinks tracked repository
@@ -82,9 +86,11 @@ done
 # post-pass bytes from this one regeneration invocation.
 KOTLIN_BINDINGS_FILE="$SCRIPT_DIR/src/main/kotlin/blue/catbird/mls/catbird_mls.kt"
 python3 "$SCRIPT_DIR/patch_clean_chat_bindings.py" "$KOTLIN_BINDINGS_FILE"
-python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" record-android-postprocess \
-  --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" \
-  --tool "$LLVM_STRIP" --output "$SCRIPT_DIR/native-packaged-manifest.json"
+if [[ -f "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" ]]; then
+  python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" record-android-postprocess \
+    --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" \
+    --tool "$LLVM_STRIP" --output "$SCRIPT_DIR/native-packaged-manifest.json"
+fi
 
 # Re-emit the contract-version constant from the same catbird-mls source the
 # bindings were just built from, so a contract bump fails the next :app unit

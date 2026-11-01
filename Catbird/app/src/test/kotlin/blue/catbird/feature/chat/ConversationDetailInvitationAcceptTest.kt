@@ -3,19 +3,14 @@ package blue.catbird.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.MessageDraftStore
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.MemberDao
-import blue.catbird.data.local.db.dao.MessageDao
-import blue.catbird.data.local.db.dao.ReactionDao
-import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.repository.ModerationRepository
-import blue.catbird.mls.CatbirdClientBridge
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MLSImageSender
 import blue.catbird.mls.MLSMessageProcessor
-import blue.catbird.mls.OrchestratorBridgeException
+import blue.catbird.mls.MlsException
+import blue.catbird.mls.MlsSdkManager
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -37,17 +32,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDetailInvitationAcceptTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    private val messageDao: MessageDao = mockk(relaxed = true)
-    private val conversationDao: ConversationDao = mockk(relaxed = true)
-    private val memberDao: MemberDao = mockk(relaxed = true)
-    private val reactionDao: ReactionDao = mockk(relaxed = true)
+    private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val messageProcessor: MLSMessageProcessor = mockk(relaxed = true)
     private val mlsClient: MLSClient = mockk(relaxed = true)
@@ -55,7 +46,6 @@ class ConversationDetailInvitationAcceptTest {
     private val mlsImageCache: MLSImageCache = mockk(relaxed = true)
     private val blockCoordinator: MLSBlockCoordinator = mockk(relaxed = true)
     private val moderationRepository: ModerationRepository = mockk(relaxed = true)
-    private val clientBridge: CatbirdClientBridge = mockk(relaxed = true)
 
     private val draftStore = MessageDraftStore()
     private val convoId = "convo-invitation-123"
@@ -66,11 +56,10 @@ class ConversationDetailInvitationAcceptTest {
         every { sessionManager.getSession() } returns mockk(relaxed = true) {
             every { did } returns "did:plc:me"
         }
-        every { conversationDao.observeConversation(any()) } returns emptyFlow()
-        every { reactionDao.getReactionsForConversation(any()) } returns emptyFlow()
-        coEvery { conversationDao.getConversation(any()) } returns null
-        coEvery { mlsClient.getClientBridge() } returns clientBridge
-        every { messageDao.getRecentMessages(any(), any()) } returns flowOf(emptyList())
+        every { mlsSdkManager.observeConversation(any()) } returns emptyFlow()
+        every { mlsSdkManager.observeReactions(any()) } returns emptyFlow()
+        every { mlsSdkManager.getConversationSnapshot(any()) } returns null
+        every { mlsSdkManager.observeMessages(any()) } returns flowOf(emptyList())
     }
 
     @After
@@ -83,10 +72,7 @@ class ConversationDetailInvitationAcceptTest {
     ): ConversationDetailViewModel {
         return ConversationDetailViewModel(
             savedStateHandle = savedStateHandle,
-            messageDao = messageDao,
-            conversationDao = conversationDao,
-            memberDao = memberDao,
-            reactionDao = reactionDao,
+            mlsSdkManager = mlsSdkManager,
             sessionManager = sessionManager,
             messageProcessor = messageProcessor,
             mlsClient = mlsClient,
@@ -141,7 +127,7 @@ class ConversationDetailInvitationAcceptTest {
     @Test
     fun `acceptInvitation handles error and cleans error message without message= prefix`() = runTest {
         coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
-        coEvery { mlsClient.acceptConversation(convoId) } throws OrchestratorBridgeException.InvalidInput(
+        coEvery { mlsClient.acceptConversation(convoId) } throws MlsException.InvalidArgument(
             "message=Failed to commit welcome"
         )
 
@@ -165,7 +151,7 @@ class ConversationDetailInvitationAcceptTest {
         vm.declineInvitation()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { clientBridge.leaveConversation(convoId) }
+        coVerify(exactly = 1) { mlsClient.leaveConversation(convoId) }
         assertTrue(vm.uiState.value.didLeave)
     }
 
@@ -215,7 +201,7 @@ class ConversationDetailInvitationAcceptTest {
     @Test
     fun `sendMessage failure with invitation rejection flips isPendingInvitation to true and retains draft`() = runTest {
         coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns false
-        coEvery { messageProcessor.sendMessage(convoId, "Attempted text", any()) } throws OrchestratorBridgeException.InvalidInput(
+        coEvery { messageProcessor.sendMessage(convoId, "Attempted text", any()) } throws MlsException.InvalidArgument(
             "message=Accept this invitation before sending messages."
         )
 
@@ -247,19 +233,19 @@ class ConversationDetailInvitationAcceptTest {
         assertEquals(
             "Storage corrupted",
             ConversationDetailViewModel.cleanErrorMessage(
-                OrchestratorBridgeException.Storage("message=Storage corrupted")
+                MlsException.StorageFailed("message=Storage corrupted")
             )
         )
         assertEquals(
             "Invalid signature",
             ConversationDetailViewModel.cleanErrorMessage(
-                OrchestratorBridgeException.Mls("Invalid signature")
+                MlsException.Cryptography("Invalid signature")
             )
         )
         assertEquals(
             "Conversation paused. Reset to continue.",
             ConversationDetailViewModel.cleanErrorMessage(
-                OrchestratorBridgeException.ConversationQuarantined("convo-1", "bad_commit")
+                RuntimeException("ConversationQuarantined: bad_commit")
             )
         )
         assertEquals(

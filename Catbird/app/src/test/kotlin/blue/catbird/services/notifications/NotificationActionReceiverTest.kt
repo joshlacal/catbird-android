@@ -7,10 +7,7 @@ import android.os.Bundle
 import androidx.core.app.RemoteInput
 import blue.catbird.data.auth.GatewaySessionData
 import blue.catbird.data.auth.SessionManager
-import blue.catbird.data.local.db.MLSDatabase
-import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.repository.BlueskyConversationRepository
-import blue.catbird.di.DatabaseProvider
 import blue.catbird.mls.MLSMessageProcessor
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -32,9 +29,6 @@ class NotificationActionReceiverTest {
 
     private lateinit var context: Context
     private val sessionManager: SessionManager = mockk(relaxed = true)
-    private val databaseProvider: DatabaseProvider = mockk(relaxed = true)
-    private val database: MLSDatabase = mockk(relaxed = true)
-    private val messageDao: MessageDao = mockk(relaxed = true)
     private val mlsMessageProcessor: MLSMessageProcessor = mockk(relaxed = true)
     private val blueskyRepo: BlueskyConversationRepository = mockk(relaxed = true)
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -44,12 +38,9 @@ class NotificationActionReceiverTest {
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        every { databaseProvider.getDatabase(any()) } returns database
-        every { database.messageDao() } returns messageDao
 
         handler = NotificationActionHandler(
             sessionManager = sessionManager,
-            databaseProvider = databaseProvider,
             mlsMessageProcessor = mlsMessageProcessor,
             blueskyConversationRepository = blueskyRepo,
             currentConvoTracker = mockk(relaxed = true),
@@ -59,7 +50,7 @@ class NotificationActionReceiverTest {
     }
 
     @Test
-    fun `mark as read for MLS conversation marks dao and cancels notification`() {
+    fun `mark as read for MLS conversation marks processor and cancels notification`() {
         val testDid = "did:plc:alice"
         val session = GatewaySessionData(did = testDid, gatewaySessionId = "gw-123", handle = "alice.bsky.social")
         every { sessionManager.getGatewaySession() } returns session
@@ -72,7 +63,7 @@ class NotificationActionReceiverTest {
 
         handler.handleAction(context, intent)
 
-        coVerify(exactly = 1) { messageDao.markAllAsRead("mls-convo-123") }
+        coVerify(exactly = 1) { mlsMessageProcessor.markConversationRead("mls-convo-123") }
         coVerify(exactly = 0) { blueskyRepo.updateRead(any(), any()) }
     }
 
@@ -93,7 +84,7 @@ class NotificationActionReceiverTest {
         handler.handleAction(context, intent)
 
         coVerify(exactly = 1) { blueskyRepo.updateRead("bsky-convo-456", "msg-789") }
-        coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
+        coVerify(exactly = 0) { mlsMessageProcessor.markConversationRead(any()) }
     }
 
     @Test
@@ -187,7 +178,7 @@ class NotificationActionReceiverTest {
 
         handler.handleAction(context, intent)
 
-        coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
+        coVerify(exactly = 0) { mlsMessageProcessor.markConversationRead(any()) }
         coVerify(exactly = 0) { blueskyRepo.updateRead(any(), any()) }
     }
 
@@ -203,6 +194,6 @@ class NotificationActionReceiverTest {
 
         handler.handleAction(context, intent)
 
-        coVerify(exactly = 0) { messageDao.markAllAsRead(any()) }
+        coVerify(exactly = 0) { mlsMessageProcessor.markConversationRead(any()) }
     }
 }

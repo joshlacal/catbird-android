@@ -4,14 +4,14 @@ import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.UnreadCountsHolder
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.domain.model.UnreadCounts
 import blue.catbird.mls.MLSClient
-import blue.catbird.mls.MLSSyncEngine
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.SpacesEligibilityStatus
+import blue.catbird.mls.SpacesUnavailableReason
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -46,19 +46,26 @@ class ConversationListViewModelTest {
 
     private val unifiedChatRepository = mockk<UnifiedChatRepository>(relaxed = true)
     private val blueskyConversationRepository = mockk<BlueskyConversationRepository>(relaxed = true)
-    private val conversationDao = mockk<ConversationDao>(relaxed = true)
-    private val messageDao = mockk<MessageDao>(relaxed = true)
+    private val mlsSdkManager = mockk<MlsSdkManager>(relaxed = true)
     private val sessionManager = mockk<SessionManager>(relaxed = true)
     private val unreadCountsHolder = mockk<UnreadCountsHolder>(relaxed = true)
     private val chatEventBus = mockk<ChatEventBus>(relaxed = true)
     private val mlsClient = mockk<MLSClient>(relaxed = true)
-    private val mlsSyncEngine = mockk<MLSSyncEngine>(relaxed = true)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         every { sessionManager.getSession() } returns SessionData(did = "did:plc:user", email = null, handle = null)
         every { unreadCountsHolder.counts } returns MutableStateFlow(UnreadCounts(accepted = 0, requests = 0))
+        every { mlsSdkManager.mlsEnabledFlow } returns MutableStateFlow(false)
+        every { mlsSdkManager.spacesStatusFlow } returns MutableStateFlow(
+            SpacesEligibilityStatus(
+                eligible = false,
+                blueskyDmsAvailable = true,
+                reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+                userMessage = "ATProto Spaces is required for encrypted MLS chat. Bluesky DMs remain active.",
+            )
+        )
     }
 
     @After
@@ -70,13 +77,11 @@ class ConversationListViewModelTest {
         ConversationListViewModel(
             unifiedChatRepository = unifiedChatRepository,
             blueskyConversationRepository = blueskyConversationRepository,
-            conversationDao = conversationDao,
-            messageDao = messageDao,
+            mlsSdkManager = mlsSdkManager,
             sessionManager = sessionManager,
             unreadCountsHolder = unreadCountsHolder,
             chatEventBus = chatEventBus,
             mlsClient = mlsClient,
-            mlsSyncEngine = mlsSyncEngine,
             ioDispatcher = Dispatchers.Unconfined,
             applicationScope = CoroutineScope(Dispatchers.Unconfined),
         )
@@ -113,7 +118,7 @@ class ConversationListViewModelTest {
         // Simulate a slow FFI sync that never completes. isLoading must NOT
         // wait on it.
         every { mlsClient.isInitialized } returns true
-        coEvery { mlsSyncEngine.syncWithServer(any()) } coAnswers { awaitCancellation() }
+        coEvery { mlsClient.syncNow() } coAnswers { awaitCancellation() }
 
         val viewModel = createViewModel()
         advanceUntilIdle()
@@ -122,16 +127,15 @@ class ConversationListViewModelTest {
         assertFalse("isLoading should clear once cache emits, before sync finishes", state.isLoading)
         assertEquals(1, state.conversations.size)
         assertEquals("bsky1", state.conversations.first().id)
-        // The background sync was still kicked off (mutex-guarded engine path).
-        coVerify { mlsSyncEngine.syncWithServer(false) }
+        coVerify { mlsClient.syncNow() }
     }
 
     @Test
-    fun `refresh uses mutex-guarded sync engine not a raw bridge sync`() = runTest {
+    fun `refresh uses MLSClient syncNow when initialized`() = runTest {
         every { unifiedChatRepository.conversations(any()) } returns flowOf(emptyList())
         coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
         every { mlsClient.isInitialized } returns true
-        coEvery { mlsSyncEngine.syncWithServer(any()) } returns Unit
+        coEvery { mlsClient.syncNow() } returns Unit
 
         val viewModel = createViewModel()
         advanceUntilIdle()
@@ -139,7 +143,7 @@ class ConversationListViewModelTest {
         viewModel.refresh()
         advanceUntilIdle()
 
-        coVerify(atLeast = 1) { mlsSyncEngine.syncWithServer(false) }
+        coVerify(atLeast = 1) { mlsClient.syncNow() }
         assertFalse(viewModel.uiState.value.isRefreshing)
     }
 

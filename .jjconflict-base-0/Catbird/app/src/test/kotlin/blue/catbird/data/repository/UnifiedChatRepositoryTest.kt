@@ -6,15 +6,14 @@ import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.local.db.dao.BlueskyConversationDao
-import blue.catbird.data.local.db.dao.ConversationDao
 import blue.catbird.data.local.db.entity.BlueskyConversationEntity
 import blue.catbird.data.local.db.entity.ConversationEntity
-import blue.catbird.data.local.db.model.ConversationWithUnreadCount
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.ChatLogEntry
 import blue.catbird.domain.model.ConvoPage
 import blue.catbird.domain.model.UnifiedConversation
+import blue.catbird.mls.MlsSdkManager
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -41,7 +40,8 @@ import java.util.Date
 @OptIn(ExperimentalCoroutinesApi::class)
 class UnifiedChatRepositoryTest {
 
-    private val conversationDao: ConversationDao = mockk(relaxed = true)
+    private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
+    private val mlsEnabledFlow = MutableStateFlow(true)
     private val blueskyRepo: BlueskyConversationRepository = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val currentConvoTracker = CurrentConvoTracker()
@@ -105,8 +105,9 @@ class UnifiedChatRepositoryTest {
         scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined)
     ): UnifiedChatRepository {
         every { chatEventBus.events } returns MutableSharedFlow<ChatEventBus.BusEvent>()
+        every { mlsSdkManager.mlsEnabledFlow } returns mlsEnabledFlow
         return UnifiedChatRepository(
-            conversationDao = conversationDao,
+            mlsSdkManager = mlsSdkManager,
             blueskyConversationDao = blueskyDao,
             blueskyRepo = blueskyRepo,
             sessionManager = sessionManager,
@@ -121,6 +122,11 @@ class UnifiedChatRepositoryTest {
     @Before
     fun setUp() {
         blueskyDao = FakeBlueskyConversationDao()
+        mlsEnabledFlow.value = true
+        every { mlsSdkManager.mlsEnabledFlow } returns mlsEnabledFlow
+        every { mlsSdkManager.observeConversationsForOwner(any()) } returns flowOf(emptyList())
+        every { mlsSdkManager.peekMessagesSnapshot(any()) } returns emptyList()
+        every { mlsSdkManager.getActiveMembersSnapshot(any()) } returns emptyList()
         every { sessionManager.getSession() } returns SessionData(did = "did:plc:user", email = null, handle = null)
     }
 
@@ -129,7 +135,7 @@ class UnifiedChatRepositoryTest {
         val unifiedChatRepository = createRepo()
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
-        every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(emptyList())
+        every { mlsSdkManager.observeConversationsForOwner(userDid) } returns flowOf(emptyList())
 
         // Seed the cache as if a previous session persisted a row.
         blueskyDao.rows.value = listOf(
@@ -145,6 +151,21 @@ class UnifiedChatRepositoryTest {
     }
 
     @Test
+    fun `bluesky DMs remain active when mlsEnabled is false (I15 and ctl #2)`() = runTest {
+        mlsEnabledFlow.value = false
+        val unifiedChatRepository = createRepo()
+        val userDid = "did:plc:user"
+        blueskyDao.rows.value = listOf(
+            cachedEntity(userDid, "bsky-dm-1", "Standard Bluesky DM", lastActivityAt = 3000L)
+        )
+
+        val combined = unifiedChatRepository.conversations(userDid).first()
+        assertEquals(1, combined.size)
+        assertEquals("bsky-dm-1", combined[0].id)
+        assertTrue(combined[0] is UnifiedConversation.Bluesky)
+    }
+
+    @Test
     fun `merge sorts by lastActivityAt desc across sources`() = runTest {
         val unifiedChatRepository = createRepo()
         val userDid = "did:plc:user"
@@ -152,7 +173,7 @@ class UnifiedChatRepositoryTest {
 
         val mls1 = createMlsConvo("mls1", "MLS Chat 1", 1000L)
         val mls2 = createMlsConvo("mls2", "MLS Chat 2", 3000L)
-        every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(listOf(mls1, mls2))
+        every { mlsSdkManager.observeConversationsForOwner(userDid) } returns flowOf(listOf(mls1, mls2))
 
         val bsky1 = createBlueskyConvo("bsky1", "BSky Chat 1", 2000L)
         val bsky2 = createBlueskyConvo("bsky2", "BSky Chat 2", 4000L)
@@ -176,7 +197,7 @@ class UnifiedChatRepositoryTest {
         val unifiedChatRepository = createRepo()
         val userDid = "did:plc:user"
         every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
-        every { conversationDao.getConversationsWithDetails(userDid) } returns flowOf(emptyList())
+        every { mlsSdkManager.observeConversationsForOwner(userDid) } returns flowOf(emptyList())
 
         val bsky1 = createBlueskyConvo("bsky1", "BSky Chat 1", 2000L)
         coEvery { blueskyRepo.listConversations(cursor = null, status = "accepted") } returns Result.success(
@@ -329,23 +350,19 @@ class UnifiedChatRepositoryTest {
         title: String,
         lastMessageAt: Long,
         unreadCount: Int = 0
-    ): ConversationWithUnreadCount {
-        return ConversationWithUnreadCount(
-            conversation = ConversationEntity(
-                conversationID = id,
-                currentUserDID = "did:plc:user",
-                groupId = byteArrayOf(1, 2, 3),
-                epoch = 1L,
-                title = title,
-                avatarURL = null,
-                createdAt = Date(lastMessageAt),
-                updatedAt = Date(lastMessageAt),
-                lastMessageAt = Date(lastMessageAt),
-                isActive = true
-            ),
+    ): ConversationEntity {
+        return ConversationEntity(
+            conversationID = id,
+            currentUserDID = "did:plc:user",
+            groupId = byteArrayOf(1, 2, 3),
+            epoch = 1L,
+            title = title,
+            avatarURL = null,
+            createdAt = Date(lastMessageAt),
+            updatedAt = Date(lastMessageAt),
+            lastMessageAt = Date(lastMessageAt),
+            isActive = true,
             unreadCount = unreadCount,
-            lastMessagePreview = "MLS Preview $id",
-            members = emptyList()
         )
     }
 

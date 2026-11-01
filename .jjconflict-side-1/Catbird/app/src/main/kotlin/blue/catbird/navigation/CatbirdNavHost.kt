@@ -323,6 +323,7 @@ fun CatbirdNavHost(
                 onRequestsClick = { navController.navigate(Routes.CHAT_REQUESTS) },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onGroupDetailClick = { id -> navController.navigate(Routes.groupDetail(id)) },
+                onOpenLabyrinthSettings = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
             )
         }
         composable(Routes.CHAT_REQUESTS) {
@@ -975,6 +976,20 @@ fun CatbirdNavHost(
                     }
                 },
                 initialDestination = SettingsDestination.Chat,
+            )
+        }
+
+        composable(Routes.SETTINGS_LABYRINTH) {
+            SettingsAdaptiveScaffold(
+                onBack = { navController.popBackStack() },
+                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onSignedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                initialDestination = SettingsDestination.Labyrinth,
             )
         }
 
