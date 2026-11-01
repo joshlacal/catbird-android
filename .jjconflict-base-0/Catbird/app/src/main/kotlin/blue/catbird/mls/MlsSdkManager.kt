@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import android.content.Context
+import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MemberEntity
@@ -43,7 +44,7 @@ class MlsSdkManager private constructor(
     private val filesDir: File,
     private val databasesDir: File,
     private val keyStore: AndroidKeyStoreBridge,
-    private val transportFactory: (homeDsEndpoint: String) -> AndroidPlatformTransport,
+    private val transportFactory: (homeDsEndpoint: String, manager: MlsSdkManager) -> AndroidPlatformTransport,
     private val mlsOptInReader: () -> Boolean,
     private val mlsOptInWriter: (Boolean) -> Unit,
     private val sessionDidProvider: () -> String?,
@@ -56,24 +57,34 @@ class MlsSdkManager private constructor(
         okHttpClient: OkHttpClient,
         settingsRepository: SettingsRepository,
         sessionManager: SessionManager,
+        gatewaySessionStore: AndroidGatewaySessionStore,
     ) : this(
         filesDir = context.applicationContext.filesDir,
         databasesDir = context.applicationContext.getDatabasePath("catbird_app.db").parentFile
             ?: File(context.applicationContext.applicationInfo.dataDir, "databases"),
         keyStore = keyStore,
-        transportFactory = { homeDs ->
+        transportFactory = { homeDs, mgr ->
             AndroidPlatformTransport(
                 okHttpClient = okHttpClient,
                 authHeaderProvider = {
-                    val token = sessionManager.getSession()?.accessToken
+                    val did = mgr.currentDidOrNull() ?: sessionManager.getSession()?.did
+                    val token = gatewaySessionStore.peekSession(did)
+                        ?: sessionManager.getSession()?.gatewaySessionId
+                        ?: sessionManager.getSession()?.accessToken
                     token?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
                 },
                 defaultHomeDsEndpoint = homeDs,
+                pdsEndpointProvider = { mgr.currentPdsEndpoint() },
+                homeDsDidProvider = { mgr.currentHomeDsDid() },
+                actorDeviceIdProvider = { mgr.currentActorDeviceIdOrNull() },
             )
         },
         mlsOptInReader = { settingsRepository.mlsChatEnabled },
         mlsOptInWriter = { enabled -> settingsRepository.mlsChatEnabled = enabled },
-        sessionDidProvider = { sessionManager.getSession()?.did },
+        sessionDidProvider = {
+            gatewaySessionStore.peekSession(null)?.let { sessionManager.getSession()?.did }
+                ?: sessionManager.getSession()?.did
+        },
     )
 
     private val clientLock = Any()
@@ -167,10 +178,24 @@ class MlsSdkManager private constructor(
         }
     }
 
+    internal fun currentDidOrNull(): String? =
+        synchronized(clientLock) { activeDid } ?: sessionDidProvider()
+
+    internal fun currentPdsEndpoint(): String =
+        synchronized(clientLock) { activePdsEndpoint }
+
+    internal fun currentHomeDsDid(): String =
+        stripDidFragment(synchronized(clientLock) { activeHomeDsDid })
+
+    internal fun currentActorDeviceIdOrNull(): String? {
+        val did = currentDidOrNull() ?: return null
+        return getOrCreateDeviceId(did)
+    }
+
     fun storageRootPath(): String = File(filesDir, "catbird-mls").absolutePath
 
     fun pushFetchTransportOrNull(): PushFetchTransport? = synchronized(clientLock) {
-        activeTransport ?: if (isMlsChatEnabled()) transportFactory(activeHomeDsEndpoint) else null
+        activeTransport ?: if (isMlsChatEnabled()) transportFactory(activeHomeDsEndpoint, this) else null
     }
 
     fun ensurePreCutoverWipeOnce() {
@@ -203,7 +228,7 @@ class MlsSdkManager private constructor(
             }
             activeDid = normalizedDid
             activePdsEndpoint = pdsEndpoint
-            activeHomeDsDid = homeDsDid
+            activeHomeDsDid = stripDidFragment(homeDsDid)
             activeHomeDsEndpoint = homeDsEndpoint
         }
 
@@ -230,12 +255,12 @@ class MlsSdkManager private constructor(
             activeClient?.let { return it }
             val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
             val deviceId = getOrCreateDeviceId(did)
-            val transport = transportFactory(activeHomeDsEndpoint)
+            val transport = transportFactory(activeHomeDsEndpoint, this)
             val config = CatbirdMlsClientConfig(
                 storageRoot = storageDir.absolutePath,
                 accountDid = did,
                 deviceId = deviceId,
-                homeDsDid = activeHomeDsDid,
+                homeDsDid = stripDidFragment(activeHomeDsDid),
                 homeDsEndpoint = activeHomeDsEndpoint,
                 pdsEndpoint = activePdsEndpoint,
             )
@@ -461,7 +486,7 @@ class MlsSdkManager private constructor(
         val resolvedTitle = title ?: if (peers.size == 1) null else "Group Chat"
         val row = client.createGroup(
             conversationId = convoId,
-            sequencerDid = activeHomeDsDid,
+            sequencerDid = stripDidFragment(activeHomeDsDid),
             title = resolvedTitle,
             description = null,
         )
@@ -849,39 +874,44 @@ class MlsSdkManager private constructor(
     }
 
     private fun registerFcmTokenBestEffort(fcmToken: String) {
-        val transport = synchronized(clientLock) { activeTransport } ?: return
-        val did = activeDid ?: return
+        val (client, transport, did) = synchronized(clientLock) {
+            Triple(activeClient, activeTransport, activeDid)
+        }
+        if (client == null || transport == null || did == null) return
         val deviceId = getOrCreateDeviceId(did)
+        val nestEndpoint = currentPdsEndpoint().ifBlank { DEFAULT_NEST_GATEWAY_ENDPOINT }
         runCatching {
             val nestBody = buildJsonObject {
-                put("platform", "android-fcm")
-                put("token", fcmToken)
-                put("accountDid", did)
                 put("deviceId", deviceId)
+                put("appId", "blue.catbird.android")
+                put("platform", "fcm")
+                put("nativeToken", fcmToken)
             }.toString().toByteArray(Charsets.UTF_8)
             val nestResp = transport.executeHttp(
                 PlatformHttpRequest(
                     method = "POST",
-                    url = "$DEFAULT_NEST_GATEWAY_ENDPOINT/xrpc/blue.catbird.chat.push.registerKey",
+                    url = "${nestEndpoint.trimEnd('/')}/xrpc/blue.catbird.push.registerKey",
                     headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
                     body = nestBody,
                 )
             )
             if (nestResp.status.toInt() in 200..299) {
                 val parsed = Json.parseToJsonElement(nestResp.body.toString(Charsets.UTF_8)).jsonObject
-                val pushKeyId = parsed["pushKeyId"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-                val gatewayDid = parsed["gatewayDid"]?.jsonPrimitive?.contentOrNull ?: DEFAULT_NEST_GATEWAY_DID
-                val dsBody = buildJsonObject {
-                    put("gatewayDid", gatewayDid)
-                    put("pushKeyId", pushKeyId)
-                    put("deviceId", deviceId)
-                }.toString().toByteArray(Charsets.UTF_8)
+                val appId = parsed["appId"]?.jsonPrimitive?.contentOrNull ?: "blue.catbird.android"
+                val gatewayUrl = parsed["gatewayUrl"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
+                val pushKey = parsed["pushKey"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
+                val signed = client.buildSignedPushGatewayRegistration(
+                    gatewayUrl = gatewayUrl,
+                    appId = appId,
+                    pushKey = pushKey,
+                    enabled = true,
+                )
                 transport.executeHttp(
                     PlatformHttpRequest(
                         method = "POST",
                         url = "${activeHomeDsEndpoint.trimEnd('/')}/xrpc/blue.catbird.chat.registerPushGateway",
                         headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
-                        body = dsBody,
+                        body = signed.requestJson.toByteArray(Charsets.UTF_8),
                     )
                 )
             }
@@ -893,14 +923,30 @@ class MlsSdkManager private constructor(
     private fun getOrCreateDeviceId(did: String): String {
         val hash = accountDidHashHex(did)
         val keyId = "$hash:device_id"
-        keyStore.loadSignatureKeypair(keyId)?.let { return it.toString(Charsets.UTF_8) }
-        val generated = "android-${UUID.randomUUID()}"
+        keyStore.loadSignatureKeypair(keyId)?.let { rawBytes ->
+            val stored = rawBytes.toString(Charsets.UTF_8).trim()
+            val candidate = if (stored.startsWith("android-", ignoreCase = true)) {
+                stored.substring("android-".length)
+            } else {
+                stored
+            }
+            val parsedUuid = runCatching { UUID.fromString(candidate) }.getOrNull()
+            if (parsedUuid != null) {
+                val canonical = parsedUuid.toString().lowercase()
+                if (canonical != stored) {
+                    keyStore.storeSignatureKeypair(keyId, canonical.toByteArray(Charsets.UTF_8))
+                }
+                return canonical
+            }
+        }
+        val generated = UUID.randomUUID().toString().lowercase()
         keyStore.storeSignatureKeypair(keyId, generated.toByteArray(Charsets.UTF_8))
         return generated
     }
 
     companion object {
-        private const val DEFAULT_PDS_ENDPOINT = "https://bsky.social"
+        private val DEFAULT_PDS_ENDPOINT: String =
+            blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL.ifBlank { "https://api.catbird.blue" }
         private const val DEFAULT_HOME_DS_DID = "did:web:chat.catbird.blue"
         private const val DEFAULT_HOME_DS_ENDPOINT = "https://chat.catbird.blue"
         private const val DEFAULT_NEST_GATEWAY_DID = "did:web:api.catbird.blue"
@@ -930,7 +976,7 @@ class MlsSdkManager private constructor(
                 filesDir = filesDir,
                 databasesDir = databasesDir,
                 keyStore = keyStore,
-                transportFactory = { transport },
+                transportFactory = { _, _ -> transport },
                 mlsOptInReader = { optIn },
                 mlsOptInWriter = { optIn = it },
                 sessionDidProvider = { null },
@@ -1065,9 +1111,16 @@ class MlsSdkManager private constructor(
                 .array()
         }
 
+        internal fun stripDidFragment(did: String): String =
+            did.trim().substringBefore('#')
+
         fun isKnownSpacesCapablePds(pdsEndpoint: String): Boolean {
             val lower = pdsEndpoint.trim().lowercase()
-            return lower.contains("swan") || lower.contains("spaces") || lower.contains("localhost") || lower.contains("127.0.0.1")
+            return lower.contains("swan") ||
+                lower.contains("spaces") ||
+                lower.contains("catbird.blue") ||
+                lower.contains("localhost") ||
+                lower.contains("127.0.0.1")
         }
     }
 }

@@ -1159,6 +1159,8 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1202,6 +1204,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_acknowledge_entries_up_to(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`upToSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_build_signed_push_gateway_registration(`ptr`: Pointer,`gatewayUrl`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`pushKey`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_check_spaces_eligibility(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_complete_otc_pairing(`ptr`: Pointer,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1510,6 +1514,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_acknowledge_entries_up_to(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_complete_otc_pairing(
@@ -1692,6 +1698,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_acknowledge_entries_up_to() != 42076.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration() != 29444.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility() != 37495.toShort()) {
@@ -2408,6 +2417,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `acknowledgeEntriesUpTo`(`conversationId`: kotlin.String, `upToSeq`: kotlin.Long)
     
+    fun `buildSignedPushGatewayRegistration`(`gatewayUrl`: kotlin.String, `appId`: kotlin.String, `pushKey`: kotlin.String, `enabled`: kotlin.Boolean): SignedPushGatewayRegistration
+    
     fun `checkSpacesEligibility`(`grantedOauthScopes`: List<kotlin.String>): SpacesEligibilityStatus
     
     fun `completeOtcPairing`(`sixDigitCode`: kotlin.String): OtcPairingCompletion
@@ -2599,6 +2610,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    @Throws(MlsException::class)override fun `buildSignedPushGatewayRegistration`(`gatewayUrl`: kotlin.String, `appId`: kotlin.String, `pushKey`: kotlin.String, `enabled`: kotlin.Boolean): SignedPushGatewayRegistration {
+            return FfiConverterTypeSignedPushGatewayRegistration.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_build_signed_push_gateway_registration(
+        it, FfiConverterString.lower(`gatewayUrl`),FfiConverterString.lower(`appId`),FfiConverterString.lower(`pushKey`),FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -7632,6 +7656,74 @@ public object FfiConverterTypeRequestRow: FfiConverterRustBuffer<RequestRow> {
             FfiConverterString.write(value.`payloadJson`, buf)
             FfiConverterLong.write(value.`expiresAtMs`, buf)
             FfiConverterLong.write(value.`updatedAtMs`, buf)
+    }
+}
+
+
+
+/**
+ * Signed `blue.catbird.chat.registerPushGateway` payload minted with the enrolled Ed25519
+ * device key (`CATBIRD-CHAT-PUSH-GATEWAY\0 || DAG-CBOR(...)`, `D2`, `M-F06`).
+ */
+data class SignedPushGatewayRegistration (
+    var `deviceId`: kotlin.String, 
+    var `keyId`: kotlin.String, 
+    var `authGeneration`: kotlin.Long, 
+    var `gatewayUrl`: kotlin.String, 
+    var `appId`: kotlin.String, 
+    var `pushKey`: kotlin.String, 
+    var `enabled`: kotlin.Boolean, 
+    var `signedAt`: kotlin.String, 
+    var `signatureBytes`: kotlin.ByteArray, 
+    var `requestJson`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignedPushGatewayRegistration: FfiConverterRustBuffer<SignedPushGatewayRegistration> {
+    override fun read(buf: ByteBuffer): SignedPushGatewayRegistration {
+        return SignedPushGatewayRegistration(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignedPushGatewayRegistration) = (
+            FfiConverterString.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`keyId`) +
+            FfiConverterLong.allocationSize(value.`authGeneration`) +
+            FfiConverterString.allocationSize(value.`gatewayUrl`) +
+            FfiConverterString.allocationSize(value.`appId`) +
+            FfiConverterString.allocationSize(value.`pushKey`) +
+            FfiConverterBoolean.allocationSize(value.`enabled`) +
+            FfiConverterString.allocationSize(value.`signedAt`) +
+            FfiConverterByteArray.allocationSize(value.`signatureBytes`) +
+            FfiConverterString.allocationSize(value.`requestJson`)
+    )
+
+    override fun write(value: SignedPushGatewayRegistration, buf: ByteBuffer) {
+            FfiConverterString.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`keyId`, buf)
+            FfiConverterLong.write(value.`authGeneration`, buf)
+            FfiConverterString.write(value.`gatewayUrl`, buf)
+            FfiConverterString.write(value.`appId`, buf)
+            FfiConverterString.write(value.`pushKey`, buf)
+            FfiConverterBoolean.write(value.`enabled`, buf)
+            FfiConverterString.write(value.`signedAt`, buf)
+            FfiConverterByteArray.write(value.`signatureBytes`, buf)
+            FfiConverterString.write(value.`requestJson`, buf)
     }
 }
 

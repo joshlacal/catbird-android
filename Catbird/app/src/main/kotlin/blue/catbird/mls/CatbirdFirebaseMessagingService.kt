@@ -5,6 +5,13 @@ import blue.catbird.services.notifications.NotificationHelper
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import timber.log.Timber
 import java.io.File
 import java.util.Base64
@@ -45,28 +52,45 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         private const val GENERIC_FALLBACK_BODY = "New encrypted message"
         private const val DEFAULT_DARWIN_NAME = "blue.catbird.mls.message-decrypted"
+        private val wakeJson = Json { ignoreUnknownKeys = true }
         private val pushExecutor = Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "catbird-mls-fcm").apply { isDaemon = true }
         }
 
         fun parsePushWakePayload(data: Map<String, String>): PushWakePayload? {
             if (data.isEmpty()) return null
-            val kind = data["kind"] ?: data["type"] ?: return null
-            if (kind != "chat.entry" && kind != "mls_message" && !data.containsKey("recipient_account_hash")) {
+            val nestedJsonStr = data["catbird"]?.takeIf { it.isNotBlank() }
+                ?: data["payload"]?.takeIf { it.isNotBlank() }
+            if (nestedJsonStr != null) {
+                val obj = runCatching { wakeJson.parseToJsonElement(nestedJsonStr).jsonObject }.getOrNull()
+                if (obj != null) {
+                    parseNestedWakeObject(obj)?.let { return it }
+                }
+            }
+
+            val kind = data["wakeKind"] ?: data["wake_kind"] ?: data["kind"] ?: data["type"] ?: return null
+            val hasHash = data.containsKey("recipientAccountHash") ||
+                data.containsKey("recipient_account_hash") ||
+                data.containsKey("account_did_hash")
+            if (kind != "chat.entry" && kind != "mls_message" && kind != "application" && !hasHash) {
                 return null
             }
-            val conversationId = data["conversation_id"] ?: data["convo_id"] ?: return null
-            val recipientHash = data["recipient_account_hash"] ?: data["account_did_hash"] ?: return null
-            val messageId = data["message_id"] ?: "msg-${data["entry_seq"] ?: "0"}"
+            val conversationId = data["conversationId"] ?: data["conversation_id"] ?: data["convo_id"] ?: return null
+            val recipientHash = data["recipientAccountHash"]
+                ?: data["recipient_account_hash"]
+                ?: data["account_did_hash"]
+                ?: return null
+            val entrySeq = data["entrySeq"]?.toLongOrNull()
+                ?: data["entry_seq"]?.toLongOrNull()
+                ?: data["seq"]?.toLongOrNull()
+                ?: 0L
+            val messageId = data["messageId"] ?: data["message_id"] ?: "msg-$entrySeq"
             val generation = data["generation"]?.toLongOrNull() ?: 0L
-            val entrySeq = data["entry_seq"]?.toLongOrNull() ?: data["seq"]?.toLongOrNull() ?: 0L
-            val inlineB64 = data["inline_ciphertext"]?.takeIf { it.isNotBlank() }
-            val inlineBytes = inlineB64?.let { encoded ->
-                runCatching { Base64.getDecoder().decode(encoded) }
-                    .recoverCatching { Base64.getUrlDecoder().decode(encoded) }
-                    .getOrNull()
-            }
-            val fetchRequired = data["fetch_required"]?.toBooleanStrictOrNull() ?: (inlineBytes == null)
+            val inlineB64 = (data["ciphertext"] ?: data["inlineCiphertext"] ?: data["inline_ciphertext"])
+                ?.takeIf { it.isNotBlank() }
+            val inlineBytes = inlineB64?.let(::decodeFlexibleBase64)
+            val fetchRequired = (data["fetchRequired"] ?: data["fetch_required"])?.toBooleanStrictOrNull()
+                ?: (inlineBytes == null)
             return PushWakePayload(
                 kind = kind,
                 conversationId = conversationId,
@@ -75,9 +99,48 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 messageId = messageId,
                 recipientAccountHash = recipientHash.trim().lowercase(),
                 fetchRequired = fetchRequired,
-                senderDid = data["sender_did"]?.takeIf { it.isNotBlank() },
+                senderDid = (data["senderDid"] ?: data["sender_did"])?.takeIf { it.isNotBlank() },
                 inlineCiphertext = inlineBytes,
             )
+        }
+
+        private fun parseNestedWakeObject(obj: JsonObject): PushWakePayload? {
+            val conversationId = (obj["conversationId"] ?: obj["conversation_id"] ?: obj["convo_id"])
+                ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+            val recipientHash = (obj["recipientAccountHash"] ?: obj["recipient_account_hash"] ?: obj["account_did_hash"])
+                ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+            val kind = (obj["wakeKind"] ?: obj["wake_kind"] ?: obj["kind"] ?: obj["type"])
+                ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "application"
+            val generation = obj["generation"]?.jsonPrimitive?.longOrNull ?: 0L
+            val entrySeq = (obj["entrySeq"] ?: obj["entry_seq"] ?: obj["seq"])?.jsonPrimitive?.longOrNull ?: 0L
+            val messageId = (obj["messageId"] ?: obj["message_id"])?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() } ?: "msg-$entrySeq"
+            val senderDid = (obj["senderDid"] ?: obj["sender_did"])?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+            val inlineB64 = (obj["ciphertext"] ?: obj["inlineCiphertext"] ?: obj["inline_ciphertext"])
+                ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val inlineBytes = inlineB64?.let(::decodeFlexibleBase64)
+            val fetchRequired = (obj["fetchRequired"] ?: obj["fetch_required"])?.jsonPrimitive?.booleanOrNull
+                ?: (inlineBytes == null)
+            return PushWakePayload(
+                kind = kind,
+                conversationId = conversationId,
+                generation = generation,
+                entrySeq = entrySeq,
+                messageId = messageId,
+                recipientAccountHash = recipientHash.trim().lowercase(),
+                fetchRequired = fetchRequired,
+                senderDid = senderDid,
+                inlineCiphertext = inlineBytes,
+            )
+        }
+
+        private fun decodeFlexibleBase64(encoded: String): ByteArray? {
+            val trimmed = encoded.trim()
+            if (trimmed.isEmpty()) return null
+            return runCatching { Base64.getDecoder().decode(trimmed) }
+                .recoverCatching { Base64.getUrlDecoder().decode(trimmed) }
+                .getOrNull()
         }
 
         /**
