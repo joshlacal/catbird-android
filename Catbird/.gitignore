@@ -21,3 +21,4 @@ screenshots/parity-2026-07/
 keystore.properties
 .debug/
 live_validation_*.json
+/_trash/

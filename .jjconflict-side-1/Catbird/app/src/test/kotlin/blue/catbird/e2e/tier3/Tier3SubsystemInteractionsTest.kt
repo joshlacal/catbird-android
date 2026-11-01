@@ -281,7 +281,7 @@ class Tier3SubsystemInteractionsTest {
     @Test
     fun testCross10_MultiTenantDatabaseResolutionWithBiometricAuthBoundary() {
         testContext.switchAccount("did:plc:alice")
-        val aliceDb = testContext.currentMlsDatabase.require()
+        val aliceDb = testContext.databaseProvider.accountDbFile(testContext.currentDidFlow.value!!)
         assertNotNull(aliceDb)
 
         var isAliceUnlocked = true
@@ -292,8 +292,8 @@ class Tier3SubsystemInteractionsTest {
         assertFalse(isBobUnlocked)
 
         isBobUnlocked = true
-        val bobDb = testContext.currentMlsDatabase.require()
+        val bobDb = testContext.databaseProvider.accountDbFile(testContext.currentDidFlow.value!!)
         assertNotNull(bobDb)
-        assertNotSame("Alice and Bob databases must be strictly isolated", aliceDb, bobDb)
+        assertNotEquals("Alice and Bob databases must be strictly isolated", aliceDb.absolutePath, bobDb.absolutePath)
     }
 }

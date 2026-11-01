@@ -2,9 +2,9 @@ package blue.catbird.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.IoDispatcher
-import blue.catbird.mls.FfiDeviceInfo
-import blue.catbird.mls.MLSPlatformLayer
+import blue.catbird.mls.MlsSdkManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,16 +38,24 @@ interface DeviceManagementGateway {
 
 @Singleton
 class MlsDeviceManagementGateway @Inject constructor(
-    private val mlsPlatformLayer: MLSPlatformLayer,
-    private val mlsClient: blue.catbird.mls.MLSClient,
+    private val sdkManager: MlsSdkManager,
+    private val sessionManager: SessionManager,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : DeviceManagementGateway {
 
     override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
         withContext(ioDispatcher) {
             runCatching {
-                val actorDeviceId = mlsPlatformLayer.currentDeviceUuidOrNull() ?: ""
-                mlsPlatformLayer.listDevices(actorDeviceId).map { it.toDeviceManagementDevice() }
+                sdkManager.refreshLabyrinthStatus()
+                val did = sessionManager.getSession()?.did.orEmpty()
+                sdkManager.labyrinthStatusFlow.value.activeDeviceIds.map { deviceId ->
+                    DeviceManagementDevice(
+                        deviceId = deviceId,
+                        deviceName = "Device ${deviceId.takeLast(6)}",
+                        mlsDid = if (did.isNotBlank()) "$did#$deviceId" else deviceId,
+                        registeredAt = null,
+                    )
+                }
             }.onFailure {
                 Timber.e(it, "DeviceManagement: listDevices failed")
             }
@@ -56,7 +64,8 @@ class MlsDeviceManagementGateway @Inject constructor(
     override suspend fun removeDevice(deviceId: String): Result<Unit> =
         withContext(ioDispatcher) {
             runCatching {
-                mlsClient.getOrchestrator().removeDevice(deviceId)
+                sdkManager.revokeLabyrinthDevice(deviceId)
+                Unit
             }.onFailure {
                 Timber.e(it, "DeviceManagement: removeDevice failed")
             }
@@ -121,18 +130,4 @@ class DeviceManagementViewModel @Inject constructor(
     fun clearError() {
         _uiState.update { it.copy(error = null) }
     }
-}
-
-private fun FfiDeviceInfo.toDeviceManagementDevice(): DeviceManagementDevice {
-    val fallbackName = when {
-        deviceUuid.isNotBlank() -> "Device ${deviceUuid.takeLast(6)}"
-        deviceId.isNotBlank() -> "Device ${deviceId.takeLast(6)}"
-        else -> "Registered device"
-    }
-    return DeviceManagementDevice(
-        deviceId = deviceId,
-        deviceName = fallbackName,
-        mlsDid = mlsDid,
-        registeredAt = createdAt,
-    )
 }

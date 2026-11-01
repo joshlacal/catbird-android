@@ -10,23 +10,21 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import blue.catbird.mls.MLSKeyPackageManager
-import blue.catbird.mls.MLSSyncEngine
+import blue.catbird.mls.MlsSdkManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
 /**
- * Background worker for MLS sync and key package replenishment.
- * Runs periodically via WorkManager to keep state fresh when backgrounded.
+ * Periodic WorkManager catch-up sync for clean-slate MLS (only scheduled when
+ * `mlsChatEnabled == true` per `ctl #2`).
  */
 @HiltWorker
 class MLSSyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
-    private val syncEngine: MLSSyncEngine,
-    private val keyPackageManager: MLSKeyPackageManager,
+    private val sdkManager: MlsSdkManager,
 ) : CoroutineWorker(context, params) {
 
     companion object {
@@ -71,9 +69,13 @@ class MLSSyncWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result {
+        if (!sdkManager.isMlsChatEnabled()) {
+            return Result.success()
+        }
         return try {
-            syncEngine.syncWithServer(fullSync = false)
-            keyPackageManager.replenishIfNeeded()
+            sdkManager.resumeFromBackground()
+            sdkManager.refreshStateFromSdk(conversationId = null)
+            sdkManager.prepareForBackground()
             Timber.d("Background MLS sync completed")
             Result.success()
         } catch (e: Exception) {

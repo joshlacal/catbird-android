@@ -2,9 +2,7 @@ package blue.catbird.data.auth
 
 import android.content.Context
 import androidx.work.WorkManager
-import blue.catbird.mls.MLSCredentialStore
-import blue.catbird.mls.MLSSessionLifecycle
-import blue.catbird.mls.MLSSessionLifecycleEntryPoint
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewaySessionResponse
 import blue.catbird.petrel.auth.oauth.AuthenticationService
@@ -58,8 +56,7 @@ class AuthRepositoryTest {
     private lateinit var databaseProvider: blue.catbird.di.DatabaseProvider
     private lateinit var gatewaySessionStore: AndroidGatewaySessionStore
     private lateinit var accountManager: AccountManager
-    private lateinit var mlsSessionLifecycle: MLSSessionLifecycle
-    private lateinit var mlsCredentialStore: MLSCredentialStore
+    private lateinit var mlsSdkManager: MlsSdkManager
     private var sessionInvalidatedListener: ((String) -> Unit)? = null
     private var fakeCurrentDid: String? = null
     private val fakeSessions = mutableMapOf<String, String>()
@@ -91,20 +88,15 @@ class AuthRepositoryTest {
         coEvery { gatewaySessionStore.getAllDids() } answers { fakeSessions.keys.toList() }
         accountManager = mockk<AccountManager>(relaxed = true)
 
-        mlsSessionLifecycle = mockk<MLSSessionLifecycle>(relaxed = true)
-        coEvery { mlsSessionLifecycle.initializeForAuthenticatedUser(any()) } returns true
-        val lifecycleEntryPoint = mockk<MLSSessionLifecycleEntryPoint>()
-        every { lifecycleEntryPoint.mlsSessionLifecycle() } returns mlsSessionLifecycle
+        mlsSdkManager = mockk<MlsSdkManager>(relaxed = true)
+        every { mlsSdkManager.isMlsChatEnabled() } returns false
+        val sdkEntryPoint = mockk<MlsSdkManagerEntryPoint>()
+        every { sdkEntryPoint.mlsSdkManager() } returns mlsSdkManager
 
-        mlsCredentialStore = mockk<MLSCredentialStore>(relaxed = true)
-        val cleanupEntryPoint = mockk<MLSCredentialCleanupEntryPoint>()
-        every { cleanupEntryPoint.mlsCredentialStore() } returns mlsCredentialStore
-
-        every { EntryPointAccessors.fromApplication(any(), MLSSessionLifecycleEntryPoint::class.java) } returns lifecycleEntryPoint
-        every { EntryPointAccessors.fromApplication(any(), MLSCredentialCleanupEntryPoint::class.java) } returns cleanupEntryPoint
+        every { EntryPointAccessors.fromApplication(any(), MlsSdkManagerEntryPoint::class.java) } returns sdkEntryPoint
 
         every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<Context>()) } returns Unit
-        every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<WorkManager>()) } returns Unit
+        every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<WorkManager>(), any()) } returns Unit
         every { MLSAuthenticatedWorkScheduler.cancel(any<Context>()) } returns Unit
         every { MLSAuthenticatedWorkScheduler.cancel(any<WorkManager>()) } returns Unit
 
@@ -699,7 +691,7 @@ class AuthRepositoryTest {
             AuthState.Unauthenticated,
             repo.authState.value,
         )
-        verify { mlsCredentialStore.clearAll("did:plc:alice") }
+        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
         verify { databaseProvider.deleteDatabase("did:plc:alice") }
         coVerify { accountManager.removeAccount("did:plc:alice") }
     }
@@ -731,7 +723,7 @@ class AuthRepositoryTest {
 
         repo.purgeLocalAccountData("did:plc:alice")
 
-        verify { mlsCredentialStore.clearAll("did:plc:alice") }
+        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
         verify { databaseProvider.deleteDatabase("did:plc:alice") }
         coVerify { accountManager.removeAccount("did:plc:alice") }
         assertEquals(

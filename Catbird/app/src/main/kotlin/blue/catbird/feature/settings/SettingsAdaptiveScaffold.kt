@@ -184,6 +184,12 @@ sealed interface SettingsDestination : Parcelable {
     }
 
     @Parcelize
+    data object Labyrinth : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_LABYRINTH
+    }
+
+    @Parcelize
     data object Devices : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.DEVICE_MANAGEMENT
@@ -219,6 +225,7 @@ sealed interface SettingsDestination : Parcelable {
             Routes.SETTINGS_AUTOMATION_LABEL -> AutomationLabel
             Routes.SETTINGS_BETA_FEATURES -> BetaFeatures
             Routes.SETTINGS_CHAT -> Chat
+            Routes.SETTINGS_LABYRINTH -> Labyrinth
             Routes.DEVICE_MANAGEMENT -> Devices
             Routes.SETTINGS_ABOUT -> About
             else -> null
@@ -460,7 +467,17 @@ fun SettingsAdaptiveScaffold(
                         BetaFeaturesScreen(onBack = onDetailBack)
                     }
                     SettingsDestination.Chat -> {
-                        ChatSettingsScreen(onBack = onDetailBack)
+                        ChatSettingsScreen(
+                            onBack = onDetailBack,
+                            onOpenLabyrinthSettings = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.Labyrinth)
+                                }
+                            },
+                        )
+                    }
+                    SettingsDestination.Labyrinth -> {
+                        blue.catbird.mls.LabyrinthBackupScreen(onBack = onDetailBack)
                     }
                     SettingsDestination.Devices -> {
                         DeviceManagementScreen(onBack = onDetailBack)

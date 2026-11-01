@@ -1,103 +1,90 @@
 package blue.catbird.mls
 
-import blue.catbird.data.local.db.dao.PendingMessageDao
-import blue.catbird.data.local.db.entity.PendingMessageEntity
-import blue.catbird.di.DefaultDispatcher
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.di.IoDispatcher
+import blue.catbird.services.media.ImageCompressor
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import timber.log.Timber
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Encrypts and sends image attachments via the clean-slate `CatbirdMlsClient`
+ * `.staged` -> `.space` media pipeline.
+ */
 @Singleton
 class MLSImageSender @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val mlsClient: MLSClient,
-    private val blobUploader: CanonicalBlobUploader,
-    private val pendingMessageDao: PendingMessageDao,
+    private val imageCompressor: ImageCompressor,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
+    suspend fun sendImage(
+        conversationId: String,
+        imageUri: Uri,
+        caption: String = "",
+        altText: String? = null,
+        replyToMessageId: String? = null,
+    ): MessageEntity = withContext(ioDispatcher) {
+        val compressedBytes = imageCompressor.compressAvatar(imageUri, maxDimension = 2048, maxBytes = 1_000_000)
+            .getOrThrow()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(compressedBytes, 0, compressedBytes.size, bounds)
+        sendImage(
+            conversationId = conversationId,
+            imageBytes = compressedBytes,
+            width = bounds.outWidth.coerceAtLeast(1),
+            height = bounds.outHeight.coerceAtLeast(1),
+            altText = altText,
+            caption = caption,
+            contentType = "image/jpeg",
+            replyToMessageId = replyToMessageId,
+        )
+    }
+
     suspend fun sendImage(
         conversationId: String,
         imageBytes: ByteArray,
         width: Int,
         height: Int,
-        altText: String?,
-        caption: String
-    ) = withContext(ioDispatcher) {
-        Timber.i("Starting MLS image send for convo=$conversationId, size=${imageBytes.size}")
-
-        // 1. Encrypt raw bytes (AES-256-GCM) and hash on CPU-intensive Default dispatcher
-        val (ciphertext, key, iv, sha256Hex) = withContext(defaultDispatcher) {
-            val (ct, k, ivBytes) = MLSBlobCrypto.encrypt(imageBytes)
-            val hash = MLSBlobCrypto.bytesToHex(
-                MessageDigest.getInstance("SHA-256").digest(ct)
-            )
-            CryptoResult(ct, k, ivBytes, hash)
-        }
-
-        // 3. Upload through the canonical signed-request boundary. The current
-        // Rust callback has no canonical signing API, so its implementation is
-        // explicitly fail-closed rather than falling back to mlsChat.uploadBlob.
-        val blobId = blobUploader.upload(
-            CanonicalBlobUploadRequest(
-                conversationId = conversationId,
-                ciphertext = ciphertext,
-                ciphertextSha256Hex = sha256Hex,
-                ciphertextSize = ciphertext.size,
-            ),
+        altText: String? = null,
+        caption: String = "",
+        contentType: String = "image/jpeg",
+        replyToMessageId: String? = null,
+    ): MessageEntity = withContext(ioDispatcher) {
+        val (ciphertext, symKey, iv) = MLSBlobCrypto.encrypt(imageBytes)
+        val sha256Hex = MLSBlobCrypto.bytesToHex(
+            MessageDigest.getInstance("SHA-256").digest(ciphertext)
         )
 
-        // 4. Build payload JSON matching verified wire contract
-        val embedData = MLSImageEmbedData(
-            blobId = blobId,
-            key = MLSBlobCrypto.base64Encode(key),
+        val embed = MLSImageEmbedData(
+            blobId = "space-blob-$sha256Hex",
+            key = MLSBlobCrypto.base64Encode(symKey),
             iv = MLSBlobCrypto.base64Encode(iv),
             sha256 = sha256Hex,
-            contentType = "image/jpeg",
-            size = imageBytes.size,
-            width = width,
-            height = height,
+            contentType = contentType,
+            size = ciphertext.size,
+            width = width.coerceAtLeast(1),
+            height = height.coerceAtLeast(1),
             altText = altText,
-            blurhash = null
         )
         val payload = MLSMessagePayload(
             version = 1,
-            messageType = "text",
+            messageType = "image",
             text = caption,
-            embed = MLSImageEmbedWrapper(type = "image", data = embedData)
+            embed = MLSImageEmbedWrapper(data = embed),
+            replyTo = replyToMessageId?.let { MLSReplyRef(messageId = it) },
         )
-        val payloadJson = Json.encodeToString(MLSMessagePayload.serializer(), payload)
-
-        // 5. Send message payload via OrchestratorBridge
-        val orchestrator = mlsClient.getOrchestrator()
-        val result = guardFfi("Orchestrator.sendPayloadResultJson") {
-            orchestrator.sendPayloadResultJson(conversationId, payloadJson)
-        }
-
-        // 6. Track in PendingMessageDao for self-deduplication
-        val plaintextHash = MLSBlobCrypto.bytesToHex(
-            MessageDigest.getInstance("SHA-256").digest(payloadJson.toByteArray())
-        )
-        pendingMessageDao.insert(
-            PendingMessageEntity(
-                messageId = result.message.id,
-                conversationId = conversationId,
-                plaintextHash = plaintextHash
-            )
-        )
-
-        Timber.i("Successfully sent MLS image message: id=${result.message.id}")
+        mlsClient.sendPayloadJson(conversationId, json.encodeToString(payload))
     }
-
-    private data class CryptoResult(
-        val ciphertext: ByteArray,
-        val key: ByteArray,
-        val iv: ByteArray,
-        val sha256Hex: String,
-    )
 }

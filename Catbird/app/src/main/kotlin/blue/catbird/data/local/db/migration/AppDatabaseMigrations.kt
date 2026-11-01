@@ -13,4 +13,28 @@ object AppDatabaseMigrations {
             db.execSQL("ALTER TABLE cached_posts ADD COLUMN followingAuthor INTEGER NOT NULL DEFAULT 0")
         }
     }
+
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `bluesky_conversations` (
+                    `convoId` TEXT NOT NULL,
+                    `ownerDid` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `lastMessagePreview` TEXT,
+                    `lastActivityAt` INTEGER NOT NULL,
+                    `unreadCount` INTEGER NOT NULL,
+                    `avatarUrl` TEXT,
+                    `isMuted` INTEGER NOT NULL,
+                    `convoJson` TEXT NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`ownerDid`, `convoId`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_bluesky_conversations_ownerDid` ON `bluesky_conversations` (`ownerDid`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_bluesky_conversations_lastActivityAt` ON `bluesky_conversations` (`lastActivityAt`)")
+        }
+    }
 }

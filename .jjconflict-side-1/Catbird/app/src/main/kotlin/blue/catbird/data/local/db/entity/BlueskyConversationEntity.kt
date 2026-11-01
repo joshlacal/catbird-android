@@ -23,13 +23,13 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "bluesky_conversations",
+    primaryKeys = ["ownerDid", "convoId"],
     indices = [
         Index(value = ["ownerDid"]),
         Index(value = ["lastActivityAt"]),
     ],
 )
 data class BlueskyConversationEntity(
-    @PrimaryKey
     val convoId: String,
 
     /** DID of the account that owns this cached row (per-user isolation). */

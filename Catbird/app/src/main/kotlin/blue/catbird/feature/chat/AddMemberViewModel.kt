@@ -3,12 +3,12 @@ package blue.catbird.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,7 +33,7 @@ data class AddMemberUiState(
 class AddMemberViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val searchRepository: SearchRepository,
-    private val memberDao: MemberDao,
+    private val mlsSdkManager: MlsSdkManager,
     private val mlsClient: MLSClient,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -52,7 +52,7 @@ class AddMemberViewModel @Inject constructor(
 
     private fun loadExistingMembers() {
         viewModelScope.launch {
-            existingMemberDids = memberDao.getActiveMembersList(conversationId)
+            existingMemberDids = mlsSdkManager.getActiveMembersSnapshot(conversationId)
                 .map { it.did }
                 .toSet()
         }
@@ -105,15 +105,12 @@ class AddMemberViewModel @Inject constructor(
         val state = _uiState.value
         if (state.selectedParticipants.isEmpty() || state.isAdding) return
 
-        // P0-1: bridge.addParticipants() is a sync UniFFI call that chains
-        // into MLSPlatformLayer's runBlocking callbacks (HTTP). Off the Main thread.
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = state.copy(isAdding = true, error = null)
             try {
-                val bridge = mlsClient.getClientBridge()
                 val dids = state.selectedParticipants.map { it.did }
-                guardFfi("CatbirdClientBridge.addParticipants") {
-                    bridge.addParticipants(conversationId, dids)
+                guardFfi("MLSClient.addMembers") {
+                    mlsClient.addMembers(conversationId, dids)
                 }
                 _uiState.value = _uiState.value.copy(isAdding = false, didAdd = true)
             } catch (e: MlsFfiPanicException) {

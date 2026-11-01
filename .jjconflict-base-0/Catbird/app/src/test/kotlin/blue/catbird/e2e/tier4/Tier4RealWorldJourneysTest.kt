@@ -224,7 +224,8 @@ class Tier4RealWorldJourneysTest {
     @Test
     fun testJourney5_AccountSwitchingAndMultiTenantIsolationWithBiometrics() = runTest(testContext.testDispatcher) {
         testContext.switchAccount("did:plc:alice")
-        val aliceDb = testContext.currentMlsDatabase.require()
+        val aliceDb = testContext.databaseProvider.accountDbFile(testContext.currentDidFlow.value!!)
+        val aliceKey = testContext.keyStoreBridge.loadOrCreateDbKey(testContext.activeTenantDidHash())
         assertNotNull(aliceDb)
 
         var isLocked = true
@@ -237,15 +238,19 @@ class Tier4RealWorldJourneysTest {
         val bobSession = testContext.sessionManager.getSession()
         assertEquals("did:plc:bob", bobSession!!.did)
 
-        val bobDb = testContext.currentMlsDatabase.require()
+        val bobDb = testContext.databaseProvider.accountDbFile(testContext.currentDidFlow.value!!)
+        val bobKey = testContext.keyStoreBridge.loadOrCreateDbKey(testContext.activeTenantDidHash())
         assertNotNull(bobDb)
-        assertNotSame("Alice and Bob databases must be distinct instances", aliceDb, bobDb)
+        assertNotEquals("Alice and Bob databases must be distinct paths", aliceDb.absolutePath, bobDb.absolutePath)
+        assertFalse("Alice and Bob keys must be distinct", aliceKey.contentEquals(bobKey))
 
         testContext.switchAccount("did:plc:alice")
         isLocked = false
         assertFalse(isLocked)
 
-        val restoredAliceDb = testContext.currentMlsDatabase.require()
-        assertSame("Restored Alice DB should match original Alice instance", aliceDb, restoredAliceDb)
+        val restoredAliceDb = testContext.databaseProvider.accountDbFile(testContext.currentDidFlow.value!!)
+        val restoredAliceKey = testContext.keyStoreBridge.loadOrCreateDbKey(testContext.activeTenantDidHash())
+        assertEquals("Restored Alice DB should match original Alice path", aliceDb.absolutePath, restoredAliceDb.absolutePath)
+        assertArrayEquals("Restored Alice key should match original Alice key", aliceKey, restoredAliceKey)
     }
 }

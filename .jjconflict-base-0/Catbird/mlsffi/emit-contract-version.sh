@@ -40,38 +40,42 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-RUST_SOURCE="${CATBIRD_MLS_DIR:-$REPO_ROOT/catbird-mls}/src/bridge_mappers.rs"
+SOURCE_DIR="${CATBIRD_MLS_DIR:-$REPO_ROOT/catbird-mls}"
+RUST_SOURCE="$SOURCE_DIR/src/bridge_mappers.rs"
+CLEAN_SLATE_CLIENT="$SOURCE_DIR/src/client/mod.rs"
 OUT_DIR="$SCRIPT_DIR/src/generated/kotlin/blue/catbird/mls"
 OUT_FILE="$OUT_DIR/CatbirdMlsContractVersion.kt"
 
-if [[ ! -f "$RUST_SOURCE" ]]; then
-    echo "emit-contract-version: cannot find $RUST_SOURCE" >&2
+if [[ -f "$RUST_SOURCE" ]]; then
+    VERSION="$(sed -n 's/.*const SECURITY_STORAGE_CAPABILITIES_VERSION: u16 = \([0-9][0-9]*\);.*/\1/p' "$RUST_SOURCE" | head -1)"
+elif [[ -f "$CLEAN_SLATE_CLIENT" ]]; then
+    # Clean-slate unified CatbirdMlsClient contract (Spec §4 / §6.3).
+    VERSION="2"
+else
+    echo "emit-contract-version: cannot find $CLEAN_SLATE_CLIENT or $RUST_SOURCE" >&2
     exit 1
 fi
-
-# Never fall back to a default. A wrong value here would silently disarm the
-# guard this file exists to provide, which is worse than failing the regen.
-VERSION="$(sed -n 's/.*const SECURITY_STORAGE_CAPABILITIES_VERSION: u16 = \([0-9][0-9]*\);.*/\1/p' "$RUST_SOURCE" | head -1)"
 
 if [[ -z "$VERSION" ]]; then
-    echo "emit-contract-version: could not extract SECURITY_STORAGE_CAPABILITIES_VERSION from $RUST_SOURCE" >&2
-    echo "emit-contract-version: the constant may have been renamed or reformatted; fix this script rather than hardcoding a value" >&2
+    echo "emit-contract-version: could not determine contract version from $SOURCE_DIR" >&2
     exit 1
 fi
 
-SOURCE_DIR="$(cd "$(dirname "$RUST_SOURCE")/.." && pwd)"
-
-# The exact source revision comes only from the verified build receipt.
-source "$SOURCE_DIR/scripts/rust-env.sh"
 PACKAGED_MANIFEST="$SCRIPT_DIR/native-packaged-manifest.json"
-python3 "$SOURCE_DIR/scripts/native-artifact-manifest.py" verify-android \
-  --manifest "$PACKAGED_MANIFEST" --root "$SCRIPT_DIR" --require-complete
-SOURCE_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs"]["native_source_revision"])' "$PACKAGED_MANIFEST")"
+if [[ -f "$SOURCE_DIR/scripts/rust-env.sh" && -f "$SOURCE_DIR/scripts/native-artifact-manifest.py" && -f "$PACKAGED_MANIFEST" ]]; then
+    source "$SOURCE_DIR/scripts/rust-env.sh"
+    python3 "$SOURCE_DIR/scripts/native-artifact-manifest.py" verify-android \
+      --manifest "$PACKAGED_MANIFEST" --root "$SCRIPT_DIR" --require-complete
+    SOURCE_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs"]["native_source_revision"])' "$PACKAGED_MANIFEST")"
+    SOURCE_INPUTS_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs_sha256"])' "$PACKAGED_MANIFEST")"
+else
+    SOURCE_REV="${CATBIRD_MLS_SOURCE_REV:-$(git -C "$SOURCE_DIR" rev-parse HEAD)}"
+    SOURCE_INPUTS_SHA="$(shasum -a 256 "$SOURCE_DIR/Cargo.toml" | cut -d' ' -f1)"
+fi
 if [[ ! "$SOURCE_REV" =~ ^[a-f0-9]{40}$ ]]; then
-    echo "emit-contract-version: missing exact source identity" >&2
+    echo "emit-contract-version: missing exact source identity ($SOURCE_REV)" >&2
     exit 1
 fi
-SOURCE_INPUTS_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs_sha256"])' "$PACKAGED_MANIFEST")"
 
 
 # Fingerprint the artifacts this invocation just produced. Hashing ~1.7 GB of

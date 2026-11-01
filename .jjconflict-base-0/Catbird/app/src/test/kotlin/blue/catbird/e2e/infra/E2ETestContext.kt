@@ -7,21 +7,22 @@ import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.dao.*
 import blue.catbird.data.local.db.AppDatabase
-import blue.catbird.data.local.db.MLSDatabase
 import blue.catbird.data.local.db.dao.*
 import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.outbox.OutboxManagerImpl
 import blue.catbird.data.repository.BlueskyConversationRepository
-import blue.catbird.di.CurrentMlsDatabase
 import blue.catbird.di.DatabaseProvider
+import blue.catbird.mls.AndroidKeyStoreBridge
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSMessageProcessor
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.posting.PostingService
 import io.mockk.every
 import io.mockk.mockk
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +53,7 @@ class E2ETestContext(
     val preferencesCacheDao: PreferencesCacheDao = appDatabase.preferencesCacheDao()
     val labelerDefsCacheDao: LabelerDefsCacheDao = appDatabase.labelerDefsCacheDao()
     val searchHistoryDao: SearchHistoryDao = appDatabase.searchHistoryDao()
+    val blueskyConversationDao: BlueskyConversationDao = appDatabase.blueskyConversationDao()
 
     // Controllable Network Monitor
     val networkMonitor = FakeNetworkMonitor(initialOnline = true)
@@ -76,16 +78,13 @@ class E2ETestContext(
         }
     }
 
-    // Tenant-isolated MLS database provider & current DB indirection
-    val mlsDatabases = mutableMapOf<String, MLSDatabase>()
-    val databaseProvider: DatabaseProvider = mockk(relaxed = true) {
-        every { getDatabase(any()) } answers {
-            val did = firstArg<String>()
-            mlsDatabases.getOrPut(did) { mockk(relaxed = true) }
-        }
-    }
-
-    val currentMlsDatabase = CurrentMlsDatabase(provider = databaseProvider, accountManager = accountManager)
+    // Tenant-isolated storage & keystore bridges for clean-slate MLS + AppDatabase
+    val databaseProvider = DatabaseProvider(context)
+    val keyStoreBridge: AndroidKeyStoreBridge = AndroidKeyStoreBridge.inMemoryForTesting(
+        wrappingKey = SecretKeySpec(ByteArray(32) { (it + 7).toByte() }, "AES"),
+    )
+    fun activeTenantDidHash(): String =
+        MlsSdkManager.accountDidHashHex(currentDidFlow.value ?: "anonymous")
 
     // Service Mocks
     val postingService: PostingService = mockk(relaxed = true)

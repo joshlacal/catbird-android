@@ -4,8 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
-import blue.catbird.mls.MLSCredentialStore
-import blue.catbird.mls.MLSSessionLifecycleEntryPoint
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.auth.OAuthConfig
 import blue.catbird.petrel.auth.oauth.SessionState
 import blue.catbird.petrel.auth.token.TokenRefreshResult
@@ -170,18 +169,11 @@ class AuthRepository(
         }
     }
 
-    private val mlsSessionLifecycle by lazy {
+    private val mlsSdkManager by lazy {
         EntryPointAccessors.fromApplication(
             context.applicationContext,
-            MLSSessionLifecycleEntryPoint::class.java,
-        ).mlsSessionLifecycle()
-    }
-
-    private val mlsCredentialStore by lazy {
-        EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            MLSCredentialCleanupEntryPoint::class.java,
-        ).mlsCredentialStore()
+            MlsSdkManagerEntryPoint::class.java,
+        ).mlsSdkManager()
     }
 
     private fun resetGatewayClient() {
@@ -193,18 +185,14 @@ class AuthRepository(
         atProtoClient.setServiceDID(BSKY_CHAT_DID, "chat.bsky")
         atProtoClient.setServiceDID(MLS_CHAT_DID, "blue.catbird.chat")
     }
+
     private suspend fun initializeMLSCore(userDid: String) {
         try {
-            val ready = mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)
-            if (!ready) {
-                Log.w(TAG, "MLS initialization did not publish key packages for $userDid — will retry via background sync")
-            } else {
-                Log.i(TAG, "MLS initialized for $userDid")
-            }
+            mlsSdkManager.onAccountSessionAvailable(did = userDid)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "MLS initialization failed for $userDid: ${e.message} — proceeding with Bluesky session")
+            Log.w(TAG, "MLS session notification skipped for $userDid: ${e.message} — proceeding with Bluesky session")
         }
     }
 
@@ -217,8 +205,8 @@ class AuthRepository(
     }
 
     private fun clearMLSData(userDid: String) {
-        runCatching { mlsCredentialStore.clearAll(userDid) }
-            .onFailure { Log.w(TAG, "MLS credential cleanup failed: ${it.message}") }
+        runCatching { mlsSdkManager.purgeAccountState(userDid) }
+            .onFailure { Log.w(TAG, "MLS account purge failed: ${it.message}") }
         runCatching { databaseProvider.deleteDatabase(userDid) }
             .onFailure { Log.w(TAG, "MLS database cleanup failed: ${it.message}") }
     }
@@ -796,8 +784,8 @@ class AuthRepository(
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
-interface MLSCredentialCleanupEntryPoint {
-    fun mlsCredentialStore(): MLSCredentialStore
+interface MlsSdkManagerEntryPoint {
+    fun mlsSdkManager(): MlsSdkManager
 }
 
 sealed class AuthState {

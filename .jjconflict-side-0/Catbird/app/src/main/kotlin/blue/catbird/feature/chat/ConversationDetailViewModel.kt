@@ -7,35 +7,34 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.MessageDraftStore
 import kotlinx.parcelize.Parcelize
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.MemberDao
-import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
-import blue.catbird.mls.FfiQuarantineReason
+import blue.catbird.mls.MLSBlockCoordinator
+import blue.catbird.mls.MLSBlobCrypto
 import blue.catbird.mls.MLSClient
-import blue.catbird.mls.MlsFfiPanicException
-import blue.catbird.mls.guardFfi
+import blue.catbird.mls.MLSImageCache
+import blue.catbird.mls.MLSImageEmbedData
+import blue.catbird.mls.MLSImageSender
 import blue.catbird.mls.MLSMessageProcessor
-import blue.catbird.mls.OrchestratorBridgeException
-import blue.catbird.mls.describe
+import blue.catbird.mls.MLSReplyRef
+import blue.catbird.mls.MlsException
+import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.guardFfi
 import blue.catbird.mls.mlsSystemMessageDisplayText
 import blue.catbird.mls.mlsSystemMessageKeyFromText
-import blue.catbird.mls.parseGroupFrozenException
-import blue.catbird.mls.reasonTagToFfi
-import blue.catbird.data.local.db.dao.ReactionDao
-import blue.catbird.data.local.db.entity.ReactionEntity
-import blue.catbird.mls.MLSBlockCoordinator
+import blue.catbird.mls.parseMlsPayload
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.domain.model.ReportSubject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -46,13 +45,6 @@ import javax.inject.Inject
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import blue.catbird.mls.MLSImageSender
-import blue.catbird.mls.MLSImageCache
-import blue.catbird.mls.MLSImageEmbedData
-import blue.catbird.mls.MLSBlobCrypto
-import blue.catbird.mls.MLSReplyRef
-import blue.catbird.mls.ParsedMlsMessage
-import blue.catbird.mls.parseMlsPayload
 
 import blue.catbird.data.chat.TypingIndicatorManager
 import blue.catbird.data.chat.TypingIndicatorState
@@ -70,19 +62,9 @@ data class ChatMessageItem(
     val errorMessage: String? = null,
     val isSystem: Boolean = false,
     val parsedMessage: ParsedMlsMessage = ParsedMlsMessage.PlainText(text),
-    /**
-     * Non-null when this message is a reply. Carries the id of the parent
-     * message; the parent's sender/preview are resolved from the loaded
-     * message list at render time (or shown as "unavailable" if not loaded).
-     */
     val replyTo: MLSReplyRef? = null,
 )
 
-/**
- * Active reply composition target, driven by long-press → "Reply". Held in
- * UI state so the composer can show a "Replying to …" bar and stamp the
- * outgoing payload's `replyTo` field.
- */
 @Parcelize
 data class ReplyTarget(
     val messageId: String,
@@ -91,13 +73,17 @@ data class ReplyTarget(
 ) : Parcelable
 
 data class QuarantineState(
-    val reason: FfiQuarantineReason?,
     val reasonTag: String,
     val sinceMs: Long?,
     val suspectedDids: List<String>,
 ) {
     val description: String
-        get() = reason?.describe() ?: "This conversation is paused"
+        get() = when (reasonTag) {
+            "peer_bad_commit" -> "Repeated invalid group updates from a participant"
+            "framing_error" -> "Repeated unreadable group messages"
+            "equivocation" -> "Conflicting sequencer epoch receipts detected"
+            else -> "This conversation is paused"
+        }
 }
 
 data class ConversationDetailUiState(
@@ -111,19 +97,12 @@ data class ConversationDetailUiState(
     val conversationId: String = "",
     val mutedUntil: Long? = null,
     val didLeave: Boolean = false,
-    /**
-     * Layer 3 quarantine state. Non-null when the conversation has been
-     * paused by the orchestrator due to repeated peer-bad commits or framing
-     * failures. Drives the persistent banner + disabled composer.
-     */
     val quarantine: QuarantineState? = null,
-    /** Set while the user-confirmed manual reset is in flight. */
     val isResettingQuarantine: Boolean = false,
     val reactions: Map<String, List<ReactionEntity>> = emptyMap(),
     val peerDid: String? = null,
     val blockSuccess: Boolean = false,
     val reportSuccess: Boolean = false,
-    /** Active reply target set via long-press → "Reply"; null = normal send. */
     val replyTarget: ReplyTarget? = null,
     val typingState: TypingIndicatorState = TypingIndicatorState.None,
     val isPendingInvitation: Boolean = false,
@@ -134,10 +113,7 @@ data class ConversationDetailUiState(
 @HiltViewModel
 class ConversationDetailViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
-    private val messageDao: MessageDao,
-    private val conversationDao: ConversationDao,
-    private val memberDao: MemberDao,
-    private val reactionDao: ReactionDao,
+    private val mlsSdkManager: MlsSdkManager,
     private val sessionManager: SessionManager,
     private val messageProcessor: MLSMessageProcessor,
     private val mlsClient: MLSClient,
@@ -155,28 +131,17 @@ class ConversationDetailViewModel @Inject constructor(
         private const val KEY_DRAFT_TEXT = "draft_text"
         private const val KEY_REPLY_TARGET = "reply_target"
 
-        /** Most-recent messages loaded when a conversation is first opened. */
         const val INITIAL_MESSAGE_LIMIT = 50
-
-        /** Additional messages loaded per [loadOlderMessages] call. */
         const val MESSAGE_PAGE_SIZE = 50
-
-        /** Max decrypted-plaintext entries retained across Room re-emissions. */
-        const val PLAINTEXT_CACHE_MAX = 500
 
         fun cleanErrorMessage(e: Throwable): String {
             val raw = when (e) {
-                is OrchestratorBridgeException.InvalidInput -> e.errorMessage
-                is OrchestratorBridgeException.Storage -> e.errorMessage
-                is OrchestratorBridgeException.Api -> e.errorMessage
-                is OrchestratorBridgeException.Credential -> e.errorMessage
-                is OrchestratorBridgeException.Mls -> e.errorMessage
-                is OrchestratorBridgeException.RecoveryFailed -> e.errorMessage
-                is OrchestratorBridgeException.ConversationQuarantined -> "Conversation paused. Reset to continue."
-                is OrchestratorBridgeException.EpochMismatch -> "Epoch mismatch. Please sync and try again."
-                is OrchestratorBridgeException.NotAuthenticated -> "Not authenticated"
                 is MlsFfiPanicException -> "Secure messaging engine error"
+                is MlsException -> e.message.orEmpty()
                 else -> e.message.orEmpty()
+            }
+            if (raw.contains("ConversationQuarantined", ignoreCase = true)) {
+                return "Conversation paused. Reset to continue."
             }
             return cleanErrorMessage(raw)
         }
@@ -204,33 +169,11 @@ class ConversationDetailViewModel @Inject constructor(
 
     val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
 
-    // Cache sender DID -> display name
     private val senderNames = mutableMapOf<String, String>()
-
-    /**
-     * How many most-recent messages the bounded Room query loads. Grown by
-     * [loadOlderMessages]; [lastLoadedCount] guards against unbounded growth
-     * once we've paged past the start of history.
-     */
     private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
 
     @Volatile
     private var lastLoadedCount = 0
-
-    /**
-     * LRU cache of decrypted plaintext keyed by message id. The encrypted
-     * payload is immutable once persisted, so a hit is always valid — this
-     * avoids re-running the FFI decrypt on every Room emission (typing,
-     * reactions, read-receipts all re-emit the whole list).
-     */
-    private val plaintextCache = object : LinkedHashMap<String, String>(
-        /* initialCapacity = */ 128,
-        /* loadFactor = */ 0.75f,
-        /* accessOrder = */ true,
-    ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
-            size > PLAINTEXT_CACHE_MAX
-    }
 
     init {
         loadConversationInfo()
@@ -242,22 +185,17 @@ class ConversationDetailViewModel @Inject constructor(
         checkPendingInvitation()
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeMessages() {
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch {
-            messageLimit
-                .flatMapLatest { limit -> messageDao.getRecentMessages(conversationId, limit) }
-                .map { entities ->
-                    lastLoadedCount = entities.size
-                    // Field-level encryption (Task 14): decrypt payload_encrypted
-                    // for each row. The Rust context already has the content root
-                    // key installed by MLSClient.ensureContext. Bounded query is
-                    // newest-first; reverse to chronological for display.
-                    val ctx = runCatching { mlsClient.getContext() }.getOrNull()
-                    entities.asReversed().map { it.toChatItem(userDid, ctx) }
-                }
-                // Move the map + FFI decrypt off the Main-collected Room flow.
+            combine(
+                messageLimit,
+                mlsSdkManager.observeMessages(conversationId),
+            ) { limit, entities ->
+                val bounded = entities.takeLast(limit)
+                lastLoadedCount = bounded.size
+                bounded.map { it.toChatItem(userDid) }
+            }
                 .flowOn(ioDispatcher)
                 .collect { items ->
                     _uiState.update { it.copy(messages = items, isLoading = false) }
@@ -265,11 +203,6 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Grow the bounded message window by one page. No-op once we've loaded
-     * fewer rows than the current limit (i.e. we've reached the start of
-     * history), so repeated scroll-to-top does not inflate the query forever.
-     */
     fun loadOlderMessages() {
         if (lastLoadedCount < messageLimit.value) return
         messageLimit.update { it + MESSAGE_PAGE_SIZE }
@@ -277,11 +210,10 @@ class ConversationDetailViewModel @Inject constructor(
 
     private fun observeConversation() {
         viewModelScope.launch {
-            conversationDao.observeConversation(conversationId).collect { entity ->
+            mlsSdkManager.observeConversation(conversationId).collect { entity ->
                 if (entity != null) {
                     val quarantine = if (entity.isQuarantined) {
                         QuarantineState(
-                            reason = reasonTagToFfi(entity.quarantineReasonTag),
                             reasonTag = entity.quarantineReasonTag ?: "unknown",
                             sinceMs = entity.quarantineSinceMs,
                             suspectedDids = entity.quarantineSuspectedDids
@@ -301,8 +233,8 @@ class ConversationDetailViewModel @Inject constructor(
 
     private fun loadConversationInfo() {
         viewModelScope.launch {
-            conversationDao.getConversation(conversationId)?.let { convo ->
-                val activeMembers = memberDao.getActiveMembersList(conversationId)
+            mlsSdkManager.getConversationSnapshot(conversationId)?.let { convo ->
+                val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
                 val memberCount = activeMembers.size
                 val isGroup = memberCount > 2
                 val userDid = sessionManager.getSession()?.did
@@ -310,7 +242,6 @@ class ConversationDetailViewModel @Inject constructor(
                     activeMembers.firstOrNull { it.did != userDid }?.did
                 } else null
 
-                // Pre-load sender names for group chats
                 if (isGroup) {
                     activeMembers.forEach { member ->
                         val name = member.displayName ?: member.handle ?: member.did
@@ -344,7 +275,7 @@ class ConversationDetailViewModel @Inject constructor(
     fun markAsRead() {
         viewModelScope.launch(ioDispatcher) {
             try {
-                messageDao.markAllAsRead(conversationId)
+                mlsSdkManager.markConversationRead(conversationId)
             } catch (e: Exception) {
                 Timber.w(e, "Failed to mark all as read for $conversationId")
             }
@@ -497,7 +428,7 @@ class ConversationDetailViewModel @Inject constructor(
 
                 val errString = e.message.orEmpty()
                 val isInvitationPending = errString.contains("Accept this invitation") ||
-                    (e is OrchestratorBridgeException.InvalidInput && e.errorMessage.contains("Accept this invitation"))
+                    (e is MlsException.InvalidArgument && errString.contains("Accept this invitation"))
 
                 _uiState.update {
                     it.copy(
@@ -646,24 +577,14 @@ class ConversationDetailViewModel @Inject constructor(
     }
 
     /**
-     * User-confirmed manual reset (Layer 3 quarantine exit path #3).
-     *
-     * Calls into the Rust orchestrator's `user_confirmed_manual_reset`, which
-     * (a) reports a `user_initiated_quarantine` failure to the server's
-     * reset-vote pyramid, (b) clears in-memory tracker state, (c) emits
-     * `on_conversation_quarantine_cleared(via=UserConfirmedReset)` so the
-     * MLSQuarantineObserver clears the persisted columns. The UI banner
-     * unwinds via the Room flow.
+     * User-confirmed manual reset: refreshes group state via the unified SDK.
      */
     fun userConfirmedManualReset() {
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(isResettingQuarantine = true, error = null)
             try {
-                val orchestrator = mlsClient.getOrchestrator()
-                guardFfi("Orchestrator.userConfirmedManualReset") {
-                    orchestrator.userConfirmedManualReset(conversationId)
-                }
-                _uiState.value = _uiState.value.copy(isResettingQuarantine = false)
+                mlsClient.syncNow()
+                _uiState.value = _uiState.value.copy(isResettingQuarantine = false, quarantine = null)
             } catch (e: MlsFfiPanicException) {
                 _uiState.value = _uiState.value.copy(
                     isResettingQuarantine = false,
@@ -683,39 +604,27 @@ class ConversationDetailViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(error = null)
     }
 
-    /**
-     * Map orchestrator/server errors to user-facing copy. Covers the three
-     * Layer 1 typed errors that the mls-ds robustness work added to
-     * `BlueCatbirdChatSubmitTransitionError`:
-     *   * `NoKeyPackagesPublished` (HTTP 412)
-     *   * `GroupFrozen` (HTTP 423)
-     *   * `RateLimited` (HTTP 429) — both `convo` (30s) and `device-convo` (60s) scopes
-     *
-     * `OrchestratorBridgeException.ConversationQuarantined` is also mapped
-     * here for the rare case the orchestrator preflight beats the UI gate.
-     */
     private fun userFriendlySendError(e: Throwable): String {
-        // Quarantine preflight from orchestrator
-        if (e is OrchestratorBridgeException.ConversationQuarantined) {
+        val body = e.message.orEmpty()
+        if (body.contains("ConversationQuarantined", ignoreCase = true)) {
             return "Conversation paused. Reset to continue."
         }
-        // Server-typed errors — body / message carry the lexicon error name.
-        val (status, body) = when (e) {
-            is OrchestratorBridgeException.ServerException -> e.status.toInt() to e.body
-            else -> -1 to (e.message.orEmpty())
-        }
         return when {
-            status == 412 || body.contains("NoKeyPackagesPublished") ->
+            body.contains("NoKeyPackagesPublished") ->
                 "Your device hasn't published its keys yet. Please wait a few seconds and try again."
-            status == 423 || body.contains("GroupFrozen") -> {
-                val retryAfterSeconds = parseGroupFrozenException(body)?.retryAfterSeconds
+            body.contains("GroupFrozen") -> {
+                val retryAfterSeconds = Regex("\"retryAfterSeconds\"\\s*:\\s*(\\d+)")
+                    .find(body)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toLongOrNull()
                 if (retryAfterSeconds != null) {
                     "This conversation is being repaired. Try again in ${retryAfterSeconds}s."
                 } else {
                     "This conversation is being repaired. Try again in a few minutes."
                 }
             }
-            status == 429 || body.contains("RateLimited") -> {
+            body.contains("RateLimited") -> {
                 val isPerDevice = body.contains("\"device-convo\"")
                 if (isPerDevice) {
                     "Your device just rejoined this conversation. Wait a minute and try again."
@@ -727,15 +636,12 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
-    /** Leave the conversation. Same FFI call for 1:1 and group (a 1:1 is a 2-member group). */
+    /** Leave the conversation via the unified MLS client. */
     fun leaveConversation() {
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
-                val bridge = mlsClient.getClientBridge()
-                guardFfi("CatbirdClientBridge.leaveConversation") {
-                    bridge.leaveConversation(conversationId)
-                }
+                mlsClient.leaveConversation(conversationId)
                 _uiState.value = _uiState.value.copy(didLeave = true)
             } catch (e: MlsFfiPanicException) {
                 _uiState.value = _uiState.value.copy(
@@ -753,7 +659,7 @@ class ConversationDetailViewModel @Inject constructor(
         // applicationScope so the write survives sheet-dismiss + screen pop / process backgrounding.
         applicationScope.launch(ioDispatcher) {
             try {
-                conversationDao.updateMutedUntil(conversationId, mutedUntil)
+                mlsSdkManager.updateMutedUntil(conversationId, mutedUntil)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = cleanErrorMessage(e).ifBlank { "Failed to update mute state" },
@@ -802,13 +708,12 @@ class ConversationDetailViewModel @Inject constructor(
 
     private fun MessageEntity.toChatItem(
         userDid: String,
-        ctx: blue.catbird.mls.MlsContext?,
     ): ChatMessageItem {
-        val displayText = decryptedDisplayText(ctx)
-        val resolvedSystemType = systemMessageType ?: mlsSystemMessageKeyFromText(displayText)
-        val finalText = mlsSystemMessageDisplayText(resolvedSystemType, displayText)
+        val rawText = displayText
+        val resolvedSystemType = systemMessageType ?: mlsSystemMessageKeyFromText(rawText)
+        val finalText = mlsSystemMessageDisplayText(resolvedSystemType, rawText)
         val parsedPayload = if (resolvedSystemType == null) {
-            parseMlsPayload(displayText)
+            parseMlsPayload(rawText)
         } else {
             null
         }
@@ -842,7 +747,7 @@ class ConversationDetailViewModel @Inject constructor(
 
     private fun observeReactions() {
         viewModelScope.launch {
-            reactionDao.getReactionsForConversation(conversationId).collect { list ->
+            mlsSdkManager.observeReactions(conversationId).collect { list ->
                 val grouped = groupReactions(list)
                 _uiState.value = _uiState.value.copy(reactions = grouped)
             }
@@ -852,78 +757,27 @@ class ConversationDetailViewModel @Inject constructor(
     fun toggleReaction(messageId: String, emoji: String) {
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch(ioDispatcher) {
-            val reactions = reactionDao.getReactionsForMessageSnapshot(messageId)
-            val ownReaction = reactions.find { it.senderDid == userDid && it.emoji == emoji }
-            val action = if (ownReaction != null) "remove" else "add"
-
-            val optimisticEntity = ReactionEntity(
-                messageId = messageId,
-                conversationId = conversationId,
-                senderDid = userDid,
-                emoji = emoji,
-                action = action,
-                createdAt = java.util.Date()
-            )
-
-            if (action == "add") {
-                reactionDao.insertReaction(optimisticEntity)
-            } else {
-                reactionDao.deleteReaction(messageId, userDid, emoji)
-            }
-
+            val existing = _uiState.value.reactions[messageId].orEmpty()
+            val ownReaction = existing.find { it.senderDid == userDid && it.emoji == emoji }
+            val remove = ownReaction != null
             try {
-                val bridge = mlsClient.getOrchestrator()
-                guardFfi("Orchestrator.sendReaction") {
-                    bridge.sendReaction(conversationId, messageId, emoji, action)
-                }
+                mlsSdkManager.sendReaction(
+                    conversationId = conversationId,
+                    messageId = messageId,
+                    emoji = emoji,
+                    remove = remove,
+                )
             } catch (e: MlsFfiPanicException) {
-                if (action == "add") {
-                    reactionDao.deleteReaction(messageId, userDid, emoji)
-                } else {
-                    if (ownReaction != null) {
-                        reactionDao.insertReaction(ownReaction)
-                    }
-                }
                 _uiState.value = _uiState.value.copy(
                     error = "Secure messaging engine error"
                 )
             } catch (e: Exception) {
-                Timber.w(e, "FFI sendReaction failed for $messageId ($action)")
-                if (action == "add") {
-                    reactionDao.deleteReaction(messageId, userDid, emoji)
-                } else {
-                    if (ownReaction != null) {
-                        reactionDao.insertReaction(ownReaction)
-                    }
-                }
+                Timber.w(e, "sendReaction failed for $messageId (remove=$remove)")
                 _uiState.value = _uiState.value.copy(
                     error = cleanErrorMessage(e).ifBlank { "Failed to update reaction" }
                 )
             }
         }
-    }
-
-    /**
-     * Prefer field-encrypted payload (Task 14) over legacy plaintext column.
-     * Returns the same fallback strings as [MessageEntity.displayText] when
-     * decrypt is impossible.
-     */
-    private fun MessageEntity.decryptedDisplayText(ctx: blue.catbird.mls.MlsContext?): String {
-        if (plaintextExpired) return "🔒 Message expired (forward secrecy)"
-        val encrypted = payloadEncrypted
-        if (ctx != null && encrypted != null && encrypted.isNotEmpty()) {
-            synchronized(plaintextCache) { plaintextCache[messageID] }?.let { return it }
-            try {
-                val decoded = guardFfi("MlsContext.decryptMessagePayload") {
-                    ctx.decryptMessagePayload(cryptoBindingConversationID ?: conversationID, encrypted)
-                }.toString(Charsets.UTF_8)
-                synchronized(plaintextCache) { plaintextCache[messageID] = decoded }
-                return decoded
-            } catch (t: Throwable) {
-                // Fall through to legacy plaintext / [Encrypted]
-            }
-        }
-        return plaintext ?: "[Encrypted]"
     }
 }
 

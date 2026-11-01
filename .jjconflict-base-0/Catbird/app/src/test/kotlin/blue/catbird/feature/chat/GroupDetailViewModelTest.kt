@@ -7,21 +7,20 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.MemberDao
 import blue.catbird.data.local.db.entity.ConversationEntity
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.repository.MemberRepository
 import blue.catbird.domain.model.Member
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
-import blue.catbird.mls.OrchestratorBridge
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.services.media.ImageCompressor
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -50,11 +49,9 @@ class GroupDetailViewModelTest {
     private lateinit var appScope: CoroutineScope
 
     private val memberRepository: MemberRepository = mockk(relaxed = true)
-    private val memberDao: MemberDao = mockk(relaxed = true)
-    private val conversationDao: ConversationDao = mockk(relaxed = true)
+    private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val mlsClient: MLSClient = mockk(relaxed = true)
-    private val orchestratorBridge: OrchestratorBridge = mockk(relaxed = true)
     private val atProtoClient: ATProtoClient = mockk(relaxed = true)
     private val blockCoordinator: MLSBlockCoordinator = mockk(relaxed = true)
     private val imageCompressor: ImageCompressor = mockk(relaxed = true)
@@ -116,8 +113,7 @@ class GroupDetailViewModelTest {
         appScope = CoroutineScope(SupervisorJob() + testDispatcher)
 
         every { sessionManager.getSession() } returns testSession
-        every { mlsClient.getOrchestrator() } returns orchestratorBridge
-        every { conversationDao.observeConversation("convo1") } returns flowOf(createConversationEntity())
+        every { mlsSdkManager.observeConversation("convo1") } returns flowOf(createConversationEntity())
         every { memberRepository.observeActiveMembers("convo1") } returns flowOf(
             listOf(
                 createDomainMember("did:plc:alice", role = Member.ROLE_ADMIN),
@@ -127,17 +123,16 @@ class GroupDetailViewModelTest {
 
         viewModel = GroupDetailViewModel(
             savedStateHandle = SavedStateHandle(mapOf("conversationId" to "convo1")),
-            appContext = context,
-            memberRepository = memberRepository,
-            memberDao = memberDao,
-            conversationDao = conversationDao,
+            mlsSdkManager = mlsSdkManager,
             sessionManager = sessionManager,
             mlsClient = mlsClient,
             atProtoClient = atProtoClient,
             blockCoordinator = blockCoordinator,
-            imageCompressor = imageCompressor,
             ioDispatcher = testDispatcher,
             applicationScope = appScope,
+            appContext = context,
+            memberRepository = memberRepository,
+            imageCompressor = imageCompressor,
         )
     }
 
@@ -166,31 +161,25 @@ class GroupDetailViewModelTest {
             updatedAt = Date(),
             role = MemberEntity.ROLE_ADMIN,
         )
-        coEvery { memberDao.getMemberByDID("convo1", "did:plc:alice") } returns adminMember
-        coEvery { conversationDao.getConversation("convo1") } returns createConversationEntity()
+        every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns adminMember
+        every { mlsSdkManager.getConversationSnapshot("convo1") } returns createConversationEntity()
 
         viewModel.updateGroupInfo("New Title", "New Description")
         advanceUntilIdle()
 
         coVerify {
-            orchestratorBridge.updateGroupMetadataEncrypted(
+            mlsClient.updateGroupMetadata(
                 conversationId = "convo1",
                 title = "New Title",
                 description = "New Description",
-                avatarBlobLocator = null,
-                avatarContentType = null,
-                avatarBytes = null,
             )
         }
-        coVerify {
-            conversationDao.updateConversationServerMetadata(
-                conversationID = "convo1",
-                userDID = "did:plc:alice",
+        verify {
+            mlsSdkManager.updateConversationMetadataLocal(
+                conversationId = "convo1",
                 title = "New Title",
-                avatarURL = null,
-                updatedAt = any(),
-                lastMessageAt = any(),
                 description = "New Description",
+                avatarUrl = null,
             )
         }
 
@@ -214,14 +203,14 @@ class GroupDetailViewModelTest {
             updatedAt = Date(),
             role = MemberEntity.ROLE_MEMBER,
         )
-        coEvery { memberDao.getMemberByDID("convo1", "did:plc:alice") } returns nonAdminMember
+        every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns nonAdminMember
 
         viewModel.updateGroupInfo("New Title", "New Description")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertEquals("Only group admins can update group info", state.error)
-        coVerify(exactly = 0) { orchestratorBridge.updateGroupMetadataEncrypted(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { mlsClient.updateGroupMetadata(any(), any(), any()) }
     }
 
     @Test
@@ -237,8 +226,8 @@ class GroupDetailViewModelTest {
             updatedAt = Date(),
             role = MemberEntity.ROLE_ADMIN,
         )
-        coEvery { memberDao.getMemberByDID("convo1", "did:plc:alice") } returns adminMember
-        coEvery { conversationDao.getConversation("convo1") } returns createConversationEntity()
+        every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns adminMember
+        every { mlsSdkManager.getConversationSnapshot("convo1") } returns createConversationEntity()
 
         val dummyBytes = byteArrayOf(10, 20, 30)
         val dummyUri = Uri.parse("content://media/test.jpg")
@@ -248,13 +237,10 @@ class GroupDetailViewModelTest {
         advanceUntilIdle()
 
         coVerify {
-            orchestratorBridge.updateGroupMetadataEncrypted(
+            mlsClient.updateGroupMetadata(
                 conversationId = "convo1",
                 title = "Test Group",
                 description = "Test Description",
-                avatarBlobLocator = any(),
-                avatarContentType = "image/jpeg",
-                avatarBytes = dummyBytes,
             )
         }
 
