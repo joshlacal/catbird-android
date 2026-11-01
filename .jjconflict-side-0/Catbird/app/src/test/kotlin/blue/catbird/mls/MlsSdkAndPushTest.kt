@@ -321,4 +321,42 @@ class MlsSdkAndPushTest {
             assertTrue("Expected IllegalStateException when client is inactive, got $err", err is IllegalStateException)
         }
     }
+
+    @Test
+    fun `OutboxDrainCoalescer preserves post-resume drain wakeup when pre-background pass races resume`() {
+        val coalescer = OutboxDrainCoalescer()
+        var handleClosed = false
+
+        // 1. Initial send schedules worker W1.
+        assertTrue(coalescer.requestDrain { handleClosed })
+        assertFalse("Concurrent send must coalesce onto active worker", coalescer.requestDrain { handleClosed })
+        assertTrue(coalescer.beginFirstIteration { handleClosed })
+
+        // 2. App backgrounds while W1 is mid-HTTP: handle closes and coalescer suspends.
+        coalescer.setSuspended(true)
+        handleClosed = true
+        assertFalse("Suspended coalescer must reject drain requests", coalescer.requestDrain { handleClosed })
+
+        // 3. App immediately resumes on main thread BEFORE W1 finishes completeAndShouldRepeat:
+        //    DB reopens (handleClosed = false), setSuspended(false), and resume schedules drain.
+        handleClosed = false
+        coalescer.setSuspended(false)
+        assertFalse(
+            "Resume while W1 is still finishing must set needsAnotherPass instead of spawning duplicate worker",
+            coalescer.requestDrain { handleClosed },
+        )
+
+        // 4. W1 finishes its pre-background pass and checks live handle state atomically inside the lock:
+        //    must observe reopened handle + needsAnotherPass == true and run the post-resume pass!
+        assertTrue(
+            "Post-resume drain wakeup must not be dropped when handle reopened before completeAndShouldRepeat",
+            coalescer.completeAndShouldRepeat { handleClosed },
+        )
+
+        // 5. After the post-resume pass completes with no further requests, worker exits cleanly.
+        assertFalse(coalescer.completeAndShouldRepeat { handleClosed })
+
+        // 6. A fresh send after worker exit launches a new worker cleanly.
+        assertTrue(coalescer.requestDrain { handleClosed })
+    }
 }

@@ -86,10 +86,7 @@ class MlsSdkManager private constructor(
     private var latestFcmToken: String? = null
     private var preCutoverWiped: Boolean = false
 
-    private val outboxDrainLock = Any()
-    private var outboxDraining: Boolean = false
-    private var outboxNeedsAnotherPass: Boolean = false
-    private var outboxDrainSuspended: Boolean = false
+    private val outboxDrainCoalescer = OutboxDrainCoalescer()
     private val outboxDrainExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "catbird-mls-outbox-drain").apply { isDaemon = true }
     }
@@ -256,6 +253,7 @@ class MlsSdkManager private constructor(
             }.onSuccess {
                 refreshStateFromSdk(conversationId = null)
                 refreshLabyrinthStatus()
+                scheduleBackgroundOutboxDrain()
                 latestFcmToken?.let { token -> registerFcmTokenBestEffort(token) }
             }.onFailure { err ->
                 Timber.w(err, "CatbirdMlsClient.open unavailable or failed for %s", did)
@@ -805,62 +803,34 @@ class MlsSdkManager private constructor(
     }
 
     private fun setOutboxDrainSuspended(suspended: Boolean) {
-        synchronized(outboxDrainLock) {
-            outboxDrainSuspended = suspended
-            if (suspended) {
-                outboxNeedsAnotherPass = false
-            }
-        }
+        outboxDrainCoalescer.setSuspended(suspended)
     }
 
     private fun scheduleBackgroundOutboxDrain() {
         if (!isMlsChatEnabled()) return
-        val client = clientOrNull() ?: return
-        if (client.isHandleClosed()) return
-
-        val shouldLaunch = synchronized(outboxDrainLock) {
-            if (outboxDrainSuspended) {
-                false
-            } else if (outboxDraining) {
-                outboxNeedsAnotherPass = true
-                false
-            } else {
-                outboxDraining = true
-                outboxNeedsAnotherPass = false
-                true
-            }
+        val shouldLaunch = outboxDrainCoalescer.requestDrain {
+            val c = clientOrNull()
+            c == null || c.isHandleClosed()
         }
         if (!shouldLaunch) return
 
         outboxDrainExecutor.execute {
+            val canStart = outboxDrainCoalescer.beginFirstIteration {
+                val c = clientOrNull()
+                c == null || c.isHandleClosed()
+            }
+            if (!canStart) return@execute
+
             while (true) {
                 val active = clientOrNull()
-                val canProceed = synchronized(outboxDrainLock) {
-                    if (outboxDrainSuspended || active == null || active.isHandleClosed()) {
-                        outboxDraining = false
-                        outboxNeedsAnotherPass = false
-                        false
-                    } else {
-                        outboxNeedsAnotherPass = false
-                        true
-                    }
-                }
-                if (!canProceed || active == null) {
-                    return@execute
+                if (active != null && !active.isHandleClosed()) {
+                    runCatching { active.flushLabyrinthQueue() }
+                        .onFailure { Timber.d(it, "Best-effort background Labyrinth outbox flush deferred") }
                 }
 
-                runCatching { active.flushLabyrinthQueue() }
-                    .onFailure { Timber.d(it, "Best-effort background Labyrinth outbox flush deferred") }
-
-                val shouldRepeat = synchronized(outboxDrainLock) {
-                    val stillOpen = clientOrNull()?.let { !it.isHandleClosed() } ?: false
-                    if (outboxDrainSuspended || !stillOpen || !outboxNeedsAnotherPass) {
-                        outboxDraining = false
-                        outboxNeedsAnotherPass = false
-                        false
-                    } else {
-                        true
-                    }
+                val shouldRepeat = outboxDrainCoalescer.completeAndShouldRepeat {
+                    val c = clientOrNull()
+                    c == null || c.isHandleClosed()
                 }
                 if (!shouldRepeat) {
                     return@execute
@@ -1100,3 +1070,59 @@ class MlsSdkManager private constructor(
         }
     }
 }
+
+internal class OutboxDrainCoalescer {
+    private val lock = Any()
+    private var isDraining: Boolean = false
+    private var needsAnotherPass: Boolean = false
+    private var isSuspended: Boolean = false
+
+    fun setSuspended(suspended: Boolean) {
+        synchronized(lock) {
+            isSuspended = suspended
+            if (suspended) {
+                needsAnotherPass = false
+            }
+        }
+    }
+
+    fun requestDrain(isHandleClosed: () -> Boolean): Boolean {
+        synchronized(lock) {
+            if (isSuspended || isHandleClosed()) {
+                return false
+            }
+            if (isDraining) {
+                needsAnotherPass = true
+                return false
+            }
+            isDraining = true
+            needsAnotherPass = false
+            return true
+        }
+    }
+
+    fun beginFirstIteration(isHandleClosed: () -> Boolean): Boolean {
+        synchronized(lock) {
+            if (isSuspended || isHandleClosed()) {
+                isDraining = false
+                needsAnotherPass = false
+                return false
+            }
+            needsAnotherPass = false
+            return true
+        }
+    }
+
+    fun completeAndShouldRepeat(isHandleClosed: () -> Boolean): Boolean {
+        synchronized(lock) {
+            if (isSuspended || isHandleClosed() || !needsAnotherPass) {
+                isDraining = false
+                needsAnotherPass = false
+                return false
+            }
+            needsAnotherPass = false
+            return true
+        }
+    }
+}
+
