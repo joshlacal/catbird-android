@@ -264,4 +264,61 @@ class MlsSdkAndPushTest {
         assertTrue("Missing token/DB in push path must cleanly render generic fallback", fallback.fallbackGeneric)
         assertEquals("New encrypted message", fallback.body)
     }
+
+    @Test
+    fun `Labyrinth outbox queue, kick rescue, and mailbox restore APIs compile and fail closed when inactive`() {
+        val payload = QueuedLabyrinthArchivePayload(
+            version = 1u.toUByte(),
+            messageId = "msg-1",
+            conversationId = "convo-1",
+            groupIdHex = "010203",
+            epoch = 0L,
+            seq = 1L,
+            senderDid = "did:plc:alice123",
+            senderDeviceId = "dev-1",
+            sequencerDid = "did:web:chat.catbird.blue",
+            spaceUri = null,
+            plaintextJson = """{"text":"hello"}""",
+            labyrinthFrameJson = """{"text":"hello"}""",
+            mlsCiphertextB64 = "AQID",
+            frameNonceB64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            createdAtMs = 1_700_000_000_000L,
+        )
+        assertEquals("msg-1", payload.messageId)
+
+        var httpCalls = 0
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                httpCalls += 1
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("{}".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("labyrinth-inactive-files"),
+            databasesDir = tempFolder.newFolder("labyrinth-inactive-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(okHttpClient = okHttp, authHeaderProvider = { null }),
+            mlsOptInProvider = { false },
+        )
+
+        assertTrue(manager.listPendingLabyrinthQueue("convo-1", 25u).isEmpty())
+        manager.resumeFromBackground()
+        assertEquals("resumeFromBackground when disabled must make zero HTTP calls", 0, httpCalls)
+
+        for (call in listOf<() -> Any>(
+            { manager.flushLabyrinthQueue() },
+            { manager.rescueConversationOnKick("convo-1") },
+            { manager.restoreConversationFromOwnerMailbox("convo-1") },
+        )) {
+            val err = runCatching(call).exceptionOrNull()
+            assertTrue("Expected IllegalStateException when client is inactive, got $err", err is IllegalStateException)
+        }
+    }
 }

@@ -28,6 +28,7 @@ import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.Date
 import java.util.UUID
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -84,6 +85,14 @@ class MlsSdkManager private constructor(
     private var activeHomeDsEndpoint: String = DEFAULT_HOME_DS_ENDPOINT
     private var latestFcmToken: String? = null
     private var preCutoverWiped: Boolean = false
+
+    private val outboxDrainLock = Any()
+    private var outboxDraining: Boolean = false
+    private var outboxNeedsAnotherPass: Boolean = false
+    private var outboxDrainSuspended: Boolean = false
+    private val outboxDrainExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "catbird-mls-outbox-drain").apply { isDaemon = true }
+    }
 
     private val _mlsEnabledFlow = MutableStateFlow(mlsOptInReader())
     val mlsEnabledFlow: StateFlow<Boolean> = _mlsEnabledFlow.asStateFlow()
@@ -242,6 +251,7 @@ class MlsSdkManager private constructor(
                 )
                 activeTransport = transport
                 activeClient = client
+                setOutboxDrainSuspended(false)
                 client
             }.onSuccess {
                 refreshStateFromSdk(conversationId = null)
@@ -256,6 +266,7 @@ class MlsSdkManager private constructor(
     fun clientOrNull(): CatbirdMlsClient? = synchronized(clientLock) { activeClient }
 
     fun prepareForBackground() {
+        setOutboxDrainSuspended(true)
         val client = synchronized(clientLock) { activeClient } ?: return
         runCatching { client.prepareForBackground() }
             .onFailure { Timber.w(it, "prepareForBackground failed") }
@@ -266,12 +277,18 @@ class MlsSdkManager private constructor(
         val client = synchronized(clientLock) { activeClient }
         if (client != null) {
             runCatching { client.resumeFromBackground() }
-                .onSuccess { refreshStateFromSdk(conversationId = null) }
+                .onSuccess {
+                    setOutboxDrainSuspended(false)
+                    refreshStateFromSdk(conversationId = null)
+                    scheduleBackgroundOutboxDrain()
+                }
                 .onFailure { Timber.w(it, "resumeFromBackground failed") }
         } else {
             val did = activeDid ?: sessionDidProvider()
             if (!did.isNullOrBlank()) {
-                openClientIfEligible(did)
+                if (openClientIfEligible(did) != null) {
+                    scheduleBackgroundOutboxDrain()
+                }
             }
         }
     }
@@ -283,6 +300,7 @@ class MlsSdkManager private constructor(
     }
 
     private fun closeActiveClientLocked() {
+        setOutboxDrainSuspended(true)
         runCatching { activeTransport?.disconnectRealtimeStream() }
         runCatching { activeClient?.prepareForBackground() }
         runCatching { activeClient?.close() }
@@ -401,6 +419,7 @@ class MlsSdkManager private constructor(
         val row = client.sendMessage(conversationId, msgId, plaintextJson)
         val entity = MessageEntity.fromSdkRow(row, did)
         refreshStateFromSdk(conversationId = conversationId)
+        scheduleBackgroundOutboxDrain()
         return entity
     }
 
@@ -416,6 +435,7 @@ class MlsSdkManager private constructor(
             put("text", emoji)
         }.toString()
         runCatching { clientOrNull()?.sendMessage(conversationId, UUID.randomUUID().toString(), reactionJson) }
+            .onSuccess { if (it != null) scheduleBackgroundOutboxDrain() }
         val existing = _reactionsByConvoFlow.value[conversationId].orEmpty()
         val next = if (remove) {
             existing.filterNot { it.messageId == messageId && it.senderDid == did && it.emoji == emoji }
@@ -709,6 +729,7 @@ class MlsSdkManager private constructor(
         val client = clientOrNull() ?: return null
         val code = client.setupRecoveryCode()
         refreshLabyrinthStatus()
+        scheduleBackgroundOutboxDrain()
         return code
     }
 
@@ -718,6 +739,7 @@ class MlsSdkManager private constructor(
         val status = client.restoreWithRecoveryCode(code)
         _labyrinthStatusFlow.value = status
         refreshStateFromSdk(conversationId = null)
+        scheduleBackgroundOutboxDrain()
         return status
     }
 
@@ -726,6 +748,7 @@ class MlsSdkManager private constructor(
             ?: throw IllegalStateException("MLS client must be active before registering Passkey PRF")
         client.registerPasskeyPrf(credentialId, prfOutput32)
         refreshLabyrinthStatus()
+        scheduleBackgroundOutboxDrain()
     }
 
     fun initiateOtcPairing(): OtcPairingOffer {
@@ -739,6 +762,7 @@ class MlsSdkManager private constructor(
             ?: throw IllegalStateException("MLS client must be active before completing OTC pairing")
         val result = client.completeOtcPairing(sixDigitCode)
         refreshLabyrinthStatus()
+        scheduleBackgroundOutboxDrain()
         return result
     }
 
@@ -748,6 +772,101 @@ class MlsSdkManager private constructor(
         val status = client.revokeLabyrinthDevice(targetDeviceId)
         _labyrinthStatusFlow.value = status
         return status.epochSeq
+    }
+
+    fun listPendingLabyrinthQueue(
+        conversationId: String? = null,
+        limit: UInt = 100u,
+    ): List<QueuedLabyrinthArchivePayload> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listPendingLabyrinthQueue(conversationId, limit)
+    }
+
+    fun flushLabyrinthQueue(): UInt {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before flushing Labyrinth queue")
+        return client.flushLabyrinthQueue()
+    }
+
+    fun rescueConversationOnKick(conversationId: String): UInt {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before rescuing conversation history")
+        return client.rescueConversationOnKick(conversationId)
+    }
+
+    fun restoreConversationFromOwnerMailbox(conversationId: String): UInt {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before restoring conversation history")
+        val restored = client.restoreConversationFromOwnerMailbox(conversationId)
+        if (restored > 0u) {
+            refreshStateFromSdk(conversationId = conversationId)
+        }
+        return restored
+    }
+
+    private fun setOutboxDrainSuspended(suspended: Boolean) {
+        synchronized(outboxDrainLock) {
+            outboxDrainSuspended = suspended
+            if (suspended) {
+                outboxNeedsAnotherPass = false
+            }
+        }
+    }
+
+    private fun scheduleBackgroundOutboxDrain() {
+        if (!isMlsChatEnabled()) return
+        val client = clientOrNull() ?: return
+        if (client.isHandleClosed()) return
+
+        val shouldLaunch = synchronized(outboxDrainLock) {
+            if (outboxDrainSuspended) {
+                false
+            } else if (outboxDraining) {
+                outboxNeedsAnotherPass = true
+                false
+            } else {
+                outboxDraining = true
+                outboxNeedsAnotherPass = false
+                true
+            }
+        }
+        if (!shouldLaunch) return
+
+        outboxDrainExecutor.execute {
+            while (true) {
+                val active = clientOrNull()
+                val canProceed = synchronized(outboxDrainLock) {
+                    if (outboxDrainSuspended || active == null || active.isHandleClosed()) {
+                        outboxDraining = false
+                        outboxNeedsAnotherPass = false
+                        false
+                    } else {
+                        outboxNeedsAnotherPass = false
+                        true
+                    }
+                }
+                if (!canProceed || active == null) {
+                    return@execute
+                }
+
+                runCatching { active.flushLabyrinthQueue() }
+                    .onFailure { Timber.d(it, "Best-effort background Labyrinth outbox flush deferred") }
+
+                val shouldRepeat = synchronized(outboxDrainLock) {
+                    val stillOpen = clientOrNull()?.let { !it.isHandleClosed() } ?: false
+                    if (outboxDrainSuspended || !stillOpen || !outboxNeedsAnotherPass) {
+                        outboxDraining = false
+                        outboxNeedsAnotherPass = false
+                        false
+                    } else {
+                        true
+                    }
+                }
+                if (!shouldRepeat) {
+                    return@execute
+                }
+            }
+        }
     }
 
     // -- FCM Push Gateway Registration (Spec §6.2) ---------------------------
