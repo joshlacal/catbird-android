@@ -126,12 +126,16 @@ class AndroidKeyStoreBridge private constructor(
     }
 
     private fun wrapBytes(plaintext: ByteArray, aad: ByteArray): String {
-        val iv = ByteArray(GCM_IV_BYTES).also(secureRandom::nextBytes)
         val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, wrappingKeyProvider(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.init(Cipher.ENCRYPT_MODE, wrappingKeyProvider())
+        val iv = cipher.iv ?: throw MlsException.StorageFailed("Cipher did not generate GCM IV")
+        if (iv.isEmpty() || iv.size > 64) {
+            throw MlsException.StorageFailed("Unexpected GCM IV length: ${iv.size}")
+        }
         cipher.updateAAD(aad)
         val ciphertext = cipher.doFinal(plaintext)
-        val combined = ByteBuffer.allocate(iv.size + ciphertext.size)
+        val combined = ByteBuffer.allocate(1 + iv.size + ciphertext.size)
+            .put(iv.size.toByte())
             .put(iv)
             .put(ciphertext)
             .array()
@@ -140,11 +144,15 @@ class AndroidKeyStoreBridge private constructor(
 
     private fun unwrapBytes(encoded: String, aad: ByteArray): ByteArray {
         val combined = Base64.getDecoder().decode(encoded)
-        if (combined.size <= GCM_IV_BYTES) {
+        if (combined.size <= 1) {
             throw MlsException.StorageFailed("Corrupt wrapped keystore entry")
         }
-        val iv = combined.copyOfRange(0, GCM_IV_BYTES)
-        val ciphertext = combined.copyOfRange(GCM_IV_BYTES, combined.size)
+        val ivLen = combined[0].toInt() and 0xFF
+        if (ivLen <= 0 || ivLen > 64 || combined.size <= 1 + ivLen) {
+            throw MlsException.StorageFailed("Corrupt wrapped keystore IV length")
+        }
+        val iv = combined.copyOfRange(1, 1 + ivLen)
+        val ciphertext = combined.copyOfRange(1 + ivLen, combined.size)
         val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, wrappingKeyProvider(), GCMParameterSpec(GCM_TAG_BITS, iv))
         cipher.updateAAD(aad)
@@ -191,7 +199,6 @@ class AndroidKeyStoreBridge private constructor(
         private const val WRAPPING_KEY_ALIAS = "catbird_mls_keystore_wrap_v1"
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
         private const val DB_KEY_BYTES = 32
-        private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BITS = 128
 
         private const val PREFIX_DB_KEY = "db_key:"

@@ -911,10 +911,11 @@ class MlsSdkManager private constructor(
 
         val REQUIRED_SPACES_OAUTH_SCOPES: List<String> = listOf(
             "atproto",
+            "blob:*/*",
+            "repo:blue.catbird.labyrinth.mailboxKeys",
             "repo:blue.catbird.mlsChat.device",
-            "rpc:blue.catbird.chat.*",
-            "space:blob",
-            "space:rpc",
+            "space:blue.catbird.labyrinth.mailbox?manage=create&manage=delete",
+            "space:blue.catbird.labyrinth.conversation?authority=*",
         )
 
         fun forTesting(
