@@ -183,7 +183,6 @@ class AuthRepository(
     private fun configureDefaultServiceDIDs() {
         atProtoClient.setServiceDID(BSKY_APPVIEW_DID, "app.bsky")
         atProtoClient.setServiceDID(BSKY_CHAT_DID, "chat.bsky")
-        atProtoClient.setServiceDID(MLS_CHAT_DID, "blue.catbird.chat")
     }
 
     private suspend fun initializeMLSCore(userDid: String) {

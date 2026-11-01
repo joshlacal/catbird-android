@@ -359,4 +359,200 @@ class MlsSdkAndPushTest {
         // 6. A fresh send after worker exit launches a new worker cleanly.
         assertTrue(coalescer.requestDrain { handleClosed })
     }
+
+    @Test
+    fun `CatbirdFirebaseMessagingService unwraps canonical nest FCM data catbird JSON envelope`() {
+        val accountHash = MlsSdkManager.accountDidHashHex("did:plc:alice123")
+        val nestData = mapOf(
+            "catbird" to """
+                {
+                  "wakeKind": "applicationMessage",
+                  "recipientAccountHash": "$accountHash",
+                  "conversationId": "11111111-1111-4111-8111-111111111111",
+                  "generation": 1,
+                  "seq": 77,
+                  "epoch": 4,
+                  "ciphertext": "AQIDBA=="
+                }
+            """.trimIndent(),
+        )
+
+        val wake = CatbirdFirebaseMessagingService.parsePushWakePayload(nestData)
+        assertNotNull("nest FCM data['catbird'] JSON must parse into PushWakePayload", wake)
+        assertEquals("applicationMessage", wake!!.kind)
+        assertEquals("11111111-1111-4111-8111-111111111111", wake.conversationId)
+        assertEquals(1L, wake.generation)
+        assertEquals(77L, wake.entrySeq)
+        assertEquals(accountHash, wake.recipientAccountHash)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), wake.inlineCiphertext)
+        assertFalse("inline ciphertext <=2200B must set fetchRequired=false", wake.fetchRequired)
+    }
+
+    @Test
+    fun `AndroidPlatformTransport decodes canonical mls-ds getEntries union JSON including payloadPruned`() {
+        val wireJson = """
+            {
+              "conversationId": "11111111-1111-4111-8111-111111111111",
+              "generation": 1,
+              "entries": [
+                {
+                  "${'$'}type": "blue.catbird.chat.defs#applicationEntry",
+                  "entryId": "entry-pruned-1",
+                  "seq": 10,
+                  "payloadPruned": true,
+                  "signedRequest": {
+                    "body": {
+                      "actorDid": "did:plc:bob456",
+                      "messageId": "msg-pruned-1",
+                      "prior": { "epoch": 2 }
+                    }
+                  }
+                },
+                {
+                  "${'$'}type": "blue.catbird.chat.defs#commitEntry",
+                  "entryId": "entry-commit-2",
+                  "seq": 11,
+                  "payloadPruned": false,
+                  "signedRequest": {
+                    "body": {
+                      "actorDid": "did:plc:bob456",
+                      "prior": { "epoch": 2 },
+                      "next": { "epoch": 3 },
+                      "commit": {
+                        "bytes": { "${'$'}bytes": "BQYHCA==" }
+                      },
+                      "metadataSnapshot": {
+                        "coordinate": { "epoch": 3 },
+                        "metadataVersion": 4,
+                        "nonce": { "${'$'}bytes": "AAAAAAAAAAAAAAAA" },
+                        "ciphertext": { "${'$'}bytes": "CQ0P" }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val bundle = AndroidPlatformTransport.decodePushGetEntriesBundle(wireJson)
+        assertEquals(2, bundle.entries.size)
+        assertEquals(10L, bundle.entries[0].seq)
+        assertEquals("msg-pruned-1", bundle.entries[0].entryId)
+        assertEquals("did:plc:bob456", bundle.entries[0].senderDid)
+        assertEquals(0, bundle.entries[0].mlsBytes.size)
+
+        assertEquals(11L, bundle.entries[1].seq)
+        assertEquals("entry-commit-2", bundle.entries[1].entryId)
+        assertEquals("commit", bundle.entries[1].entryKind)
+        assertArrayEquals(byteArrayOf(5, 6, 7, 8), bundle.entries[1].mlsBytes)
+
+        assertNotNull(bundle.metadataSnapshot)
+        assertEquals(3L, bundle.metadataSnapshot!!.epoch)
+        assertEquals(4L, bundle.metadataSnapshot!!.metadataVersion)
+        assertArrayEquals(byteArrayOf(9, 13, 15), bundle.metadataSnapshot!!.ciphertext)
+    }
+
+    @Test
+    fun `AndroidPlatformTransport scopes bearer auth by origin mints getServiceAuth for homeDs and normalizes UUIDv4 deviceId`() {
+        val observedAuthByUrl = mutableMapOf<String, String?>()
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                observedAuthByUrl[url] = chain.request().header("Authorization")
+                val bodyJson = if (url.contains("/xrpc/com.atproto.server.getServiceAuth")) {
+                    """{"token":"minted-ds-jwt-xyz"}"""
+                } else {
+                    """{"ok":true}"""
+                }
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(bodyJson.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val aliceDid = "did:plc:alice123"
+        val aliceHash = MlsSdkManager.accountDidHashHex(aliceDid)
+        // Seed legacy "android-<uuid>" to verify transparent migration to canonical 36-char lowercase UUIDv4.
+        keyStore.storeSignatureKeypair(
+            "$aliceHash:device_id",
+            "android-550E8400-E29B-41D4-A716-446655440000".toByteArray(Charsets.UTF_8),
+        )
+
+        val transport = AndroidPlatformTransport(
+            okHttpClient = okHttp,
+            authHeaderProvider = { "Bearer nest-gateway-session-secret" },
+            defaultHomeDsEndpoint = "https://chat.catbird.blue",
+            pdsEndpointProvider = { "https://api.catbird.blue" },
+            homeDsDidProvider = { "did:web:chat.catbird.blue#atproto_mls" },
+            actorDeviceIdProvider = { "550e8400-e29b-41d4-a716-446655440000" },
+        )
+
+        // 1. Same-origin PDS/gateway call receives nest session token.
+        transport.executeHttp(
+            PlatformHttpRequest(
+                method = "GET",
+                url = "https://api.catbird.blue/xrpc/com.atproto.space.getRecord",
+                headers = emptyList(),
+                body = null,
+            )
+        )
+        assertEquals(
+            "Bearer nest-gateway-session-secret",
+            observedAuthByUrl["https://api.catbird.blue/xrpc/com.atproto.space.getRecord"],
+        )
+
+        // 2. Home DS blue.catbird.chat.* call mints getServiceAuth against bare aud=did:web:chat.catbird.blue and sends minted JWT!
+        transport.executeHttp(
+            PlatformHttpRequest(
+                method = "POST",
+                url = "https://chat.catbird.blue/xrpc/blue.catbird.chat.acknowledgeEntries",
+                headers = emptyList(),
+                body = "{}".toByteArray(),
+            )
+        )
+        val serviceAuthCall = observedAuthByUrl.keys.firstOrNull {
+            it.startsWith("https://api.catbird.blue/xrpc/com.atproto.server.getServiceAuth?")
+        }
+        assertNotNull("Home DS call must mint getServiceAuth on pdsEndpoint", serviceAuthCall)
+        assertTrue(
+            "getServiceAuth aud must be bare service DID without fragment",
+            serviceAuthCall!!.contains("aud=did%3Aweb%3Achat.catbird.blue") && !serviceAuthCall.contains("atproto_mls"),
+        )
+        assertEquals(
+            "Bearer minted-ds-jwt-xyz",
+            observedAuthByUrl["https://chat.catbird.blue/xrpc/blue.catbird.chat.acknowledgeEntries"],
+        )
+
+        // 3. Third-party origin NEVER receives nest session token!
+        transport.executeHttp(
+            PlatformHttpRequest(
+                method = "GET",
+                url = "https://untrusted.example/xrpc/com.atproto.repo.listRecords",
+                headers = emptyList(),
+                body = null,
+            )
+        )
+        assertNull(
+            "Third-party origin must never receive gateway bearer token",
+            observedAuthByUrl["https://untrusted.example/xrpc/com.atproto.repo.listRecords"],
+        )
+
+        // 4. Verify MlsSdkManager canonicalizes legacy android-<uuid> deviceId to 36-char lowercase UUIDv4.
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("uuid-files"),
+            databasesDir = tempFolder.newFolder("uuid-dbs"),
+            keyStore = keyStore,
+            transport = transport,
+            mlsOptInProvider = { false },
+        )
+        manager.onAccountSessionAvailable(did = aliceDid, pdsEndpoint = "https://api.catbird.blue")
+        val normalizedDeviceId = manager.currentActorDeviceIdOrNull()
+        assertEquals("550e8400-e29b-41d4-a716-446655440000", normalizedDeviceId)
+    }
 }
+
