@@ -195,9 +195,23 @@ class AndroidPlatformTransport(
         val sessionAuth = authHeaderProvider()?.takeIf { it.isNotBlank() } ?: return null
         val pdsEndpoint = pdsEndpointProvider.invoke()?.takeIf { it.isNotBlank() }
         if ((pdsEndpoint != null && sameOrigin(targetUrl, pdsEndpoint)) ||
-            sameOrigin(targetUrl, DEFAULT_NEST_GATEWAY_ORIGIN)
+            (pdsEndpoint == null && sameOrigin(targetUrl, DEFAULT_NEST_GATEWAY_ORIGIN))
         ) {
             return sessionAuth
+        }
+        if (pdsEndpoint != null &&
+            !sameOrigin(pdsEndpoint, DEFAULT_NEST_GATEWAY_ORIGIN) &&
+            sameOrigin(targetUrl, DEFAULT_NEST_GATEWAY_ORIGIN)
+        ) {
+            val nsid = extractXrpcNsid(targetUrl)
+            if (nsid != null && nsid.startsWith("blue.catbird.push.")) {
+                return mintChatServiceAuthHeader(
+                    pdsEndpoint = pdsEndpoint,
+                    sessionAuthHeader = sessionAuth,
+                    aud = DEFAULT_NEST_GATEWAY_DID,
+                    lxm = nsid,
+                )
+            }
         }
         if (sameOrigin(targetUrl, defaultHomeDsEndpoint) && pdsEndpoint != null) {
             val nsid = extractXrpcNsid(targetUrl)
@@ -302,6 +316,7 @@ class AndroidPlatformTransport(
 
     companion object {
         private const val DEFAULT_NEST_GATEWAY_ORIGIN = "https://api.catbird.blue"
+        private const val DEFAULT_NEST_GATEWAY_DID = "did:web:api.catbird.blue"
         private const val DEFAULT_HOME_DS_DID = "did:web:chat.catbird.blue"
         private val lenientJson = Json { ignoreUnknownKeys = true }
 

@@ -70,7 +70,7 @@ class MLSClient @Inject constructor(
     }
 
     suspend fun syncNow() {
-        sdkManager.refreshStateFromSdk(conversationId = null)
+        sdkManager.sync()
     }
 
     fun shutdown() {

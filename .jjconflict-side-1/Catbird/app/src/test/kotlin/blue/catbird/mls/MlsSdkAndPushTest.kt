@@ -282,6 +282,7 @@ class MlsSdkAndPushTest {
             labyrinthFrameJson = """{"text":"hello"}""",
             mlsCiphertextB64 = "AQID",
             frameNonceB64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            sequencerReceiptJson = null,
             createdAtMs = 1_700_000_000_000L,
         )
         assertEquals("msg-1", payload.messageId)
@@ -553,6 +554,63 @@ class MlsSdkAndPushTest {
         manager.onAccountSessionAvailable(did = aliceDid, pdsEndpoint = "https://api.catbird.blue")
         val normalizedDeviceId = manager.currentActorDeviceIdOrNull()
         assertEquals("550e8400-e29b-41d4-a716-446655440000", normalizedDeviceId)
+    }
+
+    @Test
+    fun `registerPushKeyWithNestGateway mints getServiceAuth for direct PDS logins without leaking PDS token`() {
+        val observedAuthByUrl = mutableMapOf<String, String?>()
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                observedAuthByUrl[url] = chain.request().header("Authorization")
+                val bodyJson = when {
+                    url.contains("/xrpc/com.atproto.server.getServiceAuth") ->
+                        """{"token":"minted-push-service-jwt"}"""
+                    url.endsWith("/xrpc/blue.catbird.push.registerKey") ->
+                        """{"appId":"blue.catbird.android","gatewayUrl":"https://api.catbird.blue","pushKey":"pk-test-1"}"""
+                    else -> """{"ok":true}"""
+                }
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(bodyJson.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val directPdsTransport = AndroidPlatformTransport(
+            okHttpClient = okHttp,
+            authHeaderProvider = { "Bearer direct-pds-access-secret" },
+            defaultHomeDsEndpoint = "https://ds-other.example",
+            pdsEndpointProvider = { "https://swan.example" },
+            homeDsDidProvider = { "did:web:ds-other.example" },
+            actorDeviceIdProvider = { "550e8400-e29b-41d4-a716-446655440000" },
+        )
+
+        val resp = MlsSdkManager.registerPushKeyWithNestGateway(
+            transport = directPdsTransport,
+            pdsEndpoint = "https://swan.example",
+            deviceId = "550e8400-e29b-41d4-a716-446655440000",
+            fcmToken = "fcm-tok-123",
+        )
+        assertEquals(200.toUShort(), resp.status)
+
+        val serviceAuthCall = observedAuthByUrl.keys.firstOrNull {
+            it.startsWith("https://swan.example/xrpc/com.atproto.server.getServiceAuth?")
+        }
+        assertNotNull("Direct-PDS FCM registration must call getServiceAuth on user PDS", serviceAuthCall)
+        assertTrue(
+            "getServiceAuth must target aud=did:web:api.catbird.blue and lxm=blue.catbird.push.registerKey",
+            serviceAuthCall!!.contains("aud=did%3Aweb%3Aapi.catbird.blue") &&
+                serviceAuthCall.contains("lxm=blue.catbird.push.registerKey"),
+        )
+        assertEquals("Bearer direct-pds-access-secret", observedAuthByUrl[serviceAuthCall])
+        assertEquals(
+            "Bearer minted-push-service-jwt",
+            observedAuthByUrl["https://api.catbird.blue/xrpc/blue.catbird.push.registerKey"],
+        )
     }
 }
 
