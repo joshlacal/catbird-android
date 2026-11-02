@@ -390,8 +390,50 @@ class MlsSdkManager private constructor(
         return _messagesByConvoFlow.value[conversationId].orEmpty()
     }
 
-    fun getMembersSnapshot(conversationId: String): List<MemberEntity> =
-        _membersByConvoFlow.value[conversationId].orEmpty()
+    fun getMembersSnapshot(conversationId: String): List<MemberEntity> {
+        val did = activeDid ?: sessionDidProvider() ?: ""
+        val client = clientOrNull()
+        if (client != null) {
+            val treeDids = runCatching { client.listMembers(conversationId) }.getOrNull()
+            if (!treeDids.isNullOrEmpty()) {
+                val existingByDid = _membersByConvoFlow.value[conversationId]
+                    .orEmpty()
+                    .associateBy { it.did.lowercase() }
+                val now = Date()
+                val merged = treeDids.distinct().mapIndexed { idx, memberDid ->
+                    val prev = existingByDid[memberDid.lowercase()]
+                    prev?.copy(leafIndex = idx, isActive = true, removedAt = null)
+                        ?: MemberEntity(
+                            memberID = "$conversationId:$memberDid",
+                            conversationID = conversationId,
+                            currentUserDID = did,
+                            did = memberDid,
+                            leafIndex = idx,
+                            addedAt = now,
+                            updatedAt = now,
+                            role = if (memberDid.equals(did, ignoreCase = true)) {
+                                MemberEntity.ROLE_ADMIN
+                            } else {
+                                MemberEntity.ROLE_MEMBER
+                            },
+                        )
+                }
+                _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to merged)
+                return merged
+            }
+        }
+        return _membersByConvoFlow.value[conversationId].orEmpty()
+    }
+
+    fun sync(): UInt {
+        val client = clientOrNull() ?: return 0u
+        val synced = client.sync()
+        refreshStateFromSdk(conversationId = null)
+        if (synced > 0u) {
+            scheduleBackgroundOutboxDrain()
+        }
+        return synced
+    }
 
     fun refreshStateFromSdk(conversationId: String? = null) {
         val client = clientOrNull() ?: return
@@ -405,6 +447,7 @@ class MlsSdkManager private constructor(
             _requestsFlow.value = client.listRequests(consentFilter = null)
             if (conversationId != null) {
                 getMessagesSnapshot(conversationId)
+                getMembersSnapshot(conversationId)
             }
         }.onFailure { err ->
             Timber.w(err, "refreshStateFromSdk failed")
@@ -438,7 +481,7 @@ class MlsSdkManager private constructor(
         val client = clientOrNull()
             ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val did = activeDid ?: sessionDidProvider() ?: ""
-        val msgId = UUID.randomUUID().toString()
+        val msgId = UUID.randomUUID().toString().lowercase()
         val row = client.sendMessage(conversationId, msgId, plaintextJson)
         val entity = MessageEntity.fromSdkRow(row, did)
         refreshStateFromSdk(conversationId = conversationId)
@@ -457,7 +500,7 @@ class MlsSdkManager private constructor(
             put("action", action)
             put("text", emoji)
         }.toString()
-        runCatching { clientOrNull()?.sendMessage(conversationId, UUID.randomUUID().toString(), reactionJson) }
+        runCatching { clientOrNull()?.sendMessage(conversationId, UUID.randomUUID().toString().lowercase(), reactionJson) }
             .onSuccess { if (it != null) scheduleBackgroundOutboxDrain() }
         val existing = _reactionsByConvoFlow.value[conversationId].orEmpty()
         val next = if (remove) {
@@ -482,16 +525,19 @@ class MlsSdkManager private constructor(
             ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val did = activeDid ?: sessionDidProvider() ?: ""
         val peers = memberDids.map { it.trim() }.filter { it.isNotBlank() && !it.equals(did, ignoreCase = true) }
-        val convoId = "convo-${UUID.randomUUID()}"
+        val convoId = UUID.randomUUID().toString().lowercase()
         val resolvedTitle = title ?: if (peers.size == 1) null else "Group Chat"
         val row = client.createGroup(
             conversationId = convoId,
             sequencerDid = stripDidFragment(activeHomeDsDid),
+            memberDids = peers,
             title = resolvedTitle,
             description = null,
         )
+        val treeDids = runCatching { client.listMembers(row.conversationId) }.getOrNull().orEmpty()
+        val effectiveMemberDids = if (treeDids.isNotEmpty()) treeDids else (listOf(did) + peers).distinct()
         val now = Date()
-        val seededMembers = (listOf(did) + peers).distinct().mapIndexed { idx, memberDid ->
+        val seededMembers = effectiveMemberDids.mapIndexed { idx, memberDid ->
             MemberEntity(
                 memberID = "${row.conversationId}:$memberDid",
                 conversationID = row.conversationId,
@@ -505,45 +551,34 @@ class MlsSdkManager private constructor(
         }
         _membersByConvoFlow.value = _membersByConvoFlow.value + (row.conversationId to seededMembers)
         refreshStateFromSdk(conversationId = row.conversationId)
+        scheduleBackgroundOutboxDrain()
         return ConversationEntity.fromSdkRow(row, did)
     }
 
     fun addMembers(conversationId: String, dids: List<String>) {
-        if (clientOrNull() == null) {
-            throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
-        }
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val ownerDid = activeDid ?: sessionDidProvider() ?: ""
+        val normalizedPeers = dids.map { it.trim() }.filter { it.isNotBlank() && !it.equals(ownerDid, ignoreCase = true) }
+        if (normalizedPeers.isEmpty()) return
+        val updatedRow = client.addGroupMembers(conversationId, normalizedPeers)
         val now = Date()
-        val current = _membersByConvoFlow.value[conversationId].orEmpty().toMutableList()
         val events = _membershipEventsByConvoFlow.value[conversationId].orEmpty().toMutableList()
-        for (memberDid in dids) {
-            if (current.none { it.did == memberDid && it.isActive }) {
-                current.add(
-                    MemberEntity(
-                        memberID = "$conversationId:$memberDid",
-                        conversationID = conversationId,
-                        currentUserDID = ownerDid,
-                        did = memberDid,
-                        leafIndex = current.size,
-                        addedAt = now,
-                        updatedAt = now,
-                    )
+        for (memberDid in normalizedPeers) {
+            events.add(
+                MembershipEventEntity(
+                    conversationID = conversationId,
+                    currentUserDID = ownerDid,
+                    memberDID = memberDid,
+                    eventType = MembershipEventEntity.EVENT_JOINED,
+                    timestamp = now,
+                    actorDID = ownerDid,
+                    epoch = updatedRow.epoch,
                 )
-                events.add(
-                    MembershipEventEntity(
-                        conversationID = conversationId,
-                        currentUserDID = ownerDid,
-                        memberDID = memberDid,
-                        eventType = MembershipEventEntity.EVENT_JOINED,
-                        timestamp = now,
-                        actorDID = ownerDid,
-                        epoch = getConversationSnapshot(conversationId)?.epoch ?: 0L,
-                    )
-                )
-            }
+            )
         }
-        _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to current)
         _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value + (conversationId to events)
+        getMembersSnapshot(conversationId)
         refreshStateFromSdk(conversationId = conversationId)
     }
 
@@ -879,21 +914,13 @@ class MlsSdkManager private constructor(
         }
         if (client == null || transport == null || did == null) return
         val deviceId = getOrCreateDeviceId(did)
-        val nestEndpoint = currentPdsEndpoint().ifBlank { DEFAULT_NEST_GATEWAY_ENDPOINT }
+        val pdsEndpoint = currentPdsEndpoint().ifBlank { DEFAULT_NEST_GATEWAY_ENDPOINT }
         runCatching {
-            val nestBody = buildJsonObject {
-                put("deviceId", deviceId)
-                put("appId", "blue.catbird.android")
-                put("platform", "fcm")
-                put("nativeToken", fcmToken)
-            }.toString().toByteArray(Charsets.UTF_8)
-            val nestResp = transport.executeHttp(
-                PlatformHttpRequest(
-                    method = "POST",
-                    url = "${nestEndpoint.trimEnd('/')}/xrpc/blue.catbird.push.registerKey",
-                    headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
-                    body = nestBody,
-                )
+            val nestResp = registerPushKeyWithNestGateway(
+                transport = transport,
+                pdsEndpoint = pdsEndpoint,
+                deviceId = deviceId,
+                fcmToken = fcmToken,
             )
             if (nestResp.status.toInt() in 200..299) {
                 val parsed = Json.parseToJsonElement(nestResp.body.toString(Charsets.UTF_8)).jsonObject
@@ -959,7 +986,7 @@ class MlsSdkManager private constructor(
             "atproto",
             "blob:*/*",
             "repo:blue.catbird.labyrinth.mailboxKeys",
-            "repo:blue.catbird.mlsChat.device",
+            "repo:blue.catbird.chat.device",
             "space:blue.catbird.labyrinth.mailbox?manage=create&manage=delete",
             "space:blue.catbird.labyrinth.conversation?authority=*",
         )
@@ -980,6 +1007,83 @@ class MlsSdkManager private constructor(
                 mlsOptInReader = { optIn },
                 mlsOptInWriter = { optIn = it },
                 sessionDidProvider = { null },
+            )
+        }
+
+        internal fun registerPushKeyWithNestGateway(
+            transport: PlatformTransport,
+            pdsEndpoint: String,
+            deviceId: String,
+            fcmToken: String,
+            nestGatewayEndpoint: String = DEFAULT_NEST_GATEWAY_ENDPOINT,
+            nestGatewayDid: String = DEFAULT_NEST_GATEWAY_DID,
+        ): PlatformHttpResponse {
+            val nestBody = buildJsonObject {
+                put("deviceId", deviceId)
+                put("appId", "blue.catbird.android")
+                put("platform", "fcm")
+                put("nativeToken", fcmToken)
+            }.toString().toByteArray(Charsets.UTF_8)
+            val normalizedPds = pdsEndpoint.trim().trimEnd('/')
+            val normalizedNest = nestGatewayEndpoint.trim().trimEnd('/')
+
+            if (normalizedPds.isBlank() || normalizedPds.equals(normalizedNest, ignoreCase = true)) {
+                return transport.executeHttp(
+                    PlatformHttpRequest(
+                        method = "POST",
+                        url = "$normalizedNest/xrpc/blue.catbird.push.registerKey",
+                        headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
+                        body = nestBody,
+                    )
+                )
+            }
+
+            // Direct-PDS login (`D2` / `Spec §6.2`): mint `com.atproto.server.getServiceAuth`
+            // (`aud = did:web:api.catbird.blue`, `lxm = blue.catbird.push.registerKey`) on the
+            // user's PDS, then register the FCM token at the Catbird push gateway (`nest`).
+            val encodedAud = java.net.URLEncoder.encode(nestGatewayDid, Charsets.UTF_8.name())
+            val serviceAuthResp = runCatching {
+                transport.executeHttp(
+                    PlatformHttpRequest(
+                        method = "GET",
+                        url = "$normalizedPds/xrpc/com.atproto.server.getServiceAuth?aud=$encodedAud&lxm=blue.catbird.push.registerKey",
+                        headers = listOf(PlatformHttpHeader("Accept", "application/json")),
+                        body = null,
+                    )
+                )
+            }.getOrNull()
+
+            val serviceAuthToken = if (serviceAuthResp != null && serviceAuthResp.status.toInt() in 200..299) {
+                runCatching {
+                    Json.parseToJsonElement(serviceAuthResp.body.toString(Charsets.UTF_8))
+                        .jsonObject["token"]?.jsonPrimitive?.contentOrNull
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+
+            if (serviceAuthToken != null) {
+                return transport.executeHttp(
+                    PlatformHttpRequest(
+                        method = "POST",
+                        url = "$normalizedNest/xrpc/blue.catbird.push.registerKey",
+                        headers = listOf(
+                            PlatformHttpHeader("Content-Type", "application/json"),
+                            PlatformHttpHeader("Authorization", "Bearer $serviceAuthToken"),
+                        ),
+                        body = nestBody,
+                    )
+                )
+            }
+
+            // Fallback for custom/staging Nest gateway URLs where `pdsEndpoint` itself terminates `blue.catbird.push.registerKey`.
+            return transport.executeHttp(
+                PlatformHttpRequest(
+                    method = "POST",
+                    url = "$normalizedPds/xrpc/blue.catbird.push.registerKey",
+                    headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
+                    body = nestBody,
+                )
             )
         }
 
