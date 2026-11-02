@@ -444,7 +444,7 @@ class MlsSdkManager private constructor(
                 ConversationEntity.fromSdkRow(row, currentUserDid = did, metadata = meta)
             }
             _conversationsFlow.value = convos
-            _requestsFlow.value = client.listRequests(consentFilter = null)
+            _requestsFlow.value = client.listRequests(consentFilter = "incomingPending")
             if (conversationId != null) {
                 getMessagesSnapshot(conversationId)
                 getMembersSnapshot(conversationId)
@@ -611,8 +611,27 @@ class MlsSdkManager private constructor(
 
     fun leaveConversation(conversationId: String) {
         val selfDid = activeDid ?: sessionDidProvider()
-        if (!selfDid.isNullOrBlank()) {
-            runCatching { clientOrNull()?.removeGroupMember(MemberRole.MEMBER, conversationId, selfDid) }
+        val client = clientOrNull()
+        if (client != null && !selfDid.isNullOrBlank()) {
+            val pendingReq = runCatching {
+                client.listRequests(consentFilter = null).firstOrNull { req ->
+                    (req.conversationId == conversationId || req.requestId == conversationId) &&
+                        (req.consent == "incomingPending" || req.consent == "outgoingPending" ||
+                            req.consent == "incoming_pending" || req.consent == "outgoing_pending")
+                }
+            }.getOrNull() ?: _requestsFlow.value.firstOrNull {
+                it.conversationId == conversationId || it.requestId == conversationId
+            }
+
+            runCatching {
+                if (pendingReq != null) {
+                    client.declineDirectRequest(pendingReq.requestId)
+                } else {
+                    client.removeGroupMember(MemberRole.ADMIN, conversationId, selfDid)
+                }
+            }.onFailure { err ->
+                Timber.w(err, "leaveConversation SDK call failed for %s", conversationId)
+            }
             markConversationLeftLocal(conversationId, selfDid)
         }
         refreshStateFromSdk(conversationId = null)
