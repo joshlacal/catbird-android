@@ -1169,6 +1169,8 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1218,6 +1220,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_check_spaces_eligibility(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_close_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_complete_otc_pairing(`ptr`: Pointer,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_create_group(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`sequencerDid`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1536,6 +1540,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_complete_otc_pairing(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_create_group(
@@ -1731,6 +1737,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility() != 37495.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation() != 13128.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_complete_otc_pairing() != 3518.toShort()) {
@@ -2459,6 +2468,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `checkSpacesEligibility`(`grantedOauthScopes`: List<kotlin.String>): SpacesEligibilityStatus
     
+    fun `closeConversation`(`conversationId`: kotlin.String)
+    
     fun `completeOtcPairing`(`sixDigitCode`: kotlin.String): OtcPairingCompletion
     
     fun `createGroup`(`conversationId`: kotlin.String, `sequencerDid`: kotlin.String, `memberDids`: List<kotlin.String>, `title`: kotlin.String?, `description`: kotlin.String?): ConversationRow
@@ -2693,6 +2704,18 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     }
     )
     }
+    
+
+    
+    @Throws(MlsException::class)override fun `closeConversation`(`conversationId`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_close_conversation(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    
     
 
     
@@ -7455,6 +7478,10 @@ data class QueuedLabyrinthArchivePayload (
     var `conversationId`: kotlin.String, 
     var `groupIdHex`: kotlin.String, 
     var `epoch`: kotlin.Long, 
+    /**
+     * Authenticated MLS account roster at send time, never replaced by a flush-time roster.
+     */
+    var `expectedMemberDids`: List<kotlin.String>, 
     var `seq`: kotlin.Long, 
     var `senderDid`: kotlin.String, 
     var `senderDeviceId`: kotlin.String, 
@@ -7482,6 +7509,7 @@ public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuf
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterLong.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterLong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
@@ -7502,6 +7530,7 @@ public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuf
             FfiConverterString.allocationSize(value.`conversationId`) +
             FfiConverterString.allocationSize(value.`groupIdHex`) +
             FfiConverterLong.allocationSize(value.`epoch`) +
+            FfiConverterSequenceString.allocationSize(value.`expectedMemberDids`) +
             FfiConverterLong.allocationSize(value.`seq`) +
             FfiConverterString.allocationSize(value.`senderDid`) +
             FfiConverterString.allocationSize(value.`senderDeviceId`) +
@@ -7521,6 +7550,7 @@ public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuf
             FfiConverterString.write(value.`conversationId`, buf)
             FfiConverterString.write(value.`groupIdHex`, buf)
             FfiConverterLong.write(value.`epoch`, buf)
+            FfiConverterSequenceString.write(value.`expectedMemberDids`, buf)
             FfiConverterLong.write(value.`seq`, buf)
             FfiConverterString.write(value.`senderDid`, buf)
             FfiConverterString.write(value.`senderDeviceId`, buf)
