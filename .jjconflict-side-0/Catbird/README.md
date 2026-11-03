@@ -6,8 +6,8 @@ Native Android client for [Bluesky](https://bsky.app) with end-to-end encrypted 
 
 | Module | Path | Purpose |
 |---|---|---|
-| `:app` | `app/` | Compose UI, ViewModels, Hilt DI, MLS platform layer, Room+SQLCipher storage |
-| `:mlsffi` | `mlsffi/` | UniFFI Kotlin bindings + `libcatbird_mls.so` for the Rust `catbird-mls` crate |
+| `:app` | `app/` | Compose UI, ViewModels, Hilt DI, MLS platform layer (`MlsSdkManager`), Room app data |
+| `:mlsffi` | `mlsffi/` | UniFFI Kotlin bindings + `libcatbird_mls.so` for the Rust `catbird-mls` crate, with build receipts; the Rust core owns the per-account SQLCipher MLS database |
 | `:petrel-kotlin` | `../../Petrel/kotlin` (cross-repo include) | Generated AT Protocol SDK (`app.bsky`, `com.atproto`, `chat.bsky`) |
 | `:petrel-catbird-kotlin` | `../../PetrelCatbird/kotlin` (cross-repo include) | Generated Catbird lexicons (`blue.catbird.*`, MLS chat types) |
 
@@ -37,4 +37,4 @@ on Java 21.0.10 and 21.0.13, and C1 alone still stalled when classes shared a JV
 This affects only local JVM tests, keeps every test assertion enabled, and does
 not change the Android application runtime or native-library compiler settings.
 
-Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.
+Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. Regenerate `:mlsffi` only with `mlsffi/regenerate.sh`, which also rewrites its receipts and contract-version constant; the tracked bundle is currently a provisional Task 4 R1 build, not a final artifact. See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.

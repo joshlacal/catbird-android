@@ -62,8 +62,11 @@ if [[ -z "$VERSION" ]]; then
 fi
 
 PACKAGED_MANIFEST="$SCRIPT_DIR/native-packaged-manifest.json"
-if [[ -f "$SOURCE_DIR/scripts/rust-env.sh" && -f "$SOURCE_DIR/scripts/native-artifact-manifest.py" && -f "$PACKAGED_MANIFEST" ]]; then
-    source "$SOURCE_DIR/scripts/rust-env.sh"
+if [[ -f "$SOURCE_DIR/scripts/native-artifact-manifest.py" && -f "$PACKAGED_MANIFEST" ]]; then
+    # Same optional toolchain pin regenerate.sh sourced before the build.
+    if [[ -f "$SOURCE_DIR/scripts/rust-env.sh" ]]; then
+        source "$SOURCE_DIR/scripts/rust-env.sh"
+    fi
     python3 "$SOURCE_DIR/scripts/native-artifact-manifest.py" verify-android \
       --manifest "$PACKAGED_MANIFEST" --root "$SCRIPT_DIR" --require-complete
     SOURCE_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs"]["native_source_revision"])' "$PACKAGED_MANIFEST")"
