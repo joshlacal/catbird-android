@@ -125,6 +125,21 @@ class MlsSdkAndPushTest {
         assertTrue(missingScopes.blueskyDmsAvailable)
         assertTrue(missingScopes.reason is SpacesUnavailableReason.MissingOAuthScopes)
 
+        val oldScopeSession = MlsSdkManager.evaluateAccountSpacesEligibility(
+            accountDid = "did:plc:alice123",
+            pdsEndpoint = "https://swan.catbird.blue",
+            pdsSupportsSpaces = true,
+            grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.take(4) + listOf(
+                "space:blue.catbird.labyrinth.mailbox?manage=create&manage=delete",
+                "space:blue.catbird.labyrinth.conversation?authority=*",
+            ),
+        )
+        assertFalse("Sessions holding only retired Labyrinth scopes must re-authorize", oldScopeSession.eligible)
+        assertEquals(
+            SpacesUnavailableReason.MissingOAuthScopes(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.takeLast(2)),
+            oldScopeSession.reason,
+        )
+
         val fullEligible = MlsSdkManager.evaluateAccountSpacesEligibility(
             accountDid = "did:plc:alice123",
             pdsEndpoint = "https://swan.catbird.blue",
@@ -245,7 +260,7 @@ class MlsSdkAndPushTest {
             gatewayDid = "did:web:api.catbird.blue",
             pushKeyId = "pk-123",
             accountDid = "did:plc:alice123",
-            deviceId = "dev-1",
+            deviceId = "550e8400-e29b-41d4-a716-446655440000",
         )
         val prefix = "CATBIRD-CHAT-PUSH-GATEWAY\u0000".encodeToByteArray()
         assertTrue(
@@ -273,9 +288,10 @@ class MlsSdkAndPushTest {
             conversationId = "convo-1",
             groupIdHex = "010203",
             epoch = 0L,
+            expectedMemberDids = listOf("did:plc:alice123", "did:plc:bob456"),
             seq = 1L,
             senderDid = "did:plc:alice123",
-            senderDeviceId = "dev-1",
+            senderDeviceId = "550e8400-e29b-41d4-a716-446655440000",
             sequencerDid = "did:web:chat.catbird.blue",
             spaceUri = null,
             plaintextJson = """{"text":"hello"}""",
@@ -286,6 +302,7 @@ class MlsSdkAndPushTest {
             createdAtMs = 1_700_000_000_000L,
         )
         assertEquals("msg-1", payload.messageId)
+        assertTrue("Send-time roster must include the sender", payload.senderDid in payload.expectedMemberDids)
 
         var httpCalls = 0
         val okHttp = OkHttpClient.Builder()

@@ -1,9 +1,9 @@
 # Repository Guidelines
 
 ## Project Structure & Modules
-- `app/`: Jetpack Compose Android app. Kotlin in `app/src/main/kotlin/blue/catbird` split into `data`, `domain`, `ui/*feature`, `services/mls`, `di`, and `util`. Resources live in `app/src/main/res`; instrumentation entry in `app/src/androidTest`.
-- `mlsffi/`: Android library wrapping Rust-generated MLS binaries in `src/main/jniLibs`; keep ABI filters aligned with `app` defaults.
-- `petrel-kotlin/`: Pulled from `../../Petrel/petrel-kotlin` and wired in `settings.gradle.kts`; update alongside backend changes.
+- `app/`: Jetpack Compose Android app. Kotlin in `app/src/main/kotlin/blue/catbird` split into `data`, `domain`, `feature/*`, `mls` (the `MlsSdkManager` clean-slate MLS layer), `services`, `di`, and `util`. Resources live in `app/src/main/res`; instrumentation entry in `app/src/androidTest`.
+- `mlsffi/`: Android library wrapping the Rust `catbird-mls` UniFFI bindings and `src/main/jniLibs`, plus build receipts. The whole bundle is tracked and regenerated only by `mlsffi/regenerate.sh`; keep ABI filters aligned with `app` defaults.
+- `petrel-kotlin/` / `petrel-catbird-kotlin/`: cross-repo includes from `../../Petrel/kotlin` and `../../PetrelCatbird/kotlin` wired in `settings.gradle.kts`; update alongside backend changes.
 
 ## Build, Test, and Development
 - Build: `./gradlew :app:assembleDebug` for a debuggable APK; `./gradlew :app:assembleRelease` for shrinked builds (uses debug keystore until release signing is configured).
@@ -28,4 +28,5 @@
 
 ## Security & Configuration Tips
 - Keep `local.properties`, keystores, and any credentials out of version control. Release signing is stubbed; configure your keystore before shipping.
-- Validate native artifacts: ensure `mlsffi/src/main/jniLibs` contains the expected ABIs and rebuild from Rust sources when updating MLS.
+- Validate native artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (command in `CLAUDE.md`), and rebuild with `mlsffi/regenerate.sh` after any `catbird-mls` or `catbird-atproto` change. The current bundle is a provisional Task 4 R1 build, not a final artifact.
+- Spaces-backed chat requires the explicit Labyrinth Space scopes in `MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES`; sessions holding only the retired scope forms must re-authorize. Change those strings only together with `catbird_mls::REQUIRED_LABYRINTH_OAUTH_SCOPES`, nest, CatbirdMLSCore and catmos.

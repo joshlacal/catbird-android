@@ -178,6 +178,8 @@ class CleanSlateMlsAndroidInstrumentedTest {
         val bobDid = "did:plc:bobandroid${UUID.randomUUID().toString().replace("-", "").take(12)}"
         val aliceHash = MlsSdkManager.accountDidHashHex(aliceDid).also(createdHashes::add)
         val bobHash = MlsSdkManager.accountDidHashHex(bobDid).also(createdHashes::add)
+        val aliceDeviceId = "6f1c2a4e-8b3d-4c7a-9e21-5d0b8f3a7c14"
+        val bobDeviceId = "a3e9d7b2-4f6c-4e18-b5a0-c2d1f8e6b937"
 
         val transport = OfflineSpacesStubTransport()
 
@@ -185,7 +187,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = aliceDid,
-                deviceId = "android-inst-alice",
+                deviceId = aliceDeviceId,
                 homeDsDid = "did:web:mlschat.catbird.blue",
                 homeDsEndpoint = "https://mlschat.catbird.blue",
                 pdsEndpoint = "https://swan.catbird.blue",
@@ -199,7 +201,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = bobDid,
-                deviceId = "android-inst-bob",
+                deviceId = bobDeviceId,
                 homeDsDid = "did:web:mlschat.catbird.blue",
                 homeDsEndpoint = "https://mlschat.catbird.blue",
                 pdsEndpoint = "https://swan.catbird.blue",
@@ -241,7 +243,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
 
             // Verify I8 SQLCipher 4 layout on disk after checkpoint:
             // - Bytes 0..16 are plaintext "SQLite format 3\u0000" (`cipher_plaintext_header_size = 32`),
-            // - Table names (`openmls_kv`), `owner_did` (`aliceDid`), and `device_id` (`android-inst-alice`)
+            // - Table names (`openmls_kv`), `owner_did` (`aliceDid`), and `device_id` (`aliceDeviceId`)
             //   NEVER appear in plaintext in `.db` or `.db-wal`.
             val rawDbText = aliceDb.readBytes().toString(Charsets.ISO_8859_1)
             assertTrue(
@@ -250,7 +252,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             )
             val walFile = File(mlsDir, "$aliceHash.db-wal")
             val rawWalText = if (walFile.exists()) walFile.readBytes().toString(Charsets.ISO_8859_1) else ""
-            for (secretSubstring in listOf(aliceDid, "openmls_kv", "labyrinth_state", "android-inst-alice")) {
+            for (secretSubstring in listOf(aliceDid, "openmls_kv", "labyrinth_state", aliceDeviceId)) {
                 assertFalse(
                     "SQLCipher page encryption must hide '$secretSubstring' in .db (I8)",
                     rawDbText.contains(secretSubstring),
@@ -273,7 +275,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
                     config = CatbirdMlsClientConfig(
                         storageRoot = storageRoot.absolutePath,
                         accountDid = aliceDid,
-                        deviceId = "android-inst-alice",
+                        deviceId = aliceDeviceId,
                         homeDsDid = "did:web:mlschat.catbird.blue",
                         homeDsEndpoint = "https://mlschat.catbird.blue",
                         pdsEndpoint = "https://swan.catbird.blue",

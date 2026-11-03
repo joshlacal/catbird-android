@@ -19,7 +19,7 @@ cd android/Catbird && ./gradlew :app:assembleDebug
 - Modules: `:app` (Compose app), `:mlsffi` (Rust/UniFFI MLS bridge), `:petrel-kotlin` (ATProto SDK, sourced cross-repo from `../../Petrel/kotlin`), `:petrel-catbird-kotlin` (Catbird lexicon overlay, from `../../PetrelCatbird/kotlin`).
 - Toolchain: AGP 9.2.0, Kotlin 2.2.10, KSP 2.3.2, JVM/Java 17, Compose BOM 2026.03.00.
 - SDK levels: `compileSdk = 36`, `minSdk = 26`, `targetSdk = 35` (defined in `gradle/libs.versions.toml`).
-- DI: Hilt. DB: Room + SQLCipher (encrypted MLS storage). Background: WorkManager. HTTP: Ktor (used by petrel-kotlin). Logging: Timber. Push: Firebase Cloud Messaging (configured manually, no Google Services plugin). UI: Material 3 incl. `material3-adaptive*` (adaptive/navigation-suite) and Lucide icons.
+- DI: Hilt. DB: Room for app data and caches; MLS state is not in Room (the Rust core owns its SQLCipher database, see below). Background: WorkManager. HTTP: Ktor (used by petrel-kotlin). Logging: Timber. Push: Firebase Cloud Messaging (configured manually, no Google Services plugin). UI: Material 3 incl. `material3-adaptive*` (adaptive/navigation-suite) and Lucide icons.
 
 ## Build, Test & Deploy
 
@@ -81,41 +81,47 @@ adb logcat -v threadtime -b main -b crash AndroidRuntime:E blue.catbird.debug:V 
 
 ## Rust JNI Bridge (`:mlsffi`)
 
-`mlsffi/` is **generated** — the Rust/UniFFI source of truth is the workspace crate `catbird-mls/`. Do **not** hand-edit `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt` or the `.so` files.
+`mlsffi/` is **generated** — the Rust/UniFFI source of truth is the workspace crate `catbird-mls/`. Do **not** hand-edit `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`, the `.so` files, or `mlsffi/src/generated/kotlin/blue/catbird/mls/CatbirdMlsContractVersion.kt`. On this branch the whole bundle is tracked (force-added despite `mlsffi/.gitignore`): the four `libcatbird_mls.so`, `catbird_mls.kt`, the contract-version constant, and the receipts `native-build-manifest.json` and `native-packaged-manifest.json`.
 
 ```
 catbird-mls/ (Rust, OpenMLS)
-  → build-android.sh  (cross-compiles per-ABI .so via NDK, runs UniFFI)
-  → mlsffi/src/main/jniLibs/<abi>/libcatbird_mls.so   (native)
-  → mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt  (UniFFI Kotlin, pkg blue.catbird.mls)
+  → build-android.sh  (all four ABIs via NDK, features `labyrinth`, UniFFI, native-build-manifest.json)
+  → mlsffi/src/main/jniLibs/<abi>/libcatbird_mls.so   (debug-stripped native libs)
+  → mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt  (UniFFI Kotlin, pkg blue.catbird.mls, patched)
+  → native-packaged-manifest.json + CatbirdMlsContractVersion.kt (source revision, bindings SHA-256, per-ABI hashes)
 ```
 
-Regenerate after any Rust FFI change:
+Regenerate after any Rust FFI change, from a checked-in (committed or checkpointed) `catbird-mls`:
 
 ```bash
-# From the mlsffi module — wraps catbird-mls/build-android.sh
-cd android/Catbird/mlsffi && ./regenerate.sh
-# Equivalent direct invocation:
-cd catbird-mls && ./build-android.sh --android-module-dir ../android/Catbird/mlsffi
+cd android/Catbird/mlsffi && CMAKE_POLICY_VERSION_MINIMUM=3.5 ./regenerate.sh   # CATBIRD_MLS_DIR selects another checkout
+
+# Verify the tracked bundle against its receipt without rebuilding
+cd android/Catbird/mlsffi && python3 ../../../catbird-mls/scripts/native-artifact-manifest.py verify-android \
+  --manifest native-packaged-manifest.json --root . --require-complete
 
 # Validate
 cd android/Catbird && ./gradlew :mlsffi:assembleDebug
 ```
 
-`regenerate.sh` rebuilds the per-ABI libs, regenerates the UniFFI Kotlin, applies the Kotlin exception-field compatibility patch, and syncs both back into the module. UniFFI runtime uses JNA (`net.java.dev.jna:jna:5.14.0@aar`). If `catbird-mls` (or its `audiopus_sys` transitive dep) fails under CMake 4.x, export `CMAKE_POLICY_VERSION_MINIMUM=3.5` before building (see workspace CLAUDE.md, backlog N2).
+`regenerate.sh` runs `catbird-mls/build-android.sh` for all four ABIs, verifies the build receipt, strips debug info, applies the Kotlin exception-field patch (`patch_clean_chat_bindings.py`), records the packaged receipt, and emits the contract-version constant. It rejects `--abi` and `--no-sync-android-module`; for a diagnostic single-ABI build call `catbird-mls/build-android.sh --abi arm64-v8a --no-sync-android-module` directly (that output cannot be packaged). Details: [mlsffi/README.md](mlsffi/README.md). UniFFI runtime uses JNA (`net.java.dev.jna:jna:5.14.0@aar`). If `catbird-mls` (or its `audiopus_sys` transitive dep) fails under CMake 4.x, export `CMAKE_POLICY_VERSION_MINIMUM=3.5` before building (see workspace CLAUDE.md, backlog N2).
+
+**Status (2026-11-04):** the tracked bundle was built from a provisional, unsealed Task 4 R1 `catbird-mls` commit (`CATBIRD_MLS_SOURCE_REVISION` in `CatbirdMlsContractVersion.kt` names it). It is not a final artifact; regenerate after any further `catbird-mls` or `catbird-atproto` change before trusting a test run. The libraries are built without the `sim` feature, so `buggify!` is `false` and planted bugs never activate in the app.
 
 ## Architecture (Compose + MLS wiring)
 
 - UI: Jetpack Compose + Material 3 (adaptive layout/navigation-suite for foldable/tablet); ViewModels (Hilt-injected) feed state to mostly-stateless composables; Navigation Compose for routing.
-- MLS platform layer (`app/.../mls/`): `MLSPlatformLayer` implements the three orchestrator callbacks from the UniFFI crate — `OrchestratorStorageCallback`, `OrchestratorApiCallback`, `OrchestratorCredentialCallback`. The API callback is wired to the petrel-kotlin `ATProtoClient` (XRPC to the nest gateway / mls-ds under the `blue.catbird.mlsChat` namespace). Supporting classes: `MLSClient`, `MLSInitializer`, `MLSSyncEngine`, `MLSEventStream`, `MLSMessageProcessor`, `MLSKeyPackageManager`, `MLSCredentialStore`, `MLSRecoveryManager`, `MLSDeviceManager`.
-- Auth (`data/auth/`): login routes through the **nest gateway OAuth flow** — `AuthRepository.login(identifier, password)` calls `beginGatewayLogin(identifier)` to produce an OAuth URL (handled via Chrome Custom Tabs), then completes through `gatewayHandleCallback` / `handleOAuthCallback`. `identifier` accepts handle, email, or DID. Sessions are persisted via `AndroidGatewaySessionStore` + `SessionManager` keyed by DID. The MLS stack (`docs/MLS_CLIENT_PROTOCOL.md`) is the cross-client source of truth.
+- MLS platform layer (`app/.../mls/`): `MlsSdkManager` owns the single UniFFI `CatbirdMlsClient` per account: Spaces gate (`I15`), `ctl #2` default-off (no network calls or SQLite files until the user opts in), push-gateway registration, and Labyrinth backup/restore. `MLSInitializer` drives `I9` (`prepareForBackground()` / `resumeFromBackground()`); `MLSMessageProcessor` delegates sends and reactions to `MlsSdkManager`. Platform callbacks: `AndroidPlatformTransport` (`PlatformTransport` + `PushFetchTransport`) and `AndroidKeyStoreBridge` (`PlatformKeyStore` + `PushKeystore`).
+- MLS storage: the Rust core owns one SQLCipher database per account, `filesDir/catbird-mls/<accountDidHash>.db`. The app and the FCM wake path (`CatbirdFirebaseMessagingService`, which runs Rust `processPushNotification` under a 2 s timeout) share that file. `MlsSdkManager.wipePreCutoverAndroidArtifacts` deletes pre-cutover Room MLS databases and `filesDir/mls-state`.
+- Spaces scopes: `MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES` holds the explicit Labyrinth Space scopes (`space:blue.catbird.labyrinth.mailbox?action=create&…&manage=delete` and `space:blue.catbird.labyrinth.conversation?action=create&…&collection=blue.catbird.labyrinth.mek`; exact strings in that list). A session granted only the retired `…mailbox?manage=create&manage=delete` and `…conversation?authority=*` forms gets `SpacesUnavailableReason.MissingOAuthScopes` for both and must re-authorize; Bluesky DMs stay available. The same strings are pinned in `catbird_mls::REQUIRED_LABYRINTH_OAUTH_SCOPES`, nest, CatbirdMLSCore and catmos.
+- Push: `MlsSdkManager` registers the FCM token with Nest's D2 gateway (`blue.catbird.push.registerKey`, `appId` `blue.catbird.android`, `platform` `fcm`) through the Nest session, or after a direct-PDS login with a PDS `getServiceAuth` token (`lxm=blue.catbird.push.registerKey`). It then registers the returned `pushKey` with the home DS (`blue.catbird.chat.registerPushGateway`). Wakes arrive as data-only FCM messages whose `data.catbird` JSON carries `wakeKind` (`applicationMessage`, `controlTransition`, `directRequest` or `welcome`) and the entry coordinates; Nest supplies no display text.
+- Auth (`data/auth/`): login routes through the **nest gateway OAuth flow** — `AuthRepository.login(identifier, password)` calls `beginGatewayLogin(identifier)` to produce an OAuth URL (handled via Chrome Custom Tabs), then completes through `gatewayHandleCallback` / `handleOAuthCallback`. `identifier` accepts handle, email, or DID. Sessions are persisted via `AndroidGatewaySessionStore` + `SessionManager` keyed by DID. The cross-client protocol is specified in [the clean-slate consolidation design](../../../docs/superpowers/specs/2026-10-31-mls-clean-slate-consolidation-design.md).
 
 ## Known Issues / Current State
 
-- **A fresh jj workspace cannot build `:app` until `:mlsffi` is populated.** Both UniFFI outputs — `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt` and `mlsffi/src/main/jniLibs/` — are gitignored, so a new workspace has neither and the build fails on missing symbols. Run `mlsffi/regenerate.sh`, or copy `mlsffi/src/main/{kotlin,jniLibs}` from a checkout that has them. This is workspace setup, not a broken checkout.
+- **The `:mlsffi` bundle is tracked on this branch.** A fresh jj workspace builds `:app` without regenerating. If the bundle is missing or fails `verify-android`, run `mlsffi/regenerate.sh` rather than copying files from another checkout: the receipts and the contract-version constant must match the libraries.
 - **Resolved 2026-08-14: the `blue.catbird.chat.*` Kotlin codegen outage.** For part of that day `:app` did not build at all, because the Kotlin generator emitted no declaration for `union`, `bytes`, or plain-`string` defs. Fixed in the Petrel generator; verified green (`:app:assembleDebug`, 540 unit tests). Kept as a pointer because the controls and measurement traps generalize to any future generated corpus: `docs/chat-v2/kotlin-codegen-compile-gate.md`.
-- **MLS init IS wired into auth** (verified 2026-07-11): `AuthRepository.initializeMLSCore()` calls `mlsSessionLifecycle.initializeForAuthenticatedUser(userDid)` and runs on all four auth paths (restore, OAuth, gateway login, callback), plus `scheduleAuthenticatedMLSWork()`. Ignore any older note claiming it is stubbed.
-- **MLSDatabase singleton isolation:** The `MLSDatabase.create` singleton `INSTANCE` does not isolate database instances by `userDID`. If a user switches accounts without triggering a complete restart or calling `clearInstance()`, the prior user's database instance may be reused, leading to session/identity leaking. (Use `DatabaseProvider` to lazily resolve the proper database instance instead.)
+- **MLS init IS wired into auth:** `AuthRepository.initializeMLSCore()` calls `MlsSdkManager.onAccountSessionAvailable(did)` on the sign-in and restore paths, and `scheduleAuthenticatedMLSWork()` schedules the follow-up MLS work. Under `ctl #2`, `onAccountSessionAvailable` makes no network calls and creates no SQLite files until the user opts in.
 - Release signing is stubbed (`:app` reuses `~/.android/debug.keystore`). Configure a real keystore before shipping.
 - Firebase/FCM is optional and injected via `~/.gradle/gradle.properties` or env (`CATBIRD_FIREBASE_*` BuildConfig fields); absent config is tolerated.
 - `:petrel-kotlin` is a cross-repo include — regenerate it in the Petrel repo (`cd Petrel && python run.py ... --language both`); never hand-edit generated ATProto types.
