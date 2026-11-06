@@ -455,7 +455,7 @@ class MlsSdkAndPushTest {
         val bundle = AndroidPlatformTransport.decodePushGetEntriesBundle(wireJson)
         assertEquals(2, bundle.entries.size)
         assertEquals(10L, bundle.entries[0].seq)
-        assertEquals("msg-pruned-1", bundle.entries[0].entryId)
+        assertEquals("entry-pruned-1", bundle.entries[0].entryId)
         assertEquals("did:plc:bob456", bundle.entries[0].senderDid)
         assertEquals(0, bundle.entries[0].mlsBytes.size)
 

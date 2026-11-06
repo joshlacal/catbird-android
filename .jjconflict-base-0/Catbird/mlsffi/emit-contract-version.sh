@@ -67,8 +67,20 @@ if [[ -f "$SOURCE_DIR/scripts/native-artifact-manifest.py" && -f "$PACKAGED_MANI
     if [[ -f "$SOURCE_DIR/scripts/rust-env.sh" ]]; then
         source "$SOURCE_DIR/scripts/rust-env.sh"
     fi
+    NDK_DIR="${CATBIRD_ANDROID_NDK_DIR:?regenerate.sh did not export the Android NDK path}"
+    TOOLCHAIN_DIR="${CATBIRD_ANDROID_TOOLCHAIN_DIR:?regenerate.sh did not export the Android toolchain path}"
+    PIPELINE_INPUT_ARGS=(
+      --extra-input "android-ndk/source-properties=$NDK_DIR/source.properties"
+      --extra-input "android-ndk/clang=$TOOLCHAIN_DIR/bin/clang"
+      --extra-input "android-ndk/llvm-ar=$TOOLCHAIN_DIR/bin/llvm-ar"
+      --extra-input "android-ndk/llvm-strip=$TOOLCHAIN_DIR/bin/llvm-strip"
+      --extra-input "android-module/regenerate.sh=$SCRIPT_DIR/regenerate.sh"
+      --extra-input "android-module/emit-contract-version.sh=$SCRIPT_DIR/emit-contract-version.sh"
+      --extra-input "android-module/patch_clean_chat_bindings.py=$SCRIPT_DIR/patch_clean_chat_bindings.py"
+    )
     python3 "$SOURCE_DIR/scripts/native-artifact-manifest.py" verify-android \
-      --manifest "$PACKAGED_MANIFEST" --root "$SCRIPT_DIR" --require-complete
+      --manifest "$PACKAGED_MANIFEST" --root "$SCRIPT_DIR" --require-complete \
+      "${PIPELINE_INPUT_ARGS[@]}"
     SOURCE_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs"]["native_source_revision"])' "$PACKAGED_MANIFEST")"
     SOURCE_INPUTS_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs_sha256"])' "$PACKAGED_MANIFEST")"
 else
