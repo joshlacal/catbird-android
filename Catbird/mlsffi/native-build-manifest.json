@@ -7,27 +7,27 @@
   ],
   "artifacts": {
     "src/main/jniLibs/arm64-v8a/libcatbird_mls.so": {
-      "bytes": 568514544,
-      "sha256": "60981e63628d155c24e340b1f5e078f3189e63ae338b08006760ca102a47ea0c"
+      "bytes": 568507128,
+      "sha256": "9e1391910867585d454070cf16b32e0c5af79243df060800be71de946613695d"
     },
     "src/main/jniLibs/armeabi-v7a/libcatbird_mls.so": {
-      "bytes": 441175808,
-      "sha256": "785cfed81dcb0cf0d57f69a21f7a569eca82cab6864a933bb02dcb8c56ce2860"
+      "bytes": 441379408,
+      "sha256": "a089fac16bff739394f850a67d9f85bfe44408b0619232650eed43ea161ceee9"
     },
     "src/main/jniLibs/x86/libcatbird_mls.so": {
-      "bytes": 436877036,
-      "sha256": "8018beb999df1da534711478f4c3a9b8dd67e6a747ca399eb719caf482249130"
+      "bytes": 436874240,
+      "sha256": "b14fd7b88d5c5c4a2204200c628c0ce7ceaece8699befd23bb69d55ef20d80f6"
     },
     "src/main/jniLibs/x86_64/libcatbird_mls.so": {
-      "bytes": 545779472,
-      "sha256": "194482a2ea32e575837339b6e518570a5f23b064984e2cdcc1e3a54015a85d94"
+      "bytes": 545789888,
+      "sha256": "ae8075b68ee329f73f6993c19367d029ebb0a02fc10bcba9f74665dd57f48239"
     },
     "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
       "bytes": 452552,
       "sha256": "4d4aa89d7332612fdf4262adbab93c5e0728eeae5e642991786d927e1bf22dd3"
     }
   },
-  "build_id": "c930dd6e-9cf9-4c95-b546-fcc856f5b12f",
+  "build_id": "74cbaf8c-c2ac-4704-bdff-98f05d6c8af7",
   "diagnostics": {
     "extra_pipeline_inputs": {
       "android-module/emit-contract-version.sh": "/Users/joshlacalamito/Developer/Catbird+Petrel/.clean-slate-workspaces/android/Catbird/mlsffi/emit-contract-version.sh",
@@ -65,8 +65,8 @@
       "android-ndk/source-properties": "e73b7dc557cea2da9212c09ee1795434957d62e63b7550eef69fd1887a355d94"
     },
     "features": "labyrinth",
-    "native_source_revision": "4078ac996aef9f8d2964000162551045fdbde374",
-    "native_source_tree": "85e90331fb1bba7c151465b09229bdf52a029500",
+    "native_source_revision": "f609cd3413eff8dc291f25e607290627c16c4a0e",
+    "native_source_tree": "9ae3a52c412ca67f2b702bae45e9e0e0dec8ab9e",
     "path_packages": [
       {
         "files": {
@@ -876,7 +876,7 @@
           "src/labyrinth/mac_gate.rs": "31b8b2c858c43d457e962f83da4485f6cdb0bb52a5760314456dd6e331e21841",
           "src/labyrinth/mod.rs": "8bd90d56a76e296d83e26af17de4d0997cfe8e57fe03ac1a86c208e30a21cd6d",
           "src/labyrinth/queue.rs": "1da2537fb0403709773d768acb794c314e4735a12f31948a9d5f05f1d25699f9",
-          "src/labyrinth/session.rs": "2795d84a47c0dbe80568294896dff11698216e832a67a0ee38f7831dcbb7764b",
+          "src/labyrinth/session.rs": "692fb928839b9e16ac86e2fc156bb2daf98d57b12551f1f5d698a7b2389e24e2",
           "src/labyrinth/signer.rs": "a5652f2d9cc0dd38dd8d183aa99ff44d53359b1817c1d66def3c879bb919fe08",
           "src/labyrinth/space.rs": "006f189f068092d81f772b1c93c83db212359f9aeb2c3e9cee7de94cf1507baa",
           "src/labyrinth/state.rs": "ff811d5a69f7112030eca81d382cbd5a33346c3d741bcaf7c59f322cc1c29d0c",
@@ -1000,7 +1000,7 @@
           "src/client/composite.rs": "b106c527b43cd4f889c02aa9917594af228d8566793ac8cf413be928825ff87b",
           "src/client/delete.rs": "0b4c7ea3de22402f95fc06650de3e7ebd6c48ccecbc05958e8287c2c5c21e568",
           "src/client/enroll.rs": "4a1960bba7fe2b102f9ff1976165a707cd494f6002e4143e4d4aa33750684227",
-          "src/client/epochs.rs": "5a9539d3c7d06ad2c72c4834673da676097c490887955d2fa2b603b5d798c7a4",
+          "src/client/epochs.rs": "bb1f692321c12ea02a6551f6b92e84ee3511993458043c347d1e6ad279e96189",
           "src/client/lookup.rs": "2cf8bfda6c7e6e69a6da90f8045d4baff1872253d2c3696dc0ac681a92c6502c",
           "src/client/members.rs": "1a58fcbe4d097735ab7e626739952d836e194cd5304ef052eb06af355274285d",
           "src/client/mod.rs": "139fc5e038c27bc9b8aeb60f16fbd6227bfe531553ed64c794e907bf55790044",
@@ -3002,7 +3002,7 @@
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6",
     "uniffi_version": "0.28.3"
   },
-  "inputs_sha256": "98ea19433c95219b688dee2b6e40902342130494bac2895bda3640f6c55605e2",
+  "inputs_sha256": "76c245d1653583a221299d921f033463452f2b4c09e0c165395fe362b65a50c2",
   "kind": "android",
   "schema": 2
 }
