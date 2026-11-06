@@ -28,5 +28,5 @@
 
 ## Security & Configuration Tips
 - Keep `local.properties`, keystores, and any credentials out of version control. Release signing is stubbed; configure your keystore before shipping.
-- Validate native artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (command in `CLAUDE.md`), and rebuild with `mlsffi/regenerate.sh` after any `catbird-mls` or `catbird-atproto` change. The current bundle is a provisional Task 4 R1 build, not a final artifact.
+- Validate native artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (command in `CLAUDE.md`), and rebuild with `mlsffi/regenerate.sh` after any `catbird-mls`, `catbird-atproto` or `labyrinth` change. The tracked four-ABI bundle is the unsealed Task 4 R2 candidate from exact `catbird-mls@b3c40d05baf512c5093db8615abe66bbb90941ee`, `catbird-atproto@a6986331eee54f3f0ce16e7ea07dda63ab581dd7` and `labyrinth@c8a6f6c76fd3ffe84137b5508a20a8258496f2ba`; it is not release-qualified.
 - Spaces-backed chat requires the explicit Labyrinth Space scopes in `MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES`; sessions holding only the retired scope forms must re-authorize. Change those strings only together with `catbird_mls::REQUIRED_LABYRINTH_OAUTH_SCOPES`, nest, CatbirdMLSCore and catmos.
