@@ -1171,6 +1171,8 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1281,6 +1283,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sign_out_and_wipe(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sync(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_unsend_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_update_group_metadata(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`spaceAvatar`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1602,6 +1606,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_unsend_message(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_update_group_metadata(
     ): Short
     fun uniffi_catbird_mls_checksum_method_platformchangeobserver_on_change(
@@ -1830,6 +1836,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync() != 27939.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_unsend_message() != 31177.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_update_group_metadata() != 6891.toShort()) {
@@ -2530,6 +2539,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `sync`(): kotlin.UInt
     
+    fun `unsendMessage`(`conversationId`: kotlin.String, `messageId`: kotlin.String): kotlin.UInt
+    
     fun `updateGroupMetadata`(`conversationId`: kotlin.String, `title`: kotlin.String, `description`: kotlin.String, `spaceAvatar`: SpaceAvatarPointer?): GroupMetadataRow
     
     companion object
@@ -3095,6 +3106,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_sync(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `unsendMessage`(`conversationId`: kotlin.String, `messageId`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_unsend_message(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterString.lower(`messageId`),_status)
 }
     }
     )
@@ -6699,7 +6723,32 @@ data class LabyrinthBackupStatus (
     var `hasRecoveryCode`: kotlin.Boolean, 
     var `hasPasskeyPrf`: kotlin.Boolean, 
     var `epochSeq`: kotlin.ULong, 
-    var `activeDeviceIds`: List<kotlin.String>
+    var `activeDeviceIds`: List<kotlin.String>, 
+    /**
+     * Advisory only: this restored keychain/passkey method passed its
+     * client-clock freshness window but remains valid until rotation.
+     */
+    var `recoveryMethodStale`: kotlin.Boolean, 
+    /**
+     * Recovery/device members unexpectedly excluded by the latest rotation.
+     */
+    var `rotationExclusions`: List<LabyrinthRotationExclusion>, 
+    /**
+     * Epoch head durably queued for PDS + directory publication.
+     */
+    var `pendingDirectoryEpoch`: kotlin.ULong?, 
+    /**
+     * True after a publication retry failed; archive items remain queued.
+     */
+    var `directoryPublicationStalled`: kotlin.Boolean, 
+    /**
+     * Number of app-start/sync publication attempts observed by this device.
+     */
+    var `directoryPublicationRetryCount`: kotlin.ULong, 
+    /**
+     * Last retry failure, cleared once both directory publications succeed.
+     */
+    var `directoryPublicationError`: kotlin.String?
 ) {
     
     companion object
@@ -6717,6 +6766,12 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
             FfiConverterBoolean.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeLabyrinthRotationExclusion.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -6726,7 +6781,13 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
             FfiConverterBoolean.allocationSize(value.`hasRecoveryCode`) +
             FfiConverterBoolean.allocationSize(value.`hasPasskeyPrf`) +
             FfiConverterULong.allocationSize(value.`epochSeq`) +
-            FfiConverterSequenceString.allocationSize(value.`activeDeviceIds`)
+            FfiConverterSequenceString.allocationSize(value.`activeDeviceIds`) +
+            FfiConverterBoolean.allocationSize(value.`recoveryMethodStale`) +
+            FfiConverterSequenceTypeLabyrinthRotationExclusion.allocationSize(value.`rotationExclusions`) +
+            FfiConverterOptionalULong.allocationSize(value.`pendingDirectoryEpoch`) +
+            FfiConverterBoolean.allocationSize(value.`directoryPublicationStalled`) +
+            FfiConverterULong.allocationSize(value.`directoryPublicationRetryCount`) +
+            FfiConverterOptionalString.allocationSize(value.`directoryPublicationError`)
     )
 
     override fun write(value: LabyrinthBackupStatus, buf: ByteBuffer) {
@@ -6736,6 +6797,51 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
             FfiConverterBoolean.write(value.`hasPasskeyPrf`, buf)
             FfiConverterULong.write(value.`epochSeq`, buf)
             FfiConverterSequenceString.write(value.`activeDeviceIds`, buf)
+            FfiConverterBoolean.write(value.`recoveryMethodStale`, buf)
+            FfiConverterSequenceTypeLabyrinthRotationExclusion.write(value.`rotationExclusions`, buf)
+            FfiConverterOptionalULong.write(value.`pendingDirectoryEpoch`, buf)
+            FfiConverterBoolean.write(value.`directoryPublicationStalled`, buf)
+            FfiConverterULong.write(value.`directoryPublicationRetryCount`, buf)
+            FfiConverterOptionalString.write(value.`directoryPublicationError`, buf)
+    }
+}
+
+
+
+/**
+ * A member unexpectedly dropped during a mailbox epoch rotation.
+ */
+data class LabyrinthRotationExclusion (
+    var `deviceKeyHex`: kotlin.String?, 
+    var `reason`: kotlin.String, 
+    var `recoveryMethod`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLabyrinthRotationExclusion: FfiConverterRustBuffer<LabyrinthRotationExclusion> {
+    override fun read(buf: ByteBuffer): LabyrinthRotationExclusion {
+        return LabyrinthRotationExclusion(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LabyrinthRotationExclusion) = (
+            FfiConverterOptionalString.allocationSize(value.`deviceKeyHex`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterOptionalString.allocationSize(value.`recoveryMethod`)
+    )
+
+    override fun write(value: LabyrinthRotationExclusion, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`deviceKeyHex`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterOptionalString.write(value.`recoveryMethod`, buf)
     }
 }
 
@@ -7492,6 +7598,7 @@ data class QueuedLabyrinthArchivePayload (
     var `mlsCiphertextB64`: kotlin.String, 
     var `frameNonceB64`: kotlin.String?, 
     var `sequencerReceiptJson`: kotlin.String?, 
+    var `originalSenderAttestationJson`: kotlin.String?, 
     var `createdAtMs`: kotlin.Long
 ) {
     
@@ -7520,6 +7627,7 @@ public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuf
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterLong.read(buf),
         )
     }
@@ -7541,6 +7649,7 @@ public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuf
             FfiConverterString.allocationSize(value.`mlsCiphertextB64`) +
             FfiConverterOptionalString.allocationSize(value.`frameNonceB64`) +
             FfiConverterOptionalString.allocationSize(value.`sequencerReceiptJson`) +
+            FfiConverterOptionalString.allocationSize(value.`originalSenderAttestationJson`) +
             FfiConverterLong.allocationSize(value.`createdAtMs`)
     )
 
@@ -7561,6 +7670,7 @@ public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuf
             FfiConverterString.write(value.`mlsCiphertextB64`, buf)
             FfiConverterOptionalString.write(value.`frameNonceB64`, buf)
             FfiConverterOptionalString.write(value.`sequencerReceiptJson`, buf)
+            FfiConverterOptionalString.write(value.`originalSenderAttestationJson`, buf)
             FfiConverterLong.write(value.`createdAtMs`, buf)
     }
 }
@@ -11387,6 +11497,34 @@ public object FfiConverterSequenceTypeGroupMemberDebugInfo: FfiConverterRustBuff
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeGroupMemberDebugInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLabyrinthRotationExclusion: FfiConverterRustBuffer<List<LabyrinthRotationExclusion>> {
+    override fun read(buf: ByteBuffer): List<LabyrinthRotationExclusion> {
+        val len = buf.getInt()
+        return List<LabyrinthRotationExclusion>(len) {
+            FfiConverterTypeLabyrinthRotationExclusion.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LabyrinthRotationExclusion>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLabyrinthRotationExclusion.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LabyrinthRotationExclusion>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLabyrinthRotationExclusion.write(it, buf)
         }
     }
 }
