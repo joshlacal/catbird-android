@@ -299,6 +299,7 @@ class MlsSdkAndPushTest {
             mlsCiphertextB64 = "AQID",
             frameNonceB64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             sequencerReceiptJson = null,
+            originalSenderAttestationJson = null,
             createdAtMs = 1_700_000_000_000L,
         )
         assertEquals("msg-1", payload.messageId)
