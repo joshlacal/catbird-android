@@ -135,6 +135,12 @@ class MlsSdkManager private constructor(
             hasPasskeyPrf = false,
             epochSeq = 0uL,
             activeDeviceIds = emptyList(),
+            recoveryMethodStale = false,
+            rotationExclusions = emptyList(),
+            pendingDirectoryEpoch = null,
+            directoryPublicationStalled = false,
+            directoryPublicationRetryCount = 0uL,
+            directoryPublicationError = null,
         )
     )
     val labyrinthStatusFlow: StateFlow<LabyrinthBackupStatus> = _labyrinthStatusFlow.asStateFlow()
