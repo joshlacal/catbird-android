@@ -25,10 +25,6 @@ done
 
 "$CATBIRD_MLS_DIR/build-android.sh" --android-module-dir "$SCRIPT_DIR" "$@"
 
-if [[ -f "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" ]]; then
-  python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" verify-android \
-    --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" --require-complete
-fi
 
 # Strip debuginfo from the packaged .so files while preserving dynamic symbol
 # tables needed by UniFFI runtime resolution. This shrinks tracked repository
@@ -69,6 +65,25 @@ if [[ -z "$LLVM_STRIP" || ! -x "$LLVM_STRIP" ]]; then
   exit 1
 fi
 
+TOOLCHAIN_DIR="$(cd "$(dirname "$LLVM_STRIP")/.." && pwd)"
+ANDROID_NDK_DIR="$(cd "$TOOLCHAIN_DIR/../../../.." && pwd)"
+export CATBIRD_ANDROID_NDK_DIR="$ANDROID_NDK_DIR"
+export CATBIRD_ANDROID_TOOLCHAIN_DIR="$TOOLCHAIN_DIR"
+PIPELINE_INPUT_ARGS=(
+  --extra-input "android-ndk/source-properties=$ANDROID_NDK_DIR/source.properties"
+  --extra-input "android-ndk/clang=$TOOLCHAIN_DIR/bin/clang"
+  --extra-input "android-ndk/llvm-ar=$TOOLCHAIN_DIR/bin/llvm-ar"
+  --extra-input "android-ndk/llvm-strip=$TOOLCHAIN_DIR/bin/llvm-strip"
+  --extra-input "android-module/regenerate.sh=$SCRIPT_DIR/regenerate.sh"
+  --extra-input "android-module/emit-contract-version.sh=$SCRIPT_DIR/emit-contract-version.sh"
+  --extra-input "android-module/patch_clean_chat_bindings.py=$SCRIPT_DIR/patch_clean_chat_bindings.py"
+)
+if [[ -f "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" ]]; then
+  python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" verify-android \
+    --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" --require-complete \
+    "${PIPELINE_INPUT_ARGS[@]}"
+fi
+
 echo "Stripping debug info from packaged native libraries using $LLVM_STRIP..."
 for abi in arm64-v8a armeabi-v7a x86 x86_64; do
   so_file="$SCRIPT_DIR/src/main/jniLibs/$abi/libcatbird_mls.so"
@@ -89,7 +104,8 @@ python3 "$SCRIPT_DIR/patch_clean_chat_bindings.py" "$KOTLIN_BINDINGS_FILE"
 if [[ -f "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" ]]; then
   python3 "$CATBIRD_MLS_DIR/scripts/native-artifact-manifest.py" record-android-postprocess \
     --manifest "$SCRIPT_DIR/native-build-manifest.json" --root "$SCRIPT_DIR" \
-    --tool "$LLVM_STRIP" --output "$SCRIPT_DIR/native-packaged-manifest.json"
+    --tool "$LLVM_STRIP" "${PIPELINE_INPUT_ARGS[@]}" \
+    --output "$SCRIPT_DIR/native-packaged-manifest.json"
 fi
 
 # Re-emit the contract-version constant from the same catbird-mls source the

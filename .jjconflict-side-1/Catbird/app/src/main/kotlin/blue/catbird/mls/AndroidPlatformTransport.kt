@@ -352,10 +352,10 @@ class AndroidPlatformTransport(
                     ?: signedBody?.get("actorDid")?.jsonPrimitive?.contentOrNull
                     ?: ""
 
-                val entryId = signedBody?.get("messageId")?.jsonPrimitive?.contentOrNull
-                    ?: obj["entryId"]?.jsonPrimitive?.contentOrNull
+                val entryId = obj["entryId"]?.jsonPrimitive?.contentOrNull
                     ?: obj["messageId"]?.jsonPrimitive?.contentOrNull
                     ?: obj["message_id"]?.jsonPrimitive?.contentOrNull
+                    ?: signedBody?.get("messageId")?.jsonPrimitive?.contentOrNull
                     ?: "entry-$seq"
 
                 val payloadPruned = obj["payloadPruned"]?.jsonPrimitive?.booleanOrNull == true
