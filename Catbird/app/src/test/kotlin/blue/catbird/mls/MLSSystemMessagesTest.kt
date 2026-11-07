@@ -22,6 +22,18 @@ class MLSSystemMessagesTest {
     }
 
     @Test
+    fun undecryptableGapRowUsesIosDisplayText() {
+        val payloadJson = """{"version":1,"messageType":"system","text":"message.undecryptable"}"""
+        val key = mlsSystemMessageKeyFromPayloadJson(payloadJson)
+
+        assertEquals("message.undecryptable", key)
+        assertEquals(
+            "This message couldn't be decrypted on this device",
+            mlsSystemMessageDisplayText(key, "message.undecryptable"),
+        )
+    }
+
+    @Test
     fun systemKeyCanBeReadFromPayloadJson() {
         val payloadJson = """{"version":1,"messageType":"system","text":"history_boundary.device_rejoined"}"""
 
