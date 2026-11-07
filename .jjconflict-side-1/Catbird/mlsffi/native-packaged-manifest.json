@@ -7,27 +7,27 @@
   ],
   "artifacts": {
     "src/main/jniLibs/arm64-v8a/libcatbird_mls.so": {
-      "bytes": 29901328,
-      "sha256": "690727599fe16d37a311e365dddf9929ddd2aeaac04957a2eeca468cbc1d24bf"
+      "bytes": 29888960,
+      "sha256": "0a63a489146e0d3cd00100954e540d0a744295bf8898f597be6b2c0125086a70"
     },
     "src/main/jniLibs/armeabi-v7a/libcatbird_mls.so": {
-      "bytes": 21239284,
-      "sha256": "8f77f0d2be9c59baadff643fc872f13bb9b37c3f0198ccdb4e0efc85092170ef"
+      "bytes": 21296440,
+      "sha256": "6a6403bc3754559fd8cefe9960da09057e892b376c41dba3176fa8a2922424ba"
     },
     "src/main/jniLibs/x86/libcatbird_mls.so": {
-      "bytes": 31855864,
-      "sha256": "cc90721d44e0e130c3a31d9a602c834252b94ddf8a1ab25065cbcd64fc612452"
+      "bytes": 31829828,
+      "sha256": "a8e59764a921607b347e1c8877d2dec9307772ee66df45e3898d038b952c3ae2"
     },
     "src/main/jniLibs/x86_64/libcatbird_mls.so": {
-      "bytes": 31168696,
-      "sha256": "8fe6e2f756f02ca4ad82d8693c440fc91019579e979a11f66e5156e2d7656bae"
+      "bytes": 31236072,
+      "sha256": "13effe0fcb52905bf2e59a1b496d5fe9fd20890aa94acdc1a8084000c5aaa9eb"
     },
     "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
       "bytes": 452552,
       "sha256": "4d4aa89d7332612fdf4262adbab93c5e0728eeae5e642991786d927e1bf22dd3"
     }
   },
-  "build_id": "74cbaf8c-c2ac-4704-bdff-98f05d6c8af7",
+  "build_id": "3c31d9ed-7153-4e32-9c57-b7d7c2f1d745",
   "diagnostics": {
     "extra_pipeline_inputs": {
       "android-module/emit-contract-version.sh": "/Users/joshlacalamito/Developer/Catbird+Petrel/.clean-slate-workspaces/android/Catbird/mlsffi/emit-contract-version.sh",
@@ -66,8 +66,8 @@
       "android-ndk/source-properties": "e73b7dc557cea2da9212c09ee1795434957d62e63b7550eef69fd1887a355d94"
     },
     "features": "labyrinth",
-    "native_source_revision": "f609cd3413eff8dc291f25e607290627c16c4a0e",
-    "native_source_tree": "9ae3a52c412ca67f2b702bae45e9e0e0dec8ab9e",
+    "native_source_revision": "5b9898e898b44527d5d790a4aa696d6bf0965993",
+    "native_source_tree": "90eb77dd4698ac37cb70e01742a47de7ad517d20",
     "path_packages": [
       {
         "files": {
@@ -265,7 +265,7 @@
           "src/generated/blue_catbird/bskychat.rs": "eabc466b34fc7d333cbd912c641553d438f9b5cd7e1f1cd2b7b81e1bb2f0bc22",
           "src/generated/blue_catbird/bskychat/push_heartbeat.rs": "d6bf75ff5760c962493f6087c2068581b8a29f7ffb879c38491a648c3fb728c9",
           "src/generated/blue_catbird/bskychat/update_mute_status.rs": "23af6e37597d5a6338cb9c01be75d97f8d7bbb85c7529643874ca72f05fe3670",
-          "src/generated/blue_catbird/chat.rs": "42ff8a92b3f634204fe510f045e7397b23239a5594f10bf772ef332001b633fe",
+          "src/generated/blue_catbird/chat.rs": "b18570a011aff097c2f380e2b656e838d1695a59a08f92f514a43ca07d5bc90b",
           "src/generated/blue_catbird/chat/accept_conversation.rs": "5e729db06605bcd83754504165c5de943d3ab5d0f6f0076809e2334c61181ea5",
           "src/generated/blue_catbird/chat/acknowledge_entries.rs": "68dfb920c209529ed3285cd614dedbbb5c751caa6c83c81cbf6c65df465ea580",
           "src/generated/blue_catbird/chat/acknowledge_welcome.rs": "9e36d159e8dc3e5b998043e0b20a9a2653d3cbe2db0a67486640d03550b67a4b",
@@ -302,7 +302,7 @@
           "src/generated/blue_catbird/chat/request_leave.rs": "391f5eab15e69819939e92ed02516836376037cfa8f4577cdc995222918b59b6",
           "src/generated/blue_catbird/chat/request_reset.rs": "39efcd91dc855112c541be81cb8207b362006942ba2cdc69fafb8a7bb4c64db9",
           "src/generated/blue_catbird/chat/revoke_device.rs": "ae362807febd432e24ad8da4c3da5d24f93f3b2c9eab29e22da67bbd86cc29df",
-          "src/generated/blue_catbird/chat/send_message.rs": "42c4fd0a3648d90105a6270f0f25486b5cc0426596db2b24d5c6e015a9e13f23",
+          "src/generated/blue_catbird/chat/send_message.rs": "3afef43babf712e363f29ad29e1f098529b62bf868f45d0a7b17a402b469b371",
           "src/generated/blue_catbird/chat/submit_transition.rs": "a2f28ef8474ee50a9d44ef081b37ceeae338713306d374433cfaae996c393fcc",
           "src/generated/blue_catbird/chat/subscribe_events.rs": "89a08dafdec7ef35a44498f04a79ae0fb662274f98fa4e2cd05effcd83aa068c",
           "src/generated/blue_catbird/circle.rs": "8ed4ed1022a3f0d89e1ebcf47abdcc7a33b156ba738613fcccd30423141809d4",
@@ -780,7 +780,7 @@
           "Cargo.toml": "1110d1c8efb4377880e2aa4c2ffb48dd58327f804144e4a60c512ace31b244b4",
           "build.rs": "7337d5cfa659a9608e7de83db52769f6bb11344d8532f8244f6b0ee9139d6436",
           "src/atproto_bytes.rs": "fee289989c5514031fd95d41a0389ec7da8f2e17eed44a510e22f143c74e8c91",
-          "src/bin/echo_bot.rs": "ec7797ff15745a8981167a263727697607aece8c2a8bd7faa86348699b15a6b9",
+          "src/bin/echo_bot.rs": "5c1181b727f448a05296094e92ba1cf82cde43b09e35b5c1d716e4212d272a6b",
           "src/blob_crypto.rs": "e878f7ae966d9cfe5373be19f82723a025e56a9ea1b0d0ba3967ded81c62ae47",
           "src/chat_v2/HANDOFF.md": "0726f1ad73dc6c32df41fc551d10a9fbc6152749f991aaa3f329cb8ba250602b",
           "src/chat_v2/append_log.rs": "ac03db791559f5473a5023482a51617e62c5b6d67ca9b89ef6f0a69ea3dfe4bd",
@@ -830,7 +830,7 @@
           "src/chat_v2/transcript/direct_request.rs": "82d39fc0819f6d10647c4ec6b085fdc7abe4c8a971f880ebbf2def0bc38c0273",
           "src/chat_v2/transcript/domain_vector_tests.rs": "44222d3bf9ed60696c2ce56a11f9ec414eeffe2153403b9d4c8f727384e2b209",
           "src/chat_v2/transcript/entry.rs": "f87e9dbae714dae8af79be7ee820df590b609d69bbefe403ab19388ba16aa78f",
-          "src/chat_v2/transcript/entry_tests.rs": "a0fe7fb10d5239c80d61b51c65253fab4d477513b780aa7c71aa8e1ec9606977",
+          "src/chat_v2/transcript/entry_tests.rs": "d68739b3f99bf416aa8a325ba69c696bcd9338617fd94ae45a1bdb72ff7ede0f",
           "src/chat_v2/transcript/fingerprint.rs": "d9baa974a8a56698222d932841607f8994a59b820da23b85f72dbbdd17d98d36",
           "src/chat_v2/transcript/fingerprint_tests.rs": "6c04d6cc3787d9090ff1565edda6200b9e261f7477f5eb3b0cb280017ed6a730",
           "src/chat_v2/transcript/mod.rs": "525f86ccd88915488adec990b40acd5c5caeb1637dee5e52f12522ae3c9d17bf",
@@ -839,21 +839,21 @@
           "src/chat_v2/transcript/strict_json.rs": "dbab722dd3898c2ab90bfaaa4cb97491627d3c3777271fdb6658f7a017b65f9a",
           "src/chat_v2/transcript/tests.rs": "110b87ae286076ae0ca438e52f235990e40f608720159519d096488b3b0b5b36",
           "src/chat_v2/transcript/value.rs": "9eabc84c9a287fc020e89ca3b34a5e1eeaca756acc7cd323bc8eafc22fd83eb4",
-          "src/chat_v2/transcript/vectors/PROVENANCE.md": "da2c7a3b303a23a6d870857b62419dec322b5361b98180a32ea861825e29c045",
-          "src/chat_v2/transcript/vectors/blue.catbird.chat.defs.json": "3764fc1be74a50e72ca9201eb2793357aaec3b27a7024a3e97e1d9e33ef7aab6",
+          "src/chat_v2/transcript/vectors/PROVENANCE.md": "7153f2b019dd8cd75a2a8f74155d67837f210db8247843d8d60e6b12ed936d70",
+          "src/chat_v2/transcript/vectors/blue.catbird.chat.defs.json": "1c21d1b04555c800a0491e997b74e3185520b0634362e68a2a27e6b8babdb075",
           "src/chat_v2/transcript/vectors/direct_request_vectors.json": "6b8ceea204be8ae094d4ec58c8e2ae0c4d7adfc2bf6c0742422dcf3c888e3503",
           "src/chat_v2/transcript/vectors/mls_ds_fingerprint_vectors.json": "2adfcc68db037fd49dfad9f6f7945f34a26791ce7681c8e78b6a20a84ed4ba7f",
-          "src/chat_v2/transcript/vectors/mls_ds_signing_domain_vectors.json": "5533e6457fe4dc1b45fe7ff014940a6aea91657d23bf3d5b1493ac65aeefe984",
+          "src/chat_v2/transcript/vectors/mls_ds_signing_domain_vectors.json": "471ee7bac032142b79782d434b685900f7755c710b3a9378e3cb3a5a3c4ab1ac",
           "src/chat_v2/transcript/vectors/mls_ds_transcript_vectors.json": "bcb7bf9411a91b50cbe07ffc854ab5f8fc0fa05e40c8de1b774305183b2002fd",
           "src/chat_v2/transcript/witness.rs": "91679d06c0b1e0c79467fb9515bc7b86a0e8fc8ed7271e1798ce39a2936fa584",
           "src/chat_v2/wire.rs": "945b288fcbd4ebfa04233d0884f7c2c93873a25fc4c0d68324ecdb35de392ec4",
-          "src/client/chat_wire.rs": "80a1835bbe3189d427313ef0ad5608e88068c31041eea8b3f1456ca4ea130057",
+          "src/client/chat_wire.rs": "c84e08943e5085fb9cfd3537e61145568bdb2fbbc4b6b50556aa842fff174bc2",
           "src/client/config.rs": "01440c25823a12a76f49bee733f687216a1e5567920796b733ca397e98d29d20",
-          "src/client/live_plane.rs": "24809c26eb37b16d94be0a9ed7e51c39feea73641f4e7dd7983d8fdd4637b19a",
-          "src/client/live_sync.rs": "1a4efa1733978281e8cad90cf57ce2b6fcd76946d0c5728b1422a1bfcac49e44",
-          "src/client/mod.rs": "c0462593a800ae2b967c497ba60c10bc895c7d4acd100373573eea86d3b03fdf",
-          "src/client/native_archive.rs": "8a1ec97b33d7ce44ed4a23c33c575fa4310bc19cbc199412ed1b4c0dd1a87348",
-          "src/client/native_archive_space.rs": "653f5fdc477d9ab91470c569f4d8b0053109d14bbe4e73832f9bdf43e5dfcbcc",
+          "src/client/live_plane.rs": "a35d3d49bfa5df57642844dd053e5dda26987e9d7e791d865b9f92a0a9af5ade",
+          "src/client/live_sync.rs": "11960b244e2f39604bee8b3d7c65bc335f2d8e4e6545e226793d6f67f5efc064",
+          "src/client/mod.rs": "1bd0b03d42383778f2735c2c80f127075fbed9daa9a7a535f9533efe6acb700a",
+          "src/client/native_archive.rs": "7447760c9ac689f7ba76e562345ab5843ae7b5d0fc25a22201af38ad9f7b2c90",
+          "src/client/native_archive_space.rs": "4637bd60c91e5854cc81bcecc0d6d98ad111888d16de1db3b3c7f1a580b49c4a",
           "src/client/offline_archive.rs": "3640a2c5eaae4515568a0626197f85ae355958c963b4919772c6233dfc2b2616",
           "src/client/spaces_gate.rs": "f2f06d0f7a1edb63cc35051e7a24c1913a73950267a95cb99f249c3542bee5f2",
           "src/client/traits.rs": "0c77df0d08cdad4423bd7fd0f146ee244cd2c9c6c70bab9db8bdddc1ed1fed26",
@@ -910,7 +910,7 @@
           "src/orchestrator/crypto_provider.rs": "1692e97bf180a4844f0efb7b4ad5dd70e2d39dace2d2cc15a1f6deee4add7f32",
           "src/orchestrator/devices.rs": "d0e1054daa266fa94eae7fe1c96b062aaaa02ca97dbe5364686342ee0df80c11",
           "src/orchestrator/direct_adoption.rs": "7a7f3a776d66e5b15805f7786bcb85776233cfa9d69960e4788f966bd2ff2735",
-          "src/orchestrator/direct_request_bootstrap.rs": "a0f295ce6d61eb951686605b6573a32cd149fbfec7ad4503a6102206cd7f22b4",
+          "src/orchestrator/direct_request_bootstrap.rs": "c2653988b95fb978784447399d5938e6e4bc801f9c80612b61927fb5d1fc8fcf",
           "src/orchestrator/direct_request_commands.rs": "2547fd1da2255becf68b036dbb2f65690bbc88338bffc0b52872d4fe2d5da454",
           "src/orchestrator/direct_request_controls.rs": "4aa56d2e4e171af97dedacb68ac2fdde5c5700e38eac80a1ad681162f07c4802",
           "src/orchestrator/direct_request_intent.rs": "099c127771cb8810371f2c5744e68c81ee49d32adcee582cad5ade81167ea685",
@@ -925,10 +925,10 @@
           "src/orchestrator/direct_requests.rs": "00c32530fb3ad60a7488abe5745f4fac6f0b456c6a6839f3ef2e81002b0aa0eb",
           "src/orchestrator/error.rs": "225d4b05a613d6638f46fca8fcc85dc4df9e7dfd8b32eb93d7432c3c5504847e",
           "src/orchestrator/event_observer.rs": "9f69c13b97b2cb14d2ad7253e91041d22711e0039f56d3c6226ba995aab89c9b",
-          "src/orchestrator/generated/blue.catbird.chat.defs.json": "e1e1102682519a763cbaa98e1e6be3bc3231cffbcf5d95e137d4fcd2fc85f278",
-          "src/orchestrator/generated/mls_chat_contract_vectors.json": "6af383eaf76ddf730b434491325e000f5217c54f6954a4707e113d64146c0fd1",
-          "src/orchestrator/generated/mls_chat_control_fingerprint_source.json": "fb37bdec147f952c3bd332062ec45694fbbaab33afa18b0f8e44c0e5c01b8b92",
-          "src/orchestrator/generated/mls_chat_signing_domain_vectors.json": "d231512281055dd1e7403ca528001281e5cc9496a6e51f925588af06506f27a2",
+          "src/orchestrator/generated/blue.catbird.chat.defs.json": "274d54fdec818968a87ae22dd94221fdaf33930ecf42621e07c635ead4321dc3",
+          "src/orchestrator/generated/mls_chat_contract_vectors.json": "e3d041367d818f2b47dc617986574ff05e5c5d721701cbf042ab270a3bf54220",
+          "src/orchestrator/generated/mls_chat_control_fingerprint_source.json": "a6608b46e2764f6ff628cb5ead37d597640ea921115881552180dba9a294a318",
+          "src/orchestrator/generated/mls_chat_signing_domain_vectors.json": "5e4c9ccb0b1fcc2d93a5abe05729ec8f266ce150468795627bce08a375398135",
           "src/orchestrator/group_invitation_reference.rs": "90ec220ceb685779520f034263717ef966e98c1910a99d0085860c1a62e68138",
           "src/orchestrator/groups.rs": "952dd2420173d9f8449d666e8c0d4ccd05c2bee3e347bb89b8c36cabf4d2ff3b",
           "src/orchestrator/incoming.rs": "4243be6e1c528f40acb05b9b9488aa93a1aa154e13fb39353248a50a8bcc9bd5",
@@ -937,7 +937,7 @@
           "src/orchestrator/leave_fulfillment.rs": "9b81ad61b4f743b0f9b963ee59fd4ddbf61886db40f612ce93969bc16242a916",
           "src/orchestrator/lifecycle.rs": "08818c0c8a88fd04f2ac09f81b7ff29e69f6a3e166e35dc7b8ce0a8f6ca6a0cb",
           "src/orchestrator/local_delete_persistence_tests.rs": "f137925361405f8f2cc311b20414cccd3fae9362806f1c44047dcbf76151e6ef",
-          "src/orchestrator/messaging.rs": "5c79fdb4c5d668ab558a661f4e9815b001e032b22047f36b29ed72a45b8fac58",
+          "src/orchestrator/messaging.rs": "c1c79e427af0e3acfc52932a55779f99d6907f69ea2ff86e9b0dae1bf0794baf",
           "src/orchestrator/metadata_snapshot.rs": "124efaaa753f42b55e9152ad11f765400ac59f83534ddfdc6cc20c151a3dc1c2",
           "src/orchestrator/mls_provider.rs": "797bf7253af17d2820f007e616b127ebe5172dbf6bbe43a6a7ab27ff7f1838f7",
           "src/orchestrator/mod.rs": "73e337f8c5da6410c686c89ee354944c040e219e3645fa0a9bc2d5bfc73c8fa0",
@@ -949,7 +949,7 @@
           "src/orchestrator/recovery.rs": "5b962935ffe0205438f0255acf6c95e0d6443ea4104b766d6f7384e9d0f1f219",
           "src/orchestrator/reset_flow.rs": "5742b643fb4302460938109a888b99c309887e1c1f480cef509dcb05542bd2fc",
           "src/orchestrator/staged_commit.rs": "667924446d95ee497380e52c1d0591339b4872258b40ca8423c5a1a7e1ae4dba",
-          "src/orchestrator/storage.rs": "89a775f7370466de38c29c3dfe875356d914acbb47be97e7aca2cda35d0b2306",
+          "src/orchestrator/storage.rs": "a62ffbe370722d0115d62685a50f60f4bebdae1ae93c91e9cc47a83f18e14b92",
           "src/orchestrator/subscription.rs": "dc408bf22ae36d7bf84e18153f581f460f1b7f3d0931e97391592516837d5b0a",
           "src/orchestrator/sync.rs": "0f1180499e390b597d6b4f9ff69bc367c9942313fe384fe06774bc76f287ff36",
           "src/orchestrator/terminal_lifecycle.rs": "d9a7b66856d4b4cf3b95982fead1fd21719ecdc34dbb7eb6728e9cce295fa349",
@@ -960,7 +960,7 @@
           "src/planted.rs": "f6087bf3b13a12678d9a646d49116d59a220afee760398c3863fd6269207b93f",
           "src/platform_lifecycle.rs": "26c0872fc96b2dcb1583ee3ec3ba5855acd2774cafc5de08816d6b923099e1e1",
           "src/push/mod.rs": "0c4a04bd92e7e049f917fb38803eb31f80254e66faf23db8d07f748b94c78ba3",
-          "src/push/processor.rs": "766f06463455b1015a06d176c81cad7db6cf916c51beea394df4ae434ef83ef4",
+          "src/push/processor.rs": "5b3f93fca44895faeebcda7c6f26be18d3315dc7ebbc70943b80a2e07343aad0",
           "src/recovery/coordinator.rs": "ddde3981b58816264d11b1214827d7fb7eb531daeff40bff7e6f836dee114de4",
           "src/recovery/mod.rs": "fa1d8376bb441c90e1e1455c4aee575e64baf1d3bcd37d9ed223f85473302bd0",
           "src/requests/c33.rs": "09d1be1075a013ef9d48e4e3629a89ea3ee53acc77fdf33850a4a53f72c3ec27",
@@ -973,14 +973,14 @@
           "src/storage/driver_wasm.rs": "36b2084f05f3786d1b4adb1cde8b0ba4d24dba7d368048ca1da64384e6fc099d",
           "src/storage/mod.rs": "9083756fa666e57086e363a7d0b6b787de3ce96358bd723a48c7b24847275da8",
           "src/storage/openmls_kv.rs": "5b7b06a6c76c148c835c32356117d1d707a136273ed6c8cb7bd6f5a203af6981",
-          "src/storage/orchestrator_backend.rs": "6293c72c0bbbb94d21d3b9c3d703835fefcea88f164b49af9a7b80f298ad726c",
+          "src/storage/orchestrator_backend.rs": "26ffb2bdb9131ddc108f7cb97ce2cef63bc10057e6d280e353e17c4731f224e3",
           "src/storage/queries.rs": "d7cf4a14ea155d617f3ccc9f82efd3e841f5e1f31a8863d032cdc6b134203c59",
           "src/storage/schema.rs": "b4ac1538f487fde8595603307e7e1f451ed531b3604acb9304ff4333304d4977",
           "src/sync/events.rs": "2424082cf0a2c8660af421236db4765354ec37c75240bea32dd8114496261eea",
           "src/sync/mod.rs": "589d4cdc13719aa34fee4df2e6a62063064c5e443c5e094831e783a41dfa0853",
           "src/sync/reconcile.rs": "f6f81b0f6d8aae78161b11f54863659d1734bf331fc7c3c4df221d4bc0efcdc9",
           "src/tests.rs": "865b028a7424d70270b3fa994e0e2e88df79b7353190334b1a0d1e72e78e2155",
-          "src/types.rs": "24e84248c5dff647d8544a23f85e6eeacdf9293b9bc75473b8b71332d642bd1e",
+          "src/types.rs": "765ec244b19aac50d438c6234863151a0502e4d156e8a144508317ecb0ca3df7",
           "src/voice.rs": "306972497f62561e1f0a6fea82b4a3823b5c27a15ea0e82d00d22b0dfab87861",
           "uniffi.toml": "9c694c215cb76355011429f209c4e208e80d3c3495065fdf740dc40205badba2"
         },
@@ -3003,10 +3003,10 @@
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6",
     "uniffi_version": "0.28.3"
   },
-  "inputs_sha256": "76c245d1653583a221299d921f033463452f2b4c09e0c165395fe362b65a50c2",
+  "inputs_sha256": "7ae6070b7903b8fafcaf8e3032a5939dcf5dcad9cd969b1b2b5d5a93f63d0ddf",
   "kind": "android",
   "postprocessing": {
-    "parent_content_sha256": "25cb2abe668ed648e2b11eafc9311e87b5cb801b8bb19be9ec87e4e4499819c7",
+    "parent_content_sha256": "ee9dacaf82fc480872c66511b123fab54a950788cccbb35b86add35a26f310d0",
     "tool_sha256": "c0aaf0350bf35742bf978d78a16fc10c195cdaa57e09148904164d30a8e33fa0"
   },
   "schema": 2
