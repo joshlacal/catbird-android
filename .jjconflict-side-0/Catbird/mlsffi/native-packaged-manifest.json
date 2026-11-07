@@ -7,27 +7,27 @@
   ],
   "artifacts": {
     "src/main/jniLibs/arm64-v8a/libcatbird_mls.so": {
-      "bytes": 29888960,
-      "sha256": "0a63a489146e0d3cd00100954e540d0a744295bf8898f597be6b2c0125086a70"
+      "bytes": 29888192,
+      "sha256": "0bb188431a671b5684cde71c2719dcb5c17afa17230cd02e4d60ee23b4399e8b"
     },
     "src/main/jniLibs/armeabi-v7a/libcatbird_mls.so": {
-      "bytes": 21296440,
-      "sha256": "6a6403bc3754559fd8cefe9960da09057e892b376c41dba3176fa8a2922424ba"
+      "bytes": 21295384,
+      "sha256": "9d06180a5443ddf4927fdc850ade901bdc5c41c2a0715a3de34730d5b21d21f0"
     },
     "src/main/jniLibs/x86/libcatbird_mls.so": {
-      "bytes": 31829828,
-      "sha256": "a8e59764a921607b347e1c8877d2dec9307772ee66df45e3898d038b952c3ae2"
+      "bytes": 31829844,
+      "sha256": "ee670388402764d611f89f24d0ba3e380ab72671e994b8a62f8d7277e1f2fccc"
     },
     "src/main/jniLibs/x86_64/libcatbird_mls.so": {
-      "bytes": 31236072,
-      "sha256": "13effe0fcb52905bf2e59a1b496d5fe9fd20890aa94acdc1a8084000c5aaa9eb"
+      "bytes": 31235448,
+      "sha256": "a065acbf5ffdb6effeb280dcb74eecc21ff5cd152dbce41ecb03bc2b5421f5a7"
     },
     "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
       "bytes": 452552,
       "sha256": "4d4aa89d7332612fdf4262adbab93c5e0728eeae5e642991786d927e1bf22dd3"
     }
   },
-  "build_id": "3c31d9ed-7153-4e32-9c57-b7d7c2f1d745",
+  "build_id": "44075a15-22e4-48b7-b25b-d19ba6c69ba8",
   "diagnostics": {
     "extra_pipeline_inputs": {
       "android-module/emit-contract-version.sh": "/Users/joshlacalamito/Developer/Catbird+Petrel/.clean-slate-workspaces/android/Catbird/mlsffi/emit-contract-version.sh",
@@ -66,8 +66,8 @@
       "android-ndk/source-properties": "e73b7dc557cea2da9212c09ee1795434957d62e63b7550eef69fd1887a355d94"
     },
     "features": "labyrinth",
-    "native_source_revision": "5b9898e898b44527d5d790a4aa696d6bf0965993",
-    "native_source_tree": "90eb77dd4698ac37cb70e01742a47de7ad517d20",
+    "native_source_revision": "bb43b95853d6e95d5181323f326a7e81dd194540",
+    "native_source_tree": "eeb5c79137c8bcb9fc4772357b3829dcc09043cc",
     "path_packages": [
       {
         "files": {
@@ -850,7 +850,7 @@
           "src/client/chat_wire.rs": "c84e08943e5085fb9cfd3537e61145568bdb2fbbc4b6b50556aa842fff174bc2",
           "src/client/config.rs": "01440c25823a12a76f49bee733f687216a1e5567920796b733ca397e98d29d20",
           "src/client/live_plane.rs": "a35d3d49bfa5df57642844dd053e5dda26987e9d7e791d865b9f92a0a9af5ade",
-          "src/client/live_sync.rs": "11960b244e2f39604bee8b3d7c65bc335f2d8e4e6545e226793d6f67f5efc064",
+          "src/client/live_sync.rs": "9fa18af718304eddee784b2aef13cadf5822c208ae5c5072c1135391100c8b57",
           "src/client/mod.rs": "1bd0b03d42383778f2735c2c80f127075fbed9daa9a7a535f9533efe6acb700a",
           "src/client/native_archive.rs": "7447760c9ac689f7ba76e562345ab5843ae7b5d0fc25a22201af38ad9f7b2c90",
           "src/client/native_archive_space.rs": "4637bd60c91e5854cc81bcecc0d6d98ad111888d16de1db3b3c7f1a580b49c4a",
@@ -3003,10 +3003,10 @@
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6",
     "uniffi_version": "0.28.3"
   },
-  "inputs_sha256": "7ae6070b7903b8fafcaf8e3032a5939dcf5dcad9cd969b1b2b5d5a93f63d0ddf",
+  "inputs_sha256": "1018c7f942de1921d10a4cc8a1b5b0c7606559c931741f50e53b95feb1f81fe1",
   "kind": "android",
   "postprocessing": {
-    "parent_content_sha256": "ee9dacaf82fc480872c66511b123fab54a950788cccbb35b86add35a26f310d0",
+    "parent_content_sha256": "3a14a64a0926dc71d231c39d3d5f339218bc1bdcaf23424e4e5455fcb7ed37bd",
     "tool_sha256": "c0aaf0350bf35742bf978d78a16fc10c195cdaa57e09148904164d30a8e33fa0"
   },
   "schema": 2
