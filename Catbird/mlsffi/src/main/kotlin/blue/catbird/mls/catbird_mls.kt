@@ -9292,6 +9292,20 @@ sealed class MlsException(message: String): kotlin.Exception(message) {
      */
         class EpochMismatch(message: String) : MlsException(message)
         
+    /**
+     * This device holds no verified roster of `conversation_id` (it learned none from the
+     * conversation's creation, a verified reset or a recovery Welcome's roster attestation), so
+     * it can establish neither admin authority nor a zero-leaf participant's entitlement there.
+     */
+        class RosterUnverified(message: String) : MlsException(message)
+        
+    /**
+     * `sync` reconciled every conversation it could; `applied` counts what the conversations
+     * that finished applied. Each listed conversation stopped at a step that did not verify or
+     * apply, with its cursor and acknowledgement still below that step. No failure is dropped.
+     */
+        class SyncIncomplete(message: String) : MlsException(message)
+        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<MlsException> {
         override fun lift(error_buf: RustBuffer.ByValue): MlsException = FfiConverterTypeMLSError.lift(error_buf)
@@ -9347,6 +9361,8 @@ public object FfiConverterTypeMLSError : FfiConverterRustBuffer<MlsException> {
             40 -> MlsException.InvalidState(FfiConverterString.read(buf))
             41 -> MlsException.Cryptography(FfiConverterString.read(buf))
             42 -> MlsException.EpochMismatch(FfiConverterString.read(buf))
+            43 -> MlsException.RosterUnverified(FfiConverterString.read(buf))
+            44 -> MlsException.SyncIncomplete(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -9524,6 +9540,14 @@ public object FfiConverterTypeMLSError : FfiConverterRustBuffer<MlsException> {
             }
             is MlsException.EpochMismatch -> {
                 buf.putInt(42)
+                Unit
+            }
+            is MlsException.RosterUnverified -> {
+                buf.putInt(43)
+                Unit
+            }
+            is MlsException.SyncIncomplete -> {
+                buf.putInt(44)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
