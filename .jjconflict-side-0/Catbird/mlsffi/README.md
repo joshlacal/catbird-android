@@ -29,7 +29,7 @@ python3 ../../../catbird-mls/scripts/native-artifact-manifest.py verify-android 
   --manifest native-packaged-manifest.json --root . --require-complete
 ```
 
-**Status (2026-11-07):** the tracked complete four-ABI bundle is the unsealed Task 4 R3 candidate built from exact `catbird-mls@bb43b95853d6e95d5181323f326a7e81dd194540`, `catbird-atproto@838df09a4fa46ba651280c01e74b66b989ca7a74` and `labyrinth@276c0972a05eb96f87509e8916e0e51ac46ac154`. The schema-2 build receipt records build ID `44075a15-22e4-48b7-b25b-d19ba6c69ba8` and input identity `1018c7f942de1921d10a4cc8a1b5b0c7606559c931741f50e53b95feb1f81fe1`; `native-packaged-manifest.json` records the stripped outputs and verifies as a complete bundle. This candidate is neither sealed nor release-qualified.
+**Status (2026-11-08):** the tracked complete four-ABI bundle is the unsealed Task 4 R4 candidate built from exact `catbird-mls@85d25801a538d82c85d11213d4aafaef213afa58`, `catbird-atproto@49c6fdb00671ffe96e58e3b5ebec7d5e6532f51f` and `labyrinth@f771b9c26558ce6a39ed87c657dc8bd6e331d94a`. The schema-2 build receipt records build ID `b0df2c7c-09ad-4511-ae38-0b50db88d19c` and input identity `3987d62347a651ef8d7863a20e00c5317113f4118385bca728431aa1510c100c`; `native-packaged-manifest.json` records the stripped outputs and verifies as a complete bundle. This candidate is neither sealed nor release-qualified.
 
 For a diagnostic partial ABI build, call `catbird-mls/build-android.sh --abi arm64-v8a --no-sync-android-module` directly. The packaged wrapper rejects partial builds.
 
