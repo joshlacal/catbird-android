@@ -226,6 +226,12 @@ class CleanSlateMlsAndroidInstrumentedTest {
             if (key.isBlank()) {
                 return failure(400u, "InvalidRequest", "signaturePublicKey is required")
             }
+            val keyId = body.optString("keyId")
+            val keyDigest = MessageDigest.getInstance("SHA-256")
+                .digest(Base64.decode(key, Base64.DEFAULT))
+            if (keyId != base64Url(keyDigest)) {
+                return failure(400u, "InvalidRequest", "keyId does not name signaturePublicKey")
+            }
             chatDeviceKeys.getOrPut(did) { mutableListOf() }.apply {
                 removeAll { it.optString("deviceId") == body.optString("deviceId") }
                 add(
@@ -237,7 +243,27 @@ class CleanSlateMlsAndroidInstrumentedTest {
                         ),
                 )
             }
-            return ok(JSONObject().put("enrolled", true).put("authGeneration", 1))
+            // `mls-ds` answers `{device: blue.catbird.chat.defs#deviceView}`: this device under
+            // this key at generation 1, which catbird-mls binds before any PDS write.
+            val signedAt = body.optString("signedAt")
+            return ok(
+                JSONObject().put(
+                    "device",
+                    JSONObject()
+                        .put("deviceId", body.optString("deviceId"))
+                        .put("keyId", keyId)
+                        .put("signaturePublicKey", JSONObject().put("\$bytes", key))
+                        .put("authGeneration", 1)
+                        .put("status", "active")
+                        .put("createdAt", signedAt)
+                        .put("updatedAt", signedAt)
+                        .put(
+                            "availablePackageCount",
+                            body.optJSONArray("keyPackages")?.length() ?: 0,
+                        )
+                        .put("reservedPackageCount", 0),
+                ),
+            )
         }
 
         private fun resolveDid(uri: Uri): PlatformHttpResponse {
