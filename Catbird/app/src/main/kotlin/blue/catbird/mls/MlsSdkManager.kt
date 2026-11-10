@@ -175,6 +175,10 @@ class MlsSdkManager private constructor(
         mlsOptInWriter(enabled)
         _mlsEnabledFlow.value = enabled
         if (!enabled) {
+            // Chat pushes are off with chat: drop the sealed-wake key for this account.
+            (synchronized(clientLock) { activeDid } ?: sessionDidProvider())
+                ?.takeIf { it.isNotBlank() }
+                ?.let { keyStore.deletePushWakeKey(accountDidHashHex(it)) }
             closeActiveClient()
         } else {
             val did = activeDid ?: sessionDidProvider()
@@ -952,6 +956,9 @@ class MlsSdkManager private constructor(
                 val appId = parsed["appId"]?.jsonPrimitive?.contentOrNull ?: "blue.catbird.android"
                 val gatewayUrl = parsed["gatewayUrl"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
                 val pushKey = parsed["pushKey"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
+                // Kept so the FCM wake path can open sealed (version 2) wakes for this
+                // account; stored before mls-ds learns the key so no wake can outrun it.
+                keyStore.storePushWakeKey(accountDid = did, pushKey = pushKey)
                 val signed = client.buildSignedPushGatewayRegistration(
                     gatewayUrl = gatewayUrl,
                     appId = appId,

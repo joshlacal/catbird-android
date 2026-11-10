@@ -39,7 +39,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val wake = parsePushWakePayload(message.data) ?: return
+        val wake = parsePushWakePayload(message.data, keyStoreBridge::loadPushWakeKeyForKid) ?: return
         handleMlsPushWake(
             context = applicationContext,
             storageRoot = sdkManager.storageRootPath(),
@@ -57,14 +57,28 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             Thread(runnable, "catbird-mls-fcm").apply { isDaemon = true }
         }
 
-        fun parsePushWakePayload(data: Map<String, String>): PushWakePayload? {
+        /**
+         * Parses an FCM data map into a wake. [sealedWakeKeyForKid] resolves the
+         * `kid` of a sealed wake (version 2) to the account and `pushKey` stored
+         * at registration; without it, or for an unknown `kid` or a wake that
+         * fails to open, a version 2 payload is treated like any unparseable one.
+         */
+        fun parsePushWakePayload(
+            data: Map<String, String>,
+            sealedWakeKeyForKid: ((String) -> AndroidKeyStoreBridge.PushWakeKey?)? = null,
+        ): PushWakePayload? {
             if (data.isEmpty()) return null
             val nestedJsonStr = data["catbird"]?.takeIf { it.isNotBlank() }
                 ?: data["payload"]?.takeIf { it.isNotBlank() }
             if (nestedJsonStr != null) {
                 val obj = runCatching { wakeJson.parseToJsonElement(nestedJsonStr).jsonObject }.getOrNull()
                 if (obj != null) {
-                    parseNestedWakeObject(obj)?.let { return it }
+                    val parsed = if (SealedWakeEnvelope.isVersion2(obj)) {
+                        openSealedWakeObject(obj, sealedWakeKeyForKid)
+                    } else {
+                        parseNestedWakeObject(obj)
+                    }
+                    parsed?.let { return it }
                 }
             }
 
@@ -101,6 +115,34 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 fetchRequired = fetchRequired,
                 senderDid = (data["senderDid"] ?: data["sender_did"])?.takeIf { it.isNotBlank() },
                 inlineCiphertext = inlineBytes,
+            )
+        }
+
+        /**
+         * Sealed wake (version 2): the provider sees only `{v, kid, sealed}`. The
+         * account hash is no longer on the wire, so it is computed from the DID
+         * the `kid` maps to. Message ids are not carried in either version; the
+         * same `msg-<seq>` placeholder as version 1 is used.
+         */
+        private fun openSealedWakeObject(
+            obj: JsonObject,
+            sealedWakeKeyForKid: ((String) -> AndroidKeyStoreBridge.PushWakeKey?)?,
+        ): PushWakePayload? {
+            val kid = SealedWakeEnvelope.kidOf(obj) ?: return null
+            val stored = sealedWakeKeyForKid?.invoke(kid) ?: return null
+            val opened = SealedWakeEnvelope.open(SealedWakeEnvelope.deriveKeys(stored.pushKey), obj)
+                ?: return null
+            if (opened.wakeKind.isBlank() || opened.conversationId.isBlank()) return null
+            return PushWakePayload(
+                kind = opened.wakeKind,
+                conversationId = opened.conversationId,
+                generation = opened.generation,
+                entrySeq = opened.seq,
+                messageId = "msg-${opened.seq}",
+                recipientAccountHash = MlsSdkManager.accountDidHashHex(stored.accountDid),
+                fetchRequired = opened.fetchRequired,
+                senderDid = null,
+                inlineCiphertext = opened.ciphertext,
             )
         }
 
