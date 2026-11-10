@@ -408,6 +408,179 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `CatbirdFirebaseMessagingService opens a sealed version 2 wake for the account its kid maps to`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val alicePushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val bobPushKey = "Zm9yLWJvYi1vbmx5LXB1c2gta2V5LTAxMjM0NTY3ODk"
+        bridge.storePushWakeKey("did:plc:alice123", alicePushKey)
+        bridge.storePushWakeKey("did:plc:bob456", bobPushKey)
+
+        val conversationId = "11111111-1111-4111-8111-111111111111"
+        val inline = SealedWakeTestSupport.envelope(
+            pushKey = bobPushKey,
+            header = SealedWakeTestSupport.header(conversationId, seq = 77, fetchRequired = false, generation = 1),
+            ciphertext = byteArrayOf(1, 2, 3, 4),
+        )
+        val wireData = mapOf("catbird" to inline.toString())
+        assertFalse(
+            "nothing the provider sees may name the conversation or the account",
+            wireData.getValue("catbird").contains(conversationId) ||
+                wireData.getValue("catbird").contains(MlsSdkManager.accountDidHashHex("did:plc:bob456")),
+        )
+
+        val wake = CatbirdFirebaseMessagingService.parsePushWakePayload(wireData, bridge::loadPushWakeKeyForKid)
+        assertNotNull("a sealed wake for a stored pushKey must open", wake)
+        assertEquals("applicationMessage", wake!!.kind)
+        assertEquals(conversationId, wake.conversationId)
+        assertEquals(1L, wake.generation)
+        assertEquals(77L, wake.entrySeq)
+        assertEquals("msg-77", wake.messageId)
+        assertEquals(
+            "recipientAccountHash is computed locally from the DID the kid maps to",
+            MlsSdkManager.accountDidHashHex("did:plc:bob456"),
+            wake.recipientAccountHash,
+        )
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), wake.inlineCiphertext)
+        assertFalse(wake.fetchRequired)
+        assertNull(wake.senderDid)
+
+        val fetchOnly = CatbirdFirebaseMessagingService.parsePushWakePayload(
+            mapOf(
+                "catbird" to SealedWakeTestSupport.envelope(
+                    pushKey = alicePushKey,
+                    header = SealedWakeTestSupport.header(conversationId, seq = 78, fetchRequired = true),
+                ).toString(),
+            ),
+            bridge::loadPushWakeKeyForKid,
+        )
+        assertNotNull(fetchOnly)
+        assertEquals(MlsSdkManager.accountDidHashHex("did:plc:alice123"), fetchOnly!!.recipientAccountHash)
+        assertTrue(fetchOnly.fetchRequired)
+        assertNull(fetchOnly.inlineCiphertext)
+
+        // The opened wake goes down the unchanged version 1 path (I10 generic fallback here: no DB, no JNI).
+        val preview = CatbirdFirebaseMessagingService.processWakeSafely(
+            storageRoot = tempFolder.newFolder("sealed-push-root").absolutePath,
+            keystore = bridge,
+            transport = null,
+            wake = wake,
+        )
+        assertTrue(preview.fallbackGeneric)
+        assertEquals(conversationId, preview.conversationId)
+    }
+
+    @Test
+    fun `sealed version 2 wake with an unknown kid or a failed open is dropped like an unparseable payload`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val pushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val envelope = SealedWakeTestSupport.envelope(
+            pushKey = pushKey,
+            header = SealedWakeTestSupport.header("convo-1", seq = 5, fetchRequired = true),
+        )
+        val data = mapOf("catbird" to envelope.toString())
+        val unparseable = CatbirdFirebaseMessagingService.parsePushWakePayload(mapOf("catbird" to "{not json"))
+        assertNull(unparseable)
+
+        assertNull(
+            "unknown kid: no key stored yet",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(data, bridge::loadPushWakeKeyForKid),
+        )
+        assertNull(
+            "no key lookup supplied",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(data),
+        )
+
+        bridge.storePushWakeKey("did:plc:alice123", pushKey)
+        assertNotNull(CatbirdFirebaseMessagingService.parsePushWakePayload(data, bridge::loadPushWakeKeyForKid))
+
+        // Sealed by the gateway for the iOS app id: known kid, but the open fails.
+        val wrongApp = SealedWakeTestSupport.envelope(
+            pushKey = pushKey,
+            header = SealedWakeTestSupport.header("convo-1", seq = 5, fetchRequired = true),
+            appId = "blue.catbird",
+        )
+        assertNull(
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                mapOf("catbird" to wrongApp.toString()),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+
+        // A version 2 object is never reinterpreted as version 1, even if clear fields are smuggled in.
+        val smuggled = kotlinx.serialization.json.JsonObject(
+            envelope + mapOf(
+                "conversationId" to kotlinx.serialization.json.JsonPrimitive("convo-evil"),
+                "recipientAccountHash" to kotlinx.serialization.json.JsonPrimitive("00"),
+            ),
+        )
+        assertNull(
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                mapOf("catbird" to smuggled.toString()),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+    }
+
+    @Test
+    fun `AndroidKeyStoreBridge keeps one pushKey per account, replaces it on reissue and clears it on sign-out`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val firstKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val secondKey = "cmVpc3N1ZWQtcHVzaC1rZXktMDEyMzQ1Njc4OWFiY2RlZg"
+        val firstKid = SealedWakeEnvelope.deriveKid(firstKey)
+        val secondKid = SealedWakeEnvelope.deriveKid(secondKey)
+        assertEquals("147038276a8a4cab", firstKid)
+
+        bridge.storePushWakeKey(" did:plc:Alice123 ", firstKey)
+        val stored = bridge.loadPushWakeKeyForKid(firstKid)
+        assertNotNull(stored)
+        assertEquals("did:plc:Alice123", stored!!.accountDid)
+        assertEquals(firstKey, stored.pushKey)
+        assertNull(bridge.loadPushWakeKeyForKid("ffffffffffffffff"))
+        assertNull(bridge.loadPushWakeKeyForKid("not-a-kid"))
+
+        // registerKey returned a new key: the old kid must stop resolving.
+        bridge.storePushWakeKey("did:plc:alice123", secondKey)
+        assertNull("replaced key's kid must be gone", bridge.loadPushWakeKeyForKid(firstKid))
+        assertEquals(secondKey, bridge.loadPushWakeKeyForKid(secondKid)!!.pushKey)
+
+        // A second account is untouched by the first account's sign-out.
+        bridge.storePushWakeKey("did:plc:bob456", firstKey)
+        bridge.deleteAccountKeys(MlsSdkManager.accountDidHashHex("did:plc:alice123"))
+        assertNull("sign-out clears the pushKey and its kid index", bridge.loadPushWakeKeyForKid(secondKid))
+        assertEquals("did:plc:bob456", bridge.loadPushWakeKeyForKid(firstKid)!!.accountDid)
+
+        // Chat pushes disabled for the remaining account.
+        bridge.deletePushWakeKey(MlsSdkManager.accountDidHashHex("did:plc:bob456"))
+        assertNull(bridge.loadPushWakeKeyForKid(firstKid))
+    }
+
+    @Test
+    fun `MlsSdkManager drops the pushKey when chat is switched off and when the account is purged`() {
+        val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("pushkey-files"),
+            databasesDir = tempFolder.newFolder("pushkey-dbs"),
+            keyStore = keyStore,
+            transport = AndroidPlatformTransport(
+                okHttpClient = OkHttpClient(),
+                authHeaderProvider = { null },
+            ),
+            mlsOptInProvider = { false },
+        )
+        val pushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val kid = SealedWakeEnvelope.deriveKid(pushKey)
+
+        keyStore.storePushWakeKey("did:plc:alice123", pushKey)
+        manager.purgeAccountState("did:plc:alice123")
+        assertNull("sign-out purge must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
+
+        keyStore.storePushWakeKey("did:plc:alice123", pushKey)
+        manager.onAccountSessionAvailable(did = "did:plc:alice123")
+        manager.setMlsChatEnabled(false)
+        assertNull("disabling chat must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
+    }
+
+    @Test
     fun `AndroidPlatformTransport decodes canonical mls-ds getEntries union JSON including payloadPruned`() {
         val wireJson = """
             {
