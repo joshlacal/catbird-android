@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "bundle_id": "golden_001",
+  "seed": 1001,
+  "description": "Deterministic MLS golden transcript bundle golden_001 (seed=1001)",
+  "target_device": {
+    "device_id": "e4254119-3d21-4743-a48f-b9d7ed83a588",
+    "account_did": "did:plc:gaxnljdrlav3iqksp3p2yvby",
+    "home_ds_did": "did:web:chat.catbird.blue",
+    "home_ds_endpoint": "https://chat.catbird.blue",
+    "pds_endpoint": "https://pds.catbird.blue"
+  },
+  "account_did": "did:plc:gaxnljdrlav3iqksp3p2yvby",
+  "device_id": "e4254119-3d21-4743-a48f-b9d7ed83a588",
+  "transcripts": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.enrollDevice",
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          },
+          {
+            "name": "atproto-space-mac",
+            "value": "010203040506"
+          }
+        ],
+        "body_base64": "eyJhY2NvdW50RGlkIjoiZGlkOnBsYzpnYXhubGpkcmxhdjNpcWtzcDNwMnl2YnkiLCJkZXZpY2VJZCI6ImU0MjU0MTE5LTNkMjEtNDc0My1hNDhmLWI5ZDdlZDgzYTU4OCIsInNjb3BlcyI6WyJibHVlLmNhdGJpcmQuY2hhdCIsImJsdWUuY2F0YmlyZC5zcGFjZXMiXX0="
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJkZXZpY2VJZCI6ImU0MjU0MTE5LTNkMjEtNDc0My1hNDhmLWI5ZDdlZDgzYTU4OCIsImRldmljZVV1aWQiOiJlNDI1NDExOS0zZDIxLTQ3NDMtYTQ4Zi1iOWQ3ZWQ4M2E1ODgiLCJlbnJvbGxlZEF0TXMiOjE3MDAwMDAwMDAwMDAsInN0YXR1cyI6ImVucm9sbGVkIn0="
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://pds.catbird.blue/xrpc/com.atproto.space.getSpace",
+        "headers": [
+          {
+            "name": "accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJzdGF0dXMiOiJvayIsInN1cHBvcnRlZCI6dHJ1ZX0="
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://pds.catbird.blue/xrpc/com.atproto.identity.resolveDid?did=did:plc:gaxnljdrlav3iqksp3p2yvby",
+        "headers": [
+          {
+            "name": "accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJkaWQiOiJkaWQ6cGxjOmdheG5samRybGF2M2lxa3NwM3AyeXZieSIsInNlcnZpY2UiOlt7ImlkIjoiI2F0cHJvdG9fcGRzIiwic2VydmljZUVuZHBvaW50IjoiaHR0cHM6Ly9wZHMuY2F0YmlyZC5ibHVlIiwidHlwZSI6IkF0cHJvdG9QZXJzb25hbERhdGFTZXJ2ZXIifV0sInZlcmlmaWNhdGlvbk1ldGhvZCI6W3siY29udHJvbGxlciI6ImRpZDpwbGM6Z2F4bmxqZHJsYXYzaXFrc3AzcDJ5dmJ5IiwiaWQiOiJkaWQ6cGxjOmdheG5samRybGF2M2lxa3NwM3AyeXZieSNhdHByb3RvIiwicHVibGljS2V5TXVsdGliYXNlIjoielEzc2hva0ZUUzN2YmNxaGcxIiwidHlwZSI6Ik11bHRpa2V5In1dfQ=="
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.getConversations?actorDeviceId=e4254119-3d21-4743-a48f-b9d7ed83a588&limit=100&supportedProtocolVersions=1&supportedProtocolVersions=2",
+        "headers": [
+          {
+            "name": "accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJjdXJzb3JTZXEiOjAsIml0ZW1zIjpbXX0="
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.getPendingWelcomes?actorDeviceId=e4254119-3d21-4743-a48f-b9d7ed83a588",
+        "headers": [
+          {
+            "name": "accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJpdGVtcyI6W119"
+      }
+    }
+  ],
+  "events": [
+    {
+      "SpacesEligibilityChanged": {
+        "eligible": true
+      }
+    }
+  ],
+  "oracle": {
+    "conversations": [],
+    "messages": []
+  }
+}
