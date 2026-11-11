@@ -88,7 +88,8 @@ class MlsSdkManager private constructor(
     )
 
     private val clientLock = Any()
-    private var activeClient: CatbirdMlsClient? = null
+    private var activeClient: CatbirdMlsClientInterface? = null
+    internal var testClientFactory: ((CatbirdMlsClientConfig, PlatformKeyStore, PlatformTransport, PlatformChangeObserver?) -> CatbirdMlsClientInterface)? = null
     private var activeTransport: AndroidPlatformTransport? = null
     private var activeDid: String? = null
     private var activePdsEndpoint: String = DEFAULT_PDS_ENDPOINT
@@ -253,7 +254,7 @@ class MlsSdkManager private constructor(
         openClientIfEligible(normalizedDid)
     }
 
-    private fun openClientIfEligible(did: String): CatbirdMlsClient? {
+    private fun openClientIfEligible(did: String): CatbirdMlsClientInterface? {
         if (!isMlsChatEnabled()) return null
         if (!_spacesStatusFlow.value.eligible) return null
 
@@ -271,12 +272,13 @@ class MlsSdkManager private constructor(
                 pdsEndpoint = activePdsEndpoint,
             )
             return runCatching {
-                val client = CatbirdMlsClient.open(
-                    config = config,
-                    keystore = keyStore,
-                    transport = transport,
-                    observer = changeObserver,
-                )
+                val client = testClientFactory?.invoke(config, keyStore, transport, changeObserver)
+                    ?: CatbirdMlsClient.open(
+                        config = config,
+                        keystore = keyStore,
+                        transport = transport,
+                        observer = changeObserver,
+                    )
                 activeTransport = transport
                 activeClient = client
                 setOutboxDrainSuspended(false)
@@ -292,7 +294,7 @@ class MlsSdkManager private constructor(
         }
     }
 
-    fun clientOrNull(): CatbirdMlsClient? = synchronized(clientLock) { activeClient }
+    fun clientOrNull(): CatbirdMlsClientInterface? = synchronized(clientLock) { activeClient }
 
     fun prepareForBackground() {
         setOutboxDrainSuspended(true)
@@ -332,7 +334,7 @@ class MlsSdkManager private constructor(
         setOutboxDrainSuspended(true)
         runCatching { activeTransport?.disconnectRealtimeStream() }
         runCatching { activeClient?.prepareForBackground() }
-        runCatching { activeClient?.close() }
+        runCatching { (activeClient as? AutoCloseable)?.close() }
         activeClient = null
         activeTransport = null
         _conversationsFlow.value = emptyList()
@@ -1022,9 +1024,10 @@ class MlsSdkManager private constructor(
             keyStore: AndroidKeyStoreBridge,
             transport: AndroidPlatformTransport,
             mlsOptInProvider: () -> Boolean,
+            clientFactory: ((CatbirdMlsClientConfig, PlatformKeyStore, PlatformTransport, PlatformChangeObserver?) -> CatbirdMlsClientInterface)? = null,
         ): MlsSdkManager {
             var optIn = mlsOptInProvider()
-            return MlsSdkManager(
+            val manager = MlsSdkManager(
                 filesDir = filesDir,
                 databasesDir = databasesDir,
                 keyStore = keyStore,
@@ -1033,6 +1036,8 @@ class MlsSdkManager private constructor(
                 mlsOptInWriter = { optIn = it },
                 sessionDidProvider = { null },
             )
+            manager.testClientFactory = clientFactory
+            return manager
         }
 
         internal fun registerPushKeyWithNestGateway(
