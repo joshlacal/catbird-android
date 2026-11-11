@@ -339,6 +339,17 @@ tasks.named("preBuild") {
 
 tasks.matching { it.name.startsWith("ksp") }.configureEach {
     dependsOn(postProcessBrandTokens)
+    doFirst {
+        val cachesDir = layout.buildDirectory.dir("kspCaches").get().asFile
+        if (cachesDir.exists()) {
+            cachesDir.listFiles()?.forEach { variantDir ->
+                val symbolsFile = File(variantDir, "symbols")
+                if (variantDir.isDirectory && !symbolsFile.exists()) {
+                    variantDir.deleteRecursively()
+                }
+            }
+        }
+    }
 }
 
 dependencies {
@@ -510,6 +521,7 @@ dependencies {
 // https://github.com/google/dagger/issues/3965
 ksp {
     arg("dagger.hilt.internal.useAggregatingRootProcessor", "false")
+    arg("room.schemaLocation", "${project.projectDir}/schemas")
 }
 
 kotlin {

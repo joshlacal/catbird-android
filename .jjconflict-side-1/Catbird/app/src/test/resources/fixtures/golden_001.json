@@ -37,7 +37,7 @@
             "value": "application/json"
           }
         ],
-        "body_base64": "eyJkZXZpY2VJZCI6ImU0MjU0MTE5LTNkMjEtNDc0My1hNDhmLWI5ZDdlZDgzYTU4OCIsImRldmljZVV1aWQiOiJlNDI1NDExOS0zZDIxLTQ3NDMtYTQ4Zi1iOWQ3ZWQ4M2E1ODgiLCJlbnJvbGxlZEF0TXMiOjE3MDAwMDAwMDAwMDAsInN0YXR1cyI6ImVucm9sbGVkIn0="
+        "body_base64": "eyJkZXZpY2UiOnsiYXV0aEdlbmVyYXRpb24iOjEsImRldmljZUlkIjoiZTQyNTQxMTktM2QyMS00NzQzLWE0OGYtYjlkN2VkODNhNTg4Iiwia2V5SWQiOiJrZXktMCIsInN0YXR1cyI6ImFjdGl2ZSJ9LCJkZXZpY2VJZCI6ImU0MjU0MTE5LTNkMjEtNDc0My1hNDhmLWI5ZDdlZDgzYTU4OCIsImRldmljZVV1aWQiOiJlNDI1NDExOS0zZDIxLTQ3NDMtYTQ4Zi1iOWQ3ZWQ4M2E1ODgiLCJlbnJvbGxlZEF0TXMiOjE3MDAwMDAwMDAwMDAsInN0YXR1cyI6ImVucm9sbGVkIn0="
       }
     },
     {
@@ -86,6 +86,98 @@
     },
     {
       "request": {
+        "method": "POST",
+        "url": "https://pds.catbird.blue/xrpc/com.atproto.repo.putRecord",
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJjb2xsZWN0aW9uIjoiYmx1ZS5jYXRiaXJkLmNoYXQuZGV2aWNlIiwicmVjb3JkIjp7IiR0eXBlIjoiYmx1ZS5jYXRiaXJkLmNoYXQuZGV2aWNlIiwiZGV2aWNlSWQiOiJlNDI1NDExOS0zZDIxLTQ3NDMtYTQ4Zi1iOWQ3ZWQ4M2E1ODgifSwicmVwbyI6ImRpZDpwbGM6Z2F4bmxqZHJsYXYzaXFrc3AzcDJ5dmJ5IiwicmtleSI6InNlbGYifQ=="
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJjaWQiOiJiYWZ5cmVpYWFhYWEiLCJ1cmkiOiJhdDovL2RpZDpwbGM6Z2F4bmxqZHJsYXYzaXFrc3AzcDJ5dmJ5L2JsdWUuY2F0YmlyZC5jaGF0LmRldmljZS9zZWxmIn0="
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://pds.catbird.blue/xrpc/com.atproto.repo.putRecord",
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJjb2xsZWN0aW9uIjoiYmx1ZS5jYXRiaXJkLmNoYXQuZGVjbGFyYXRpb24iLCJyZWNvcmQiOnsiJHR5cGUiOiJibHVlLmNhdGJpcmQuY2hhdC5kZWNsYXJhdGlvbiIsImFsbG93SW5jb21pbmciOiJhbGwifSwicmVwbyI6ImRpZDpwbGM6Z2F4bmxqZHJsYXYzaXFrc3AzcDJ5dmJ5IiwicmtleSI6InNlbGYifQ=="
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJjaWQiOiJiYWZ5cmVpYmJiYmIiLCJ1cmkiOiJhdDovL2RpZDpwbGM6Z2F4bmxqZHJsYXYzaXFrc3AzcDJ5dmJ5L2JsdWUuY2F0YmlyZC5jaGF0LmRlY2xhcmF0aW9uL3NlbGYifQ=="
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.publishDirectRequestKeys",
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "e30="
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJwdWJsaXNoZWQiOjEsInN0YXR1cyI6Im9rIn0="
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.replenishKeyPackages",
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "e30="
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJyZXBsZW5pc2hlZCI6Miwic3RhdHVzIjoib2sifQ=="
+      }
+    },
+    {
+      "request": {
         "method": "GET",
         "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.getConversations?actorDeviceId=e4254119-3d21-4743-a48f-b9d7ed83a588&limit=100&supportedProtocolVersions=1&supportedProtocolVersions=2",
         "headers": [
@@ -103,7 +195,29 @@
             "value": "application/json"
           }
         ],
-        "body_base64": "eyJjdXJzb3JTZXEiOjAsIml0ZW1zIjpbXX0="
+        "body_base64": "eyJjdXJzb3JTZXEiOjEsIml0ZW1zIjpbeyJjb252ZXJzYXRpb25JZCI6ImU5MzA2ZmU4LTJkMTQtNGMwYS05NjAyLTBmMGJiNDg1MTJmOSIsImNvbnZlcnNhdGlvbktpbmQiOiJncm91cCIsImNvb3JkaW5hdGVzIjp7ImNvbmZpcm1hdGlvblRhZyI6IlJlK281Q2VMRExHYW5XaWJSS1lYcGdoV0t3TEw2a3JlQndJcnYyUWszcVE9IiwiY29udmVyc2F0aW9uSWQiOiJlOTMwNmZlOC0yZDE0LTRjMGEtOTYwMi0wZjBiYjQ4NTEyZjkiLCJlcG9jaCI6MSwiZ2VuZXJhdGlvbiI6MCwiZ3JvdXBDb250ZXh0SGFzaCI6InVNNW1sQ0M2R3htYTk1YytkZmc0d3RmTkpmTGhQN1NEQ1o1aFBMU0swSU09IiwiZ3JvdXBJZCI6InI4aGE2Q3g5Vk9uaFgrdEtWOWp0aFJGMVJ1SzZoaXo5V3psOUNrZnVOK009IiwibGFzdFNlcSI6MSwibGlmZWN5Y2xlIjoiYWN0aXZlIiwic3RhdGVWZXJzaW9uIjoxfSwicGFydGljaXBhbnRzIjpbeyJzdGF0dXMiOiJhY3RpdmUiLCJ1c2VyRGlkIjoiZGlkOnBsYzpnYXhubGpkcmxhdjNpcWtzcDNwMnl2YnkifSx7InN0YXR1cyI6ImFjdGl2ZSIsInVzZXJEaWQiOiJkaWQ6cGxjOjY0bG51ZHBhYWhwZm5sa3dvZGRldmN3YyJ9XSwidGl0bGUiOiJQcmVzc3VyZSBUYW5rIENvbmZvcm1hbmNlIFJvb20ifV19"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://pds.catbird.blue/xrpc/com.atproto.repo.listRecords?repo=did:plc:64lnudpaahpfnlkwoddevcwc&collection=blue.catbird.chat.device&limit=100",
+        "headers": [
+          {
+            "name": "accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJyZWNvcmRzIjpbeyJ1cmkiOiJhdDovL2RpZDpwbGM6NjRsbnVkcGFhaHBmbmxrd29kZGV2Y3djL2JsdWUuY2F0YmlyZC5jaGF0LmRldmljZS9kNmI0MjVkNi0zODA3LTQ3NWEtOWNjZC0yYzg2YWQwMmJhYjkiLCJ2YWx1ZSI6eyJkZXZpY2VJZCI6ImQ2YjQyNWQ2LTM4MDctNDc1YS05Y2NkLTJjODZhZDAyYmFiOSIsInNpZ25pbmdLZXkiOiJ6UTNzaG9rRlRTM3ZiY3FoZzEifX1dfQ=="
       }
     },
     {
@@ -127,6 +241,50 @@
         ],
         "body_base64": "eyJpdGVtcyI6W119"
       }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.getEntries?conversationId=e9306fe8-2d14-4c0a-9602-0f0bb48512f9&actorDeviceId=e4254119-3d21-4743-a48f-b9d7ed83a588&afterSeq=0&limit=100",
+        "headers": [
+          {
+            "name": "accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJjdXJzb3JTZXEiOjEsImVudHJpZXMiOlt7ImNvbnZlcnNhdGlvbklkIjoiZTkzMDZmZTgtMmQxNC00YzBhLTk2MDItMGYwYmI0ODUxMmY5IiwiZW50cnlJZCI6ImExNjRmN2FkLWJlMTktNDlmMi04ODA3LTMzOGFlMDdlYTE4YiIsImtpbmQiOiJhcHBsaWNhdGlvbiIsInBheWxvYWRKc29uIjoie1widGV4dFwiOlwiSGVsbG8gZnJvbSBNTFMgSHlkcm9zdGF0aWMgUHJlc3N1cmUgVGFuayFcIn0iLCJzZW5kZXJEZXZpY2VJZCI6ImQ2YjQyNWQ2LTM4MDctNDc1YS05Y2NkLTJjODZhZDAyYmFiOSIsInNlbmRlckRpZCI6ImRpZDpwbGM6NjRsbnVkcGFhaHBmbmxrd29kZGV2Y3djIiwic2VxIjoxfV19"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://chat.catbird.blue/xrpc/blue.catbird.chat.getConversationState?actorDeviceId=e4254119-3d21-4743-a48f-b9d7ed83a588&conversationId=e9306fe8-2d14-4c0a-9602-0f0bb48512f9",
+        "headers": [
+          {
+            "name": "accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body_base64": "eyJjb252ZXJzYXRpb25JZCI6ImU5MzA2ZmU4LTJkMTQtNGMwYS05NjAyLTBmMGJiNDg1MTJmOSIsImNvbnZlcnNhdGlvbktpbmQiOiJncm91cCIsImNvb3JkaW5hdGVzIjp7ImNvbmZpcm1hdGlvblRhZyI6IlJlK281Q2VMRExHYW5XaWJSS1lYcGdoV0t3TEw2a3JlQndJcnYyUWszcVE9IiwiY29udmVyc2F0aW9uSWQiOiJlOTMwNmZlOC0yZDE0LTRjMGEtOTYwMi0wZjBiYjQ4NTEyZjkiLCJlcG9jaCI6MSwiZ2VuZXJhdGlvbiI6MCwiZ3JvdXBDb250ZXh0SGFzaCI6InVNNW1sQ0M2R3htYTk1YytkZmc0d3RmTkpmTGhQN1NEQ1o1aFBMU0swSU09IiwiZ3JvdXBJZCI6InI4aGE2Q3g5Vk9uaFgrdEtWOWp0aFJGMVJ1SzZoaXo5V3psOUNrZnVOK009IiwibGFzdFNlcSI6MSwibGlmZWN5Y2xlIjoiYWN0aXZlIiwic3RhdGVWZXJzaW9uIjoxfSwibGVhdmVzIjpbeyJkZXZpY2VJZCI6ImU0MjU0MTE5LTNkMjEtNDc0My1hNDhmLWI5ZDdlZDgzYTU4OCIsImxlYWZJbmRleCI6MCwidXNlckRpZCI6ImRpZDpwbGM6Z2F4bmxqZHJsYXYzaXFrc3AzcDJ5dmJ5In0seyJkZXZpY2VJZCI6ImQ2YjQyNWQ2LTM4MDctNDc1YS05Y2NkLTJjODZhZDAyYmFiOSIsImxlYWZJbmRleCI6MSwidXNlckRpZCI6ImRpZDpwbGM6NjRsbnVkcGFhaHBmbmxrd29kZGV2Y3djIn1dLCJwYXJ0aWNpcGFudHMiOlt7InN0YXR1cyI6ImFjdGl2ZSIsInVzZXJEaWQiOiJkaWQ6cGxjOmdheG5samRybGF2M2lxa3NwM3AyeXZieSJ9LHsic3RhdHVzIjoiYWN0aXZlIiwidXNlckRpZCI6ImRpZDpwbGM6NjRsbnVkcGFhaHBmbmxrd29kZGV2Y3djIn1dLCJzdGF0ZSI6eyJjb252ZXJzYXRpb25JZCI6ImU5MzA2ZmU4LTJkMTQtNGMwYS05NjAyLTBmMGJiNDg1MTJmOSIsImNvbnZlcnNhdGlvbktpbmQiOiJncm91cCIsImNvb3JkaW5hdGVzIjp7ImNvbmZpcm1hdGlvblRhZyI6IlJlK281Q2VMRExHYW5XaWJSS1lYcGdoV0t3TEw2a3JlQndJcnYyUWszcVE9IiwiY29udmVyc2F0aW9uSWQiOiJlOTMwNmZlOC0yZDE0LTRjMGEtOTYwMi0wZjBiYjQ4NTEyZjkiLCJlcG9jaCI6MSwiZ2VuZXJhdGlvbiI6MCwiZ3JvdXBDb250ZXh0SGFzaCI6InVNNW1sQ0M2R3htYTk1YytkZmc0d3RmTkpmTGhQN1NEQ1o1aFBMU0swSU09IiwiZ3JvdXBJZCI6InI4aGE2Q3g5Vk9uaFgrdEtWOWp0aFJGMVJ1SzZoaXo5V3psOUNrZnVOK009IiwibGFzdFNlcSI6MSwibGlmZWN5Y2xlIjoiYWN0aXZlIiwic3RhdGVWZXJzaW9uIjoxfSwibGVhdmVzIjpbeyJkZXZpY2VJZCI6ImU0MjU0MTE5LTNkMjEtNDc0My1hNDhmLWI5ZDdlZDgzYTU4OCIsImxlYWZJbmRleCI6MCwidXNlckRpZCI6ImRpZDpwbGM6Z2F4bmxqZHJsYXYzaXFrc3AzcDJ5dmJ5In0seyJkZXZpY2VJZCI6ImQ2YjQyNWQ2LTM4MDctNDc1YS05Y2NkLTJjODZhZDAyYmFiOSIsImxlYWZJbmRleCI6MSwidXNlckRpZCI6ImRpZDpwbGM6NjRsbnVkcGFhaHBmbmxrd29kZGV2Y3djIn1dLCJwYXJ0aWNpcGFudHMiOlt7InN0YXR1cyI6ImFjdGl2ZSIsInVzZXJEaWQiOiJkaWQ6cGxjOmdheG5samRybGF2M2lxa3NwM3AyeXZieSJ9LHsic3RhdHVzIjoiYWN0aXZlIiwidXNlckRpZCI6ImRpZDpwbGM6NjRsbnVkcGFhaHBmbmxrd29kZGV2Y3djIn1dfX0="
+      }
     }
   ],
   "events": [
@@ -134,10 +292,108 @@
       "SpacesEligibilityChanged": {
         "eligible": true
       }
+    },
+    "ConversationsUpdated",
+    {
+      "MessagesUpdated": {
+        "conversation_id": "e9306fe8-2d14-4c0a-9602-0f0bb48512f9"
+      }
     }
   ],
   "oracle": {
-    "conversations": [],
-    "messages": []
+    "conversations": [
+      {
+        "conversation_id": "e9306fe8-2d14-4c0a-9602-0f0bb48512f9",
+        "group_id": [
+          175,
+          200,
+          90,
+          232,
+          44,
+          125,
+          84,
+          233,
+          225,
+          95,
+          235,
+          74,
+          87,
+          216,
+          237,
+          133,
+          17,
+          117,
+          70,
+          226,
+          186,
+          134,
+          44,
+          253,
+          91,
+          57,
+          125,
+          10,
+          71,
+          238,
+          55,
+          227
+        ],
+        "generation": 0,
+        "epoch": 1,
+        "last_seq": 1,
+        "sequencer_did": "did:web:chat.catbird.blue",
+        "space_uri": "at://did:web:chat.catbird.blue/space/blue.catbird.labyrinth.conversation/e9306fe8-2d14-4c0a-9602-0f0bb48512f9-0",
+        "title": "Pressure Tank Conformance Room",
+        "unread_count": 1,
+        "updated_at_ms": 1700000005000
+      }
+    ],
+    "messages": [
+      {
+        "message_id": "a164f7ad-be19-49f2-8807-338ae07ea18b",
+        "conversation_id": "e9306fe8-2d14-4c0a-9602-0f0bb48512f9",
+        "group_id": [
+          175,
+          200,
+          90,
+          232,
+          44,
+          125,
+          84,
+          233,
+          225,
+          95,
+          235,
+          74,
+          87,
+          216,
+          237,
+          133,
+          17,
+          117,
+          70,
+          226,
+          186,
+          134,
+          44,
+          253,
+          91,
+          57,
+          125,
+          10,
+          71,
+          238,
+          55,
+          227
+        ],
+        "epoch": 1,
+        "seq": 1,
+        "sender_did": "did:plc:64lnudpaahpfnlkwoddevcwc",
+        "sender_device_id": "d6b425d6-3807-475a-9ccd-2c86ad02bab9",
+        "plaintext_json": "{\"text\":\"Hello from MLS Hydrostatic Pressure Tank!\"}",
+        "created_at_ms": 1700000005000,
+        "is_own": false
+      }
+    ]
   }
 }
