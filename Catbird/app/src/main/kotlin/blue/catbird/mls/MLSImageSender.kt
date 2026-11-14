@@ -12,13 +12,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Encrypts and sends image attachments via the clean-slate `CatbirdMlsClient`
- * `.staged` -> `.space` media pipeline.
+ * Encrypts and uploads image attachments into the conversation ATProto Space via
+ * `CatbirdMlsClient.uploadConversationAttachment` (`com.atproto.space.uploadBlob` +
+ * `blue.catbird.labyrinth.attachmentManifest`), embedding the canonical Space locator
+ * `"{spaceURI}|{repoDID}|{cid}"` (`FC-07`; mls-ds `uploadBlob` is retired).
  */
 @Singleton
 class MLSImageSender @Inject constructor(
@@ -62,18 +63,20 @@ class MLSImageSender @Inject constructor(
         contentType: String = "image/jpeg",
         replyToMessageId: String? = null,
     ): MessageEntity = withContext(ioDispatcher) {
-        val (ciphertext, symKey, iv) = MLSBlobCrypto.encrypt(imageBytes)
-        val sha256Hex = MLSBlobCrypto.bytesToHex(
-            MessageDigest.getInstance("SHA-256").digest(ciphertext)
+        val uploaded = mlsClient.sdkManager().uploadConversationAttachment(
+            conversationId = conversationId,
+            plaintext = imageBytes,
+            mimeType = contentType,
         )
+        val sha256Hex = MLSBlobCrypto.bytesToHex(uploaded.ciphertextSha256)
 
         val embed = MLSImageEmbedData(
-            blobId = "space-blob-$sha256Hex",
-            key = MLSBlobCrypto.base64Encode(symKey),
-            iv = MLSBlobCrypto.base64Encode(iv),
+            blobId = uploaded.locator,
+            key = MLSBlobCrypto.base64Encode(uploaded.symmetricKey),
+            iv = MLSBlobCrypto.base64Encode(uploaded.iv),
             sha256 = sha256Hex,
-            contentType = contentType,
-            size = ciphertext.size,
+            contentType = uploaded.mimeType.ifBlank { contentType },
+            size = uploaded.ciphertextSize.toInt(),
             width = width.coerceAtLeast(1),
             height = height.coerceAtLeast(1),
             altText = altText,

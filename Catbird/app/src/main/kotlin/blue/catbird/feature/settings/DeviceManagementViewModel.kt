@@ -29,17 +29,20 @@ data class DeviceManagementDevice(
     val dormantAt: String? = null,
     val availablePackageCount: Int = 0,
     val canRevoke: Boolean = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED,
+    val canApprove: Boolean = !isCurrentDevice && status == OwnDeviceLifecycleState.PENDING_APPROVAL,
 )
 
 data class DeviceManagementUiState(
     val isLoading: Boolean = false,
     val devices: List<DeviceManagementDevice> = emptyList(),
     val removingDeviceId: String? = null,
+    val approvingDeviceId: String? = null,
     val error: String? = null,
 )
 
 interface DeviceManagementGateway {
     suspend fun listDevices(): Result<List<DeviceManagementDevice>>
+    suspend fun approveDevice(deviceId: String): Result<Unit>
     suspend fun removeDevice(deviceId: String): Result<Unit>
 }
 
@@ -68,6 +71,7 @@ class MlsDeviceManagementGateway @Inject constructor(
                         dormantAt = summary.dormantAt,
                         availablePackageCount = summary.availablePackageCount,
                         canRevoke = !summary.isCurrentDevice && summary.status != OwnDeviceLifecycleState.REVOKED,
+                        canApprove = !summary.isCurrentDevice && summary.status == OwnDeviceLifecycleState.PENDING_APPROVAL,
                     )
                 }
             }.onFailure {
@@ -75,10 +79,19 @@ class MlsDeviceManagementGateway @Inject constructor(
             }
         }
 
+    override suspend fun approveDevice(deviceId: String): Result<Unit> =
+        withContext(ioDispatcher) {
+            runCatching {
+                sdkManager.approveDevice(deviceId)
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: approveDevice failed")
+            }
+        }
+
     override suspend fun removeDevice(deviceId: String): Result<Unit> =
         withContext(ioDispatcher) {
             runCatching {
-                sdkManager.revokeLabyrinthDevice(deviceId)
+                sdkManager.revokeDeviceUnified(deviceId)
                 Unit
             }.onFailure {
                 Timber.e(it, "DeviceManagement: removeDevice failed")
@@ -111,6 +124,49 @@ class DeviceManagementViewModel @Inject constructor(
                         it.copy(
                             isLoading = false,
                             error = error.message ?: "Unable to load devices",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun approveDevice(deviceId: String) {
+        val target = _uiState.value.devices.firstOrNull { it.deviceId == deviceId }
+        if (target?.isCurrentDevice == true) {
+            _uiState.update {
+                it.copy(
+                    approvingDeviceId = null,
+                    error = "Cannot approve this device from itself.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(approvingDeviceId = deviceId, error = null) }
+            gateway.approveDevice(deviceId)
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            devices = state.devices.map { dev ->
+                                if (dev.deviceId == deviceId) {
+                                    dev.copy(
+                                        status = OwnDeviceLifecycleState.ACTIVE,
+                                        canApprove = false,
+                                    )
+                                } else {
+                                    dev
+                                }
+                            },
+                            approvingDeviceId = null,
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            approvingDeviceId = null,
+                            error = error.message ?: "Unable to approve device",
                         )
                     }
                 }

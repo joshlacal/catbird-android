@@ -133,14 +133,80 @@ class DeviceManagementViewModelTest {
         assertTrue(viewModel.uiState.value.error.orEmpty().contains("Sign out"))
     }
 
+    @Test
+    fun `approveDevice transitions pending peer device to active and blocks self-approval`() = runTest {
+        val gateway = FakeDeviceManagementGateway(
+            devices = listOf(
+                DeviceManagementDevice(
+                    deviceId = "self-device",
+                    deviceName = "Pixel 9 Pro",
+                    mlsDid = "did:plc:alice#self-device",
+                    registeredAt = "2026-11-10T12:00:00.000Z",
+                    isCurrentDevice = true,
+                    status = blue.catbird.mls.OwnDeviceLifecycleState.PENDING_APPROVAL,
+                ),
+                DeviceManagementDevice(
+                    deviceId = "pending-laptop",
+                    deviceName = "New Laptop",
+                    mlsDid = "did:plc:alice#pending-laptop",
+                    registeredAt = "2026-11-14T12:00:00.000Z",
+                    isCurrentDevice = false,
+                    status = blue.catbird.mls.OwnDeviceLifecycleState.PENDING_APPROVAL,
+                ),
+            ),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val initial = viewModel.uiState.value.devices.associateBy { it.deviceId }
+        assertFalse("Current device must never expose canApprove", initial.getValue("self-device").canApprove)
+        assertTrue("Pending peer device must expose canApprove", initial.getValue("pending-laptop").canApprove)
+
+        // Self-approval attempt is blocked client-side without invoking gateway
+        viewModel.approveDevice("self-device")
+        advanceUntilIdle()
+        assertTrue(gateway.approvedDeviceIds.isEmpty())
+
+        // Approving pending peer device invokes gateway and updates status to ACTIVE
+        viewModel.approveDevice("pending-laptop")
+        advanceUntilIdle()
+        assertEquals(listOf("pending-laptop"), gateway.approvedDeviceIds)
+        val approved = viewModel.uiState.value.devices.first { it.deviceId == "pending-laptop" }
+        assertEquals(blue.catbird.mls.OwnDeviceLifecycleState.ACTIVE, approved.status)
+        assertFalse(approved.canApprove)
+        assertNull(viewModel.uiState.value.approvingDeviceId)
+    }
+
     private class FakeDeviceManagementGateway(
         private val devices: List<DeviceManagementDevice>,
         private val removeResult: Result<Unit> = Result.success(Unit),
+        private val approveResult: Result<Unit> = Result.success(Unit),
     ) : DeviceManagementGateway {
         val removedDeviceIds = mutableListOf<String>()
+        val approvedDeviceIds = mutableListOf<String>()
 
         override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
-            Result.success(devices.filterNot { it.deviceId in removedDeviceIds })
+            Result.success(
+                devices
+                    .filterNot { it.deviceId in removedDeviceIds }
+                    .map { dev ->
+                        if (dev.deviceId in approvedDeviceIds) {
+                            dev.copy(
+                                status = blue.catbird.mls.OwnDeviceLifecycleState.ACTIVE,
+                                canApprove = false,
+                            )
+                        } else {
+                            dev
+                        }
+                    },
+            )
+
+        override suspend fun approveDevice(deviceId: String): Result<Unit> {
+            return approveResult.onSuccess {
+                approvedDeviceIds += deviceId
+            }
+        }
 
         override suspend fun removeDevice(deviceId: String): Result<Unit> {
             return removeResult.onSuccess {

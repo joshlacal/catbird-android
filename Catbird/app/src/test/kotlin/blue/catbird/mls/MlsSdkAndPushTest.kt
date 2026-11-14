@@ -514,6 +514,10 @@ class MlsSdkAndPushTest {
                         "ciphertext": { "${'$'}bytes": "CQ0P" }
                       }
                     }
+                  },
+                  "sequencerReceipt": {
+                    "sequencerDid": "did:web:chat.catbird.blue",
+                    "seq": 11
                   }
                 }
               ]
@@ -526,11 +530,15 @@ class MlsSdkAndPushTest {
         assertEquals("entry-pruned-1", bundle.entries[0].entryId)
         assertEquals("did:plc:bob456", bundle.entries[0].senderDid)
         assertEquals(0, bundle.entries[0].mlsBytes.size)
+        assertNotNull(bundle.entries[0].signedRequest)
+        assertNull(bundle.entries[0].sequencerReceipt)
 
         assertEquals(11L, bundle.entries[1].seq)
         assertEquals("entry-commit-2", bundle.entries[1].entryId)
         assertEquals("commit", bundle.entries[1].entryKind)
         assertArrayEquals(byteArrayOf(5, 6, 7, 8), bundle.entries[1].mlsBytes)
+        assertNotNull(bundle.entries[1].signedRequest)
+        assertTrue(String(bundle.entries[1].sequencerReceipt!!, Charsets.UTF_8).contains("chat.catbird.blue"))
 
         assertNotNull(bundle.metadataSnapshot)
         assertEquals(3L, bundle.metadataSnapshot!!.epoch)
@@ -991,6 +999,8 @@ class MlsSdkAndPushTest {
             fromCache = false,
             fallbackGeneric = false,
             darwinNotificationName = "blue.catbird.mls.message-decrypted",
+            receiptVerified = true,
+            isOwnSiblingSender = true,
         )
 
         // 1. Before durable SQLite file exists -> fail closed to generic notification!
@@ -999,7 +1009,7 @@ class MlsSdkAndPushTest {
             wake = wake,
             storageRoot = storageDir.absolutePath,
             recipientAccountDid = aliceDid,
-            receiptVerifiedOverride = true,
+            receiptVerifiedOverride = null,
         )
         assertTrue(beforeDb is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback)
         assertTrue(beforeDb.effectivePreview.fallbackGeneric)
@@ -1010,11 +1020,11 @@ class MlsSdkAndPushTest {
 
         // 2. Durable DB exists, but receipt verification failed -> fail closed to generic notification!
         val unverifiedReceipt = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
-            preview = decryptedOwnSiblingPreview,
+            preview = decryptedOwnSiblingPreview.copy(receiptVerified = false),
             wake = wake,
             storageRoot = storageDir.absolutePath,
             recipientAccountDid = aliceDid,
-            receiptVerifiedOverride = false,
+            receiptVerifiedOverride = null,
         )
         assertTrue(unverifiedReceipt is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback)
         assertTrue(unverifiedReceipt.effectivePreview.fallbackGeneric)
@@ -1023,6 +1033,7 @@ class MlsSdkAndPushTest {
         val genericPreview = decryptedOwnSiblingPreview.copy(
             body = "New encrypted message",
             fallbackGeneric = true,
+            receiptVerified = false,
         )
         val uncommitted = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
             preview = genericPreview,
@@ -1033,24 +1044,27 @@ class MlsSdkAndPushTest {
         )
         assertTrue(uncommitted is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback)
 
-        // 4. Durable DB committed + receipt verified + canonical sender matches recipient -> suppress!
+        // 4. Durable DB committed + direct preview.receiptVerified + preview.isOwnSiblingSender -> suppress!
         val suppressed = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
             preview = decryptedOwnSiblingPreview,
             wake = wake,
             storageRoot = storageDir.absolutePath,
             recipientAccountDid = aliceDid,
-            receiptVerifiedOverride = true,
+            receiptVerifiedOverride = null,
         )
         assertTrue(suppressed is CatbirdFirebaseMessagingService.PushNotificationDecision.SuppressOwnSibling)
 
         // 5. Peer sender -> show rich notification!
-        val peerPreview = decryptedOwnSiblingPreview.copy(senderDid = "did:plc:bob456#device-1")
+        val peerPreview = decryptedOwnSiblingPreview.copy(
+            senderDid = "did:plc:bob456#device-1",
+            isOwnSiblingSender = false,
+        )
         val shown = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
             preview = peerPreview,
             wake = wake.copy(senderDid = "did:plc:bob456#device-1"),
             storageRoot = storageDir.absolutePath,
             recipientAccountDid = aliceDid,
-            receiptVerifiedOverride = true,
+            receiptVerifiedOverride = null,
         )
         assertTrue(shown is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowRich)
         assertEquals("Sent from desktop", shown.effectivePreview.body)
@@ -1324,6 +1338,213 @@ class MlsSdkAndPushTest {
         assertFalse("Local <hash>.db must be deleted after successful remote wipe", dbFile.exists())
         assertNull("device_id must be purged after successful remote wipe", manager.peekCurrentDeviceId(aliceDid))
         assertNull("Signing key must be purged after successful remote wipe", keyStore.loadSignatureKeypair("$aliceHash:sig"))
+    }
+
+    @Test
+    fun `MLSImageCache and fetchSpaceBlob resolve 3-part Space locators via space getBlob and reject retired mls-ds blobIds`() =
+        kotlinx.coroutines.test.runTest {
+            val samplePlaintext = "space-encrypted-jpeg-payload".toByteArray(Charsets.UTF_8)
+            val (ciphertext, key, iv) = MLSBlobCrypto.encrypt(samplePlaintext)
+            val sha256Hex = MLSBlobCrypto.bytesToHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(ciphertext),
+            )
+            val spaceUri = "at://did:plc:alice123/blue.catbird.labyrinth.conversation/convo-99"
+            val repoDid = "did:plc:alice123"
+            val cid = "bafkreimockspaceblob123"
+            val locator = "$spaceUri|$repoDid|$cid"
+
+            var observedUrl: String? = null
+            var httpCalls = 0
+            val okHttp = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    httpCalls += 1
+                    observedUrl = chain.request().url.toString()
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .headers(Headers.headersOf("Content-Type", "application/octet-stream"))
+                        .body(ciphertext.toResponseBody("application/octet-stream".toMediaType()))
+                        .build()
+                }
+                .build()
+
+            val manager = MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder("space-blob-files"),
+                databasesDir = tempFolder.newFolder("space-blob-dbs"),
+                keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+                transport = AndroidPlatformTransport(okHttp, authHeaderProvider = { "Bearer pds-token" }),
+                mlsOptInProvider = { true },
+            )
+            manager.onAccountSessionAvailable(did = repoDid, pdsEndpoint = "https://swan.place")
+
+            val cache = MLSImageCache(manager)
+            val decrypted1 = cache.getImageBytes(locator, key, iv, sha256Hex)
+            assertArrayEquals(samplePlaintext, decrypted1)
+            assertEquals(1, httpCalls)
+            assertNotNull(observedUrl)
+            assertTrue(observedUrl!!.startsWith("https://swan.place/xrpc/com.atproto.space.getBlob?"))
+            assertTrue(observedUrl!!.contains("repo=did%3Aplc%3Aalice123") || observedUrl!!.contains("repo=did:plc:alice123"))
+            assertTrue(observedUrl!!.contains("cid=$cid"))
+
+            // Second read must hit the in-memory LRU cache without issuing another HTTP call
+            val decrypted2 = cache.getImageBytes(locator, key, iv, sha256Hex)
+            assertArrayEquals(samplePlaintext, decrypted2)
+            assertEquals(1, httpCalls)
+
+            // Retired bare mls-ds blob IDs must fail closed with IllegalArgumentException
+            val retiredErr = runCatching {
+                cache.downloadEncryptedBlob("retired-mls-ds-blob-uuid")
+            }.exceptionOrNull()
+            assertTrue(retiredErr is IllegalArgumentException)
+            assertTrue(retiredErr!!.message.orEmpty().contains("spaceURI"))
+        }
+
+    @Test
+    fun `Stage 2 unified SDK methods fail closed when client is inactive and guard self-revocation`() {
+        val aliceDid = "did:plc:alice123"
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("stage2-guard-files"),
+            databasesDir = tempFolder.newFolder("stage2-guard-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { null }),
+            mlsOptInProvider = { false },
+        )
+        manager.onAccountSessionAvailable(did = aliceDid)
+        val selfDeviceId = manager.currentActorDeviceIdOrNull()!!
+
+        // Self-revocation on unified revokeDeviceUnified must reject immediately with IllegalArgumentException
+        val selfRevokeErr = runCatching { manager.revokeDeviceUnified(selfDeviceId) }.exceptionOrNull()
+        assertTrue(selfRevokeErr is IllegalArgumentException)
+        assertTrue(selfRevokeErr!!.message.orEmpty().contains("Sign out"))
+
+        // Inactive client guards fail closed with IllegalStateException across Stage 2 methods
+        assertTrue(runCatching { manager.approveDevice("22222222-2222-4222-8222-222222222222") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching { manager.revokeDeviceUnified("22222222-2222-4222-8222-222222222222") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching { manager.startOtcPairing("123456") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching { manager.respondOtcPairing("0011223344556677", "123456") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching { manager.verifyAndReindexHistory("convo-1") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching { manager.advanceReadState("convo-1", 10uL) }.exceptionOrNull() is IllegalStateException)
+        assertTrue(
+            runCatching {
+                manager.uploadConversationAttachment("convo-1", byteArrayOf(1, 2, 3), "image/jpeg")
+            }.exceptionOrNull() is IllegalStateException,
+        )
+    }
+
+    @Test
+    fun `leaveConversation fails closed on inactive client, missing DID, or SDK error and marks conversation left only after SDK success`() {
+        val aliceDid = "did:plc:alice123"
+        val now = java.util.Date(1_700_000_000_000L)
+        val seededConvo = blue.catbird.data.local.db.entity.ConversationEntity(
+            conversationID = "convo-1",
+            currentUserDID = aliceDid,
+            groupId = byteArrayOf(1, 2, 3, 4),
+            epoch = 3L,
+            createdAt = now,
+            updatedAt = now,
+            isActive = true,
+        )
+
+        var optIn = false
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("leave-failclosed-files"),
+            databasesDir = tempFolder.newFolder("leave-failclosed-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { null }),
+            mlsOptInProvider = { optIn },
+        )
+        manager.seedConversationForTesting(seededConvo)
+
+        // 1. Missing active DID -> throws IllegalStateException and leaves ConversationEntity active
+        val missingDidErr = runCatching { manager.leaveConversation("convo-1") }.exceptionOrNull()
+        assertTrue(missingDidErr is IllegalStateException)
+        assertTrue(manager.conversationsFlow.value.single { it.conversationID == "convo-1" }.isActive)
+
+        // 2. Inactive MLS client -> throws IllegalStateException and leaves ConversationEntity active
+        manager.setActiveClientForTesting(null, aliceDid, eligible = true)
+        val inactiveErr = runCatching { manager.leaveConversation("convo-1") }.exceptionOrNull()
+        assertTrue(inactiveErr is IllegalStateException)
+        assertTrue(manager.conversationsFlow.value.single { it.conversationID == "convo-1" }.isActive)
+
+        // 3. Active client where SDK leaveConversation throws -> propagates exception and keeps ConversationEntity active
+        optIn = true
+        val mockClient = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(mockClient, aliceDid, eligible = true)
+        io.mockk.every { mockClient.listRequests(any()) } returns emptyList()
+        io.mockk.every { mockClient.leaveConversation("convo-1") } throws IllegalStateException("mls-ds leave 503")
+        val sdkLeaveErr = runCatching { manager.leaveConversation("convo-1") }.exceptionOrNull()
+        assertTrue(sdkLeaveErr is IllegalStateException)
+        assertTrue(sdkLeaveErr!!.message.orEmpty().contains("503"))
+        assertTrue(manager.conversationsFlow.value.single { it.conversationID == "convo-1" }.isActive)
+
+        // 4. Active client where SDK leaveConversation succeeds -> returns LeaveConversationOutcome and marks local row left
+        val expectedOutcome = LeaveConversationOutcome(
+            leftImmediately = false,
+            leaveRequestId = "leave-req-7",
+            rearchivedMessages = 4u,
+        )
+        io.mockk.every { mockClient.leaveConversation("convo-1") } returns expectedOutcome
+        io.mockk.every { mockClient.listConversations(any(), any()) } returns listOf(
+            ConversationRow(
+                conversationId = "convo-1",
+                groupId = byteArrayOf(1, 2, 3, 4),
+                generation = 0L,
+                epoch = 3L,
+                lastSeq = 10L,
+                sequencerDid = "did:web:chat.catbird.blue",
+                spaceUri = null,
+                title = "Team Chat",
+                unreadCount = 0L,
+                updatedAtMs = 1_700_000_000_000L,
+            ),
+        )
+        val outcome = manager.leaveConversation("convo-1")
+        assertEquals(expectedOutcome, outcome)
+        assertFalse(manager.conversationsFlow.value.single { it.conversationID == "convo-1" }.isActive)
+
+        // 5. Pending direct request where declineDirectRequest throws vs succeeds
+        val reqConvo = seededConvo.copy(conversationID = "convo-req-2", isActive = true)
+        manager.seedConversationForTesting(reqConvo)
+        val pendingRequest = RequestRow(
+            requestId = "req-2",
+            conversationId = "convo-req-2",
+            senderDid = "did:plc:bob456",
+            recipientDid = aliceDid,
+            consent = "incomingPending",
+            firstMessageId = null,
+            firstMessageArchived = false,
+            payloadJson = "{}",
+            expiresAtMs = 1_800_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+        )
+        manager.seedRequestForTesting(pendingRequest)
+        io.mockk.every { mockClient.listRequests(null) } returns listOf(pendingRequest)
+        io.mockk.every { mockClient.listConversations(any(), any()) } returns listOf(
+            ConversationRow(
+                conversationId = "convo-req-2",
+                groupId = byteArrayOf(1, 2, 3, 4),
+                generation = 0L,
+                epoch = 3L,
+                lastSeq = 1L,
+                sequencerDid = "did:web:chat.catbird.blue",
+                spaceUri = null,
+                title = null,
+                unreadCount = 1L,
+                updatedAtMs = 1_700_000_000_000L,
+            ),
+        )
+        io.mockk.every { mockClient.declineDirectRequest("req-2") } throws IllegalStateException("decline 502")
+        val declineErr = runCatching { manager.leaveConversation("convo-req-2") }.exceptionOrNull()
+        assertTrue(declineErr is IllegalStateException)
+        assertTrue(declineErr!!.message.orEmpty().contains("502"))
+        assertTrue(manager.conversationsFlow.value.single { it.conversationID == "convo-req-2" }.isActive)
+
+        io.mockk.every { mockClient.declineDirectRequest("req-2") } returns Unit
+        val declineOutcome = manager.leaveConversation("convo-req-2")
+        assertNull(declineOutcome)
+        assertFalse(manager.conversationsFlow.value.single { it.conversationID == "convo-req-2" }.isActive)
     }
 }
 

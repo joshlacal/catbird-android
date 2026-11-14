@@ -1,11 +1,11 @@
 package blue.catbird.mls
 
-import android.util.LruCache
 import blue.catbird.di.DefaultDispatcher
 import blue.catbird.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.LinkedHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,12 +18,29 @@ class MLSImageCache @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private val cache = object : LruCache<String, ByteArray>(64 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ByteArray): Int = value.size
-    }
+    private val cacheLock = Any()
+    private val maxCacheBytes = 64 * 1024 * 1024
+    private var currentCacheBytes = 0
+    private val cache = LinkedHashMap<String, ByteArray>(64, 0.75f, true)
 
     fun putDecryptedBytes(blobId: String, plaintext: ByteArray) {
-        cache.put(blobId, plaintext)
+        if (plaintext.size > maxCacheBytes) return
+        synchronized(cacheLock) {
+            cache.put(blobId, plaintext)?.let { old ->
+                currentCacheBytes -= old.size
+            }
+            currentCacheBytes += plaintext.size
+            val iterator = cache.entries.iterator()
+            while (currentCacheBytes > maxCacheBytes && iterator.hasNext()) {
+                val eldest = iterator.next()
+                currentCacheBytes -= eldest.value.size
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun getCachedBytes(blobId: String): ByteArray? = synchronized(cacheLock) {
+        cache[blobId]
     }
 
     suspend fun getImageBytes(
@@ -32,25 +49,44 @@ class MLSImageCache @Inject constructor(
         iv: ByteArray,
         sha256Hex: String,
     ): ByteArray = withContext(ioDispatcher) {
-        cache.get(blobId)?.let { return@withContext it }
+        getCachedBytes(blobId)?.let { return@withContext it }
 
-        val transport = sdkManager.pushFetchTransportOrNull() as? AndroidPlatformTransport
-            ?: throw IllegalStateException("MLS Space media transport unavailable for $blobId")
-        val response = transport.executeHttp(
-            PlatformHttpRequest(
-                method = "GET",
-                url = blobId,
-                headers = emptyList(),
-                body = null,
-            )
-        )
-        if (response.status.toInt() !in 200..299) {
-            throw IllegalStateException("Space media fetch failed for $blobId: HTTP ${response.status}")
-        }
+        val ciphertext = downloadEncryptedBlob(blobId)
         val plaintext = withContext(defaultDispatcher) {
-            MLSBlobCrypto.decrypt(response.body, key, iv, sha256Hex)
+            MLSBlobCrypto.decrypt(ciphertext, key, iv, sha256Hex)
         }
-        cache.put(blobId, plaintext)
+        putDecryptedBytes(blobId, plaintext)
         plaintext
+    }
+
+    internal fun downloadEncryptedBlob(blobId: String): ByteArray {
+        val trimmed = blobId.trim()
+        val parts = trimmed.split('|', limit = 3)
+        if (parts.size == 3 && parts.all { it.isNotBlank() }) {
+            return sdkManager.fetchSpaceBlob(
+                spaceUri = parts[0],
+                repoDid = parts[1],
+                cid = parts[2],
+            )
+        }
+        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            val transport = sdkManager.pushFetchTransportOrNull() as? AndroidPlatformTransport
+                ?: throw IllegalStateException("MLS Space media transport unavailable for $blobId")
+            val response = transport.executeHttp(
+                PlatformHttpRequest(
+                    method = "GET",
+                    url = trimmed,
+                    headers = emptyList(),
+                    body = null,
+                )
+            )
+            if (response.status.toInt() !in 200..299) {
+                throw IllegalStateException("Space media fetch failed for $blobId: HTTP ${response.status}")
+            }
+            return response.body
+        }
+        throw IllegalArgumentException(
+            "Attachment locator must be a 3-part Space locator `{spaceURI}|{repoDID}|{cid}` (mls-ds getBlob is retired): $blobId"
+        )
     }
 }

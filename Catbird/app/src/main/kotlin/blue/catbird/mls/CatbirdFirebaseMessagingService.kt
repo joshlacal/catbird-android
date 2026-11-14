@@ -318,43 +318,19 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             receiptVerifiedOverride: Boolean?,
         ): Boolean {
             if (receiptVerifiedOverride != null) return receiptVerifiedOverride
-            val sdkProperty = readBooleanProperty(preview, "receiptVerified")
-                ?: readBooleanProperty(preview, "sequencerReceiptVerified")
-            if (sdkProperty != null) return sdkProperty
-            return !preview.fallbackGeneric &&
-                preview.epoch >= 0L &&
-                preview.seq > 0L &&
-                preview.messageId.isNotBlank()
+            return preview.receiptVerified
         }
 
         private fun isOwnSiblingSender(
             preview: NotificationPreview,
             recipientAccountDid: String?,
         ): Boolean {
-            val sdkFlag = readBooleanProperty(preview, "isOwnSiblingSender")
-                ?: readBooleanProperty(preview, "ownSiblingSender")
-            if (sdkFlag != null) return sdkFlag
+            if (preview.isOwnSiblingSender) return true
             val sender = preview.senderDid.trim()
             val recipient = recipientAccountDid?.trim().orEmpty()
             return sender.isNotEmpty() &&
                 recipient.isNotEmpty() &&
                 MlsSdkManager.canonicalDidEquals(sender, recipient)
-        }
-
-        private fun readBooleanProperty(instance: Any, name: String): Boolean? {
-            val getterName = if (name.startsWith("is") && name.length > 2 && name[2].isUpperCase()) {
-                name
-            } else {
-                "get${name.replaceFirstChar { it.uppercaseChar() }}"
-            }
-            runCatching {
-                val method = instance.javaClass.methods.firstOrNull {
-                    it.parameterCount == 0 && (it.name == getterName || it.name == name)
-                }
-                val result = method?.invoke(instance)
-                if (result is Boolean) return result
-            }
-            return null
         }
 
         private fun genericFallback(wake: PushWakePayload): NotificationPreview = NotificationPreview(
@@ -369,6 +345,8 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             fromCache = false,
             fallbackGeneric = true,
             darwinNotificationName = DEFAULT_DARWIN_NAME,
+            receiptVerified = false,
+            isOwnSiblingSender = false,
         )
     }
 }
