@@ -36,7 +36,6 @@ import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.lang.reflect.InvocationTargetException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -441,15 +440,8 @@ class MlsSdkManager private constructor(
                     hook.invoke(client, targetDid)
                     true
                 } else if (client != null) {
-                    val method = client.javaClass.methods.firstOrNull {
-                        it.name == "retireCurrentDevice" && it.parameterCount == 0
-                    }
-                    if (method != null) {
-                        invokeUnwrapping(method, client)
-                        true
-                    } else {
-                        false
-                    }
+                    client.retireCurrentDevice()
+                    true
                 } else {
                     false
                 }
@@ -515,14 +507,7 @@ class MlsSdkManager private constructor(
         if (hook != null) {
             hook.invoke(client, targetDid)
         } else {
-            val deleteMethod = client.javaClass.methods.firstOrNull {
-                it.name == "deleteAccountData" && it.parameterCount == 0
-            }
-            if (deleteMethod != null) {
-                invokeUnwrapping(deleteMethod, client)
-            } else {
-                client.signOutAndWipe()
-            }
+            client.deleteAccountData()
         }
         purgeAccountState(targetDid)
     }
@@ -687,8 +672,9 @@ class MlsSdkManager private constructor(
     fun sync(): UInt {
         val client = clientOrNull() ?: return 0u
         val synced = client.sync()
+        val fulfilledLeaves = runCatching { client.fulfillPendingGroupLeaves() }.getOrDefault(0u)
         refreshStateFromSdk(conversationId = null)
-        if (synced > 0u) {
+        if (synced > 0u || fulfilledLeaves > 0u) {
             scheduleBackgroundOutboxDrain()
         }
         return synced
@@ -885,32 +871,74 @@ class MlsSdkManager private constructor(
         refreshStateFromSdk(conversationId = conversationId)
     }
 
-    fun leaveConversation(conversationId: String) {
-        val selfDid = activeDid ?: sessionDidProvider()
+    fun leaveConversation(conversationId: String): LeaveConversationOutcome? {
+        val selfDid = (activeDid ?: sessionDidProvider())?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw IllegalStateException("Active account DID required before leaving conversation $conversationId")
         val client = clientOrNull()
-        if (client != null && !selfDid.isNullOrBlank()) {
-            val pendingReq = runCatching {
-                client.listRequests(consentFilter = null).firstOrNull { req ->
-                    (req.conversationId == conversationId || req.requestId == conversationId) &&
-                        (req.consent == "incomingPending" || req.consent == "outgoingPending" ||
-                            req.consent == "incoming_pending" || req.consent == "outgoing_pending")
-                }
-            }.getOrNull() ?: _requestsFlow.value.firstOrNull {
-                it.conversationId == conversationId || it.requestId == conversationId
-            }
+            ?: throw IllegalStateException("MLS client must be active before leaving conversation $conversationId")
 
-            runCatching {
-                if (pendingReq != null) {
-                    client.declineDirectRequest(pendingReq.requestId)
-                } else {
-                    client.removeGroupMember(MemberRole.ADMIN, conversationId, selfDid)
-                }
-            }.onFailure { err ->
-                Timber.w(err, "leaveConversation SDK call failed for %s", conversationId)
+        val pendingReq = runCatching {
+            client.listRequests(consentFilter = null).firstOrNull { req ->
+                (req.conversationId == conversationId || req.requestId == conversationId) &&
+                    (req.consent == "incomingPending" || req.consent == "outgoingPending" ||
+                        req.consent == "incoming_pending" || req.consent == "outgoing_pending")
             }
-            markConversationLeftLocal(conversationId, selfDid)
+        }.getOrNull() ?: _requestsFlow.value.firstOrNull {
+            it.conversationId == conversationId || it.requestId == conversationId
         }
+
+        val outcome: LeaveConversationOutcome? = if (pendingReq != null) {
+            client.declineDirectRequest(pendingReq.requestId)
+            null
+        } else {
+            client.leaveConversation(conversationId)
+        }
+
         refreshStateFromSdk(conversationId = null)
+        markConversationLeftLocal(conversationId, selfDid)
+        scheduleBackgroundOutboxDrain()
+        return outcome
+    }
+
+    internal fun setActiveClientForTesting(
+        client: CatbirdMlsClient?,
+        did: String?,
+        eligible: Boolean = true,
+    ) {
+        synchronized(clientLock) {
+            activeClient = client
+            activeDid = did
+        }
+        if (eligible) {
+            _spacesStatusFlow.value = SpacesEligibilityStatus(
+                eligible = true,
+                blueskyDmsAvailable = true,
+                reason = SpacesUnavailableReason.Available,
+                userMessage = "Eligible",
+            )
+        }
+    }
+
+    internal fun seedConversationForTesting(convo: ConversationEntity) {
+        _conversationsFlow.value = _conversationsFlow.value.filterNot {
+            it.conversationID == convo.conversationID
+        } + convo
+    }
+
+    internal fun seedRequestForTesting(request: RequestRow) {
+        _requestsFlow.value = _requestsFlow.value.filterNot {
+            it.requestId == request.requestId
+        } + request
+    }
+
+    fun fulfillPendingGroupLeaves(): UInt {
+        val client = clientOrNull() ?: return 0u
+        val fulfilled = client.fulfillPendingGroupLeaves()
+        if (fulfilled > 0u) {
+            refreshStateFromSdk(conversationId = null)
+            scheduleBackgroundOutboxDrain()
+        }
+        return fulfilled
     }
 
     fun acceptRequest(requestId: String): ConversationEntity? {
@@ -947,7 +975,26 @@ class MlsSdkManager private constructor(
             ?: getConversationSnapshot(conversationId)?.lastSyncedSeq
             ?: return
         runCatching { clientOrNull()?.acknowledgeEntriesUpTo(conversationId, maxSeq) }
+        if (maxSeq >= 0L) {
+            runCatching { clientOrNull()?.advanceReadState(conversationId, maxSeq.toULong()) }
+        }
         refreshStateFromSdk(conversationId = conversationId)
+    }
+
+    fun getReadState(conversationId: String): MailboxReadStateRecord? {
+        val client = clientOrNull() ?: return null
+        return client.getReadState(conversationId)
+    }
+
+    fun advanceReadState(conversationId: String, candidateSeq: ULong): MailboxReadStateRecord {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before advancing read state")
+        return client.advanceReadState(conversationId, candidateSeq)
+    }
+
+    fun listReadStates(): List<MailboxReadStateRecord> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listReadStates()
     }
 
     fun peekMessagesSnapshot(conversationId: String): List<MessageEntity> =
@@ -1100,14 +1147,15 @@ class MlsSdkManager private constructor(
         return status
     }
 
-    fun registerPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray) {
+    fun registerPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray): LabyrinthBackupStatus {
         require(credentialId.isNotEmpty()) { "Passkey credential ID must not be empty" }
         require(prfOutput32.size == 32) { "Passkey PRF secret must be 32 bytes" }
         val client = clientOrNull()
             ?: throw IllegalStateException("MLS client must be active before registering Passkey PRF")
-        client.registerPasskeyPrf(credentialId, prfOutput32)
-        refreshLabyrinthStatus()
+        val status = client.registerPasskeyPrf(credentialId, prfOutput32)
+        _labyrinthStatusFlow.value = status
         scheduleBackgroundOutboxDrain()
+        return status
     }
 
     fun restoreWithPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray): LabyrinthBackupStatus {
@@ -1123,12 +1171,7 @@ class MlsSdkManager private constructor(
         }
         val client = clientOrNull()
             ?: throw IllegalStateException("MLS client must be active before restoring with Passkey PRF")
-        val restoreMethod = client.javaClass.methods.firstOrNull {
-            it.name == "restoreWithPasskeyPrf" && it.parameterCount == 2
-        } ?: throw IllegalStateException(
-            "Passkey PRF restore requires the updated MLS runtime; use your 40-character recovery code or 6-digit OTC pairing."
-        )
-        val status = invokeUnwrapping(restoreMethod, client, credentialId, prfOutput32) as LabyrinthBackupStatus
+        val status = client.restoreWithPasskeyPrf(credentialId, prfOutput32)
         _labyrinthStatusFlow.value = status
         refreshStateFromSdk(conversationId = null)
         scheduleBackgroundOutboxDrain()
@@ -1233,6 +1276,71 @@ class MlsSdkManager private constructor(
         return result
     }
 
+    fun startOtcPairing(sixDigitCode: String): OtcInitiatedSession {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before starting live OTC pairing")
+        return client.startOtcPairing(sixDigitCode.trim())
+    }
+
+    fun respondOtcPairing(sessionIdHex: String, sixDigitCode: String? = null) {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before responding to live OTC pairing")
+        client.respondOtcPairing(sessionIdHex.trim(), sixDigitCode?.trim()?.takeIf { it.isNotEmpty() })
+        refreshLabyrinthStatus()
+        refreshStateFromSdk(conversationId = null)
+        scheduleBackgroundOutboxDrain()
+    }
+
+    fun isDevicePendingApproval(): Boolean =
+        clientOrNull()?.isDevicePendingApproval() ?: false
+
+    fun approveDevice(targetDeviceId: String) {
+        val normalized = targetDeviceId.trim()
+        require(normalized.isNotEmpty()) { "Target device ID must not be empty" }
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before approving a device")
+        client.approveDevice(normalized)
+        refreshLabyrinthStatus()
+        scheduleBackgroundOutboxDrain()
+    }
+
+    fun approveDeviceWithKey(
+        targetDeviceId: String,
+        targetSignaturePublicKey: ByteArray,
+        targetAuthGeneration: Long,
+    ) {
+        val normalized = targetDeviceId.trim()
+        require(normalized.isNotEmpty()) { "Target device ID must not be empty" }
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before approving a device")
+        client.approveDeviceWithKey(normalized, targetSignaturePublicKey, targetAuthGeneration)
+        refreshLabyrinthStatus()
+        scheduleBackgroundOutboxDrain()
+    }
+
+    fun listRegisteredDevices(): List<RegisteredDeviceInfo> {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before listing registered devices")
+        return client.listDevices()
+    }
+
+    fun revokeDeviceUnified(targetDeviceId: String): DeviceRevocationReport {
+        val normalizedTarget = targetDeviceId.trim()
+        require(normalizedTarget.isNotEmpty()) { "Target device ID must not be empty" }
+        val selfDeviceId = peekCurrentDeviceId()
+        if (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(normalizedTarget, ignoreCase = true)) {
+            throw IllegalArgumentException(
+                "Cannot revoke this device from Device Management. Sign out from Account Settings to retire this device."
+            )
+        }
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before revoking a device")
+        val report = client.revokeDevice(normalizedTarget)
+        refreshLabyrinthStatus()
+        scheduleBackgroundOutboxDrain()
+        return report
+    }
+
     fun revokeLabyrinthDevice(targetDeviceId: String): ULong {
         val normalizedTarget = targetDeviceId.trim()
         val selfDeviceId = peekCurrentDeviceId()
@@ -1246,6 +1354,132 @@ class MlsSdkManager private constructor(
         val status = client.revokeLabyrinthDevice(normalizedTarget)
         _labyrinthStatusFlow.value = status
         return status.epochSeq
+    }
+
+    fun verifyAndReindexHistory(conversationId: String): UInt {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before reindexing conversation history")
+        val reindexed = client.verifyAndReindexHistory(conversationId)
+        if (reindexed > 0u) {
+            refreshStateFromSdk(conversationId = conversationId)
+        }
+        return reindexed
+    }
+
+    fun replenishKeyPackages(count: UInt = 25u): UInt {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before replenishing key packages")
+        return client.replenishKeyPackages(count)
+    }
+
+    fun uploadConversationAttachment(
+        conversationId: String,
+        plaintext: ByteArray,
+        mimeType: String,
+    ): UploadedConversationAttachment {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before uploading Space attachments")
+        return client.uploadConversationAttachment(conversationId, plaintext, mimeType)
+    }
+
+    fun fetchSpaceBlob(spaceUri: String, repoDid: String, cid: String): ByteArray {
+        val s = spaceUri.trim()
+        val r = repoDid.trim()
+        val c = cid.trim()
+        require(s.isNotEmpty() && r.isNotEmpty() && c.isNotEmpty()) {
+            "Space attachment locator components must be non-empty"
+        }
+        val transport = synchronized(clientLock) {
+            activeTransport ?: if (isMlsChatEnabled()) transportFactory(activeHomeDsEndpoint, this) else null
+        } ?: throw IllegalStateException("MLS Space media transport unavailable")
+        val pdsBase = currentPdsEndpoint().ifBlank { DEFAULT_PDS_ENDPOINT }.trimEnd('/')
+        val encSpace = java.net.URLEncoder.encode(s, Charsets.UTF_8.name())
+        val encRepo = java.net.URLEncoder.encode(r, Charsets.UTF_8.name())
+        val encCid = java.net.URLEncoder.encode(c, Charsets.UTF_8.name())
+        val response = transport.executeHttp(
+            PlatformHttpRequest(
+                method = "GET",
+                url = "$pdsBase/xrpc/com.atproto.space.getBlob?space=$encSpace&repo=$encRepo&cid=$encCid",
+                headers = listOf(PlatformHttpHeader("Accept", "application/octet-stream")),
+                body = null,
+            )
+        )
+        if (response.status.toInt() !in 200..299) {
+            throw IllegalStateException("Space getBlob failed for $s|$r|$c: HTTP ${response.status}")
+        }
+        return response.body
+    }
+
+    fun prepareVoiceMessage(pcmPath: String, sampleRate: UInt = 48_000u): VoicePrepareResult =
+        ffiPrepareVoiceMessage(pcmPath, sampleRate)
+
+    fun decodeOpusVoiceToPcm(opusData: ByteArray): ByteArray =
+        ffiDecodeOpusToPcm(opusData)
+
+    // -- Encrypted Circles (`blue.catbird.circles.*`) ------------------------
+
+    fun getCircleOwnerState(circleId: String): CircleOwnerStateDto? {
+        val client = clientOrNull() ?: return null
+        return client.getCircleOwnerState(circleId)
+    }
+
+    fun putCircleOwnerState(state: CircleOwnerStateDto, swapRecordCid: String? = null): String {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before writing circle owner state")
+        return client.putCircleOwnerState(state, swapRecordCid)
+    }
+
+    fun mergeCircleOwnerState(update: CircleOwnerStateDto): CircleOwnerStateDto {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before merging circle owner state")
+        return client.mergeCircleOwnerState(update)
+    }
+
+    fun clearCircleAclTombstone(circleId: String, memberDid: String): CircleOwnerStateDto? {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before clearing circle ACL tombstone")
+        return client.clearCircleAclTombstone(circleId, memberDid)
+    }
+
+    fun listCircleOwnerStates(): List<CircleOwnerStateDto> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listCircleOwnerStates()
+    }
+
+    fun circleKeyGenerate(): ByteArray {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before generating a circle key")
+        return client.circleKeyGenerate()
+    }
+
+    fun circleKeyWrap(req: CircleKeyWrapRequest, circleKey: ByteArray): CircleKeyWrapResult {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before wrapping a circle key")
+        return client.circleKeyWrap(req, circleKey)
+    }
+
+    fun circleKeyOpen(recordJson: String, spaceUri: String, ownerDid: String): CircleKeyOpenResult? {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before opening a circle key")
+        return client.circleKeyOpen(recordJson, spaceUri, ownerDid)
+    }
+
+    fun circlePostSeal(req: CirclePostSealRequest): String {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before sealing a circle post")
+        return client.circlePostSeal(req)
+    }
+
+    fun circlePostOpen(req: CirclePostOpenRequest): String {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before opening a circle post")
+        return client.circlePostOpen(req)
+    }
+
+    fun circlePostKey(circleKey: ByteArray, circleId: String, postUri: String): ByteArray {
+        val client = clientOrNull()
+            ?: throw IllegalStateException("MLS client must be active before deriving a circle post key")
+        return client.circlePostKey(circleKey, circleId, postUri)
     }
 
     fun listPendingLabyrinthQueue(
@@ -1886,18 +2120,6 @@ class MlsSdkManager private constructor(
             return text.contains("PendingDeviceAccess", ignoreCase = true) ||
                 text.contains("DevicePendingApproval", ignoreCase = true) ||
                 text.contains("pending_approval", ignoreCase = true)
-        }
-
-        private fun invokeUnwrapping(
-            method: java.lang.reflect.Method,
-            receiver: Any,
-            vararg args: Any?,
-        ): Any? {
-            return try {
-                method.invoke(receiver, *args)
-            } catch (ite: InvocationTargetException) {
-                throw (ite.targetException ?: ite)
-            }
         }
 
         fun isKnownSpacesCapablePds(pdsEndpoint: String): Boolean {

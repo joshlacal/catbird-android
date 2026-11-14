@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,7 @@ import javax.inject.Inject
 data class LabyrinthUiFeedback(
     val generatedRecoveryCode: String? = null,
     val otcFormattedOffer: String? = null,
+    val liveOtcSessionId: String? = null,
     val statusBanner: String? = null,
     val errorMessage: String? = null,
     val isPasskeyBusy: Boolean = false,
@@ -262,6 +264,77 @@ class LabyrinthViewModel @Inject constructor(
         }
     }
 
+    fun startLiveOtcSession(code: String) {
+        viewModelScope.launch {
+            runCatching { sdkManager.startOtcPairing(code.trim()) }
+                .onSuccess { session ->
+                    _feedback.update {
+                        it.copy(
+                            liveOtcSessionId = session.sessionIdHex,
+                            statusBanner = "Started live OTC session ${session.sessionIdHex.take(12)}…",
+                            errorMessage = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to initiate live OTC session") }
+                }
+        }
+    }
+
+    fun respondLiveOtcSession(sessionIdHex: String, code: String?) {
+        viewModelScope.launch {
+            runCatching { sdkManager.respondOtcPairing(sessionIdHex.trim(), code?.trim()) }
+                .onSuccess {
+                    _feedback.update {
+                        it.copy(
+                            statusBanner = "Completed live OTC response for session ${sessionIdHex.take(12)}…",
+                            errorMessage = null,
+                        )
+                    }
+                    refreshDevices()
+                }
+                .onFailure { err ->
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to respond to live OTC session") }
+                }
+        }
+    }
+
+    fun approveDevice(deviceId: String) {
+        viewModelScope.launch {
+            runCatching { sdkManager.approveDevice(deviceId) }
+                .onSuccess {
+                    _feedback.update {
+                        it.copy(
+                            statusBanner = "Approved device $deviceId.",
+                            errorMessage = null,
+                        )
+                    }
+                    refreshDevices()
+                }
+                .onFailure { err ->
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to approve device") }
+                }
+        }
+    }
+
+    fun verifyAndReindexConversation(conversationId: String) {
+        viewModelScope.launch {
+            runCatching { sdkManager.verifyAndReindexHistory(conversationId.trim()) }
+                .onSuccess { reindexed ->
+                    _feedback.update {
+                        it.copy(
+                            statusBanner = "Verified and reindexed $reindexed message(s).",
+                            errorMessage = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _feedback.update { it.copy(errorMessage = err.message ?: "History verification failed") }
+                }
+        }
+    }
+
     fun revokeDevice(deviceId: String) {
         val selfDeviceId = sdkManager.peekCurrentDeviceId()
         val isSelf = _ownDevices.value.firstOrNull { it.deviceId == deviceId }?.isCurrentDevice == true ||
@@ -275,11 +348,12 @@ class LabyrinthViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            runCatching { sdkManager.revokeLabyrinthDevice(deviceId) }
-                .onSuccess { epoch ->
+            runCatching { sdkManager.revokeDeviceUnified(deviceId) }
+                .onSuccess { report ->
                     _feedback.update {
                         it.copy(
-                            statusBanner = "Revoked device $deviceId (Labyrinth epoch $epoch).",
+                            generatedRecoveryCode = report.rekeyedRecoveryCode ?: it.generatedRecoveryCode,
+                            statusBanner = "Revoked device $deviceId (epoch ${report.newEpochSeq ?: 0uL}).",
                             errorMessage = null,
                         )
                     }
@@ -357,6 +431,8 @@ fun LabyrinthBackupScreen(
     var mailboxUriInput by remember { mutableStateOf("") }
     var recoveryCodeInput by remember { mutableStateOf("") }
     var otcCodeInput by remember { mutableStateOf("") }
+    var otcSessionIdInput by remember { mutableStateOf("") }
+    var verifyConvoIdInput by remember { mutableStateOf("") }
 
     LaunchedEffect(mlsEnabled) {
         if (mlsEnabled) {
@@ -590,34 +666,123 @@ fun LabyrinthBackupScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("6-Digit Hybrid PQ OTC Device Pairing", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Trusted device: show a 6-digit code and approve the new device's session ID. New device: start a pairing session with that 6-digit code, then complete pairing once approved.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Button(
                         onClick = viewModel::startOtcOffer,
                         enabled = mlsEnabled && spacesStatus.eligible,
                         shape = CircleShape,
+                        modifier = Modifier.testTag("start_otc_offer_button"),
                     ) {
                         Text("Show 6-Digit Pairing Code")
                     }
                     feedback.otcFormattedOffer?.let { formatted ->
-                        Text(
-                            text = formatted,
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
+                        SelectionContainer {
+                            Text(
+                                text = formatted,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.testTag("otc_formatted_offer"),
+                            )
+                        }
                     }
                     OutlinedTextField(
                         value = otcCodeInput,
                         onValueChange = { otcCodeInput = it },
-                        label = { Text("Enter Peer 6-Digit OTC Code") },
-                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Enter 6-Digit OTC Code") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("otc_code_input"),
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = true,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { viewModel.startLiveOtcSession(otcCodeInput) },
+                            enabled = mlsEnabled && otcCodeInput.isNotBlank(),
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("start_live_otc_button"),
+                        ) {
+                            Text("Start Pairing Session")
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.completeOtcPairing(otcCodeInput) },
+                            enabled = mlsEnabled && otcCodeInput.isNotBlank() && !feedback.liveOtcSessionId.isNullOrBlank(),
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("complete_live_otc_button"),
+                        ) {
+                            Text("Complete Pairing")
+                        }
+                    }
+                    feedback.liveOtcSessionId?.let { sessionId ->
+                        SelectionContainer {
+                            Text(
+                                text = sessionId,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.testTag("live_otc_session_id"),
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = otcSessionIdInput,
+                        onValueChange = { otcSessionIdInput = it },
+                        label = { Text("Enter New Device Session ID") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("otc_session_id_input"),
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
                     )
                     OutlinedButton(
-                        onClick = { viewModel.completeOtcPairing(otcCodeInput) },
-                        enabled = mlsEnabled && otcCodeInput.isNotBlank(),
+                        onClick = {
+                            viewModel.respondLiveOtcSession(
+                                sessionIdHex = otcSessionIdInput,
+                                code = otcCodeInput.takeIf { it.isNotBlank() },
+                            )
+                        },
+                        enabled = mlsEnabled && spacesStatus.eligible && otcSessionIdInput.isNotBlank(),
                         shape = CircleShape,
+                        modifier = Modifier.testTag("respond_live_otc_button"),
                     ) {
-                        Text("Pair Device")
+                        Text("Approve Pairing Session")
+                    }
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("History Verification & Re-Index", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Cryptographically verify conversation Space history batches and rebuild the local message index.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = verifyConvoIdInput,
+                        onValueChange = { verifyConvoIdInput = it },
+                        label = { Text("Conversation ID") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("verify_reindex_convo_input"),
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = true,
+                    )
+                    Button(
+                        onClick = { viewModel.verifyAndReindexConversation(verifyConvoIdInput) },
+                        enabled = mlsEnabled && verifyConvoIdInput.isNotBlank(),
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("verify_reindex_button"),
+                    ) {
+                        Text("Verify & Re-Index")
                     }
                 }
             }
@@ -701,12 +866,22 @@ fun LabyrinthBackupScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                if (!device.isCurrentDevice && device.status != OwnDeviceLifecycleState.REVOKED) {
-                                    OutlinedButton(
-                                        onClick = { viewModel.revokeDevice(device.deviceId) },
-                                        shape = CircleShape,
-                                    ) {
-                                        Text("Revoke")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (!device.isCurrentDevice && device.status == OwnDeviceLifecycleState.PENDING_APPROVAL) {
+                                        Button(
+                                            onClick = { viewModel.approveDevice(device.deviceId) },
+                                            shape = CircleShape,
+                                        ) {
+                                            Text("Approve")
+                                        }
+                                    }
+                                    if (!device.isCurrentDevice && device.status != OwnDeviceLifecycleState.REVOKED) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.revokeDevice(device.deviceId) },
+                                            shape = CircleShape,
+                                        ) {
+                                            Text("Revoke")
+                                        }
                                     }
                                 }
                             }

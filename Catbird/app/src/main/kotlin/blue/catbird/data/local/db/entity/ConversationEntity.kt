@@ -49,6 +49,26 @@ data class ConversationEntity(
         if (currentUserDID != other.currentUserDID) return false
         if (!groupId.contentEquals(other.groupId)) return false
         if (epoch != other.epoch) return false
+        if (joinEpoch != other.joinEpoch) return false
+        if (title != other.title) return false
+        if (avatarURL != other.avatarURL) return false
+        if (isActive != other.isActive) return false
+        if (needsRejoin != other.needsRejoin) return false
+        if (description != other.description) return false
+        if (mutedUntil != other.mutedUntil) return false
+        if (lastSyncedSeq != other.lastSyncedSeq) return false
+        if (resetPending != other.resetPending) return false
+        if (unrecoverableLocal != other.unrecoverableLocal) return false
+        if (rejoinAttempts != other.rejoinAttempts) return false
+        if (resetGeneration != other.resetGeneration) return false
+        if (resetPendingTargetGroupId != other.resetPendingTargetGroupId) return false
+        if (resetPendingGeneration != other.resetPendingGeneration) return false
+        if (orchestratorState != other.orchestratorState) return false
+        if (isQuarantined != other.isQuarantined) return false
+        if (quarantineReasonTag != other.quarantineReasonTag) return false
+        if (unreadCount != other.unreadCount) return false
+        if (spaceUri != other.spaceUri) return false
+        if (sequencerDid != other.sequencerDid) return false
         return true
     }
 
@@ -57,6 +77,26 @@ data class ConversationEntity(
         result = 31 * result + currentUserDID.hashCode()
         result = 31 * result + groupId.contentHashCode()
         result = 31 * result + epoch.hashCode()
+        result = 31 * result + joinEpoch.hashCode()
+        result = 31 * result + (title?.hashCode() ?: 0)
+        result = 31 * result + (avatarURL?.hashCode() ?: 0)
+        result = 31 * result + isActive.hashCode()
+        result = 31 * result + needsRejoin.hashCode()
+        result = 31 * result + (description?.hashCode() ?: 0)
+        result = 31 * result + (mutedUntil?.hashCode() ?: 0)
+        result = 31 * result + lastSyncedSeq.hashCode()
+        result = 31 * result + resetPending.hashCode()
+        result = 31 * result + unrecoverableLocal.hashCode()
+        result = 31 * result + rejoinAttempts
+        result = 31 * result + resetGeneration
+        result = 31 * result + (resetPendingTargetGroupId?.hashCode() ?: 0)
+        result = 31 * result + (resetPendingGeneration ?: 0)
+        result = 31 * result + (orchestratorState?.hashCode() ?: 0)
+        result = 31 * result + isQuarantined.hashCode()
+        result = 31 * result + (quarantineReasonTag?.hashCode() ?: 0)
+        result = 31 * result + unreadCount
+        result = 31 * result + (spaceUri?.hashCode() ?: 0)
+        result = 31 * result + (sequencerDid?.hashCode() ?: 0)
         return result
     }
 

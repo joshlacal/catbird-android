@@ -67,11 +67,11 @@ include(":petrel-kotlin")
 project(":petrel-kotlin").projectDir = resolveSiblingKotlinSdkDir(
     propertyName = "petrelKotlinDir",
     canonicalRelativePath = "../../Petrel/kotlin",
-    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-cohesive/Petrel/kotlin",
+    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-petrel/kotlin",
 )
 include(":petrel-catbird-kotlin")
 project(":petrel-catbird-kotlin").projectDir = resolveSiblingKotlinSdkDir(
     propertyName = "petrelCatbirdKotlinDir",
     canonicalRelativePath = "../../PetrelCatbird/kotlin",
-    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-cohesive/PetrelCatbird/kotlin",
+    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-petrel-catbird/kotlin",
 )

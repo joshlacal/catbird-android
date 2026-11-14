@@ -376,6 +376,13 @@ class AndroidPlatformTransport(
                     ?.let(::decodeMetadataSnapshot)
                     ?.let { latestSnapshot = it }
 
+                val signedRequestBytes = (obj["signedRequest"] as? JsonObject)
+                    ?.toString()
+                    ?.toByteArray(Charsets.UTF_8)
+                val sequencerReceiptBytes = (obj["sequencerReceipt"] as? JsonObject)
+                    ?.toString()
+                    ?.toByteArray(Charsets.UTF_8)
+
                 FetchedPushEntry(
                     entryId = entryId,
                     seq = seq,
@@ -383,6 +390,8 @@ class AndroidPlatformTransport(
                     entryKind = entryKind,
                     senderDid = senderDid,
                     mlsBytes = mlsBytes,
+                    signedRequest = signedRequestBytes,
+                    sequencerReceipt = sequencerReceiptBytes,
                 )
             }
 

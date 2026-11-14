@@ -1173,6 +1173,78 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1218,9 +1290,31 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_add_group_members(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_read_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`candidateSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device_with_key(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,`targetSignaturePublicKey`: RustBuffer.ByValue,`targetAuthGeneration`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_build_signed_push_gateway_registration(`ptr`: Pointer,`gatewayUrl`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`pushKey`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_cancel_pending_group_creation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_check_spaces_eligibility(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_key_generate(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_key_open(`ptr`: Pointer,`recordJson`: RustBuffer.ByValue,`spaceUri`: RustBuffer.ByValue,`ownerDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_key_wrap(`ptr`: Pointer,`req`: RustBuffer.ByValue,`circleKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_post_key(`ptr`: Pointer,`circleKey`: RustBuffer.ByValue,`circleId`: RustBuffer.ByValue,`postUri`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_post_open(`ptr`: Pointer,`req`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_post_seal(`ptr`: Pointer,`req`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_clear_circle_acl_tombstone(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`memberDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_close_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1230,11 +1324,19 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_decline_direct_request(`ptr`: Pointer,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_delete_account_data(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_enroll_device(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_flush_labyrinth_queue(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_fulfill_pending_group_leaves(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_circle_owner_state(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_group_metadata(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_read_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_handle_darwin_push_wakeup(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1242,11 +1344,19 @@ internal interface UniffiLib : Library {
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_initiate_otc_pairing(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_is_device_pending_approval(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_is_handle_closed(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_status(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_leave_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_circle_owner_states(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_conversations(`ptr`: Pointer,`beforeUpdatedMs`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_devices(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_members(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1254,26 +1364,50 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_pending_labyrinth_queue(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_read_states(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_requests(`ptr`: Pointer,`consentFilter`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_merge_circle_owner_state(`ptr`: Pointer,`update`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pending_group_creation_status(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pre_cutover_wipe_report(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_prepare_for_background(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_process_push_wake(`ptr`: Pointer,`wake`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_propose_peer_repin(`ptr`: Pointer,`peerDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_put_circle_owner_state(`ptr`: Pointer,`state`: RustBuffer.ByValue,`swapRecordCid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_register_passkey_prf(`ptr`: Pointer,`credentialId`: RustBuffer.ByValue,`prfOutput32`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_group_member(`ptr`: Pointer,`actorRole`: RustBuffer.ByValue,`conversationId`: RustBuffer.ByValue,`targetDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_repin_peer(`ptr`: Pointer,`peerDid`: RustBuffer.ByValue,`confirmedHead`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_replenish_key_packages(`ptr`: Pointer,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_rescue_conversation_on_kick(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_respond_otc_pairing(`ptr`: Pointer,`sessionIdHex`: RustBuffer.ByValue,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_conversation_from_owner_mailbox(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_with_passkey_prf(`ptr`: Pointer,`credentialId`: RustBuffer.ByValue,`prfOutput32`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_with_recovery_code(`ptr`: Pointer,`recoveryCodeInput`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_resume_from_background(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_retire_current_device(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_retry_pending_group_creation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_revoke_device(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_revoke_labyrinth_device(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_send_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1282,12 +1416,18 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sign_out_and_wipe(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_start_otc_pairing(`ptr`: Pointer,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sync(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_unsend_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_update_group_metadata(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`spaceAvatar`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_upload_conversation_attachment(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`plaintext`: RustBuffer.ByValue,`mimeType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_verify_and_reindex_history(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_catbird_mls_fn_clone_platformchangeobserver(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
     fun uniffi_catbird_mls_fn_free_platformchangeobserver(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1375,6 +1515,10 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_func_decode_clean_chat_response(`operation`: RustBuffer.ByValue,`responseJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_func_evaluate_spaces_eligibility(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_ffi_decode_opus_to_pcm(`opusData`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_ffi_prepare_voice_message(`pcmPath`: RustBuffer.ByValue,`sampleRate`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_func_get_ffi_build_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1518,6 +1662,10 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_func_evaluate_spaces_eligibility(
     ): Short
+    fun uniffi_catbird_mls_checksum_func_ffi_decode_opus_to_pcm(
+    ): Short
+    fun uniffi_catbird_mls_checksum_func_ffi_prepare_voice_message(
+    ): Short
     fun uniffi_catbird_mls_checksum_func_get_ffi_build_id(
     ): Short
     fun uniffi_catbird_mls_checksum_func_get_ffi_build_info(
@@ -1540,9 +1688,31 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_add_group_members(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_read_state(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device_with_key(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_cancel_pending_group_creation(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_generate(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_open(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_wrap(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_key(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_open(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_seal(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_clear_circle_acl_tombstone(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation(
     ): Short
@@ -1552,11 +1722,19 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_decline_direct_request(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_delete_account_data(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_fulfill_pending_group_leaves(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_circle_owner_state(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_read_state(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_handle_darwin_push_wakeup(
     ): Short
@@ -1564,11 +1742,19 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_initiate_otc_pairing(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_device_pending_approval(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_status(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_leave_conversation(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_circle_owner_states(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_conversations(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_devices(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_members(
     ): Short
@@ -1576,25 +1762,49 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_pending_labyrinth_queue(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_read_states(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_requests(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_merge_circle_owner_state(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creation_status(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pre_cutover_wipe_report(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_prepare_for_background(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_process_push_wake(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_propose_peer_repin(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_put_circle_owner_state(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_repin_peer(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_replenish_key_packages(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_rescue_conversation_on_kick(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_respond_otc_pairing(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_conversation_from_owner_mailbox(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_with_passkey_prf(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_with_recovery_code(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_resume_from_background(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_retire_current_device(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_retry_pending_group_creation(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_revoke_device(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_revoke_labyrinth_device(
     ): Short
@@ -1604,11 +1814,17 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sign_out_and_wipe(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_otc_pairing(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_unsend_message(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_update_group_metadata(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_upload_conversation_attachment(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_verify_and_reindex_history(
     ): Short
     fun uniffi_catbird_mls_checksum_method_platformchangeobserver_on_change(
     ): Short
@@ -1706,6 +1922,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_func_evaluate_spaces_eligibility() != 54944.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_func_ffi_decode_opus_to_pcm() != 28947.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_ffi_prepare_voice_message() != 4921.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_func_get_ffi_build_id() != 34995.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1739,10 +1961,43 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_add_group_members() != 60833.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_read_state() != 30573.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device() != 6630.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device_with_key() != 48294.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration() != 29444.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_cancel_pending_group_creation() != 51162.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility() != 37495.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_generate() != 57627.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_open() != 23637.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_wrap() != 16788.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_key() != 10443.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_open() != 45184.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_seal() != 65419.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_clear_circle_acl_tombstone() != 14316.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation() != 13128.toShort()) {
@@ -1757,13 +2012,25 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_decline_direct_request() != 39167.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_delete_account_data() != 54098.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device() != 1871.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue() != 4710.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_fulfill_pending_group_leaves() != 2303.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_circle_owner_state() != 20514.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata() != 6138.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_read_state() != 64266.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_handle_darwin_push_wakeup() != 14622.toShort()) {
@@ -1775,13 +2042,25 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_initiate_otc_pairing() != 26079.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_device_pending_approval() != 40861.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed() != 20885.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_status() != 9390.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_leave_conversation() != 37965.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_circle_owner_states() != 56965.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_conversations() != 13709.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_devices() != 46487.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_members() != 35716.toShort()) {
@@ -1793,7 +2072,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_pending_labyrinth_queue() != 20194.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_read_states() != 57127.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_requests() != 27470.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_merge_circle_owner_state() != 24044.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creation_status() != 59446.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_pre_cutover_wipe_report() != 62956.toShort()) {
@@ -1802,10 +2090,22 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_prepare_for_background() != 8843.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_process_push_wake() != 33180.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_propose_peer_repin() != 54408.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_put_circle_owner_state() != 37630.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf() != 59933.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member() != 53894.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_repin_peer() != 60466.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_replenish_key_packages() != 58152.toShort()) {
@@ -1814,13 +2114,28 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_rescue_conversation_on_kick() != 59676.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_respond_otc_pairing() != 51211.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_conversation_from_owner_mailbox() != 1893.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_with_passkey_prf() != 25059.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_restore_with_recovery_code() != 46957.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_resume_from_background() != 10481.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_retire_current_device() != 55277.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_retry_pending_group_creation() != 7292.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_revoke_device() != 58386.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_revoke_labyrinth_device() != 44837.toShort()) {
@@ -1835,6 +2150,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sign_out_and_wipe() != 8292.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_otc_pairing() != 43591.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync() != 27939.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1842,6 +2160,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_update_group_metadata() != 6891.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_upload_conversation_attachment() != 18334.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_verify_and_reindex_history() != 54273.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_platformchangeobserver_on_change() != 43954.toShort()) {
@@ -2200,6 +2524,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 /**
  * @suppress
  */
+public object FfiConverterFloat: FfiConverter<Float, Float> {
+    override fun lift(value: Float): Float {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Float {
+        return buf.getFloat()
+    }
+
+    override fun lower(value: Float): Float {
+        return value
+    }
+
+    override fun allocationSize(value: Float) = 4UL
+
+    override fun write(value: Float, buf: ByteBuffer) {
+        buf.putFloat(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -2473,9 +2820,31 @@ public interface CatbirdMlsClientInterface {
     
     fun `addGroupMembers`(`conversationId`: kotlin.String, `memberDids`: List<kotlin.String>): ConversationRow
     
+    fun `advanceReadState`(`conversationId`: kotlin.String, `candidateSeq`: kotlin.ULong): MailboxReadStateRecord
+    
+    fun `approveDevice`(`targetDeviceId`: kotlin.String)
+    
+    fun `approveDeviceWithKey`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long)
+    
     fun `buildSignedPushGatewayRegistration`(`gatewayUrl`: kotlin.String, `appId`: kotlin.String, `pushKey`: kotlin.String, `enabled`: kotlin.Boolean): SignedPushGatewayRegistration
     
+    fun `cancelPendingGroupCreation`(`conversationId`: kotlin.String): kotlin.Boolean
+    
     fun `checkSpacesEligibility`(`grantedOauthScopes`: List<kotlin.String>): SpacesEligibilityStatus
+    
+    fun `circleKeyGenerate`(): kotlin.ByteArray
+    
+    fun `circleKeyOpen`(`recordJson`: kotlin.String, `spaceUri`: kotlin.String, `ownerDid`: kotlin.String): CircleKeyOpenResult?
+    
+    fun `circleKeyWrap`(`req`: CircleKeyWrapRequest, `circleKey`: kotlin.ByteArray): CircleKeyWrapResult
+    
+    fun `circlePostKey`(`circleKey`: kotlin.ByteArray, `circleId`: kotlin.String, `postUri`: kotlin.String): kotlin.ByteArray
+    
+    fun `circlePostOpen`(`req`: CirclePostOpenRequest): kotlin.String
+    
+    fun `circlePostSeal`(`req`: CirclePostSealRequest): kotlin.String
+    
+    fun `clearCircleAclTombstone`(`circleId`: kotlin.String, `memberDid`: kotlin.String): CircleOwnerStateDto?
     
     fun `closeConversation`(`conversationId`: kotlin.String)
     
@@ -2485,11 +2854,19 @@ public interface CatbirdMlsClientInterface {
     
     fun `declineDirectRequest`(`requestId`: kotlin.String)
     
+    fun `deleteAccountData`()
+    
     fun `enrollDevice`(`grantedOauthScopes`: List<kotlin.String>): EnrollmentReceipt
     
     fun `flushLabyrinthQueue`(): kotlin.UInt
     
+    fun `fulfillPendingGroupLeaves`(): kotlin.UInt
+    
+    fun `getCircleOwnerState`(`circleId`: kotlin.String): CircleOwnerStateDto?
+    
     fun `getGroupMetadata`(`conversationId`: kotlin.String): GroupMetadataRow?
+    
+    fun `getReadState`(`conversationId`: kotlin.String): MailboxReadStateRecord?
     
     fun `handleDarwinPushWakeup`()
     
@@ -2497,11 +2874,19 @@ public interface CatbirdMlsClientInterface {
     
     fun `initiateOtcPairing`(): OtcPairingOffer
     
+    fun `isDevicePendingApproval`(): kotlin.Boolean
+    
     fun `isHandleClosed`(): kotlin.Boolean
     
     fun `labyrinthStatus`(): LabyrinthBackupStatus
     
+    fun `leaveConversation`(`conversationId`: kotlin.String): LeaveConversationOutcome
+    
+    fun `listCircleOwnerStates`(): List<CircleOwnerStateDto>
+    
     fun `listConversations`(`beforeUpdatedMs`: kotlin.Long?, `limit`: kotlin.UInt): List<ConversationRow>
+    
+    fun `listDevices`(): List<RegisteredDeviceInfo>
     
     fun `listMembers`(`conversationId`: kotlin.String): List<kotlin.String>
     
@@ -2509,25 +2894,49 @@ public interface CatbirdMlsClientInterface {
     
     fun `listPendingLabyrinthQueue`(`conversationId`: kotlin.String?, `limit`: kotlin.UInt): List<QueuedLabyrinthArchivePayload>
     
+    fun `listReadStates`(): List<MailboxReadStateRecord>
+    
     fun `listRequests`(`consentFilter`: kotlin.String?): List<RequestRow>
+    
+    fun `mergeCircleOwnerState`(`update`: CircleOwnerStateDto): CircleOwnerStateDto
+    
+    fun `pendingGroupCreationStatus`(`conversationId`: kotlin.String): PendingGroupCreationStatus?
     
     fun `preCutoverWipeReport`(): PreCutoverWipeReport
     
     fun `prepareForBackground`(): BackgroundCheckpointReport
     
+    fun `processPushWake`(`wake`: PushWakePayload): NotificationPreview
+    
+    fun `proposePeerRepin`(`peerDid`: kotlin.String): PeerRepinProposalInfo
+    
+    fun `putCircleOwnerState`(`state`: CircleOwnerStateDto, `swapRecordCid`: kotlin.String?): kotlin.String
+    
     fun `registerPasskeyPrf`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray): LabyrinthBackupStatus
     
     fun `removeGroupMember`(`actorRole`: MemberRole, `conversationId`: kotlin.String, `targetDid`: kotlin.String)
+    
+    fun `repinPeer`(`peerDid`: kotlin.String, `confirmedHead`: kotlin.ByteArray)
     
     fun `replenishKeyPackages`(`count`: kotlin.UInt): kotlin.UInt
     
     fun `rescueConversationOnKick`(`conversationId`: kotlin.String): kotlin.UInt
     
+    fun `respondOtcPairing`(`sessionIdHex`: kotlin.String, `sixDigitCode`: kotlin.String?)
+    
     fun `restoreConversationFromOwnerMailbox`(`conversationId`: kotlin.String): kotlin.UInt
+    
+    fun `restoreWithPasskeyPrf`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray): LabyrinthBackupStatus
     
     fun `restoreWithRecoveryCode`(`recoveryCodeInput`: kotlin.String): LabyrinthBackupStatus
     
     fun `resumeFromBackground`()
+    
+    fun `retireCurrentDevice`()
+    
+    fun `retryPendingGroupCreation`(`conversationId`: kotlin.String): ConversationRow?
+    
+    fun `revokeDevice`(`targetDeviceId`: kotlin.String): DeviceRevocationReport
     
     fun `revokeLabyrinthDevice`(`targetDeviceId`: kotlin.String): LabyrinthBackupStatus
     
@@ -2537,11 +2946,17 @@ public interface CatbirdMlsClientInterface {
     
     fun `signOutAndWipe`()
     
+    fun `startOtcPairing`(`sixDigitCode`: kotlin.String): OtcInitiatedSession
+    
     fun `sync`(): kotlin.UInt
     
     fun `unsendMessage`(`conversationId`: kotlin.String, `messageId`: kotlin.String): kotlin.UInt
     
     fun `updateGroupMetadata`(`conversationId`: kotlin.String, `title`: kotlin.String, `description`: kotlin.String, `spaceAvatar`: SpaceAvatarPointer?): GroupMetadataRow
+    
+    fun `uploadConversationAttachment`(`conversationId`: kotlin.String, `plaintext`: kotlin.ByteArray, `mimeType`: kotlin.String): UploadedConversationAttachment
+    
+    fun `verifyAndReindexHistory`(`conversationId`: kotlin.String): kotlin.UInt
     
     companion object
 }
@@ -2692,6 +3107,43 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `advanceReadState`(`conversationId`: kotlin.String, `candidateSeq`: kotlin.ULong): MailboxReadStateRecord {
+            return FfiConverterTypeMailboxReadStateRecord.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_read_state(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterULong.lower(`candidateSeq`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `approveDevice`(`targetDeviceId`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device(
+        it, FfiConverterString.lower(`targetDeviceId`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(MlsException::class)override fun `approveDeviceWithKey`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device_with_key(
+        it, FfiConverterString.lower(`targetDeviceId`),FfiConverterByteArray.lower(`targetSignaturePublicKey`),FfiConverterLong.lower(`targetAuthGeneration`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(MlsException::class)override fun `buildSignedPushGatewayRegistration`(`gatewayUrl`: kotlin.String, `appId`: kotlin.String, `pushKey`: kotlin.String, `enabled`: kotlin.Boolean): SignedPushGatewayRegistration {
             return FfiConverterTypeSignedPushGatewayRegistration.lift(
     callWithPointer {
@@ -2705,12 +3157,115 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `cancelPendingGroupCreation`(`conversationId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_cancel_pending_group_creation(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `checkSpacesEligibility`(`grantedOauthScopes`: List<kotlin.String>): SpacesEligibilityStatus {
             return FfiConverterTypeSpacesEligibilityStatus.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_check_spaces_eligibility(
         it, FfiConverterSequenceString.lower(`grantedOauthScopes`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `circleKeyGenerate`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_key_generate(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CircleFfiException::class)override fun `circleKeyOpen`(`recordJson`: kotlin.String, `spaceUri`: kotlin.String, `ownerDid`: kotlin.String): CircleKeyOpenResult? {
+            return FfiConverterOptionalTypeCircleKeyOpenResult.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_key_open(
+        it, FfiConverterString.lower(`recordJson`),FfiConverterString.lower(`spaceUri`),FfiConverterString.lower(`ownerDid`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CircleFfiException::class)override fun `circleKeyWrap`(`req`: CircleKeyWrapRequest, `circleKey`: kotlin.ByteArray): CircleKeyWrapResult {
+            return FfiConverterTypeCircleKeyWrapResult.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_key_wrap(
+        it, FfiConverterTypeCircleKeyWrapRequest.lower(`req`),FfiConverterByteArray.lower(`circleKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CircleFfiException::class)override fun `circlePostKey`(`circleKey`: kotlin.ByteArray, `circleId`: kotlin.String, `postUri`: kotlin.String): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_post_key(
+        it, FfiConverterByteArray.lower(`circleKey`),FfiConverterString.lower(`circleId`),FfiConverterString.lower(`postUri`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CircleFfiException::class)override fun `circlePostOpen`(`req`: CirclePostOpenRequest): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_post_open(
+        it, FfiConverterTypeCirclePostOpenRequest.lower(`req`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CircleFfiException::class)override fun `circlePostSeal`(`req`: CirclePostSealRequest): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_post_seal(
+        it, FfiConverterTypeCirclePostSealRequest.lower(`req`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `clearCircleAclTombstone`(`circleId`: kotlin.String, `memberDid`: kotlin.String): CircleOwnerStateDto? {
+            return FfiConverterOptionalTypeCircleOwnerStateDto.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_clear_circle_acl_tombstone(
+        it, FfiConverterString.lower(`circleId`),FfiConverterString.lower(`memberDid`),_status)
 }
     }
     )
@@ -2768,6 +3323,18 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `deleteAccountData`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_delete_account_data(
+        it, _status)
+}
+    }
+    
+    
+
+    
     @Throws(MlsException::class)override fun `enrollDevice`(`grantedOauthScopes`: List<kotlin.String>): EnrollmentReceipt {
             return FfiConverterTypeEnrollmentReceipt.lift(
     callWithPointer {
@@ -2794,11 +3361,50 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `fulfillPendingGroupLeaves`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_fulfill_pending_group_leaves(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `getCircleOwnerState`(`circleId`: kotlin.String): CircleOwnerStateDto? {
+            return FfiConverterOptionalTypeCircleOwnerStateDto.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_get_circle_owner_state(
+        it, FfiConverterString.lower(`circleId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `getGroupMetadata`(`conversationId`: kotlin.String): GroupMetadataRow? {
             return FfiConverterOptionalTypeGroupMetadataRow.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_get_group_metadata(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `getReadState`(`conversationId`: kotlin.String): MailboxReadStateRecord? {
+            return FfiConverterOptionalTypeMailboxReadStateRecord.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_get_read_state(
         it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
@@ -2844,6 +3450,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     }
     
 
+    
+    @Throws(MlsException::class)override fun `isDevicePendingApproval`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_is_device_pending_approval(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
     override fun `isHandleClosed`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithPointer {
@@ -2870,12 +3489,51 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `leaveConversation`(`conversationId`: kotlin.String): LeaveConversationOutcome {
+            return FfiConverterTypeLeaveConversationOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_leave_conversation(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `listCircleOwnerStates`(): List<CircleOwnerStateDto> {
+            return FfiConverterSequenceTypeCircleOwnerStateDto.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_circle_owner_states(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `listConversations`(`beforeUpdatedMs`: kotlin.Long?, `limit`: kotlin.UInt): List<ConversationRow> {
             return FfiConverterSequenceTypeConversationRow.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_conversations(
         it, FfiConverterOptionalLong.lower(`beforeUpdatedMs`),FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `listDevices`(): List<RegisteredDeviceInfo> {
+            return FfiConverterSequenceTypeRegisteredDeviceInfo.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_devices(
+        it, _status)
 }
     }
     )
@@ -2922,12 +3580,51 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `listReadStates`(): List<MailboxReadStateRecord> {
+            return FfiConverterSequenceTypeMailboxReadStateRecord.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_read_states(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `listRequests`(`consentFilter`: kotlin.String?): List<RequestRow> {
             return FfiConverterSequenceTypeRequestRow.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_requests(
         it, FfiConverterOptionalString.lower(`consentFilter`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `mergeCircleOwnerState`(`update`: CircleOwnerStateDto): CircleOwnerStateDto {
+            return FfiConverterTypeCircleOwnerStateDto.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_merge_circle_owner_state(
+        it, FfiConverterTypeCircleOwnerStateDto.lower(`update`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `pendingGroupCreationStatus`(`conversationId`: kotlin.String): PendingGroupCreationStatus? {
+            return FfiConverterOptionalTypePendingGroupCreationStatus.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_pending_group_creation_status(
+        it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
     )
@@ -2960,6 +3657,45 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `processPushWake`(`wake`: PushWakePayload): NotificationPreview {
+            return FfiConverterTypeNotificationPreview.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_process_push_wake(
+        it, FfiConverterTypePushWakePayload.lower(`wake`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `proposePeerRepin`(`peerDid`: kotlin.String): PeerRepinProposalInfo {
+            return FfiConverterTypePeerRepinProposalInfo.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_propose_peer_repin(
+        it, FfiConverterString.lower(`peerDid`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `putCircleOwnerState`(`state`: CircleOwnerStateDto, `swapRecordCid`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_put_circle_owner_state(
+        it, FfiConverterTypeCircleOwnerStateDto.lower(`state`),FfiConverterOptionalString.lower(`swapRecordCid`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `registerPasskeyPrf`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray): LabyrinthBackupStatus {
             return FfiConverterTypeLabyrinthBackupStatus.lift(
     callWithPointer {
@@ -2979,6 +3715,18 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_group_member(
         it, FfiConverterTypeMemberRole.lower(`actorRole`),FfiConverterString.lower(`conversationId`),FfiConverterString.lower(`targetDid`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(MlsException::class)override fun `repinPeer`(`peerDid`: kotlin.String, `confirmedHead`: kotlin.ByteArray)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_repin_peer(
+        it, FfiConverterString.lower(`peerDid`),FfiConverterByteArray.lower(`confirmedHead`),_status)
 }
     }
     
@@ -3011,12 +3759,37 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `respondOtcPairing`(`sessionIdHex`: kotlin.String, `sixDigitCode`: kotlin.String?)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_respond_otc_pairing(
+        it, FfiConverterString.lower(`sessionIdHex`),FfiConverterOptionalString.lower(`sixDigitCode`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(MlsException::class)override fun `restoreConversationFromOwnerMailbox`(`conversationId`: kotlin.String): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_conversation_from_owner_mailbox(
         it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `restoreWithPasskeyPrf`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray): LabyrinthBackupStatus {
+            return FfiConverterTypeLabyrinthBackupStatus.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_restore_with_passkey_prf(
+        it, FfiConverterByteArray.lower(`credentialId`),FfiConverterByteArray.lower(`prfOutput32`),_status)
 }
     }
     )
@@ -3046,6 +3819,44 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    @Throws(MlsException::class)override fun `retireCurrentDevice`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_retire_current_device(
+        it, _status)
+}
+    }
+    
+    
+
+    
+    @Throws(MlsException::class)override fun `retryPendingGroupCreation`(`conversationId`: kotlin.String): ConversationRow? {
+            return FfiConverterOptionalTypeConversationRow.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_retry_pending_group_creation(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `revokeDevice`(`targetDeviceId`: kotlin.String): DeviceRevocationReport {
+            return FfiConverterTypeDeviceRevocationReport.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_revoke_device(
+        it, FfiConverterString.lower(`targetDeviceId`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -3100,6 +3911,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `startOtcPairing`(`sixDigitCode`: kotlin.String): OtcInitiatedSession {
+            return FfiConverterTypeOtcInitiatedSession.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_start_otc_pairing(
+        it, FfiConverterString.lower(`sixDigitCode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `sync`(): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithPointer {
@@ -3132,6 +3956,32 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_update_group_metadata(
         it, FfiConverterString.lower(`conversationId`),FfiConverterString.lower(`title`),FfiConverterString.lower(`description`),FfiConverterOptionalTypeSpaceAvatarPointer.lower(`spaceAvatar`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `uploadConversationAttachment`(`conversationId`: kotlin.String, `plaintext`: kotlin.ByteArray, `mimeType`: kotlin.String): UploadedConversationAttachment {
+            return FfiConverterTypeUploadedConversationAttachment.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_upload_conversation_attachment(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterByteArray.lower(`plaintext`),FfiConverterString.lower(`mimeType`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `verifyAndReindexHistory`(`conversationId`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_verify_and_reindex_history(
+        it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
     )
@@ -5582,6 +6432,338 @@ public object FfiConverterTypeChatV2Status: FfiConverterRustBuffer<ChatV2Status>
 
 
 /**
+ * An opened Circle key and the identity its wrap authenticated
+ * (`circle_id`/`key_version` from the verified AAD, never from the record's
+ * unauthenticated fields).
+ */
+data class CircleKeyOpenResult (
+    var `circleKey`: kotlin.ByteArray, 
+    var `circleId`: kotlin.String, 
+    var `keyVersion`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleKeyOpenResult: FfiConverterRustBuffer<CircleKeyOpenResult> {
+    override fun read(buf: ByteBuffer): CircleKeyOpenResult {
+        return CircleKeyOpenResult(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleKeyOpenResult) = (
+            FfiConverterByteArray.allocationSize(value.`circleKey`) +
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterULong.allocationSize(value.`keyVersion`)
+    )
+
+    override fun write(value: CircleKeyOpenResult, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`circleKey`, buf)
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterULong.write(value.`keyVersion`, buf)
+    }
+}
+
+
+
+/**
+ * Inputs for wrapping a Circle key version to its members.
+ */
+data class CircleKeyWrapRequest (
+    var `circleId`: kotlin.String, 
+    var `keyVersion`: kotlin.ULong, 
+    var `spaceUri`: kotlin.String, 
+    var `reason`: kotlin.String, 
+    /**
+     * Members other than the owner; the owner's self-wrap is always added.
+     */
+    var `memberDids`: List<kotlin.String>, 
+    var `createdAt`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleKeyWrapRequest: FfiConverterRustBuffer<CircleKeyWrapRequest> {
+    override fun read(buf: ByteBuffer): CircleKeyWrapRequest {
+        return CircleKeyWrapRequest(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleKeyWrapRequest) = (
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterULong.allocationSize(value.`keyVersion`) +
+            FfiConverterString.allocationSize(value.`spaceUri`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterSequenceString.allocationSize(value.`memberDids`) +
+            FfiConverterString.allocationSize(value.`createdAt`)
+    )
+
+    override fun write(value: CircleKeyWrapRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterULong.write(value.`keyVersion`, buf)
+            FfiConverterString.write(value.`spaceUri`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterSequenceString.write(value.`memberDids`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+    }
+}
+
+
+
+/**
+ * A `blue.catbird.circle.key` record ready to write at `rkey`.
+ */
+data class CircleKeyWrapResult (
+    var `recordJson`: kotlin.String, 
+    var `rkey`: kotlin.String, 
+    /**
+     * Members left out of the record because their epoch failed
+     * verification or they have none (D15); `excluded_reasons[i]` explains
+     * `excluded_dids[i]`.
+     */
+    var `excludedDids`: List<kotlin.String>, 
+    var `excludedReasons`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleKeyWrapResult: FfiConverterRustBuffer<CircleKeyWrapResult> {
+    override fun read(buf: ByteBuffer): CircleKeyWrapResult {
+        return CircleKeyWrapResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleKeyWrapResult) = (
+            FfiConverterString.allocationSize(value.`recordJson`) +
+            FfiConverterString.allocationSize(value.`rkey`) +
+            FfiConverterSequenceString.allocationSize(value.`excludedDids`) +
+            FfiConverterSequenceString.allocationSize(value.`excludedReasons`)
+    )
+
+    override fun write(value: CircleKeyWrapResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`recordJson`, buf)
+            FfiConverterString.write(value.`rkey`, buf)
+            FfiConverterSequenceString.write(value.`excludedDids`, buf)
+            FfiConverterSequenceString.write(value.`excludedReasons`, buf)
+    }
+}
+
+
+
+/**
+ * Decrypted `OwnerMailbox` `circleOwnerState` record (`swapRecord` CAS).
+ */
+data class CircleOwnerStateDto (
+    var `circleId`: kotlin.String, 
+    var `spaceUri`: kotlin.String, 
+    var `currentKeyVersion`: kotlin.ULong, 
+    var `joinedAtVersionJson`: kotlin.String, 
+    var `pendingOpsJson`: kotlin.String, 
+    var `updatedAt`: kotlin.String, 
+    var `recordCid`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleOwnerStateDto: FfiConverterRustBuffer<CircleOwnerStateDto> {
+    override fun read(buf: ByteBuffer): CircleOwnerStateDto {
+        return CircleOwnerStateDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleOwnerStateDto) = (
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterString.allocationSize(value.`spaceUri`) +
+            FfiConverterULong.allocationSize(value.`currentKeyVersion`) +
+            FfiConverterString.allocationSize(value.`joinedAtVersionJson`) +
+            FfiConverterString.allocationSize(value.`pendingOpsJson`) +
+            FfiConverterString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`recordCid`)
+    )
+
+    override fun write(value: CircleOwnerStateDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterString.write(value.`spaceUri`, buf)
+            FfiConverterULong.write(value.`currentKeyVersion`, buf)
+            FfiConverterString.write(value.`joinedAtVersionJson`, buf)
+            FfiConverterString.write(value.`pendingOpsJson`, buf)
+            FfiConverterString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalString.write(value.`recordCid`, buf)
+    }
+}
+
+
+
+/**
+ * Inputs for opening a stored `blue.catbird.circle.post` record.
+ *
+ * Raw-bytes contract: `record_json` is the record's raw canonical JSON as
+ * fetched from the PDS / AppView, passed through untouched. Re-encoding it
+ * through another codec (e.g. Petrel's typed models) injects nested `$type`
+ * fields and changes the bytes, which breaks the AAD/signature checks.
+ */
+data class CirclePostOpenRequest (
+    var `recordJson`: kotlin.String, 
+    /**
+     * The URI the record was read from (bound into the AAD).
+     */
+    var `postUri`: kotlin.String, 
+    /**
+     * The repo the record was read from (bound into the AAD).
+     */
+    var `authorDid`: kotlin.String, 
+    var `circleKey`: kotlin.ByteArray, 
+    /**
+     * The author's `mailboxKeys` record (or bare `epochPublic`) whose head
+     * is the record's `authorEpochHead`, fetched by the caller.
+     */
+    var `authorEpochJson`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCirclePostOpenRequest: FfiConverterRustBuffer<CirclePostOpenRequest> {
+    override fun read(buf: ByteBuffer): CirclePostOpenRequest {
+        return CirclePostOpenRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CirclePostOpenRequest) = (
+            FfiConverterString.allocationSize(value.`recordJson`) +
+            FfiConverterString.allocationSize(value.`postUri`) +
+            FfiConverterString.allocationSize(value.`authorDid`) +
+            FfiConverterByteArray.allocationSize(value.`circleKey`) +
+            FfiConverterString.allocationSize(value.`authorEpochJson`)
+    )
+
+    override fun write(value: CirclePostOpenRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`recordJson`, buf)
+            FfiConverterString.write(value.`postUri`, buf)
+            FfiConverterString.write(value.`authorDid`, buf)
+            FfiConverterByteArray.write(value.`circleKey`, buf)
+            FfiConverterString.write(value.`authorEpochJson`, buf)
+    }
+}
+
+
+
+/**
+ * Inputs for sealing a `blue.catbird.circle.post` record as this account.
+ */
+data class CirclePostSealRequest (
+    var `circleId`: kotlin.String, 
+    var `keyVersion`: kotlin.ULong, 
+    var `circleKey`: kotlin.ByteArray, 
+    var `postUri`: kotlin.String, 
+    var `authorDid`: kotlin.String, 
+    var `createdAt`: kotlin.String, 
+    /**
+     * The inner `CirclePostPayload` JSON (`post`, `media`, `created_at`).
+     */
+    var `payloadJson`: kotlin.String, 
+    /**
+     * Plaintext `replyRef`; must equal the payload post's `reply`.
+     */
+    var `replyJson`: kotlin.String?, 
+    /**
+     * Plaintext `$type: blob` refs (at most [`MAX_ATTACHMENTS`]).
+     */
+    var `attachmentsJson`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCirclePostSealRequest: FfiConverterRustBuffer<CirclePostSealRequest> {
+    override fun read(buf: ByteBuffer): CirclePostSealRequest {
+        return CirclePostSealRequest(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CirclePostSealRequest) = (
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterULong.allocationSize(value.`keyVersion`) +
+            FfiConverterByteArray.allocationSize(value.`circleKey`) +
+            FfiConverterString.allocationSize(value.`postUri`) +
+            FfiConverterString.allocationSize(value.`authorDid`) +
+            FfiConverterString.allocationSize(value.`createdAt`) +
+            FfiConverterString.allocationSize(value.`payloadJson`) +
+            FfiConverterOptionalString.allocationSize(value.`replyJson`) +
+            FfiConverterSequenceString.allocationSize(value.`attachmentsJson`)
+    )
+
+    override fun write(value: CirclePostSealRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterULong.write(value.`keyVersion`, buf)
+            FfiConverterByteArray.write(value.`circleKey`, buf)
+            FfiConverterString.write(value.`postUri`, buf)
+            FfiConverterString.write(value.`authorDid`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+            FfiConverterString.write(value.`payloadJson`, buf)
+            FfiConverterOptionalString.write(value.`replyJson`, buf)
+            FfiConverterSequenceString.write(value.`attachmentsJson`, buf)
+    }
+}
+
+
+
+/**
  * UniFFI-safe device context. The platform gateway retains the opaque Nest
  * session and attaches account authentication only while submitting.
  */
@@ -5987,6 +7169,65 @@ public object FfiConverterTypeDecryptResult: FfiConverterRustBuffer<DecryptResul
 
 
 
+/**
+ * Per-step result of unified `revoke_device`, including atomic recovery-method rotation outputs.
+ */
+data class DeviceRevocationReport (
+    var `targetDeviceId`: kotlin.String, 
+    var `dsRevoked`: kotlin.Boolean, 
+    var `groupsUpdated`: kotlin.UInt, 
+    var `labyrinthRotated`: kotlin.Boolean, 
+    var `newEpochSeq`: kotlin.ULong?, 
+    var `pdsRecordDeleted`: kotlin.Boolean, 
+    var `rekeyedRecoveryCode`: kotlin.String?, 
+    var `rekeyedPasskeyIds`: List<kotlin.ByteArray>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDeviceRevocationReport: FfiConverterRustBuffer<DeviceRevocationReport> {
+    override fun read(buf: ByteBuffer): DeviceRevocationReport {
+        return DeviceRevocationReport(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DeviceRevocationReport) = (
+            FfiConverterString.allocationSize(value.`targetDeviceId`) +
+            FfiConverterBoolean.allocationSize(value.`dsRevoked`) +
+            FfiConverterUInt.allocationSize(value.`groupsUpdated`) +
+            FfiConverterBoolean.allocationSize(value.`labyrinthRotated`) +
+            FfiConverterOptionalULong.allocationSize(value.`newEpochSeq`) +
+            FfiConverterBoolean.allocationSize(value.`pdsRecordDeleted`) +
+            FfiConverterOptionalString.allocationSize(value.`rekeyedRecoveryCode`) +
+            FfiConverterSequenceByteArray.allocationSize(value.`rekeyedPasskeyIds`)
+    )
+
+    override fun write(value: DeviceRevocationReport, buf: ByteBuffer) {
+            FfiConverterString.write(value.`targetDeviceId`, buf)
+            FfiConverterBoolean.write(value.`dsRevoked`, buf)
+            FfiConverterUInt.write(value.`groupsUpdated`, buf)
+            FfiConverterBoolean.write(value.`labyrinthRotated`, buf)
+            FfiConverterOptionalULong.write(value.`newEpochSeq`, buf)
+            FfiConverterBoolean.write(value.`pdsRecordDeleted`, buf)
+            FfiConverterOptionalString.write(value.`rekeyedRecoveryCode`, buf)
+            FfiConverterSequenceByteArray.write(value.`rekeyedPasskeyIds`, buf)
+    }
+}
+
+
+
 data class DirectRequestInput (
     var `draftId`: kotlin.String, 
     var `recipientDid`: kotlin.String, 
@@ -6301,7 +7542,15 @@ data class FetchedPushEntry (
     var `epoch`: kotlin.Long, 
     var `entryKind`: kotlin.String, 
     var `senderDid`: kotlin.String, 
-    var `mlsBytes`: kotlin.ByteArray
+    var `mlsBytes`: kotlin.ByteArray, 
+    /**
+     * JSON-encoded actor-signed request returned by `getEntries`.
+     */
+    var `signedRequest`: kotlin.ByteArray?, 
+    /**
+     * JSON-encoded sequencer receipt returned by `getEntries`.
+     */
+    var `sequencerReceipt`: kotlin.ByteArray?
 ) {
     
     companion object
@@ -6319,6 +7568,8 @@ public object FfiConverterTypeFetchedPushEntry: FfiConverterRustBuffer<FetchedPu
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterByteArray.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
         )
     }
 
@@ -6328,7 +7579,9 @@ public object FfiConverterTypeFetchedPushEntry: FfiConverterRustBuffer<FetchedPu
             FfiConverterLong.allocationSize(value.`epoch`) +
             FfiConverterString.allocationSize(value.`entryKind`) +
             FfiConverterString.allocationSize(value.`senderDid`) +
-            FfiConverterByteArray.allocationSize(value.`mlsBytes`)
+            FfiConverterByteArray.allocationSize(value.`mlsBytes`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`signedRequest`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`sequencerReceipt`)
     )
 
     override fun write(value: FetchedPushEntry, buf: ByteBuffer) {
@@ -6338,6 +7591,8 @@ public object FfiConverterTypeFetchedPushEntry: FfiConverterRustBuffer<FetchedPu
             FfiConverterString.write(value.`entryKind`, buf)
             FfiConverterString.write(value.`senderDid`, buf)
             FfiConverterByteArray.write(value.`mlsBytes`, buf)
+            FfiConverterOptionalByteArray.write(value.`signedRequest`, buf)
+            FfiConverterOptionalByteArray.write(value.`sequencerReceipt`, buf)
     }
 }
 
@@ -6847,6 +8102,84 @@ public object FfiConverterTypeLabyrinthRotationExclusion: FfiConverterRustBuffer
 
 
 
+/**
+ * Outcome of `CatbirdMlsClient::leave_conversation`.
+ */
+data class LeaveConversationOutcome (
+    var `leftImmediately`: kotlin.Boolean, 
+    var `leaveRequestId`: kotlin.String?, 
+    var `rearchivedMessages`: kotlin.UInt
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLeaveConversationOutcome: FfiConverterRustBuffer<LeaveConversationOutcome> {
+    override fun read(buf: ByteBuffer): LeaveConversationOutcome {
+        return LeaveConversationOutcome(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LeaveConversationOutcome) = (
+            FfiConverterBoolean.allocationSize(value.`leftImmediately`) +
+            FfiConverterOptionalString.allocationSize(value.`leaveRequestId`) +
+            FfiConverterUInt.allocationSize(value.`rearchivedMessages`)
+    )
+
+    override fun write(value: LeaveConversationOutcome, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`leftImmediately`, buf)
+            FfiConverterOptionalString.write(value.`leaveRequestId`, buf)
+            FfiConverterUInt.write(value.`rearchivedMessages`, buf)
+    }
+}
+
+
+
+/**
+ * Decrypted `OwnerMailbox` `readState` record (`MAX` CRDT).
+ */
+data class MailboxReadStateRecord (
+    var `conversationId`: kotlin.String, 
+    var `readThroughSeq`: kotlin.ULong, 
+    var `updatedAt`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMailboxReadStateRecord: FfiConverterRustBuffer<MailboxReadStateRecord> {
+    override fun read(buf: ByteBuffer): MailboxReadStateRecord {
+        return MailboxReadStateRecord(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MailboxReadStateRecord) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterULong.allocationSize(value.`readThroughSeq`) +
+            FfiConverterString.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: MailboxReadStateRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterULong.write(value.`readThroughSeq`, buf)
+            FfiConverterString.write(value.`updatedAt`, buf)
+    }
+}
+
+
+
 data class MemberCredential (
     var `credential`: CredentialData, 
     var `signatureKey`: kotlin.ByteArray
@@ -6998,7 +8331,9 @@ data class NotificationPreview (
     var `seq`: kotlin.Long, 
     var `fromCache`: kotlin.Boolean, 
     var `fallbackGeneric`: kotlin.Boolean, 
-    var `darwinNotificationName`: kotlin.String
+    var `darwinNotificationName`: kotlin.String, 
+    var `receiptVerified`: kotlin.Boolean, 
+    var `isOwnSiblingSender`: kotlin.Boolean
 ) {
     
     companion object
@@ -7021,6 +8356,8 @@ public object FfiConverterTypeNotificationPreview: FfiConverterRustBuffer<Notifi
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -7035,7 +8372,9 @@ public object FfiConverterTypeNotificationPreview: FfiConverterRustBuffer<Notifi
             FfiConverterLong.allocationSize(value.`seq`) +
             FfiConverterBoolean.allocationSize(value.`fromCache`) +
             FfiConverterBoolean.allocationSize(value.`fallbackGeneric`) +
-            FfiConverterString.allocationSize(value.`darwinNotificationName`)
+            FfiConverterString.allocationSize(value.`darwinNotificationName`) +
+            FfiConverterBoolean.allocationSize(value.`receiptVerified`) +
+            FfiConverterBoolean.allocationSize(value.`isOwnSiblingSender`)
     )
 
     override fun write(value: NotificationPreview, buf: ByteBuffer) {
@@ -7050,6 +8389,47 @@ public object FfiConverterTypeNotificationPreview: FfiConverterRustBuffer<Notifi
             FfiConverterBoolean.write(value.`fromCache`, buf)
             FfiConverterBoolean.write(value.`fallbackGeneric`, buf)
             FfiConverterString.write(value.`darwinNotificationName`, buf)
+            FfiConverterBoolean.write(value.`receiptVerified`, buf)
+            FfiConverterBoolean.write(value.`isOwnSiblingSender`, buf)
+    }
+}
+
+
+
+/**
+ * Initiator session handle returned when a new device writes an `otcSession` offer into `OwnerMailbox`.
+ */
+data class OtcInitiatedSession (
+    var `sessionIdHex`: kotlin.String, 
+    var `expiresAtMs`: kotlin.Long, 
+    var `initiatorMlkem768EkLen`: kotlin.UInt
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOtcInitiatedSession: FfiConverterRustBuffer<OtcInitiatedSession> {
+    override fun read(buf: ByteBuffer): OtcInitiatedSession {
+        return OtcInitiatedSession(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OtcInitiatedSession) = (
+            FfiConverterString.allocationSize(value.`sessionIdHex`) +
+            FfiConverterLong.allocationSize(value.`expiresAtMs`) +
+            FfiConverterUInt.allocationSize(value.`initiatorMlkem768EkLen`)
+    )
+
+    override fun write(value: OtcInitiatedSession, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionIdHex`, buf)
+            FfiConverterLong.write(value.`expiresAtMs`, buf)
+            FfiConverterUInt.write(value.`initiatorMlkem768EkLen`, buf)
     }
 }
 
@@ -7128,6 +8508,108 @@ public object FfiConverterTypeOtcPairingOffer: FfiConverterRustBuffer<OtcPairing
     override fun write(value: OtcPairingOffer, buf: ByteBuffer) {
             FfiConverterString.write(value.`sixDigitCode`, buf)
             FfiConverterString.write(value.`formattedCode`, buf)
+    }
+}
+
+
+
+/**
+ * Safety-number & 72-hour hold metadata for a peer mailbox full-chain reset (`repin_peer`).
+ */
+data class PeerRepinProposalInfo (
+    var `did`: kotlin.String, 
+    var `previousSeq`: kotlin.ULong?, 
+    var `oldSafetyNumber`: kotlin.String?, 
+    var `offeredSeq`: kotlin.ULong, 
+    var `offeredHeadHex`: kotlin.String, 
+    var `safetyNumber`: kotlin.String, 
+    var `eligibleAtMs`: kotlin.Long, 
+    var `holdRemainingMs`: kotlin.Long
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerRepinProposalInfo: FfiConverterRustBuffer<PeerRepinProposalInfo> {
+    override fun read(buf: ByteBuffer): PeerRepinProposalInfo {
+        return PeerRepinProposalInfo(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerRepinProposalInfo) = (
+            FfiConverterString.allocationSize(value.`did`) +
+            FfiConverterOptionalULong.allocationSize(value.`previousSeq`) +
+            FfiConverterOptionalString.allocationSize(value.`oldSafetyNumber`) +
+            FfiConverterULong.allocationSize(value.`offeredSeq`) +
+            FfiConverterString.allocationSize(value.`offeredHeadHex`) +
+            FfiConverterString.allocationSize(value.`safetyNumber`) +
+            FfiConverterLong.allocationSize(value.`eligibleAtMs`) +
+            FfiConverterLong.allocationSize(value.`holdRemainingMs`)
+    )
+
+    override fun write(value: PeerRepinProposalInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`did`, buf)
+            FfiConverterOptionalULong.write(value.`previousSeq`, buf)
+            FfiConverterOptionalString.write(value.`oldSafetyNumber`, buf)
+            FfiConverterULong.write(value.`offeredSeq`, buf)
+            FfiConverterString.write(value.`offeredHeadHex`, buf)
+            FfiConverterString.write(value.`safetyNumber`, buf)
+            FfiConverterLong.write(value.`eligibleAtMs`, buf)
+            FfiConverterLong.write(value.`holdRemainingMs`, buf)
+    }
+}
+
+
+
+/**
+ * Current state of one durable group creation.
+ */
+data class PendingGroupCreationStatus (
+    var `conversationId`: kotlin.String, 
+    var `state`: PendingGroupCreationState, 
+    var `retryAtMs`: kotlin.Long?, 
+    var `lastErrorCode`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePendingGroupCreationStatus: FfiConverterRustBuffer<PendingGroupCreationStatus> {
+    override fun read(buf: ByteBuffer): PendingGroupCreationStatus {
+        return PendingGroupCreationStatus(
+            FfiConverterString.read(buf),
+            FfiConverterTypePendingGroupCreationState.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PendingGroupCreationStatus) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterTypePendingGroupCreationState.allocationSize(value.`state`) +
+            FfiConverterOptionalLong.allocationSize(value.`retryAtMs`) +
+            FfiConverterOptionalString.allocationSize(value.`lastErrorCode`)
+    )
+
+    override fun write(value: PendingGroupCreationStatus, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterTypePendingGroupCreationState.write(value.`state`, buf)
+            FfiConverterOptionalLong.write(value.`retryAtMs`, buf)
+            FfiConverterOptionalString.write(value.`lastErrorCode`, buf)
     }
 }
 
@@ -7672,6 +9154,77 @@ public object FfiConverterTypeQueuedLabyrinthArchivePayload: FfiConverterRustBuf
             FfiConverterOptionalString.write(value.`sequencerReceiptJson`, buf)
             FfiConverterOptionalString.write(value.`originalSenderAttestationJson`, buf)
             FfiConverterLong.write(value.`createdAtMs`, buf)
+    }
+}
+
+
+
+/**
+ * Unified account device inventory entry combining `mls-ds` `getOwnDevices` and `OwnerMailbox` device metadata.
+ */
+data class RegisteredDeviceInfo (
+    var `deviceId`: kotlin.String, 
+    var `deviceName`: kotlin.String?, 
+    var `signaturePublicKey`: kotlin.ByteArray, 
+    var `keyId`: kotlin.String, 
+    var `authGeneration`: kotlin.Long, 
+    var `status`: kotlin.String, 
+    var `createdAt`: kotlin.String, 
+    var `lastActiveAt`: kotlin.String?, 
+    var `dormantAt`: kotlin.String?, 
+    var `labyrinthDeviceKeyHex`: kotlin.String?, 
+    var `isCurrentDevice`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRegisteredDeviceInfo: FfiConverterRustBuffer<RegisteredDeviceInfo> {
+    override fun read(buf: ByteBuffer): RegisteredDeviceInfo {
+        return RegisteredDeviceInfo(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RegisteredDeviceInfo) = (
+            FfiConverterString.allocationSize(value.`deviceId`) +
+            FfiConverterOptionalString.allocationSize(value.`deviceName`) +
+            FfiConverterByteArray.allocationSize(value.`signaturePublicKey`) +
+            FfiConverterString.allocationSize(value.`keyId`) +
+            FfiConverterLong.allocationSize(value.`authGeneration`) +
+            FfiConverterString.allocationSize(value.`status`) +
+            FfiConverterString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`lastActiveAt`) +
+            FfiConverterOptionalString.allocationSize(value.`dormantAt`) +
+            FfiConverterOptionalString.allocationSize(value.`labyrinthDeviceKeyHex`) +
+            FfiConverterBoolean.allocationSize(value.`isCurrentDevice`)
+    )
+
+    override fun write(value: RegisteredDeviceInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`deviceId`, buf)
+            FfiConverterOptionalString.write(value.`deviceName`, buf)
+            FfiConverterByteArray.write(value.`signaturePublicKey`, buf)
+            FfiConverterString.write(value.`keyId`, buf)
+            FfiConverterLong.write(value.`authGeneration`, buf)
+            FfiConverterString.write(value.`status`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`lastActiveAt`, buf)
+            FfiConverterOptionalString.write(value.`dormantAt`, buf)
+            FfiConverterOptionalString.write(value.`labyrinthDeviceKeyHex`, buf)
+            FfiConverterBoolean.write(value.`isCurrentDevice`, buf)
     }
 }
 
@@ -8385,6 +9938,73 @@ public object FfiConverterTypeUpdateProposalInfo: FfiConverterRustBuffer<UpdateP
 
 
 /**
+ * Encrypted conversation attachment uploaded into the conversation Space (`"{spaceURI}|{repoDID}|{cid}"`).
+ */
+data class UploadedConversationAttachment (
+    var `locator`: kotlin.String, 
+    var `spaceUri`: kotlin.String, 
+    var `repoDid`: kotlin.String, 
+    var `cid`: kotlin.String, 
+    var `rkey`: kotlin.String, 
+    var `symmetricKey`: kotlin.ByteArray, 
+    var `iv`: kotlin.ByteArray, 
+    var `ciphertextSha256`: kotlin.ByteArray, 
+    var `ciphertextSize`: kotlin.ULong, 
+    var `mimeType`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUploadedConversationAttachment: FfiConverterRustBuffer<UploadedConversationAttachment> {
+    override fun read(buf: ByteBuffer): UploadedConversationAttachment {
+        return UploadedConversationAttachment(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UploadedConversationAttachment) = (
+            FfiConverterString.allocationSize(value.`locator`) +
+            FfiConverterString.allocationSize(value.`spaceUri`) +
+            FfiConverterString.allocationSize(value.`repoDid`) +
+            FfiConverterString.allocationSize(value.`cid`) +
+            FfiConverterString.allocationSize(value.`rkey`) +
+            FfiConverterByteArray.allocationSize(value.`symmetricKey`) +
+            FfiConverterByteArray.allocationSize(value.`iv`) +
+            FfiConverterByteArray.allocationSize(value.`ciphertextSha256`) +
+            FfiConverterULong.allocationSize(value.`ciphertextSize`) +
+            FfiConverterString.allocationSize(value.`mimeType`)
+    )
+
+    override fun write(value: UploadedConversationAttachment, buf: ByteBuffer) {
+            FfiConverterString.write(value.`locator`, buf)
+            FfiConverterString.write(value.`spaceUri`, buf)
+            FfiConverterString.write(value.`repoDid`, buf)
+            FfiConverterString.write(value.`cid`, buf)
+            FfiConverterString.write(value.`rkey`, buf)
+            FfiConverterByteArray.write(value.`symmetricKey`, buf)
+            FfiConverterByteArray.write(value.`iv`, buf)
+            FfiConverterByteArray.write(value.`ciphertextSha256`, buf)
+            FfiConverterULong.write(value.`ciphertextSize`, buf)
+            FfiConverterString.write(value.`mimeType`, buf)
+    }
+}
+
+
+
+/**
  * Validation context passed to CredentialValidator
  */
 data class ValidationContext (
@@ -8418,6 +10038,62 @@ public object FfiConverterTypeValidationContext: FfiConverterRustBuffer<Validati
             FfiConverterString.write(value.`conversationId`, buf)
             FfiConverterTypeOperationType.write(value.`operationType`, buf)
             FfiConverterULong.write(value.`currentEpoch`, buf)
+    }
+}
+
+
+
+data class VoicePrepareResult (
+    var `opusData`: kotlin.ByteArray, 
+    var `encryptedBlob`: kotlin.ByteArray, 
+    var `key`: kotlin.ByteArray, 
+    var `iv`: kotlin.ByteArray, 
+    var `sha256`: kotlin.String, 
+    var `durationMs`: kotlin.ULong, 
+    var `waveform`: List<kotlin.Float>, 
+    var `size`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVoicePrepareResult: FfiConverterRustBuffer<VoicePrepareResult> {
+    override fun read(buf: ByteBuffer): VoicePrepareResult {
+        return VoicePrepareResult(
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VoicePrepareResult) = (
+            FfiConverterByteArray.allocationSize(value.`opusData`) +
+            FfiConverterByteArray.allocationSize(value.`encryptedBlob`) +
+            FfiConverterByteArray.allocationSize(value.`key`) +
+            FfiConverterByteArray.allocationSize(value.`iv`) +
+            FfiConverterString.allocationSize(value.`sha256`) +
+            FfiConverterULong.allocationSize(value.`durationMs`) +
+            FfiConverterSequenceFloat.allocationSize(value.`waveform`) +
+            FfiConverterULong.allocationSize(value.`size`)
+    )
+
+    override fun write(value: VoicePrepareResult, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`opusData`, buf)
+            FfiConverterByteArray.write(value.`encryptedBlob`, buf)
+            FfiConverterByteArray.write(value.`key`, buf)
+            FfiConverterByteArray.write(value.`iv`, buf)
+            FfiConverterString.write(value.`sha256`, buf)
+            FfiConverterULong.write(value.`durationMs`, buf)
+            FfiConverterSequenceFloat.write(value.`waveform`, buf)
+            FfiConverterULong.write(value.`size`, buf)
     }
 }
 
@@ -8736,6 +10412,147 @@ public object FfiConverterTypeChatV2ValidationError : FfiConverterRustBuffer<Cha
 
 
 
+
+/**
+ * Every Circle failure, typed for the caller's UI. `reason` is short
+ * diagnostic text (an error code or fixed message, never payload bytes) safe
+ * to log; callers branch on the variant, not the text.
+ */
+sealed class CircleFfiException: kotlin.Exception() {
+    
+    /**
+     * Authentic-looking input that does not open for this key: AEAD tag,
+     * signature, or wrap failure.
+     */
+    class NotOpenable(
+        
+        val `reason`: kotlin.String
+        ) : CircleFfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * The sender/author or its epoch chain failed verification
+     * (`UntrustedSender`, owner head, directory fork or rollback).
+     */
+    class Untrusted(
+        
+        val `reason`: kotlin.String
+        ) : CircleFfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * Record, request or payload shape is invalid.
+     */
+    class Malformed(
+        
+        val `reason`: kotlin.String
+        ) : CircleFfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * I/O, directory reachability, session or lock state; may succeed later.
+     */
+    class Unavailable(
+        
+        val `reason`: kotlin.String
+        ) : CircleFfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CircleFfiException> {
+        override fun lift(error_buf: RustBuffer.ByValue): CircleFfiException = FfiConverterTypeCircleFfiError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleFfiError : FfiConverterRustBuffer<CircleFfiException> {
+    override fun read(buf: ByteBuffer): CircleFfiException {
+        
+
+        return when(buf.getInt()) {
+            1 -> CircleFfiException.NotOpenable(
+                FfiConverterString.read(buf),
+                )
+            2 -> CircleFfiException.Untrusted(
+                FfiConverterString.read(buf),
+                )
+            3 -> CircleFfiException.Malformed(
+                FfiConverterString.read(buf),
+                )
+            4 -> CircleFfiException.Unavailable(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CircleFfiException): ULong {
+        return when(value) {
+            is CircleFfiException.NotOpenable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is CircleFfiException.Untrusted -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is CircleFfiException.Malformed -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is CircleFfiException.Unavailable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: CircleFfiException, buf: ByteBuffer) {
+        when(value) {
+            is CircleFfiException.NotOpenable -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is CircleFfiException.Untrusted -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is CircleFfiException.Malformed -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is CircleFfiException.Unavailable -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
+
 enum class CleanChatOperationFfi {
     
     PREPARE_DIRECT_REQUEST,
@@ -8773,7 +10590,8 @@ enum class CleanChatOperationFfi {
     REQUEST_RESET,
     REVOKE_DEVICE,
     SUBMIT_TRANSITION,
-    SUBSCRIBE_EVENTS;
+    SUBSCRIBE_EVENTS,
+    APPROVE_DEVICE;
     companion object
 }
 
@@ -9293,6 +11111,12 @@ sealed class MlsException(message: String): kotlin.Exception(message) {
         class EpochMismatch(message: String) : MlsException(message)
         
     /**
+     * A peer's valid device signature proves that it sent from a different MLS state at this
+     * device's current epoch. The entry is not decrypted, stored, or acknowledged.
+     */
+        class ForkDetected(message: String) : MlsException(message)
+        
+    /**
      * This device holds no verified roster of `conversation_id` (it learned none from the
      * conversation's creation, a verified reset or a recovery Welcome's roster attestation), so
      * it can establish neither admin authority nor a zero-leaf participant's entitlement there.
@@ -9305,6 +11129,44 @@ sealed class MlsException(message: String): kotlin.Exception(message) {
      * apply, with its cursor and acknowledgement still below that step. No failure is dropped.
      */
         class SyncIncomplete(message: String) : MlsException(message)
+        
+    /**
+     * A valid, coordinate-bound recovery request named a participant for which this device has
+     * neither a current same-account leaf nor member-authenticated admission authority.
+     */
+        class AdmissionProofUnavailable(message: String) : MlsException(message)
+        
+    /**
+     * A retained creation is waiting for its bounded retry deadline.
+     */
+        class GroupCreationPending(message: String) : MlsException(message)
+        
+    /**
+     * A retained creation needs an explicit user decision before it can continue.
+     */
+        class GroupCreationNeedsUserAction(message: String) : MlsException(message)
+        
+    /**
+     * The sequencer proved that this retained creation cannot be completed.
+     */
+        class GroupCreationRejected(message: String) : MlsException(message)
+        
+    /**
+     * Cancellation could not prove that no server-side conversation exists.
+     */
+        class GroupCreationCancellationUnproven(message: String) : MlsException(message)
+        
+    /**
+     * The whole encrypted client database predates or exceeds this build's storage contract.
+     * Refuse it before any operation; the app must wipe local state and re-enrol.
+     */
+        class LocalStateFormatUnsupported(message: String) : MlsException(message)
+        
+    /**
+     * This 2nd+ enrolled device is awaiting existing-device approval (`pending_approval`)
+     * or Labyrinth pairing/recovery unlock before chat mutations or leaf fulfillment proceed.
+     */
+        class PendingDeviceAccess(message: String) : MlsException(message)
         
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<MlsException> {
@@ -9361,8 +11223,16 @@ public object FfiConverterTypeMLSError : FfiConverterRustBuffer<MlsException> {
             40 -> MlsException.InvalidState(FfiConverterString.read(buf))
             41 -> MlsException.Cryptography(FfiConverterString.read(buf))
             42 -> MlsException.EpochMismatch(FfiConverterString.read(buf))
-            43 -> MlsException.RosterUnverified(FfiConverterString.read(buf))
-            44 -> MlsException.SyncIncomplete(FfiConverterString.read(buf))
+            43 -> MlsException.ForkDetected(FfiConverterString.read(buf))
+            44 -> MlsException.RosterUnverified(FfiConverterString.read(buf))
+            45 -> MlsException.SyncIncomplete(FfiConverterString.read(buf))
+            46 -> MlsException.AdmissionProofUnavailable(FfiConverterString.read(buf))
+            47 -> MlsException.GroupCreationPending(FfiConverterString.read(buf))
+            48 -> MlsException.GroupCreationNeedsUserAction(FfiConverterString.read(buf))
+            49 -> MlsException.GroupCreationRejected(FfiConverterString.read(buf))
+            50 -> MlsException.GroupCreationCancellationUnproven(FfiConverterString.read(buf))
+            51 -> MlsException.LocalStateFormatUnsupported(FfiConverterString.read(buf))
+            52 -> MlsException.PendingDeviceAccess(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -9542,12 +11412,44 @@ public object FfiConverterTypeMLSError : FfiConverterRustBuffer<MlsException> {
                 buf.putInt(42)
                 Unit
             }
-            is MlsException.RosterUnverified -> {
+            is MlsException.ForkDetected -> {
                 buf.putInt(43)
                 Unit
             }
-            is MlsException.SyncIncomplete -> {
+            is MlsException.RosterUnverified -> {
                 buf.putInt(44)
+                Unit
+            }
+            is MlsException.SyncIncomplete -> {
+                buf.putInt(45)
+                Unit
+            }
+            is MlsException.AdmissionProofUnavailable -> {
+                buf.putInt(46)
+                Unit
+            }
+            is MlsException.GroupCreationPending -> {
+                buf.putInt(47)
+                Unit
+            }
+            is MlsException.GroupCreationNeedsUserAction -> {
+                buf.putInt(48)
+                Unit
+            }
+            is MlsException.GroupCreationRejected -> {
+                buf.putInt(49)
+                Unit
+            }
+            is MlsException.GroupCreationCancellationUnproven -> {
+                buf.putInt(50)
+                Unit
+            }
+            is MlsException.LocalStateFormatUnsupported -> {
+                buf.putInt(51)
+                Unit
+            }
+            is MlsException.PendingDeviceAccess -> {
+                buf.putInt(52)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -9618,6 +11520,42 @@ public object FfiConverterTypeOperationType: FfiConverterRustBuffer<OperationTyp
     override fun allocationSize(value: OperationType) = 4UL
 
     override fun write(value: OperationType, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * App-visible disposition of a durable group-creation journal.
+ */
+
+enum class PendingGroupCreationState {
+    
+    PENDING_RETRY,
+    /**
+     * ABI-reserved. The creation resolver currently has no state with a user-remediable action.
+     */
+    NEEDS_USER_ACTION;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePendingGroupCreationState: FfiConverterRustBuffer<PendingGroupCreationState> {
+    override fun read(buf: ByteBuffer) = try {
+        PendingGroupCreationState.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PendingGroupCreationState) = 4UL
+
+    override fun write(value: PendingGroupCreationState, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -11079,6 +13017,70 @@ public object FfiConverterOptionalTypePushFetchTransport: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCircleKeyOpenResult: FfiConverterRustBuffer<CircleKeyOpenResult?> {
+    override fun read(buf: ByteBuffer): CircleKeyOpenResult? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCircleKeyOpenResult.read(buf)
+    }
+
+    override fun allocationSize(value: CircleKeyOpenResult?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCircleKeyOpenResult.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CircleKeyOpenResult?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCircleKeyOpenResult.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCircleOwnerStateDto: FfiConverterRustBuffer<CircleOwnerStateDto?> {
+    override fun read(buf: ByteBuffer): CircleOwnerStateDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCircleOwnerStateDto.read(buf)
+    }
+
+    override fun allocationSize(value: CircleOwnerStateDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCircleOwnerStateDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CircleOwnerStateDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCircleOwnerStateDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeCommitMetadataInfo: FfiConverterRustBuffer<CommitMetadataInfo?> {
     override fun read(buf: ByteBuffer): CommitMetadataInfo? {
         if (buf.get().toInt() == 0) {
@@ -11101,6 +13103,38 @@ public object FfiConverterOptionalTypeCommitMetadataInfo: FfiConverterRustBuffer
         } else {
             buf.put(1)
             FfiConverterTypeCommitMetadataInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeConversationRow: FfiConverterRustBuffer<ConversationRow?> {
+    override fun read(buf: ByteBuffer): ConversationRow? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeConversationRow.read(buf)
+    }
+
+    override fun allocationSize(value: ConversationRow?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeConversationRow.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ConversationRow?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeConversationRow.write(value, buf)
         }
     }
 }
@@ -11197,6 +13231,70 @@ public object FfiConverterOptionalTypeGroupMetadataRow: FfiConverterRustBuffer<G
         } else {
             buf.put(1)
             FfiConverterTypeGroupMetadataRow.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeMailboxReadStateRecord: FfiConverterRustBuffer<MailboxReadStateRecord?> {
+    override fun read(buf: ByteBuffer): MailboxReadStateRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMailboxReadStateRecord.read(buf)
+    }
+
+    override fun allocationSize(value: MailboxReadStateRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMailboxReadStateRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: MailboxReadStateRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMailboxReadStateRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePendingGroupCreationStatus: FfiConverterRustBuffer<PendingGroupCreationStatus?> {
+    override fun read(buf: ByteBuffer): PendingGroupCreationStatus? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePendingGroupCreationStatus.read(buf)
+    }
+
+    override fun allocationSize(value: PendingGroupCreationStatus?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePendingGroupCreationStatus.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PendingGroupCreationStatus?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePendingGroupCreationStatus.write(value, buf)
         }
     }
 }
@@ -11335,6 +13433,34 @@ public object FfiConverterOptionalTypeRequestPreview: FfiConverterRustBuffer<Req
 /**
  * @suppress
  */
+public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Float>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Float> {
+        val len = buf.getInt()
+        return List<kotlin.Float>(len) {
+            FfiConverterFloat.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Float>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterFloat.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Float>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterFloat.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -11353,6 +13479,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.ByteArray>> {
+    override fun read(buf: ByteBuffer): List<kotlin.ByteArray> {
+        val len = buf.getInt()
+        return List<kotlin.ByteArray>(len) {
+            FfiConverterByteArray.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.ByteArray>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterByteArray.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.ByteArray>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterByteArray.write(it, buf)
         }
     }
 }
@@ -11437,6 +13591,34 @@ public object FfiConverterSequenceTypeChatV2Capability: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeChatV2Capability.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCircleOwnerStateDto: FfiConverterRustBuffer<List<CircleOwnerStateDto>> {
+    override fun read(buf: ByteBuffer): List<CircleOwnerStateDto> {
+        val len = buf.getInt()
+        return List<CircleOwnerStateDto>(len) {
+            FfiConverterTypeCircleOwnerStateDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CircleOwnerStateDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCircleOwnerStateDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CircleOwnerStateDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCircleOwnerStateDto.write(it, buf)
         }
     }
 }
@@ -11559,6 +13741,34 @@ public object FfiConverterSequenceTypeLabyrinthRotationExclusion: FfiConverterRu
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeMailboxReadStateRecord: FfiConverterRustBuffer<List<MailboxReadStateRecord>> {
+    override fun read(buf: ByteBuffer): List<MailboxReadStateRecord> {
+        val len = buf.getInt()
+        return List<MailboxReadStateRecord>(len) {
+            FfiConverterTypeMailboxReadStateRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MailboxReadStateRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMailboxReadStateRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MailboxReadStateRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMailboxReadStateRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeMemberCredential: FfiConverterRustBuffer<List<MemberCredential>> {
     override fun read(buf: ByteBuffer): List<MemberCredential> {
         val len = buf.getInt()
@@ -11661,6 +13871,34 @@ public object FfiConverterSequenceTypeQueuedLabyrinthArchivePayload: FfiConverte
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeQueuedLabyrinthArchivePayload.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRegisteredDeviceInfo: FfiConverterRustBuffer<List<RegisteredDeviceInfo>> {
+    override fun read(buf: ByteBuffer): List<RegisteredDeviceInfo> {
+        val len = buf.getInt()
+        return List<RegisteredDeviceInfo>(len) {
+            FfiConverterTypeRegisteredDeviceInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RegisteredDeviceInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRegisteredDeviceInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RegisteredDeviceInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRegisteredDeviceInfo.write(it, buf)
         }
     }
 }
@@ -11898,6 +14136,32 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_evaluate_spaces_eligibility(
         FfiConverterTypeSpacesEligibilityInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Decode Opus-in-OGG bytes back to 16-bit LE mono PCM at 48 kHz (`FC-09`).
+         */
+    @Throws(MlsException::class) fun `ffiDecodeOpusToPcm`(`opusData`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_ffi_decode_opus_to_pcm(
+        FfiConverterByteArray.lower(`opusData`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Encode a recorded 16-bit LE mono PCM file to Opus-in-OGG, extract a 64-bar waveform, and seal an AES-256-GCM blob (`FC-09`).
+         */
+    @Throws(MlsException::class) fun `ffiPrepareVoiceMessage`(`pcmPath`: kotlin.String, `sampleRate`: kotlin.UInt): VoicePrepareResult {
+            return FfiConverterTypeVoicePrepareResult.lift(
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_ffi_prepare_voice_message(
+        FfiConverterString.lower(`pcmPath`),FfiConverterUInt.lower(`sampleRate`),_status)
 }
     )
     }

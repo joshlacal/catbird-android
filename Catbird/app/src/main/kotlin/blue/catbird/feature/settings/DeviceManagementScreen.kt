@@ -116,7 +116,13 @@ fun DeviceManagementScreen(
                     items(state.devices, key = { it.deviceId }) { device ->
                         DeviceRow(
                             device = device,
+                            isApproving = state.approvingDeviceId == device.deviceId,
                             isRemoving = state.removingDeviceId == device.deviceId,
+                            onApprove = {
+                                if (device.canApprove) {
+                                    viewModel.approveDevice(device.deviceId)
+                                }
+                            },
                             onRemove = {
                                 if (device.canRevoke) {
                                     removalTarget = device
@@ -172,7 +178,9 @@ fun DeviceManagementScreen(
 @Composable
 private fun DeviceRow(
     device: DeviceManagementDevice,
+    isApproving: Boolean,
     isRemoving: Boolean,
+    onApprove: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Row(
@@ -264,6 +272,20 @@ private fun DeviceRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+        if (device.canApprove) {
+            TextButton(
+                onClick = onApprove,
+                enabled = !isApproving && !isRemoving,
+                shape = CircleShape,
+                modifier = Modifier.testTag("approve_device_${device.deviceId}"),
+            ) {
+                if (isApproving) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Approve")
+                }
             }
         }
         if (device.canRevoke) {
