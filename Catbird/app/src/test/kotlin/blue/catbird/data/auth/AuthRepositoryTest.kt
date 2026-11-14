@@ -732,4 +732,31 @@ class AuthRepositoryTest {
             repo.authState.value,
         )
     }
+
+    @Test
+    fun `logout retires current MLS device while session is live before clearing gateway session and purges state`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+        repo.restoreSession()
+
+        val callOrder = mutableListOf<String>()
+        coEvery { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } coAnswers {
+            callOrder += "retireDevice"
+            true
+        }
+        coEvery { client.gatewayLogoutViaStrategy() } coAnswers {
+            callOrder += "gatewayLogout"
+        }
+        every { mlsSdkManager.purgeAccountState("did:plc:alice") } answers {
+            callOrder += "purgeAccountState"
+        }
+
+        repo.logout()
+
+        assertEquals(listOf("retireDevice", "gatewayLogout", "purgeAccountState"), callOrder)
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
 }

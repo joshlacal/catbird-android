@@ -326,23 +326,31 @@ class AuthRepository(
             inFlightOwner = 0L
             inFlightDid = null
             val did = (_authState.value as? AuthState.Authenticated)?.did
-            sessionManager.clearSession()
-            resetGatewayClient()
+                ?: sessionManager.getGatewaySession()?.did
             _authState.value = AuthState.Unauthenticated
             did
         } ?: gatewaySessionStore.getCurrentDid()
         Log.i(TAG, "Logging out current account: $currentDid")
         runCatching { cancelMLSWork() }
             .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
-        runCatching { atProtoClient.gatewayLogoutViaStrategy() }
-            .onFailure { Log.w(TAG, "Gateway logout request failed: ${it.message}") }
+        // Retire the current MLS device while auth session/gateway tokens are still live,
+        // then purge local MLS state (including stored device_id so re-sign-in rotates it).
         currentDid?.let { did ->
+            runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
+                .onFailure { Log.w(TAG, "MLS device retirement failed: ${it.message}") }
             val token = FirebaseMessagingSupport.currentTokenOrNull(context)
             if (token != null) {
                 val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
                 runCatching { registrar.unregister(token, did) }
             }
+            clearMLSData(did)
         }
+        synchronized(stateLock) {
+            sessionManager.clearSession()
+            resetGatewayClient()
+        }
+        runCatching { atProtoClient.gatewayLogoutViaStrategy() }
+            .onFailure { Log.w(TAG, "Gateway logout request failed: ${it.message}") }
         accountManager.refresh()
     }
 
@@ -370,9 +378,22 @@ class AuthRepository(
         if (shouldCancelMLS) {
             cancelMLSWork()
         }
+        runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
+            .onFailure { Log.w(TAG, "MLS device retirement failed during removeAccount: ${it.message}") }
         clearMLSData(did)
         accountManager.removeAccount(did)
         resetGatewayClient()
+    }
+
+    /**
+     * Permanently erase server-side and Space-backed encrypted MLS chat data
+     * (`deleteAccountData`) BEFORE deleting the AT Protocol PDS account.
+     * Throws if active MLS account wipe fails so PDS deletion does not strand
+     * orphaned encrypted server/Space state without user awareness.
+     */
+    suspend fun deleteEncryptedChatDataBeforeAccountDeletion(did: String) = withContext(Dispatchers.IO) {
+        Log.i(TAG, "Deleting server & local encrypted MLS account data prior to PDS deletion: $did")
+        mlsSdkManager.deleteAccountDataForAccount(did)
     }
     /**
      * Purge local encrypted MLS data and session state for the given DID on account deletion.
@@ -742,8 +763,6 @@ class AuthRepository(
             inFlightDid = null
             val did = (_authState.value as? AuthState.Authenticated)?.did
                 ?: sessionManager.getGatewaySession()?.did
-            sessionManager.clearSession()
-            resetGatewayClient()
             _authState.value = AuthState.Unauthenticated
             did
         } ?: gatewaySessionStore.getCurrentDid()
@@ -751,6 +770,12 @@ class AuthRepository(
             .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
 
         try {
+            // Retire current MLS device while auth token is still live, before clearing session/gateway.
+            currentDid?.let { did ->
+                runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
+                    .onFailure { Log.w(TAG, "MLS device retirement failed during logout: ${it.message}") }
+            }
+
             // Logout from OAuth service if configured
             atProtoClient.authService?.let { authService ->
                 runCatching { authService.logout() }
@@ -765,7 +790,7 @@ class AuthRepository(
                     Log.w(TAG, "Gateway logout request failed: ${error.message}")
                 }
 
-            // Clear local data
+            // Clear local data (including stored device_id so re-sign-in mints a fresh UUIDv4)
             currentDid?.let {
                 clearMLSData(it)
             }

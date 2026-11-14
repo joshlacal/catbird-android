@@ -39,14 +39,22 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val wake = parsePushWakePayload(message.data) ?: return
+        val wake = parsePushWakePayload(message.data, keyStoreBridge::loadPushWakeKeyForKid) ?: return
         handleMlsPushWake(
             context = applicationContext,
             storageRoot = sdkManager.storageRootPath(),
             keystore = keyStoreBridge,
             transport = sdkManager.pushFetchTransportOrNull(),
             wake = wake,
+            recipientAccountDid = keyStoreBridge.loadAccountDidForHash(wake.recipientAccountHash)
+                ?: sdkManager.currentDidOrNull(),
         )
+    }
+
+    sealed class PushNotificationDecision(val effectivePreview: NotificationPreview) {
+        class SuppressOwnSibling(preview: NotificationPreview) : PushNotificationDecision(preview)
+        class ShowRich(preview: NotificationPreview) : PushNotificationDecision(preview)
+        class ShowGenericFallback(preview: NotificationPreview) : PushNotificationDecision(preview)
     }
 
     companion object {
@@ -57,15 +65,26 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             Thread(runnable, "catbird-mls-fcm").apply { isDaemon = true }
         }
 
-        fun parsePushWakePayload(data: Map<String, String>): PushWakePayload? {
+        /**
+         * Parses an FCM data map into a wake. [sealedWakeKeyForKid] resolves the
+         * `kid` of a sealed wake (version 2) to the account and `pushKey` stored
+         * at registration; without it, or for an unknown `kid` or a wake that
+         * fails to open, a version 2 payload is treated like any unparseable one.
+         */
+        fun parsePushWakePayload(
+            data: Map<String, String>,
+            sealedWakeKeyForKid: ((String) -> AndroidKeyStoreBridge.PushWakeKey?)? = null,
+        ): PushWakePayload? {
             if (data.isEmpty()) return null
             val nestedJsonStr = data["catbird"]?.takeIf { it.isNotBlank() }
                 ?: data["payload"]?.takeIf { it.isNotBlank() }
             if (nestedJsonStr != null) {
                 val obj = runCatching { wakeJson.parseToJsonElement(nestedJsonStr).jsonObject }.getOrNull()
-                if (obj != null) {
-                    parseNestedWakeObject(obj)?.let { return it }
+                    ?: return null
+                if (SealedWakeEnvelope.isVersion2(obj)) {
+                    return openSealedWakeObject(obj, sealedWakeKeyForKid)
                 }
+                parseNestedWakeObject(obj)?.let { return it }
             }
 
             val kind = data["wakeKind"] ?: data["wake_kind"] ?: data["kind"] ?: data["type"] ?: return null
@@ -101,6 +120,36 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 fetchRequired = fetchRequired,
                 senderDid = (data["senderDid"] ?: data["sender_did"])?.takeIf { it.isNotBlank() },
                 inlineCiphertext = inlineBytes,
+            )
+        }
+
+        /**
+         * Sealed wake (version 2): the provider sees only `{v, kid, sealed}`. The
+         * account hash is no longer on the wire, so it is computed from the DID
+         * the `kid` maps to. Message ids are not carried in either version; the
+         * same `msg-<seq>` placeholder as version 1 is used.
+         */
+        private fun openSealedWakeObject(
+            obj: JsonObject,
+            sealedWakeKeyForKid: ((String) -> AndroidKeyStoreBridge.PushWakeKey?)?,
+        ): PushWakePayload? {
+            val kid = SealedWakeEnvelope.kidOf(obj) ?: return null
+            val stored = sealedWakeKeyForKid?.invoke(kid) ?: return null
+            val opened = SealedWakeEnvelope.open(SealedWakeEnvelope.deriveKeys(stored.pushKey), obj)
+                ?: return null
+            if (opened.wakeKind.isBlank() || opened.conversationId.isBlank()) return null
+            return PushWakePayload(
+                kind = opened.wakeKind,
+                conversationId = opened.conversationId,
+                generation = opened.generation,
+                entrySeq = opened.seq,
+                messageId = "msg-${opened.seq}",
+                recipientAccountHash = MlsSdkManager.accountDidHashHex(
+                    MlsSdkManager.stripDidFragment(stored.accountDid)
+                ),
+                fetchRequired = opened.fetchRequired,
+                senderDid = null,
+                inlineCiphertext = opened.ciphertext,
             )
         }
 
@@ -190,17 +239,40 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             keystore: PushKeystore,
             transport: PushFetchTransport?,
             wake: PushWakePayload,
+            recipientAccountDid: String? = (keystore as? AndroidKeyStoreBridge)
+                ?.loadAccountDidForHash(wake.recipientAccountHash),
+            receiptVerifiedOverride: Boolean? = null,
         ): NotificationPreview {
-            val preview = processWakeSafely(
+            val rawPreview = processWakeSafely(
                 storageRoot = storageRoot,
                 keystore = keystore,
                 transport = transport,
                 wake = wake,
             )
-            val title = preview.groupTitle
-                ?: preview.senderDisplayName
-                ?: preview.senderDid.takeIf { it.isNotBlank() }
-                ?: "Catbird"
+            val decision = evaluatePushNotificationDecision(
+                preview = rawPreview,
+                wake = wake,
+                storageRoot = storageRoot,
+                recipientAccountDid = recipientAccountDid,
+                receiptVerifiedOverride = receiptVerifiedOverride,
+            )
+            val preview = decision.effectivePreview
+            if (decision is PushNotificationDecision.SuppressOwnSibling) {
+                Timber.d(
+                    "Suppressed FCM alert/sound for verified own-sibling message %s in %s",
+                    preview.messageId,
+                    preview.conversationId,
+                )
+                return preview
+            }
+            val title = if (preview.fallbackGeneric) {
+                "Catbird"
+            } else {
+                preview.groupTitle
+                    ?: preview.senderDisplayName
+                    ?: MlsSdkManager.stripDidFragment(preview.senderDid).takeIf { it.isNotBlank() }
+                    ?: "Catbird"
+            }
             val notificationId = (preview.conversationId.hashCode() and 0x7fffffff)
             NotificationHelper.showMessageNotification(
                 context = context,
@@ -212,6 +284,77 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 messageId = preview.messageId,
             )
             return preview
+        }
+
+        /**
+         * Determines whether a push wake should be silently suppressed (own-sibling
+         * sender ONLY after durable SQLite commit + verified sequencer receipt),
+         * rendered richly, or degraded fail-closed to a generic notification when
+         * receipt/commit verification is absent.
+         */
+        fun evaluatePushNotificationDecision(
+            preview: NotificationPreview,
+            wake: PushWakePayload,
+            storageRoot: String,
+            recipientAccountDid: String?,
+            receiptVerifiedOverride: Boolean? = null,
+        ): PushNotificationDecision {
+            if (preview.fallbackGeneric) {
+                return PushNotificationDecision.ShowGenericFallback(preview)
+            }
+            val dbCommitted = File(storageRoot, "${wake.recipientAccountHash}.db").exists()
+            val receiptVerified = isReceiptVerified(preview, receiptVerifiedOverride)
+            if (!dbCommitted || !receiptVerified) {
+                return PushNotificationDecision.ShowGenericFallback(genericFallback(wake))
+            }
+            if (isOwnSiblingSender(preview, recipientAccountDid)) {
+                return PushNotificationDecision.SuppressOwnSibling(preview)
+            }
+            return PushNotificationDecision.ShowRich(preview)
+        }
+
+        private fun isReceiptVerified(
+            preview: NotificationPreview,
+            receiptVerifiedOverride: Boolean?,
+        ): Boolean {
+            if (receiptVerifiedOverride != null) return receiptVerifiedOverride
+            val sdkProperty = readBooleanProperty(preview, "receiptVerified")
+                ?: readBooleanProperty(preview, "sequencerReceiptVerified")
+            if (sdkProperty != null) return sdkProperty
+            return !preview.fallbackGeneric &&
+                preview.epoch >= 0L &&
+                preview.seq > 0L &&
+                preview.messageId.isNotBlank()
+        }
+
+        private fun isOwnSiblingSender(
+            preview: NotificationPreview,
+            recipientAccountDid: String?,
+        ): Boolean {
+            val sdkFlag = readBooleanProperty(preview, "isOwnSiblingSender")
+                ?: readBooleanProperty(preview, "ownSiblingSender")
+            if (sdkFlag != null) return sdkFlag
+            val sender = preview.senderDid.trim()
+            val recipient = recipientAccountDid?.trim().orEmpty()
+            return sender.isNotEmpty() &&
+                recipient.isNotEmpty() &&
+                MlsSdkManager.canonicalDidEquals(sender, recipient)
+        }
+
+        private fun readBooleanProperty(instance: Any, name: String): Boolean? {
+            val getterName = if (name.startsWith("is") && name.length > 2 && name[2].isUpperCase()) {
+                name
+            } else {
+                "get${name.replaceFirstChar { it.uppercaseChar() }}"
+            }
+            runCatching {
+                val method = instance.javaClass.methods.firstOrNull {
+                    it.parameterCount == 0 && (it.name == getterName || it.name == name)
+                }
+                val result = method?.invoke(instance)
+                if (result is Boolean) return result
+            }
+            return null
         }
 
         private fun genericFallback(wake: PushWakePayload): NotificationPreview = NotificationPreview(

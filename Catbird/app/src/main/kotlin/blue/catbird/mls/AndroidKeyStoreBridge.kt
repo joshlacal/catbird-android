@@ -84,13 +84,110 @@ class AndroidKeyStoreBridge private constructor(
         keyValueStore.remove("$PREFIX_DB_KEY$normalized")
         keyValueStore.remove("$PREFIX_DPOP_TOKEN$normalized")
         keyValueStore.remove("$PREFIX_DPOP_EXPIRES$normalized")
+        keyValueStore.remove("$PREFIX_ACCOUNT_DID$normalized")
         val matchingSigKeys = keyValueStore.allKeys().filter { key ->
             key.startsWith(PREFIX_SIG_KEY) && key.removePrefix(PREFIX_SIG_KEY).contains(normalized)
         }
         for (sigKey in matchingSigKeys) {
             keyValueStore.remove(sigKey)
         }
+        deletePushWakeKeyLocked(normalized)
     }
+
+    /**
+     * Records the bare account DID for [accountDid]'s SHA-256 hash so background
+     * FCM push wakes can identify own-sibling sender leaves without foreground state.
+     */
+    fun storeAccountDid(accountDid: String) = synchronized(lock) {
+        val canonicalDid = MlsSdkManager.stripDidFragment(accountDid)
+        if (canonicalDid.isBlank()) return@synchronized
+        val hash = MlsSdkManager.accountDidHashHex(canonicalDid)
+        keyValueStore.putString(
+            "$PREFIX_ACCOUNT_DID$hash",
+            wrapBytes(canonicalDid.toByteArray(Charsets.UTF_8), "accountdid:$hash".toByteArray(Charsets.UTF_8)),
+        )
+    }
+
+    /**
+     * Resolves [accountDidHash] back to its wrapped bare account DID, or null if
+     * unknown or unreadable.
+     */
+    fun loadAccountDidForHash(accountDidHash: String): String? = synchronized(lock) {
+        val normalized = normalizeHash(accountDidHash)
+        if (normalized.isEmpty()) return@synchronized null
+        unwrapStringOrNull("$PREFIX_ACCOUNT_DID$normalized", "accountdid:$normalized")
+    }
+
+    /**
+     * Stores the nest-issued `pushKey` for [accountDid] and the `kid -> DID`
+     * index the FCM wake path uses to pick the key for a sealed wake
+     * (version 2) without trial decryption. Replaces any earlier key and its
+     * index entry for the same account.
+     */
+    fun storePushWakeKey(accountDid: String, pushKey: String) = synchronized(lock) {
+        val did = accountDid.trim()
+        val canonicalDid = MlsSdkManager.stripDidFragment(did)
+        val hash = MlsSdkManager.accountDidHashHex(canonicalDid)
+        val kid = SealedWakeEnvelope.deriveKid(pushKey)
+        deletePushWakeKeyLocked(hash)
+        if (canonicalDid.isNotBlank()) {
+            keyValueStore.putString(
+                "$PREFIX_ACCOUNT_DID$hash",
+                wrapBytes(canonicalDid.toByteArray(Charsets.UTF_8), "accountdid:$hash".toByteArray(Charsets.UTF_8)),
+            )
+        }
+        keyValueStore.putString(
+            "$PREFIX_PUSH_WAKE_KEY$hash",
+            wrapBytes(pushKey.toByteArray(Charsets.UTF_8), "pushwake:$hash".toByteArray(Charsets.UTF_8)),
+        )
+        keyValueStore.putString(
+            "$PREFIX_PUSH_WAKE_KID$kid",
+            wrapBytes(did.toByteArray(Charsets.UTF_8), "pushwakekid:$kid".toByteArray(Charsets.UTF_8)),
+        )
+    }
+
+    /**
+     * Resolves a sealed wake's `kid` to the account it is for and that
+     * account's `pushKey`. Returns null for an unknown `kid`, an unreadable
+     * entry, or an index entry whose stored key no longer derives that `kid`.
+     */
+    fun loadPushWakeKeyForKid(kid: String): PushWakeKey? = synchronized(lock) {
+        if (kid.isEmpty() || !kid.all { it in '0'..'9' || it in 'a'..'f' }) return@synchronized null
+        val did = unwrapStringOrNull("$PREFIX_PUSH_WAKE_KID$kid", "pushwakekid:$kid") ?: return@synchronized null
+        val hash = MlsSdkManager.accountDidHashHex(MlsSdkManager.stripDidFragment(did))
+        val pushKey = unwrapStringOrNull("$PREFIX_PUSH_WAKE_KEY$hash", "pushwake:$hash") ?: return@synchronized null
+        if (SealedWakeEnvelope.deriveKid(pushKey) != kid) return@synchronized null
+        PushWakeKey(accountDid = did, pushKey = pushKey)
+    }
+
+    /** Removes the stored `pushKey` and its `kid` index entry for one account. */
+    fun deletePushWakeKey(accountDidHash: String) = synchronized(lock) {
+        deletePushWakeKeyLocked(normalizeHash(accountDidHash))
+    }
+
+    private fun deletePushWakeKeyLocked(normalizedHash: String) {
+        keyValueStore.remove("$PREFIX_PUSH_WAKE_KEY$normalizedHash")
+        // Scan the index instead of deriving the kid from the stored key, so a
+        // key entry that can no longer be unwrapped still loses its index entry.
+        val indexKeys = keyValueStore.allKeys().filter { it.startsWith(PREFIX_PUSH_WAKE_KID) }
+        for (indexKey in indexKeys) {
+            val kid = indexKey.removePrefix(PREFIX_PUSH_WAKE_KID)
+            val did = unwrapStringOrNull(indexKey, "pushwakekid:$kid")
+            if (did == null || MlsSdkManager.accountDidHashHex(MlsSdkManager.stripDidFragment(did)) == normalizedHash) {
+                keyValueStore.remove(indexKey)
+            }
+        }
+    }
+
+    private fun unwrapStringOrNull(prefKey: String, aad: String): String? {
+        val encoded = keyValueStore.getString(prefKey) ?: return null
+        return runCatching {
+            unwrapBytes(encoded, aad.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    /** The account a sealed wake is addressed to, and the key that opens it. */
+    class PushWakeKey(val accountDid: String, val pushKey: String)
 
     /**
      * `I10`: Returns the cached short-lived `chat-dpop` JWT iff unexpired;
@@ -205,6 +302,9 @@ class AndroidKeyStoreBridge private constructor(
         private const val PREFIX_SIG_KEY = "sig_key:"
         private const val PREFIX_DPOP_TOKEN = "dpop_token:"
         private const val PREFIX_DPOP_EXPIRES = "dpop_exp:"
+        private const val PREFIX_ACCOUNT_DID = "account_did:"
+        private const val PREFIX_PUSH_WAKE_KEY = "push_wake_key:"
+        private const val PREFIX_PUSH_WAKE_KID = "push_wake_kid:"
 
         fun inMemoryForTesting(
             wrappingKey: SecretKey,

@@ -3,6 +3,7 @@ package blue.catbird.data.repository
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.mapper.toProfileView
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FollowPage
@@ -133,13 +134,14 @@ class ProfileRepositoryImpl @Inject constructor(
     private val cachedMembers = kotlinx.coroutines.flow.MutableStateFlow<Map<String, MemberEntity>>(emptyMap())
 
     override fun getMember(did: String): Flow<MemberEntity?> {
+        val canonicalDid = MlsSdkManager.stripDidFragment(did)
         return kotlinx.coroutines.flow.flow {
-            cachedMembers.collect { emit(it[did]) }
+            cachedMembers.collect { emit(it[did] ?: it[canonicalDid]) }
         }
     }
 
     override suspend fun resolveHandle(handle: String): Result<String> = runCatching {
-        if (handle.startsWith("did:")) return@runCatching handle
+        if (handle.startsWith("did:")) return@runCatching MlsSdkManager.stripDidFragment(handle)
         val response = atProtoClient.com.atproto.identity.resolveHandle(
             ComAtprotoIdentityResolveHandleParameters(handle = Handle(handle))
         )
@@ -150,8 +152,13 @@ class ProfileRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getProfile(actor: String): Result<ProfileDetailed> = runCatching {
+        val normalizedActor = if (actor.startsWith("did:", ignoreCase = true)) {
+            MlsSdkManager.stripDidFragment(actor)
+        } else {
+            actor.trim()
+        }
         val response = atProtoClient.app.bsky.actor.getProfile(
-            AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(actor))
+            AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(normalizedActor))
         )
         if (response.responseCode !in 200..299) {
             throw IllegalStateException("getProfile failed with HTTP ${response.responseCode}")
@@ -603,14 +610,19 @@ class ProfileRepositoryImpl @Inject constructor(
     }
 
     override suspend fun fetchProfilesForOwner(ownerUserDID: String, dids: List<String>) {
-        if (dids.isEmpty()) return
-        val authenticatedOwner = atProtoClient.networkService.getDid()
-        if (ownerUserDID.isBlank() || authenticatedOwner != ownerUserDID) {
+        val normalizedOwner = MlsSdkManager.stripDidFragment(ownerUserDID)
+        val normalizedDids = dids
+            .map { MlsSdkManager.stripDidFragment(it) }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (normalizedDids.isEmpty()) return
+        val authenticatedOwner = atProtoClient.networkService.getDid()?.let { MlsSdkManager.stripDidFragment(it) }
+        if (normalizedOwner.isBlank() || authenticatedOwner != normalizedOwner) {
             throw IllegalStateException("MLS profile owner does not match authenticated network tenant")
         }
 
         try {
-            dids.chunked(25).forEach { chunk ->
+            normalizedDids.chunked(25).forEach { chunk ->
                 val response = atProtoClient.app.bsky.actor.getProfiles(
                     AppBskyActorGetProfilesParameters(
                         actors = chunk.map { ATIdentifier.parse(it) }

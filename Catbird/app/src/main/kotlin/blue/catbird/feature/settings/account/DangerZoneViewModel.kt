@@ -8,6 +8,7 @@ import blue.catbird.data.account.AccountResult
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -127,6 +128,18 @@ class DangerZoneViewModel @Inject constructor(
 
         _uiState.value = _uiState.value.copy(deletePending = true, error = null)
         viewModelScope.launch {
+            try {
+                authRepository.deleteEncryptedChatDataBeforeAccountDeletion(did)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    deletePending = false,
+                    error = "Failed to erase encrypted chat data before account deletion: ${e.message ?: "Please try again."}",
+                )
+                return@launch
+            }
+
             val result = accountRepository.deleteAccount(did, password, code)
             when (result) {
                 is AccountResult.Success -> {

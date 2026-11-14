@@ -107,6 +107,32 @@ class DeviceManagementViewModelTest {
         assertEquals("server rejected removal", state.error)
     }
 
+    @Test
+    fun `removeDevice blocks self-removal on current device without calling gateway`() = runTest {
+        val gateway = FakeDeviceManagementGateway(
+            devices = listOf(
+                DeviceManagementDevice(
+                    deviceId = "self-device",
+                    deviceName = "Pixel 9 Pro",
+                    mlsDid = "did:plc:alice#self-device",
+                    registeredAt = "2026-11-10T12:00:00.123Z",
+                    isCurrentDevice = true,
+                ),
+            ),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.devices.single().canRevoke)
+        viewModel.removeDevice("self-device")
+        advanceUntilIdle()
+
+        assertTrue("Gateway must never be invoked for current device", gateway.removedDeviceIds.isEmpty())
+        assertTrue(viewModel.uiState.value.devices.any { it.deviceId == "self-device" })
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("Sign out"))
+    }
+
     private class FakeDeviceManagementGateway(
         private val devices: List<DeviceManagementDevice>,
         private val removeResult: Result<Unit> = Result.success(Unit),

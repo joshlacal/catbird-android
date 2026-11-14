@@ -134,6 +134,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.filled.Warning
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.MLSImageEmbedData
+import blue.catbird.mls.MlsSdkManager
 import coil3.compose.AsyncImage
 import coil3.request.crossfade
 import coil3.request.ImageRequest
@@ -441,6 +442,10 @@ fun ConversationDetailScreen(
                     )
                 }
 
+                if (uiState.isPendingDeviceAccess) {
+                    PendingDeviceAccessBanner()
+                }
+
                 if (uiState.isPendingInvitation) {
                     InvitationBanner(
                         isAccepting = uiState.isAcceptingInvitation,
@@ -552,16 +557,16 @@ fun ConversationDetailScreen(
                     val nextMessage = messages.getOrNull(index - 1)
 
                     val isSameSenderAsPrev = prevMessage != null &&
-                        prevMessage.senderDid == message.senderDid &&
+                        MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) &&
                         !prevMessage.isSystem && !message.isSystem
 
                     val isSameSenderAsNext = nextMessage != null &&
-                        nextMessage.senderDid == message.senderDid &&
+                        MlsSdkManager.canonicalDidEquals(nextMessage.senderDid, message.senderDid) &&
                         !nextMessage.isSystem && !message.isSystem
 
                     // Show timestamp between message groups (when sender changes or >5min gap)
                     val showTimestamp = prevMessage == null ||
-                        prevMessage.senderDid != message.senderDid ||
+                        !MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) ||
                         (message.timestamp - prevMessage.timestamp) > 300_000
 
                     if (showTimestamp && !message.isSystem) {
@@ -1369,6 +1374,45 @@ private fun QuarantineBanner(
                 "Reset conversation",
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
+        }
+    }
+}
+
+@Composable
+internal fun PendingDeviceAccessBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("pending_device_access_banner"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Device Waiting for Approval",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                Text(
+                    text = "Approve this device from an existing signed-in device or enter a 6-digit pairing code in Spaces & Backup settings to unlock encrypted messages.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+                )
+            }
         }
     }
 }
