@@ -148,6 +148,73 @@ class MlsSdkAndPushTest {
         )
         assertTrue("Full Spaces PDS + scopes must be eligible", fullEligible.eligible)
         assertEquals(SpacesUnavailableReason.Available, fullEligible.reason)
+
+        // Verify Wave-2 scope entries (`circleOwnerState`, `readState`, `authorRedaction`, create-only `chat.device`)
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.device?action=create"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4].contains("collection=blue.catbird.labyrinth.circleOwnerState"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4].contains("collection=blue.catbird.labyrinth.readState"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.authorRedaction"))
+
+        // Query-parameter subsumption: `transition:generic` satisfies `atproto`, reordered/superset
+        // `space:` parameters and bare `repo:blue.catbird.chat.device` satisfy Wave-2 requirements.
+        val (mailboxFamily, mailboxQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4].split('?', limit = 2)
+        val reorderedSupersetMailbox =
+            "$mailboxFamily?${mailboxQuery.split('&').reversed().joinToString("&")}&action=read_self&manage=update"
+        val (_, convoQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].split('?', limit = 2)
+        val wildcardConvo = "space:blue.catbird.labyrinth.conversation?authority=*&action=read&action=create&action=update&action=delete&collection=*"
+        assertTrue(convoQuery.contains("authorRedaction"))
+
+        val subsumedWave2Session = MlsSdkManager.evaluateAccountSpacesEligibility(
+            accountDid = "did:plc:alice123",
+            pdsEndpoint = "https://swan.catbird.blue",
+            pdsSupportsSpaces = true,
+            grantedOauthScopes = listOf(
+                "transition:generic",
+                "blob:*/*",
+                "repo:blue.catbird.labyrinth.mailboxKeys",
+                "repo:blue.catbird.chat.device",
+                reorderedSupersetMailbox,
+                wildcardConvo,
+            ),
+        )
+        assertTrue("Wave-2 session with transition:generic and superset/reordered space params must be eligible", subsumedWave2Session.eligible)
+
+        // Missing `circleOwnerState` or `authorRedaction`, duplicate `authority=`, or create-only `mailboxKeys` must fail closed.
+        val missingCircleOwner = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4]
+            .replace("&collection=blue.catbird.labyrinth.circleOwnerState", "")
+        val missingAuthorRedaction = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]
+            .replace("&collection=blue.catbird.labyrinth.authorRedaction", "")
+        val preWave2Scopes = MlsSdkManager.evaluateAccountSpacesEligibility(
+            accountDid = "did:plc:alice123",
+            pdsEndpoint = "https://swan.catbird.blue",
+            pdsSupportsSpaces = true,
+            grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.take(4) + listOf(
+                missingCircleOwner,
+                missingAuthorRedaction,
+            ),
+        )
+        assertFalse("Pre-Wave-2 Space scopes missing circleOwnerState/authorRedaction must re-authorize", preWave2Scopes.eligible)
+        assertEquals(
+            SpacesUnavailableReason.MissingOAuthScopes(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.takeLast(2)),
+            preWave2Scopes.reason,
+        )
+
+        assertFalse(
+            "Duplicate authority parameter must be rejected",
+            MlsSdkManager.scopeGranted(
+                listOf("${MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]}&authority=did:plc:other"),
+                MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5],
+                "did:plc:alice123",
+            ),
+        )
+        assertFalse(
+            "Create-only mailboxKeys must not satisfy full mailboxKeys repo requirement",
+            MlsSdkManager.scopeGranted(
+                listOf("repo:blue.catbird.labyrinth.mailboxKeys?action=create"),
+                "repo:blue.catbird.labyrinth.mailboxKeys",
+                "did:plc:alice123",
+            ),
+        )
     }
 
     @Test
@@ -629,6 +696,634 @@ class MlsSdkAndPushTest {
             "Bearer minted-push-service-jwt",
             observedAuthByUrl["https://api.catbird.blue/xrpc/blue.catbird.push.registerKey"],
         )
+    }
+
+    @Test
+    fun `CatbirdFirebaseMessagingService opens a sealed version 2 wake for the account its kid maps to`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val alicePushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val bobPushKey = "Zm9yLWJvYi1vbmx5LXB1c2gta2V5LTAxMjM0NTY3ODk"
+        bridge.storePushWakeKey("did:plc:alice123", alicePushKey)
+        bridge.storePushWakeKey("did:plc:bob456", bobPushKey)
+
+        val conversationId = "11111111-1111-4111-8111-111111111111"
+        val inline = SealedWakeTestSupport.envelope(
+            pushKey = bobPushKey,
+            header = SealedWakeTestSupport.header(conversationId, seq = 77, fetchRequired = false, generation = 1),
+            ciphertext = byteArrayOf(1, 2, 3, 4),
+        )
+        val wireData = mapOf("catbird" to inline.toString())
+        assertFalse(
+            "nothing the provider sees may name the conversation or the account",
+            wireData.getValue("catbird").contains(conversationId) ||
+                wireData.getValue("catbird").contains(MlsSdkManager.accountDidHashHex("did:plc:bob456")),
+        )
+
+        val wake = CatbirdFirebaseMessagingService.parsePushWakePayload(wireData, bridge::loadPushWakeKeyForKid)
+        assertNotNull("a sealed wake for a stored pushKey must open", wake)
+        assertEquals("applicationMessage", wake!!.kind)
+        assertEquals(conversationId, wake.conversationId)
+        assertEquals(1L, wake.generation)
+        assertEquals(77L, wake.entrySeq)
+        assertEquals("msg-77", wake.messageId)
+        assertEquals(
+            "recipientAccountHash is computed locally from the DID the kid maps to",
+            MlsSdkManager.accountDidHashHex("did:plc:bob456"),
+            wake.recipientAccountHash,
+        )
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), wake.inlineCiphertext)
+        assertFalse(wake.fetchRequired)
+        assertNull(wake.senderDid)
+
+        val fetchOnly = CatbirdFirebaseMessagingService.parsePushWakePayload(
+            mapOf(
+                "catbird" to SealedWakeTestSupport.envelope(
+                    pushKey = alicePushKey,
+                    header = SealedWakeTestSupport.header(conversationId, seq = 78, fetchRequired = true),
+                ).toString(),
+            ),
+            bridge::loadPushWakeKeyForKid,
+        )
+        assertNotNull(fetchOnly)
+        assertEquals(MlsSdkManager.accountDidHashHex("did:plc:alice123"), fetchOnly!!.recipientAccountHash)
+        assertTrue(fetchOnly.fetchRequired)
+        assertNull(fetchOnly.inlineCiphertext)
+
+        val preview = CatbirdFirebaseMessagingService.processWakeSafely(
+            storageRoot = tempFolder.newFolder("sealed-push-root").absolutePath,
+            keystore = bridge,
+            transport = null,
+            wake = wake,
+        )
+        assertTrue(preview.fallbackGeneric)
+        assertEquals(conversationId, preview.conversationId)
+    }
+
+    @Test
+    fun `sealed version 2 wake with an unknown kid or a failed open is dropped like an unparseable payload`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val pushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val envelope = SealedWakeTestSupport.envelope(
+            pushKey = pushKey,
+            header = SealedWakeTestSupport.header("convo-1", seq = 5, fetchRequired = true),
+        )
+        val data = mapOf("catbird" to envelope.toString())
+        val unparseable = CatbirdFirebaseMessagingService.parsePushWakePayload(mapOf("catbird" to "{not json"))
+        assertNull(unparseable)
+
+        assertNull(
+            "unknown kid: no key stored yet",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(data, bridge::loadPushWakeKeyForKid),
+        )
+        assertNull(
+            "no key lookup supplied",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(data),
+        )
+
+        bridge.storePushWakeKey("did:plc:alice123", pushKey)
+        assertNotNull(CatbirdFirebaseMessagingService.parsePushWakePayload(data, bridge::loadPushWakeKeyForKid))
+
+        val wrongApp = SealedWakeTestSupport.envelope(
+            pushKey = pushKey,
+            header = SealedWakeTestSupport.header("convo-1", seq = 5, fetchRequired = true),
+            appId = "blue.catbird",
+        )
+        assertNull(
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                mapOf("catbird" to wrongApp.toString()),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+
+        val smuggled = kotlinx.serialization.json.JsonObject(
+            envelope + mapOf(
+                "conversationId" to kotlinx.serialization.json.JsonPrimitive("convo-evil"),
+                "recipientAccountHash" to kotlinx.serialization.json.JsonPrimitive("00"),
+            ),
+        )
+        assertNull(
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                mapOf("catbird" to smuggled.toString()),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+
+        // Downgrade prevention: a version-2 `catbird` wake that fails to open (unknown kid,
+        // wrong appId, tampered tag, or corrupt JSON) MUST NOT fall through to flat v1 map fields!
+        val aliceHash = MlsSdkManager.accountDidHashHex("did:plc:alice123")
+        val flatV1SmuggledFields = mapOf(
+            "wakeKind" to "applicationMessage",
+            "kind" to "chat.entry",
+            "conversationId" to "convo-downgrade",
+            "recipientAccountHash" to aliceHash,
+            "senderDid" to "did:plc:mallory",
+        )
+        val unknownKidEnvelope = SealedWakeTestSupport.envelope(
+            pushKey = "dW5rbm93bi1wdXNoLWtleS1mb3ItZG93bmdyYWRlLXRlc3Q",
+            header = SealedWakeTestSupport.header("convo-legit", seq = 9, fetchRequired = true),
+        )
+        assertNull(
+            "Unknown-kid v2 envelope must never downgrade to flat v1 map fields",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                flatV1SmuggledFields + ("catbird" to unknownKidEnvelope.toString()),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+        assertNull(
+            "Wrong-appId v2 envelope must never downgrade to flat v1 map fields",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                flatV1SmuggledFields + ("catbird" to wrongApp.toString()),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+        val tamperedTagEnvelope = kotlinx.serialization.json.JsonObject(
+            envelope.toMutableMap().apply {
+                put("ciphertext", kotlinx.serialization.json.JsonPrimitive("AAAA"))
+            },
+        )
+        assertNull(
+            "Tampered v2 envelope for a known kid must never downgrade to flat v1 map fields",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                flatV1SmuggledFields + ("catbird" to tamperedTagEnvelope.toString()),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+        assertNull(
+            "Corrupt nested `catbird` JSON must never fall through to flat v1 map fields",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(
+                flatV1SmuggledFields + ("catbird" to "{not json"),
+                bridge::loadPushWakeKeyForKid,
+            ),
+        )
+    }
+
+    @Test
+    fun `AndroidKeyStoreBridge keeps one pushKey per account, replaces it on reissue and clears it on sign-out`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val firstKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val secondKey = "cmVpc3N1ZWQtcHVzaC1rZXktMDEyMzQ1Njc4OWFiY2RlZg"
+        val firstKid = SealedWakeEnvelope.deriveKid(firstKey)
+        val secondKid = SealedWakeEnvelope.deriveKid(secondKey)
+        assertEquals("147038276a8a4cab", firstKid)
+
+        bridge.storePushWakeKey(" DID:WEB:Alice.Example#dev-1 ", firstKey)
+        val stored = bridge.loadPushWakeKeyForKid(firstKid)
+        assertNotNull(stored)
+        assertEquals("DID:WEB:Alice.Example#dev-1", stored!!.accountDid)
+        assertEquals(firstKey, stored.pushKey)
+        assertNull(bridge.loadPushWakeKeyForKid("ffffffffffffffff"))
+        assertNull(bridge.loadPushWakeKeyForKid("not-a-kid"))
+
+        bridge.storePushWakeKey("did:web:alice.example", secondKey)
+        assertNull("replaced key's kid must be gone", bridge.loadPushWakeKeyForKid(firstKid))
+        assertEquals(secondKey, bridge.loadPushWakeKeyForKid(secondKid)!!.pushKey)
+
+        bridge.storePushWakeKey("did:plc:bob456", firstKey)
+        bridge.deleteAccountKeys(MlsSdkManager.accountDidHashHex("did:web:alice.example"))
+        assertNull("sign-out clears the pushKey and its kid index", bridge.loadPushWakeKeyForKid(secondKid))
+        assertEquals("did:plc:bob456", bridge.loadPushWakeKeyForKid(firstKid)!!.accountDid)
+
+        bridge.deletePushWakeKey(MlsSdkManager.accountDidHashHex("did:plc:bob456"))
+        assertNull(bridge.loadPushWakeKeyForKid(firstKid))
+    }
+
+    @Test
+    fun `MlsSdkManager drops the pushKey when chat is switched off and when the account is purged`() {
+        val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("pushkey-files"),
+            databasesDir = tempFolder.newFolder("pushkey-dbs"),
+            keyStore = keyStore,
+            transport = AndroidPlatformTransport(
+                okHttpClient = OkHttpClient(),
+                authHeaderProvider = { null },
+            ),
+            mlsOptInProvider = { false },
+        )
+        val pushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+        val kid = SealedWakeEnvelope.deriveKid(pushKey)
+
+        keyStore.storePushWakeKey("did:plc:alice123", pushKey)
+        manager.purgeAccountState("did:plc:alice123")
+        assertNull("sign-out purge must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
+
+        keyStore.storePushWakeKey("did:plc:alice123", pushKey)
+        manager.onAccountSessionAvailable(did = "did:plc:alice123")
+        manager.setMlsChatEnabled(false)
+        assertNull("disabling chat must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
+    }
+
+    @Test
+    fun `stripDidFragment and canonicalDidEquals normalize multi-device leaf DIDs across messages and reactions`() {
+        assertEquals("did:plc:alice123", MlsSdkManager.stripDidFragment("did:plc:alice123#550e8400-e29b-41d4-a716-446655440000"))
+        assertEquals("did:plc:alice123", MlsSdkManager.stripDidFragment("  did:plc:alice123  "))
+        assertEquals("did:web:alice.example.com", MlsSdkManager.normalizeAccountDid("  DID:WEB:Alice.Example.COM#device-1  "))
+        val mixedCaseDidKey = "did:key:z6MkHaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        assertEquals(
+            "did:key method-specific base58btc identifier must preserve case to match Rust config.rs",
+            mixedCaseDidKey,
+            MlsSdkManager.normalizeAccountDid("$mixedCaseDidKey#device-1"),
+        )
+        assertFalse(
+            "did:key hash must not lowercase base58btc identifier",
+            MlsSdkManager.accountDidHashHex(mixedCaseDidKey) ==
+                MlsSdkManager.accountDidHashHex(mixedCaseDidKey.lowercase()),
+        )
+        assertEquals(
+            MlsSdkManager.accountDidHashHex("did:plc:alice123"),
+            MlsSdkManager.accountDidHashHex("did:plc:alice123#550e8400-e29b-41d4-a716-446655440000"),
+        )
+        assertTrue(
+            MlsSdkManager.canonicalDidEquals(
+                "DID:WEB:Alice.Example#550e8400-e29b-41d4-a716-446655440000",
+                "did:web:alice.example",
+            )
+        )
+        assertTrue(
+            MlsSdkManager.canonicalDidEquals(
+                "did:plc:alice123#550e8400-e29b-41d4-a716-446655440000",
+                "did:plc:alice123",
+            )
+        )
+        assertFalse(MlsSdkManager.canonicalDidEquals("did:plc:alice123#dev1", "did:plc:bob456#dev1"))
+
+        val siblingRow = MessageRow(
+            messageId = "msg-sibling-1",
+            conversationId = "convo-1",
+            groupId = byteArrayOf(1, 2, 3),
+            epoch = 3L,
+            seq = 12L,
+            senderDid = "did:plc:alice123#550e8400-e29b-41d4-a716-446655440000",
+            senderDeviceId = "550e8400-e29b-41d4-a716-446655440000",
+            plaintextJson = """{"text":"from sibling tablet"}""",
+            createdAtMs = 1_700_000_000_000L,
+            isOwn = false,
+        )
+        val projected = blue.catbird.data.local.db.entity.MessageEntity.fromSdkRow(siblingRow, "did:plc:alice123")
+        assertTrue("Own-sibling message row must be marked isSent=true via canonical DID match", projected.isSent)
+    }
+
+    @Test
+    fun `evaluatePushNotificationDecision suppresses own-sibling alert only after durable commit and verified receipt`() {
+        val storageDir = tempFolder.newFolder("push-decision-root")
+        val aliceDid = "did:plc:alice123"
+        val aliceHash = MlsSdkManager.accountDidHashHex(aliceDid)
+        val wake = PushWakePayload(
+            kind = "applicationMessage",
+            conversationId = "convo-own-1",
+            generation = 1L,
+            entrySeq = 99L,
+            messageId = "msg-99",
+            recipientAccountHash = aliceHash,
+            inlineCiphertext = byteArrayOf(1, 2, 3),
+            fetchRequired = false,
+            senderDid = "$aliceDid#device-sibling-2",
+        )
+        val decryptedOwnSiblingPreview = NotificationPreview(
+            messageId = "msg-99",
+            conversationId = "convo-own-1",
+            senderDid = "$aliceDid#device-sibling-2",
+            senderDisplayName = "Alice",
+            groupTitle = null,
+            body = "Sent from desktop",
+            epoch = 4L,
+            seq = 99L,
+            fromCache = false,
+            fallbackGeneric = false,
+            darwinNotificationName = "blue.catbird.mls.message-decrypted",
+        )
+
+        // 1. Before durable SQLite file exists -> fail closed to generic notification!
+        val beforeDb = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
+            preview = decryptedOwnSiblingPreview,
+            wake = wake,
+            storageRoot = storageDir.absolutePath,
+            recipientAccountDid = aliceDid,
+            receiptVerifiedOverride = true,
+        )
+        assertTrue(beforeDb is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback)
+        assertTrue(beforeDb.effectivePreview.fallbackGeneric)
+
+        // Create durable SQLite DB file ($hash.db)
+        val dbFile = File(storageDir, "$aliceHash.db").apply { writeBytes(ByteArray(64) { 1 }) }
+        assertTrue(dbFile.exists())
+
+        // 2. Durable DB exists, but receipt verification failed -> fail closed to generic notification!
+        val unverifiedReceipt = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
+            preview = decryptedOwnSiblingPreview,
+            wake = wake,
+            storageRoot = storageDir.absolutePath,
+            recipientAccountDid = aliceDid,
+            receiptVerifiedOverride = false,
+        )
+        assertTrue(unverifiedReceipt is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback)
+        assertTrue(unverifiedReceipt.effectivePreview.fallbackGeneric)
+
+        // 3. Preview itself fell back to generic (uncommitted/undecrypted) -> must NOT suppress even if wake smuggled senderDid!
+        val genericPreview = decryptedOwnSiblingPreview.copy(
+            body = "New encrypted message",
+            fallbackGeneric = true,
+        )
+        val uncommitted = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
+            preview = genericPreview,
+            wake = wake,
+            storageRoot = storageDir.absolutePath,
+            recipientAccountDid = aliceDid,
+            receiptVerifiedOverride = true,
+        )
+        assertTrue(uncommitted is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback)
+
+        // 4. Durable DB committed + receipt verified + canonical sender matches recipient -> suppress!
+        val suppressed = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
+            preview = decryptedOwnSiblingPreview,
+            wake = wake,
+            storageRoot = storageDir.absolutePath,
+            recipientAccountDid = aliceDid,
+            receiptVerifiedOverride = true,
+        )
+        assertTrue(suppressed is CatbirdFirebaseMessagingService.PushNotificationDecision.SuppressOwnSibling)
+
+        // 5. Peer sender -> show rich notification!
+        val peerPreview = decryptedOwnSiblingPreview.copy(senderDid = "did:plc:bob456#device-1")
+        val shown = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
+            preview = peerPreview,
+            wake = wake.copy(senderDid = "did:plc:bob456#device-1"),
+            storageRoot = storageDir.absolutePath,
+            recipientAccountDid = aliceDid,
+            receiptVerifiedOverride = true,
+        )
+        assertTrue(shown is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowRich)
+        assertEquals("Sent from desktop", shown.effectivePreview.body)
+    }
+
+    @Test
+    fun `decodeOwnDevicesJson parses millisecond timestamps, 48h dormancy, deviceName, pending_approval and This Device`() {
+        val activeTs = "2025-11-14T06:55:12.345Z"
+        val nowMs = java.time.Instant.parse("2025-11-14T07:00:00.000Z").toEpochMilli()
+        val staleTs = "2025-11-10T01:00:00.987Z" // >48h older than nowMs
+        val wireJson = """
+            {
+              "items": [
+                {
+                  "device": {
+                    "deviceId": "11111111-1111-4111-8111-111111111111",
+                    "keyId": "kid-1",
+                    "signaturePublicKey": { "${'$'}bytes": "AQIDBA==" },
+                    "authGeneration": 1,
+                    "deviceName": "Pixel 9 Pro",
+                    "status": "active",
+                    "availablePackageCount": 25,
+                    "reservedPackageCount": 0,
+                    "createdAt": "2025-11-01T00:00:00.000Z",
+                    "updatedAt": "$activeTs",
+                    "lastActiveAt": "$activeTs"
+                  }
+                },
+                {
+                  "device": {
+                    "deviceId": "22222222-2222-4222-8222-222222222222",
+                    "keyId": "kid-2",
+                    "signaturePublicKey": { "${'$'}bytes": "AQIDBA==" },
+                    "authGeneration": 1,
+                    "deviceName": "Old Tablet",
+                    "status": "active",
+                    "availablePackageCount": 10,
+                    "reservedPackageCount": 0,
+                    "createdAt": "2025-10-01T00:00:00.000Z",
+                    "updatedAt": "$staleTs",
+                    "lastActiveAt": "$staleTs"
+                  }
+                },
+                {
+                  "device": {
+                    "deviceId": "33333333-3333-4333-8333-333333333333",
+                    "keyId": "kid-3",
+                    "signaturePublicKey": { "${'$'}bytes": "AQIDBA==" },
+                    "authGeneration": 1,
+                    "deviceName": "New Laptop",
+                    "status": "pending_approval",
+                    "availablePackageCount": 0,
+                    "reservedPackageCount": 0,
+                    "createdAt": "2025-11-14T06:58:00.500Z",
+                    "updatedAt": "2025-11-14T06:58:00.500Z"
+                  }
+                }
+              ],
+              "hasMore": false,
+              "snapshotExpiresAt": "2025-11-14T08:00:00.000Z"
+            }
+        """.trimIndent()
+
+        val parsed = MlsSdkManager.decodeOwnDevicesJson(
+            rawJson = wireJson,
+            currentDeviceId = "11111111-1111-4111-8111-111111111111",
+            nowMs = nowMs,
+        )
+        assertEquals(3, parsed.size)
+
+        val current = parsed[0]
+        assertTrue(current.isCurrentDevice)
+        assertEquals("Pixel 9 Pro", current.deviceName)
+        assertEquals(OwnDeviceLifecycleState.ACTIVE, current.status)
+
+        val dormant = parsed[1]
+        assertFalse(dormant.isCurrentDevice)
+        assertEquals("Old Tablet", dormant.deviceName)
+        assertEquals(OwnDeviceLifecycleState.DORMANT, dormant.status)
+
+        val pending = parsed[2]
+        assertFalse(pending.isCurrentDevice)
+        assertEquals("New Laptop", pending.deviceName)
+        assertEquals(OwnDeviceLifecycleState.PENDING_APPROVAL, pending.status)
+    }
+
+    @Test
+    fun `LabyrinthPasskeyManager builds WebAuthn PRF requests, parses 32-byte PRF output and invokes restore hook`() {
+        assertEquals("catbird.labyrinth.passkey-recovery.v1:", LabyrinthPasskeyManager.PRF_DOMAIN_PREFIX)
+        val did = "DID:PLC:alice123#device-1"
+        val salt1 = LabyrinthPasskeyManager.derivePrfSalt(did)
+        val salt2 = LabyrinthPasskeyManager.derivePrfSalt("did:plc:alice123")
+        val expectedIosSalt = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("catbird.labyrinth.passkey-recovery.v1:did:plc:alice123".toByteArray(Charsets.UTF_8))
+        assertEquals(32, salt1.size)
+        assertArrayEquals("PRF salt must match iOS SHA-256(\"catbird.labyrinth.passkey-recovery.v1:\" || did)", expectedIosSalt, salt1)
+        assertArrayEquals("PRF salt must derive deterministically from bare canonical DID", salt1, salt2)
+
+        val didKey = "did:key:z6MkHaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        val expectedDidKeySalt = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("catbird.labyrinth.passkey-recovery.v1:$didKey".toByteArray(Charsets.UTF_8))
+        assertArrayEquals(
+            "PRF salt must preserve case-sensitive method-specific IDs like did:key:",
+            expectedDidKeySalt,
+            LabyrinthPasskeyManager.derivePrfSalt("$didKey#dev-1"),
+        )
+
+        val regJson = LabyrinthPasskeyManager.buildCreatePublicKeyCredentialRequestJson(
+            accountDid = did,
+            displayName = "alice.bsky.social",
+            challenge = ByteArray(32) { 0x22 },
+        )
+        assertTrue(regJson.contains("\"id\":\"catbird.blue\""))
+        assertTrue(regJson.contains("\"prf\""))
+
+        val fakeCredId = ByteArray(16) { (it + 1).toByte() }
+        val fakePrf = ByteArray(32) { (0xA0 + it).toByte() }
+        val responseJson = """
+            {
+              "rawId": "${LabyrinthPasskeyManager.base64UrlEncode(fakeCredId)}",
+              "clientExtensionResults": {
+                "prf": {
+                  "results": {
+                    "first": "${LabyrinthPasskeyManager.base64UrlEncode(fakePrf)}"
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val extracted = LabyrinthPasskeyManager.parsePasskeyPrfResponseJson(responseJson)
+        assertArrayEquals(fakeCredId, extracted.credentialId)
+        assertArrayEquals(fakePrf, extracted.prfOutput32)
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("prf-files"),
+            databasesDir = tempFolder.newFolder("prf-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { null }),
+            mlsOptInProvider = { true },
+        )
+        manager.restorePasskeyPrfHook = { _, credId, prf32 ->
+            assertArrayEquals(fakeCredId, credId)
+            assertArrayEquals(fakePrf, prf32)
+            LabyrinthBackupStatus(
+                backupEnabled = true,
+                mailboxSpaceUri = "at://did:plc:alice123/com.atproto.space.mailbox/labyrinth",
+                hasRecoveryCode = false,
+                hasPasskeyPrf = true,
+                epochSeq = 9uL,
+                activeDeviceIds = listOf("550e8400-e29b-41d4-a716-446655440000"),
+                recoveryMethodStale = false,
+                rotationExclusions = emptyList(),
+                pendingDirectoryEpoch = null,
+                directoryPublicationStalled = false,
+                directoryPublicationRetryCount = 0uL,
+                directoryPublicationError = null,
+            )
+        }
+        val restored = manager.restoreWithPasskeyPrf(fakeCredId, fakePrf)
+        assertTrue(restored.backupEnabled)
+        assertEquals(9uL, restored.epochSeq)
+    }
+
+    @Test
+    fun `retireAndPurgeAccountState retires device boundedly, rotates deviceId on re-sign-in, and guards self-revoke`() =
+        kotlinx.coroutines.test.runTest {
+            val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+            val aliceDid = "did:plc:alice123"
+            val manager = MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder("retire-files"),
+                databasesDir = tempFolder.newFolder("retire-dbs"),
+                keyStore = keyStore,
+                transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer live-token" }),
+                mlsOptInProvider = { false },
+            )
+            manager.onAccountSessionAvailable(did = aliceDid)
+            val firstDeviceId = manager.currentActorDeviceIdOrNull()
+            assertNotNull(firstDeviceId)
+
+            // Self-revocation guard on revokeLabyrinthDevice must reject current device immediately!
+            val selfRevokeErr = runCatching { manager.revokeLabyrinthDevice(firstDeviceId!!) }.exceptionOrNull()
+            assertTrue(selfRevokeErr is IllegalArgumentException)
+            assertTrue(selfRevokeErr!!.message.orEmpty().contains("Sign out"))
+
+            var retiredDid: String? = null
+            manager.retireDeviceHook = { _, did ->
+                retiredDid = did
+            }
+            manager.retireAndPurgeAccountState(aliceDid)
+            assertEquals(aliceDid, retiredDid)
+            assertNull("Purge must clear persisted device_id", manager.peekCurrentDeviceId(aliceDid))
+
+            // Re-signing in on the same install must mint a fresh UUIDv4 deviceId!
+            manager.onAccountSessionAvailable(did = aliceDid)
+            val secondDeviceId = manager.currentActorDeviceIdOrNull()
+            assertNotNull(secondDeviceId)
+            assertFalse("Re-sign-in after sign-out must rotate deviceId", firstDeviceId == secondDeviceId)
+
+            // Account deletion hook executes and purges local state
+            var deletedDid: String? = null
+            manager.deleteAccountDataHook = { _, did -> deletedDid = did }
+            manager.deleteAccountDataForAccount(aliceDid)
+            assertEquals(aliceDid, deletedDid)
+            assertNull(manager.peekCurrentDeviceId(aliceDid))
+
+            // PendingDeviceAccess classifier recognizes orchestrator & HTTP 403 error markers
+            assertTrue(MlsSdkManager.isPendingDeviceAccessError(IllegalStateException("PendingDeviceAccess: device awaiting OTC pairing")))
+            assertTrue(MlsSdkManager.isPendingDeviceAccessMessage("HTTP 403 device_pending_approval"))
+        }
+
+    @Test
+    fun `deleteAccountDataForAccount fails closed and preserves local signing keys and DB on open or remote wipe failure`() {
+        val filesDir = tempFolder.newFolder("delete-failclosed-files")
+        val dbsDir = tempFolder.newFolder("delete-failclosed-dbs")
+        val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val aliceDid = "did:plc:alice123"
+        val aliceHash = MlsSdkManager.accountDidHashHex(aliceDid)
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = filesDir,
+            databasesDir = dbsDir,
+            keyStore = keyStore,
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer live-token" }),
+            mlsOptInProvider = { true },
+        )
+
+        // Seed persisted signing key, device_id, and local `<hash>.db` WITHOUT hydrating `spacesStatusFlow`
+        // (simulating cold start straight into Settings -> Delete Account where `spacesStatusFlow.value.eligible == false`).
+        assertFalse(manager.spacesStatusFlow.value.eligible)
+        val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
+        val dbFile = File(storageDir, "$aliceHash.db").apply { writeBytes(ByteArray(128) { 0x42 }) }
+        keyStore.storeSignatureKeypair("$aliceHash:sig", byteArrayOf(9, 8, 7, 6))
+        val seededDeviceId = "550e8400-e29b-41d4-a716-446655440000"
+        keyStore.storeSignatureKeypair("$aliceHash:device_id", seededDeviceId.toByteArray(Charsets.UTF_8))
+
+        // 1. Client open failure on cold start (before Spaces eligibility hydration) MUST throw and preserve keys/DB!
+        manager.openClientForDeleteOverride = { _, _, _, _ ->
+            throw IllegalStateException("SQLCipher open failed")
+        }
+        val openErr = runCatching { manager.deleteAccountDataForAccount(aliceDid) }.exceptionOrNull()
+        assertTrue("Client open failure must propagate fail-closed", openErr is IllegalStateException)
+        assertTrue("Local <hash>.db must survive failed open", dbFile.exists())
+        assertEquals("device_id must survive failed open", seededDeviceId, manager.peekCurrentDeviceId(aliceDid))
+        assertNotNull("Signing key must survive failed open", keyStore.loadSignatureKeypair("$aliceHash:sig"))
+
+        // 2. Previously enrolled user (`<hash>.db` exists) who toggled `mlsChatEnabled = false`:
+        //    remote `deleteAccountData` failure MUST still execute, throw, and preserve local signing keys & DB!
+        manager.setMlsChatEnabled(false)
+        assertFalse(manager.isMlsChatEnabled())
+        val mockClient = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.openClientForDeleteOverride = { _, _, _, _ -> mockClient }
+        manager.deleteAccountDataHook = { client, _ ->
+            assertNotNull("Client must be opened even when mlsChatEnabled=false if <hash>.db exists", client)
+            throw IllegalStateException("mls-ds deleteAccountData 503")
+        }
+        val remoteErr = runCatching { manager.deleteAccountDataForAccount(aliceDid) }.exceptionOrNull()
+        assertTrue("Remote deleteAccountData failure must propagate fail-closed", remoteErr is IllegalStateException)
+        assertTrue(remoteErr!!.message.orEmpty().contains("503"))
+        assertTrue("Local <hash>.db must survive failed remote wipe", dbFile.exists())
+        assertEquals("device_id must survive failed remote wipe", seededDeviceId, manager.peekCurrentDeviceId(aliceDid))
+        assertNotNull("Signing key must survive failed remote wipe", keyStore.loadSignatureKeypair("$aliceHash:sig"))
+
+        // 3. Retry succeeds -> remote wipe completes first, then local signing keys & `<hash>.db` are purged!
+        var wipedDid: String? = null
+        manager.deleteAccountDataHook = { client, did ->
+            assertNotNull(client)
+            wipedDid = did
+        }
+        manager.deleteAccountDataForAccount(aliceDid)
+        assertEquals(aliceDid, wipedDid)
+        assertFalse("Local <hash>.db must be deleted after successful remote wipe", dbFile.exists())
+        assertNull("device_id must be purged after successful remote wipe", manager.peekCurrentDeviceId(aliceDid))
+        assertNull("Signing key must be purged after successful remote wipe", keyStore.loadSignatureKeypair("$aliceHash:sig"))
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.OwnDeviceLifecycleState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,12 @@ data class DeviceManagementDevice(
     val deviceName: String,
     val mlsDid: String,
     val registeredAt: String?,
+    val isCurrentDevice: Boolean = false,
+    val status: OwnDeviceLifecycleState = OwnDeviceLifecycleState.ACTIVE,
+    val lastActiveAt: String? = null,
+    val dormantAt: String? = null,
+    val availablePackageCount: Int = 0,
+    val canRevoke: Boolean = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED,
 )
 
 data class DeviceManagementUiState(
@@ -47,13 +54,20 @@ class MlsDeviceManagementGateway @Inject constructor(
         withContext(ioDispatcher) {
             runCatching {
                 sdkManager.refreshLabyrinthStatus()
-                val did = sessionManager.getSession()?.did.orEmpty()
-                sdkManager.labyrinthStatusFlow.value.activeDeviceIds.map { deviceId ->
+                val did = MlsSdkManager.stripDidFragment(sessionManager.getSession()?.did.orEmpty())
+                sdkManager.fetchOwnDeviceInventory().map { summary ->
                     DeviceManagementDevice(
-                        deviceId = deviceId,
-                        deviceName = "Device ${deviceId.takeLast(6)}",
-                        mlsDid = if (did.isNotBlank()) "$did#$deviceId" else deviceId,
-                        registeredAt = null,
+                        deviceId = summary.deviceId,
+                        deviceName = summary.deviceName?.takeIf { it.isNotBlank() }
+                            ?: "Device ${summary.deviceId.takeLast(6)}",
+                        mlsDid = if (did.isNotBlank()) "$did#${summary.deviceId}" else summary.deviceId,
+                        registeredAt = summary.createdAt,
+                        isCurrentDevice = summary.isCurrentDevice,
+                        status = summary.status,
+                        lastActiveAt = summary.lastActiveAt,
+                        dormantAt = summary.dormantAt,
+                        availablePackageCount = summary.availablePackageCount,
+                        canRevoke = !summary.isCurrentDevice && summary.status != OwnDeviceLifecycleState.REVOKED,
                     )
                 }
             }.onFailure {
@@ -104,6 +118,16 @@ class DeviceManagementViewModel @Inject constructor(
     }
 
     fun removeDevice(deviceId: String) {
+        val target = _uiState.value.devices.firstOrNull { it.deviceId == deviceId }
+        if (target?.isCurrentDevice == true) {
+            _uiState.update {
+                it.copy(
+                    removingDeviceId = null,
+                    error = "Cannot remove this device here. Sign out from Account Settings to retire this device.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(removingDeviceId = deviceId, error = null) }
             gateway.removeDevice(deviceId)

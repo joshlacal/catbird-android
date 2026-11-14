@@ -22,6 +22,7 @@ import blue.catbird.mls.MLSReplyRef
 import blue.catbird.mls.MlsException
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.guardFfi
 import blue.catbird.mls.mlsSystemMessageDisplayText
@@ -107,6 +108,7 @@ data class ConversationDetailUiState(
     val typingState: TypingIndicatorState = TypingIndicatorState.None,
     val isPendingInvitation: Boolean = false,
     val isAcceptingInvitation: Boolean = false,
+    val isPendingDeviceAccess: Boolean = false,
     val draftRestored: String? = null,
 )
 
@@ -139,6 +141,9 @@ class ConversationDetailViewModel @Inject constructor(
                 is MlsFfiPanicException -> "Secure messaging engine error"
                 is MlsException -> e.message.orEmpty()
                 else -> e.message.orEmpty()
+            }
+            if (MlsSdkManager.isPendingDeviceAccessMessage(raw)) {
+                return "This device is waiting for approval. Enter a 6-digit pairing code from an existing device in Spaces & Backup settings."
             }
             if (raw.contains("ConversationQuarantined", ignoreCase = true)) {
                 return "Conversation paused. Reset to continue."
@@ -239,13 +244,15 @@ class ConversationDetailViewModel @Inject constructor(
                 val isGroup = memberCount > 2
                 val userDid = sessionManager.getSession()?.did
                 val peerDid = if (!isGroup) {
-                    activeMembers.firstOrNull { it.did != userDid }?.did
+                    activeMembers.firstOrNull { !MlsSdkManager.canonicalDidEquals(it.did, userDid) }?.did
+                        ?.let { MlsSdkManager.stripDidFragment(it) }
                 } else null
 
                 if (isGroup) {
                     activeMembers.forEach { member ->
-                        val name = member.displayName ?: member.handle ?: member.did
-                        senderNames[member.did] = name
+                        val canonicalDid = MlsSdkManager.stripDidFragment(member.did)
+                        val name = member.displayName ?: member.handle ?: canonicalDid
+                        senderNames[canonicalDid] = name
                     }
                 }
 
@@ -257,6 +264,15 @@ class ConversationDetailViewModel @Inject constructor(
                     peerDid = peerDid,
                 )
             }
+            launch(ioDispatcher) {
+                val pendingDevice = runCatching {
+                    mlsSdkManager.fetchOwnDeviceInventory()
+                        .any { it.isCurrentDevice && it.status == OwnDeviceLifecycleState.PENDING_APPROVAL }
+                }.getOrDefault(false)
+                if (pendingDevice) {
+                    _uiState.update { it.copy(isPendingDeviceAccess = true) }
+                }
+            }
         }
     }
 
@@ -264,7 +280,8 @@ class ConversationDetailViewModel @Inject constructor(
         viewModelScope.launch {
             typingIndicatorManager?.observeTypingUsers(conversationId)?.collect { dids ->
                 val nameResolver: (String) -> String = { did ->
-                    senderNames[did] ?: did.takeLast(12)
+                    val bare = MlsSdkManager.stripDidFragment(did)
+                    senderNames[bare] ?: senderNames[did] ?: bare.takeLast(12)
                 }
                 val state = TypingIndicatorManager.formatTypingState(dids, nameResolver)
                 _uiState.update { it.copy(typingState = state) }
@@ -338,9 +355,11 @@ class ConversationDetailViewModel @Inject constructor(
                 loadConversationInfo()
             } catch (e: Exception) {
                 Timber.e(e, "Failed to accept conversation invitation for $conversationId")
+                val pendingAccess = MlsSdkManager.isPendingDeviceAccessError(e)
                 _uiState.update {
                     it.copy(
                         isAcceptingInvitation = false,
+                        isPendingDeviceAccess = if (pendingAccess) true else it.isPendingDeviceAccess,
                         error = cleanErrorMessage(e),
                     )
                 }
@@ -429,6 +448,7 @@ class ConversationDetailViewModel @Inject constructor(
                 val errString = e.message.orEmpty()
                 val isInvitationPending = errString.contains("Accept this invitation") ||
                     (e is MlsException.InvalidArgument && errString.contains("Accept this invitation"))
+                val pendingAccess = MlsSdkManager.isPendingDeviceAccessError(e)
 
                 _uiState.update {
                     it.copy(
@@ -437,6 +457,7 @@ class ConversationDetailViewModel @Inject constructor(
                         draftRestored = text,
                         replyTarget = replyTarget,
                         isPendingInvitation = if (isInvitationPending) true else it.isPendingInvitation,
+                        isPendingDeviceAccess = if (pendingAccess) true else it.isPendingDeviceAccess,
                     )
                 }
             }
@@ -562,8 +583,10 @@ class ConversationDetailViewModel @Inject constructor(
 
                 _uiState.value = _uiState.value.copy(isSending = false)
             } catch (e: Exception) {
+                val pendingAccess = MlsSdkManager.isPendingDeviceAccessError(e)
                 _uiState.value = _uiState.value.copy(
                     isSending = false,
+                    isPendingDeviceAccess = if (pendingAccess) true else _uiState.value.isPendingDeviceAccess,
                     error = userFriendlySendError(e),
                 )
             }
@@ -606,6 +629,9 @@ class ConversationDetailViewModel @Inject constructor(
 
     private fun userFriendlySendError(e: Throwable): String {
         val body = e.message.orEmpty()
+        if (MlsSdkManager.isPendingDeviceAccessMessage(body)) {
+            return "This device is waiting for approval. Enter a 6-digit pairing code from an existing device in Spaces & Backup settings."
+        }
         if (body.contains("ConversationQuarantined", ignoreCase = true)) {
             return "Conversation paused. Reset to continue."
         }
@@ -717,7 +743,8 @@ class ConversationDetailViewModel @Inject constructor(
         } else {
             null
         }
-        val isOwnMessage = senderDID == userDid || isSent
+        val bareSender = MlsSdkManager.stripDidFragment(senderDID)
+        val isOwnMessage = MlsSdkManager.canonicalDidEquals(senderDID, userDid) || isSent
         val status = when {
             processingState == "failed_terminal" -> MessageDeliveryStatus.FAILED_TERMINAL
             processingState == "failed" || processingState == "failed_retryable" || error != null -> MessageDeliveryStatus.FAILED_RETRYABLE
@@ -726,8 +753,8 @@ class ConversationDetailViewModel @Inject constructor(
         }
         return ChatMessageItem(
             id = messageID,
-            senderDid = senderDID,
-            senderName = senderNames[senderDID],
+            senderDid = bareSender,
+            senderName = senderNames[bareSender] ?: senderNames[senderDID],
             text = finalText,
             timestamp = sentAt.time,
             isOwn = isOwnMessage,
@@ -758,7 +785,9 @@ class ConversationDetailViewModel @Inject constructor(
         val userDid = sessionManager.getSession()?.did ?: return
         viewModelScope.launch(ioDispatcher) {
             val existing = _uiState.value.reactions[messageId].orEmpty()
-            val ownReaction = existing.find { it.senderDid == userDid && it.emoji == emoji }
+            val ownReaction = existing.find {
+                MlsSdkManager.canonicalDidEquals(it.senderDid, userDid) && it.emoji == emoji
+            }
             val remove = ownReaction != null
             try {
                 mlsSdkManager.sendReaction(
@@ -793,10 +822,11 @@ internal fun groupReactions(list: List<ReactionEntity>): Map<String, List<Reacti
 
 internal fun groupReactionsByEmoji(reactions: List<ReactionEntity>, ownDid: String): List<EmojiReactionGroup> {
     return reactions.groupBy { it.emoji }.map { (emoji, list) ->
+        val deduped = list.distinctBy { MlsSdkManager.stripDidFragment(it.senderDid).lowercase() }
         EmojiReactionGroup(
             emoji = emoji,
-            count = list.size,
-            hasReacted = list.any { it.senderDid == ownDid }
+            count = deduped.size,
+            hasReacted = deduped.any { MlsSdkManager.canonicalDidEquals(it.senderDid, ownDid) }
         )
     }
 }

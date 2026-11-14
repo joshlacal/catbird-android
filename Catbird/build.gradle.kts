@@ -29,6 +29,14 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile) apply false
 }
 
+val androidRepoRoot = rootProject.projectDir.parentFile?.canonicalFile
+subprojects {
+    val subDir = projectDir.canonicalFile
+    if (androidRepoRoot != null && !subDir.path.startsWith(androidRepoRoot.path)) {
+        layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("external/${project.name}"))
+    }
+}
+
 tasks.register("clean", Delete::class) {
     delete(rootProject.layout.buildDirectory)
 }

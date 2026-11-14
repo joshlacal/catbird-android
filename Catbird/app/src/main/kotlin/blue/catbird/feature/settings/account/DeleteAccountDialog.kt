@@ -70,7 +70,7 @@ fun DeleteAccountDialog(
                 when (uiState.deleteStep) {
                     DeleteStep.SEND_CODE -> {
                         Text(
-                            "Deleting your account will permanently remove your profile, posts, data, and keys. This action cannot be undone."
+                            "Deleting your account will permanently erase your encrypted MLS chat history, device keys, and Labyrinth Space backups first, then delete your AT Protocol profile, posts, and repository data. This action cannot be undone."
                         )
                         Text(
                             "We will email a verification code to ${uiState.email ?: "your account email"} to confirm.",
@@ -106,7 +106,7 @@ fun DeleteAccountDialog(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
-                        Text("All your data will be permanently wiped.")
+                        Text("All encrypted MLS chat data, device keys, Labyrinth Space backups, and AT Protocol account data will be permanently wiped.")
                     }
                 }
 

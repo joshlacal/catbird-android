@@ -1,6 +1,7 @@
 package blue.catbird.data.local.db.entity
 
 import blue.catbird.mls.MessageRow
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.mlsSystemMessageKeyFromPayloadJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -93,7 +94,7 @@ data class MessageEntity(
                 epoch = row.epoch,
                 sequenceNumber = row.seq,
                 isDelivered = true,
-                isSent = row.isOwn,
+                isSent = row.isOwn || MlsSdkManager.canonicalDidEquals(row.senderDid, currentUserDid),
                 systemMessageType = mlsSystemMessageKeyFromPayloadJson(row.plaintextJson),
             )
         }

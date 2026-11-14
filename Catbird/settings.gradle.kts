@@ -39,11 +39,39 @@ dependencyResolutionManagement {
         maven { url = uri("https://jitpack.io") }
     }
 }
+fun resolveSiblingKotlinSdkDir(
+    propertyName: String,
+    canonicalRelativePath: String,
+    workspaceFallbackRelativePath: String,
+): java.io.File {
+    val explicit = providers.gradleProperty(propertyName).orNull
+    if (!explicit.isNullOrBlank()) {
+        return file(explicit)
+    }
+    val canonical = file(canonicalRelativePath)
+    if (canonical.exists()) {
+        return canonical
+    }
+    val workspaceFallback = file(workspaceFallbackRelativePath)
+    if (workspaceFallback.exists()) {
+        return workspaceFallback
+    }
+    return canonical
+}
+
 rootProject.name = "Catbird"
 include(":app")
 include(":mlsffi")
 include(":baselineprofile")
 include(":petrel-kotlin")
-project(":petrel-kotlin").projectDir = file("../../Petrel/kotlin")
+project(":petrel-kotlin").projectDir = resolveSiblingKotlinSdkDir(
+    propertyName = "petrelKotlinDir",
+    canonicalRelativePath = "../../Petrel/kotlin",
+    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-cohesive/Petrel/kotlin",
+)
 include(":petrel-catbird-kotlin")
-project(":petrel-catbird-kotlin").projectDir = file("../../PetrelCatbird/kotlin")
+project(":petrel-catbird-kotlin").projectDir = resolveSiblingKotlinSdkDir(
+    propertyName = "petrelCatbirdKotlinDir",
+    canonicalRelativePath = "../../PetrelCatbird/kotlin",
+    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-cohesive/PetrelCatbird/kotlin",
+)
