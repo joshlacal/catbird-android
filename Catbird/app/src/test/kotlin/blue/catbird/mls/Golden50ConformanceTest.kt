@@ -174,6 +174,7 @@ class Golden50ConformanceTest {
     )
 
     private val allowedExactRepoIdentityNsids = setOf(
+        "com.atproto.repo.createRecord",
         "com.atproto.repo.putRecord",
         "com.atproto.repo.getRecord",
         "com.atproto.repo.listRecords",

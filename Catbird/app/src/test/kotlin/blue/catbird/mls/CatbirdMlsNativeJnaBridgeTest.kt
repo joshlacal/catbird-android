@@ -320,17 +320,21 @@ class CatbirdMlsNativeJnaBridgeTest {
             aliceClient.resumeFromBackground()
             assertFalse(aliceClient.isHandleClosed())
 
-            // 4. Bob enroll -> retireCurrentDevice cleans PDS device record + wipes local DB & keys.
+            // 4. Bob enroll -> retireCurrentDevice publishes append-only signed deviceRevocation + wipes local DB & keys.
             val bobReceipt = bobClient.enrollDevice(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES)
             assertTrue(bobReceipt.labyrinthBackupEnabled)
             bobClient.retireCurrentDevice()
             assertFalse("Bob .db must be deleted by retireCurrentDevice", bobDb.exists())
             assertFalse("Bob .db-wal must be deleted by retireCurrentDevice", File(mlsDir, "$bobHash.db-wal").exists())
             assertTrue(
-                "retireCurrentDevice must query getOwnDevices and delete PDS chat.device record",
+                "retireCurrentDevice must query getOwnDevices and publish append-only createRecord",
                 transport.exercisedRoutes().containsAll(
-                    listOf("blue.catbird.chat.getOwnDevices", "com.atproto.repo.deleteRecord")
+                    listOf("blue.catbird.chat.getOwnDevices", "com.atproto.repo.createRecord")
                 ),
+            )
+            assertTrue(
+                "retireCurrentDevice must publish signed blue.catbird.chat.deviceRevocation record on PDS",
+                transport.hasRepoRecord(bobDid, "blue.catbird.chat.deviceRevocation", bobDeviceId),
             )
 
             // 5. Alice signOutAndWipe removes local SQLCipher artifacts and wrapped KeyStore keys.
@@ -401,13 +405,16 @@ class CatbirdMlsNativeJnaBridgeTest {
 
         fun exercisedRoutes(): Set<String> = synchronized(lock) { LinkedHashSet(exercised) }
 
+        fun hasRepoRecord(repo: String, collection: String, rkey: String): Boolean =
+            synchronized(lock) { repoRecords.containsKey(RepoRecordKey(repo, collection, rkey)) }
+
         fun assertLiveProtocolExercised() {
             val required = setOf(
+                "com.atproto.repo.createRecord",
                 "com.atproto.repo.putRecord",
                 "blue.catbird.chat.enrollDevice",
                 "blue.catbird.chat.publishDirectRequestKeys",
                 "blue.catbird.chat.replenishKeyPackages",
-                "com.atproto.identity.resolveDid",
                 "com.atproto.space.getDelegationToken",
                 "com.atproto.space.authorizeSpaceSync",
                 "com.atproto.space.applyWrites",
@@ -422,11 +429,22 @@ class CatbirdMlsNativeJnaBridgeTest {
             synchronized(lock) {
                 val uri = URI.create(request.url)
                 val host = uri.host.orEmpty().lowercase()
+                val rawPath = uri.path.orEmpty()
+                if (host == "plc.directory" && rawPath.startsWith("/did:plc:")) {
+                    exercised += "plc.directory"
+                    return@synchronized resolveDid(mapOf("did" to rawPath.removePrefix("/")), request.url)
+                }
+                if (rawPath == "/.well-known/did.json") {
+                    exercised += ".well-known/did.json"
+                    val didForHost = pdsHostToDid[host] ?: "did:web:$host"
+                    return@synchronized resolveDid(mapOf("did" to didForHost), request.url)
+                }
                 val callerAccount = pdsHostToDid[host] ?: pdsHostToDid.values.first()
                 val query = parseQuery(uri.rawQuery)
-                val nsid = uri.path.orEmpty().substringAfterLast("/")
+                val nsid = rawPath.substringAfterLast("/")
                 exercised += nsid
                 when (nsid) {
+                    "com.atproto.repo.createRecord" -> createRepoRecord(callerAccount, request)
                     "com.atproto.repo.putRecord" -> putRepoRecord(callerAccount, request)
                     "com.atproto.repo.getRecord" -> getRepoRecord(query)
                     "com.atproto.repo.listRecords" -> listRepoRecords(query)
@@ -499,6 +517,30 @@ class CatbirdMlsNativeJnaBridgeTest {
                 dagCborBytes = cbor,
                 cidBytes = cidBytes,
                 cidString = "b${base32Lower(cidBytes)}",
+            )
+        }
+
+        private fun createRepoRecord(callerAccount: String, request: PlatformHttpRequest): PlatformHttpResponse {
+            val body = request.jsonBody()
+            val repo = body.str("repo")
+            val collection = body.str("collection")
+            val rkey = body.str("rkey").ifEmpty { tid(nextSeq()) }
+            if (collection == MAILBOX_KEYS_COLLECTION && callerAccount != repo) {
+                return failure(403u, "NotAuthorized", "repo mismatch")
+            }
+            val key = RepoRecordKey(repo = repo, collection = collection, rkey = rkey)
+            if (repoRecords.containsKey(key)) {
+                return failure(400u, "DuplicateRecord", "record already exists")
+            }
+            val record = body["record"]?.jsonObject
+                ?: return failure(400u, "InvalidRequest", "record is required")
+            val stored = storeRecord(record)
+            repoRecords[key] = stored
+            return ok(
+                buildJsonObject {
+                    put("uri", "at://${key.repo}/${key.collection}/${key.rkey}")
+                    put("cid", stored.cidString)
+                }
             )
         }
 
@@ -639,7 +681,7 @@ class CatbirdMlsNativeJnaBridgeTest {
             val mstCidBytes = byteArrayOf(0x01, 0x71, 0x12, 0x20) +
                 MessageDigest.getInstance("SHA-256").digest(mstBytes)
 
-            val rev = "3lb2zzzzzzzzz"
+            val rev = tid(nextSeq())
             val unsignedCommit = ByteArrayOutputStream().apply {
                 // Canonical key order by length then UTF-8: "did"(3), "rev"(3), "data"(4), "prev"(4), "version"(7)
                 writeCborHead(this, 5, 5)
