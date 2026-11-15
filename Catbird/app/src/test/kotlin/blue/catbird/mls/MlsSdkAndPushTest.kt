@@ -136,7 +136,7 @@ class MlsSdkAndPushTest {
         )
         assertFalse("Sessions holding only retired Labyrinth scopes must re-authorize", oldScopeSession.eligible)
         assertEquals(
-            SpacesUnavailableReason.MissingOAuthScopes(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.takeLast(2)),
+            SpacesUnavailableReason.MissingOAuthScopes(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.takeLast(3)),
             oldScopeSession.reason,
         )
 
@@ -149,18 +149,19 @@ class MlsSdkAndPushTest {
         assertTrue("Full Spaces PDS + scopes must be eligible", fullEligible.eligible)
         assertEquals(SpacesUnavailableReason.Available, fullEligible.reason)
 
-        // Verify Wave-2 scope entries (`circleOwnerState`, `readState`, `authorRedaction`, create-only `chat.device`)
+        // Verify Wave-2 scope entries (`circleOwnerState`, `readState`, `authorRedaction`, create-only `chat.device` + `chat.deviceRevocation`)
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.device?action=create"))
-        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4].contains("collection=blue.catbird.labyrinth.circleOwnerState"))
-        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4].contains("collection=blue.catbird.labyrinth.readState"))
-        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.authorRedaction"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.deviceRevocation?action=create"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.circleOwnerState"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.readState"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6].contains("collection=blue.catbird.labyrinth.authorRedaction"))
 
         // Query-parameter subsumption: `transition:generic` satisfies `atproto`, reordered/superset
-        // `space:` parameters and bare `repo:blue.catbird.chat.device` satisfy Wave-2 requirements.
-        val (mailboxFamily, mailboxQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4].split('?', limit = 2)
+        // `space:` parameters and bare `repo:blue.catbird.chat.device` + `deviceRevocation` satisfy Wave-2 requirements.
+        val (mailboxFamily, mailboxQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].split('?', limit = 2)
         val reorderedSupersetMailbox =
             "$mailboxFamily?${mailboxQuery.split('&').reversed().joinToString("&")}&action=read_self&manage=update"
-        val (_, convoQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].split('?', limit = 2)
+        val (_, convoQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6].split('?', limit = 2)
         val wildcardConvo = "space:blue.catbird.labyrinth.conversation?authority=*&action=read&action=create&action=update&action=delete&collection=*"
         assertTrue(convoQuery.contains("authorRedaction"))
 
@@ -173,6 +174,7 @@ class MlsSdkAndPushTest {
                 "blob:*/*",
                 "repo:blue.catbird.labyrinth.mailboxKeys",
                 "repo:blue.catbird.chat.device",
+                "repo:blue.catbird.chat.deviceRevocation",
                 reorderedSupersetMailbox,
                 wildcardConvo,
             ),
@@ -180,15 +182,15 @@ class MlsSdkAndPushTest {
         assertTrue("Wave-2 session with transition:generic and superset/reordered space params must be eligible", subsumedWave2Session.eligible)
 
         // Missing `circleOwnerState` or `authorRedaction`, duplicate `authority=`, or create-only `mailboxKeys` must fail closed.
-        val missingCircleOwner = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[4]
+        val missingCircleOwner = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]
             .replace("&collection=blue.catbird.labyrinth.circleOwnerState", "")
-        val missingAuthorRedaction = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]
+        val missingAuthorRedaction = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6]
             .replace("&collection=blue.catbird.labyrinth.authorRedaction", "")
         val preWave2Scopes = MlsSdkManager.evaluateAccountSpacesEligibility(
             accountDid = "did:plc:alice123",
             pdsEndpoint = "https://swan.catbird.blue",
             pdsSupportsSpaces = true,
-            grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.take(4) + listOf(
+            grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.take(5) + listOf(
                 missingCircleOwner,
                 missingAuthorRedaction,
             ),
@@ -202,8 +204,8 @@ class MlsSdkAndPushTest {
         assertFalse(
             "Duplicate authority parameter must be rejected",
             MlsSdkManager.scopeGranted(
-                listOf("${MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]}&authority=did:plc:other"),
-                MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5],
+                listOf("${MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6]}&authority=did:plc:other"),
+                MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6],
                 "did:plc:alice123",
             ),
         )
