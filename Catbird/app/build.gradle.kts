@@ -584,7 +584,6 @@ val prepareHostCatbirdMlsDylib by tasks.registering {
         val outFile = rootProject.file("mlsffi/build/host-jna/$abiDir/$libName")
         val crateCandidates = listOfNotNull(
             System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
-            rootProject.file("../../catbird-mls-android-build"),
             rootProject.file("../../catbird-mls"),
         )
         val crateDir = crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile } ?: return@doLast
