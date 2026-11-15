@@ -7,66 +7,67 @@
   ],
   "artifacts": {
     "src/main/jniLibs/arm64-v8a/libcatbird_mls.so": {
-      "bytes": 614179904,
-      "sha256": "d96eb7155b4f011f8c2144b111b4ce0d0644e4f277f8ee0439d2296ca2d47c34"
+      "bytes": 612951672,
+      "sha256": "f615bfd5cc8ff2e3e3965418042ce12eefc8492495df3331dcdee7803263fa8e"
     },
     "src/main/jniLibs/armeabi-v7a/libcatbird_mls.so": {
-      "bytes": 475327392,
-      "sha256": "f6c2a5c548558d3f7f02176183fa412d7d926c75a913e6e9dc79010a871c29f1"
+      "bytes": 474999868,
+      "sha256": "d8074cc49d4bfa401e224377d4716a17389b8559a78401eb75afcd50679f42ff"
     },
     "src/main/jniLibs/x86/libcatbird_mls.so": {
-      "bytes": 481249092,
-      "sha256": "e92ec54242fe517ff84313c5750e372cf6f8c6cd639e881c3e4d9824d63c55ea"
+      "bytes": 480724676,
+      "sha256": "6b29c07e2df3df87e48ea7f8e127eb48a94747d8ea4129eb1510c724a7f4c45c"
     },
     "src/main/jniLibs/x86_64/libcatbird_mls.so": {
-      "bytes": 589644456,
-      "sha256": "17302d79fd6dcd461dbd4fa1a6b6e5eb386c7eff33677709cba363cb3c2515ac"
+      "bytes": 588381472,
+      "sha256": "5b5362019f55d97227df039d0b5b3472fcf06666dbd9fea3997b51f63efc292b"
     },
     "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
       "bytes": 539386,
       "sha256": "0aa81b036d0739b1d745b93ed9264fcb23047d159c903d6970eba7d48b01a4e6"
     }
   },
-  "build_id": "0c08a373-b8be-4aed-9954-bc49670f233b",
+  "build_id": "68672917-2a8d-424f-95c8-45b41043158d",
   "diagnostics": {
     "extra_pipeline_inputs": {
-      "android-module/emit-contract-version.sh": "/Users/joshlacalamito/Developer/.workspaces/dec1-w2/android/Catbird/mlsffi/emit-contract-version.sh",
-      "android-module/patch_clean_chat_bindings.py": "/Users/joshlacalamito/Developer/.workspaces/dec1-w2/android/Catbird/mlsffi/patch_clean_chat_bindings.py",
-      "android-module/regenerate.sh": "/Users/joshlacalamito/Developer/.workspaces/dec1-w2/android/Catbird/mlsffi/regenerate.sh",
-      "android-ndk/clang": "/Users/joshlacalamito/Library/Android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang-21",
-      "android-ndk/llvm-ar": "/Users/joshlacalamito/Library/Android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar",
-      "android-ndk/llvm-strip": "/Users/joshlacalamito/Library/Android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-objcopy",
-      "android-ndk/source-properties": "/Users/joshlacalamito/Library/Android/sdk/ndk/30.0.16248370/source.properties"
+      "android-module/emit-contract-version.sh": "android/Catbird/mlsffi/emit-contract-version.sh",
+      "android-module/patch_clean_chat_bindings.py": "android/Catbird/mlsffi/patch_clean_chat_bindings.py",
+      "android-module/regenerate.sh": "android/Catbird/mlsffi/regenerate.sh",
+      "android-ndk/clang": "<android-sdk>/ndk/30.0.16248370/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang-21",
+      "android-ndk/llvm-ar": "<android-sdk>/ndk/30.0.16248370/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar",
+      "android-ndk/llvm-strip": "<android-sdk>/ndk/30.0.16248370/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-objcopy",
+      "android-ndk/source-properties": "<android-sdk>/ndk/30.0.16248370/source.properties"
     },
-    "native_source_root": "/Users/joshlacalamito/Developer/.workspaces/dec1-w2/catbird-mls-android-build",
+    "native_source_root": "catbird-mls",
+    "path_base": "paths are relative to the workspace root that holds android/ and catbird-mls/; <android-sdk> is the Android SDK root",
     "path_package_manifests": {
-      "path#atproto-spaces@0.1.0": "/Users/joshlacalamito/Developer/.workspaces/dec1-w0/wave1-catbird-atproto/atproto-spaces/Cargo.toml",
-      "path#catbird-atproto@0.1.0": "/Users/joshlacalamito/Developer/.workspaces/dec1-w0/wave1-catbird-atproto/Cargo.toml",
-      "path#catbird_mls@0.1.0": "/Users/joshlacalamito/Developer/.workspaces/dec1-w2/catbird-mls-android-build/Cargo.toml",
-      "path#labyrinth-protocol@0.1.0": "/Users/joshlacalamito/Developer/.workspaces/dec1-w2/y9b-labyrinth/labyrinth-protocol/Cargo.toml",
-      "path#labyrinth@0.1.0": "/Users/joshlacalamito/Developer/.workspaces/dec1-w2/y9b-labyrinth/Cargo.toml"
+      "path#atproto-spaces@0.1.0": "catbird-atproto/atproto-spaces/Cargo.toml",
+      "path#catbird-atproto@0.1.0": "catbird-atproto/Cargo.toml",
+      "path#catbird_mls@0.1.0": "catbird-mls/Cargo.toml",
+      "path#labyrinth-protocol@0.1.0": "labyrinth/labyrinth-protocol/Cargo.toml",
+      "path#labyrinth@0.1.0": "labyrinth/Cargo.toml"
     },
     "vcs": "jj"
   },
   "inputs": {
     "binding_config_sha256": "9c694c215cb76355011429f209c4e208e80d3c3495065fdf740dc40205badba2",
     "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
-    "cargo_lock_sha256": "94b6692d22a2ba9a1553dba847e582fb115a450ba6f3a63b91529b12c7d4ec20",
+    "cargo_lock_sha256": "cc984c2592af2f96cb328707302f98e947b0f606d8abe906f79f54174620a6cc",
     "external_build_options": {
       "CMAKE_POLICY_VERSION_MINIMUM": "3.5"
     },
     "extra_pipeline_inputs": {
       "android-module/emit-contract-version.sh": "9f12cabf8d5be5849da40a356b69a830c346c01b9e386b0af8bd56b88020d847",
       "android-module/patch_clean_chat_bindings.py": "bddf51ae2214ee96aa4bae65bd215992571117c89b071e554f71e4451ebcfa2f",
-      "android-module/regenerate.sh": "572b462edf251680fecfa7a955541869d120cd39a3bc4168f02e3390c88b3999",
+      "android-module/regenerate.sh": "33819682558598186049146237793538549a8f5134896ca08f79786e902f4cf0",
       "android-ndk/clang": "c0e374575e7ae1172da8324a1e875fe72ca1fdcb3d57bd5f6211e1ab581a5c27",
       "android-ndk/llvm-ar": "022b8bc62d328cb1299e47602c27b8bf779329921294c9d1dbeeda12470fef44",
       "android-ndk/llvm-strip": "c0aaf0350bf35742bf978d78a16fc10c195cdaa57e09148904164d30a8e33fa0",
       "android-ndk/source-properties": "e73b7dc557cea2da9212c09ee1795434957d62e63b7550eef69fd1887a355d94"
     },
     "features": "labyrinth",
-    "native_source_revision": "0f4f6ff7f7e6827f0fb45fa7f723a773a1bba3eb",
-    "native_source_tree": "80fc0cb9ab0f96c3b40803e80338be95377c16fa",
+    "native_source_revision": "7aff644276aa1a8af3dee1811f22458105cac1a8",
+    "native_source_tree": "d1611f30720ddd5c5f48129e0bcf96fa054ce7a3",
     "path_packages": [
       {
         "files": {
@@ -815,8 +816,8 @@
         "files": {
           ".cargo/audit.toml": "06261fc1e19113da5733caefe74117ff72499f867f11653b7a05214abd11d182",
           ".cargo/config.toml": "a1e1646ff2006eba63cf65a03f6f690ba5d42dbbbaf4126531ac5170fa784d6a",
-          "Cargo.lock": "94b6692d22a2ba9a1553dba847e582fb115a450ba6f3a63b91529b12c7d4ec20",
-          "Cargo.toml": "e6a26eb7fe732f188f24f4f0e99032a051a1d90b7f00bae76de3906b68a06e45",
+          "Cargo.lock": "cc984c2592af2f96cb328707302f98e947b0f606d8abe906f79f54174620a6cc",
+          "Cargo.toml": "08c08449a08207ecd9889a9d0e4f85c09c4fd11ce630a0199baa8a7872e58e19",
           "build.rs": "7337d5cfa659a9608e7de83db52769f6bb11344d8532f8244f6b0ee9139d6436",
           "src/atproto_bytes.rs": "fee289989c5514031fd95d41a0389ec7da8f2e17eed44a510e22f143c74e8c91",
           "src/bin/circle-report-decrypt.rs": "902a299828da238c9670a61154a42ce13a13355bb66a0beafeb808e89341771a",
@@ -892,14 +893,19 @@
           "src/circles/mod.rs": "f33e79e205d0dc9b51887f57cc1b7186a02b93da2c42d584388bbd03800bdd5a",
           "src/circles/post.rs": "f7a9b18e24262e8e5ab1cddd58e1be2e1f647f4991d7689ef396d14dfebb8b77",
           "src/circles/records.rs": "8b74483e4884eb4ea77ffa202051e46f7a885bfd2ac36ac44053d4dc7a0bb51a",
-          "src/client/chat_wire.rs": "830834c305b5a8d91270633db9c7069e2aed1009783a18b832ae5c76a311ffba",
+          "src/client/chat_wire.rs": "93be260669f67d5b00b31d03a5039fde72766c17a8c980f619e64d05ece739d6",
+          "src/client/chat_wire_unit_tests.rs": "1909a2d417ae75301bc85b07217d76578c3b740c81ed3c402c5ba5d19c55e68c",
+          "src/client/client_tail_unit_tests.rs": "544e1787983ea1ed337723a21359780535b2190b72f68ec17ade376ee990a902",
           "src/client/config.rs": "01440c25823a12a76f49bee733f687216a1e5567920796b733ca397e98d29d20",
-          "src/client/live_plane.rs": "07677ef8d9c5f6f9eaa2c7e6b2fd585db00d446de075e69541ca2d5df9fd3553",
-          "src/client/live_sync.rs": "5ce12fa1ca1275f712871dade80f629e289b3ae77372c02c2305e1d6c7ec7b5d",
+          "src/client/live_plane.rs": "7d819d6c85db30f85a4a9a2c30770d43867d0846d669423571618f91fd797767",
+          "src/client/live_plane_unit_tests.rs": "d0278e0afe12469bd72f4646e900ea2ac69aa54aca920d18705e526b6bc48ba8",
+          "src/client/live_sync.rs": "8b72ada1a1dc56bc385921427d007dfdc2ce72e9f807c81233fca97b2078af76",
+          "src/client/live_sync_unit_tests.rs": "59202451941f489a9c95dfb0f79cfa3431525441f85a200502c7cabcc4780c60",
           "src/client/mod.rs": "25e9a0f8b01b61163ec78e2aa0cfc9c88d5a045d551e1b85eef912b0ef67b794",
           "src/client/native_archive.rs": "66288cad78eac3ba7f8a0655d95589b6b78546f326fa019f29e19c7fbb2b504c",
           "src/client/native_archive_space.rs": "0685044fdb6e60628e625f1736d092d0fc03c8a7e952e35630a7d1c233b8b9d4",
-          "src/client/offline_archive.rs": "bd6e1df66a1ca72e3fc3fc7a5a6b3731a81550a32c2b0da31850687d21267572",
+          "src/client/offline_archive.rs": "81ed24684b6fb3907b9b71ed4c1cfb958e46be6c2ca227950bf3bcce43d74831",
+          "src/client/orchestrator_tail_unit_tests.rs": "db23e2cb7dd26ed9b088543e5ee297c093a19c6b426241b5285800bc37a8d15d",
           "src/client/spaces_gate.rs": "e348bb357622e90270aa7aaafc107c43823bee8e3d0c6b7b48862b8f54532748",
           "src/client/traits.rs": "0c77df0d08cdad4423bd7fd0f146ee244cd2c9c6c70bab9db8bdddc1ed1fed26",
           "src/engine.rs": "297f57737c237f8b2b4a9611c5380158f12587b54f18bc2a8ec7442b4b5a737a",
@@ -909,13 +915,13 @@
           "src/ffi/circles_ffi.rs": "81c6a749003cc3ce14bbd87438d0e24a906cc62c621e04b7bc6a741b22ef5334",
           "src/ffi/mod.rs": "0c098d802169e245f6d9836a5b5829776d2ce8fa15f6081b422f8bbe7ccbf6c2",
           "src/ffi/uniffi_exports.rs": "0e1d2eeb4dc0211446695c18fb54c5051c697159a520f5d4746b4ec5e6ba1c9b",
-          "src/field_encryption.rs": "933e9203c06a0f4cd97e8ef3ab76b08d42bcb99e6332bd447eef7b583788be22",
+          "src/field_encryption.rs": "0c06b0546845f13094e8abea625f4bf1c22ef42bad58329bb581828adcdf20aa",
           "src/groups/lifecycle.rs": "fd16351cc80c53399524d6ee17e4c140f5b810fbb9c1c7c9b182516d105afdeb",
           "src/groups/metadata_v1.rs": "c8dac23de9d414e67609052c1994b4a9fbcde212845dac74b657a8ab603ca847",
           "src/groups/mod.rs": "c388121d8cd0f75bf491ecccfb63987e211d7b9aea61a6b72c3a85bcfc32fa0e",
           "src/groups/staged_commit.rs": "288a436f05d7f155fcea1753ef071d6502f3827d35d2442de6c2ffcde950da62",
           "src/high_level_contract.rs": "a2297fdd9f40b6e187e815aab1ac471a7654c552f0509d5e7b69f8b813dfb140",
-          "src/kani_proofs.rs": "3039b8969b1d910ee9bf787abf816a6b10a52e40d4e07def5de8bba1e34a6d80",
+          "src/kani_proofs.rs": "5750927f88585295311d2395555aeb0a8a71497169f0d805473eb3c82abb0675",
           "src/keychain.rs": "9d4c932927c1693b499a6e82a39e4d91b47a556be4881376ada29170e8819f14",
           "src/labyrinth/flush.rs": "3a7167bc2ebb215a5c6fa20238953d0dc0ff0018b8f9a2ffdf0984b41e32b055",
           "src/labyrinth/hooks.rs": "05faa729ccb36badc133c2e4cb43c026c19c659dad1e2e7fadcaa44ae715804e",
@@ -967,10 +973,10 @@
           "src/orchestrator/direct_request_origin.rs": "e1aad00d732f8fd07bd599a87dd1ed18e3a3855bfc5bc4dc2fed5019e02dbbc9",
           "src/orchestrator/direct_request_peer_keys.rs": "c721669fecef9545f0d0d94e335df6b6d6f6bff2ad32612fa22b9ff4b87c18d5",
           "src/orchestrator/direct_request_projection.rs": "03fe8a26041471766600a464e8ff78c71826b83e5b9e9fc6a29d6a72c5deca88",
-          "src/orchestrator/direct_request_receive.rs": "f698fb00b473ce31f954d63340cdc3da807dda6a8ef0b2f3d94d0d0ebe3338c6",
+          "src/orchestrator/direct_request_receive.rs": "90ca43d35ceae8609edbef8c9faff54c841414cc1aaac52b09c040da9982aee5",
           "src/orchestrator/direct_request_shared_crypto.rs": "763f2a03f0d7ced32cdd22986ecfdf9319e46ba12d8b1687b5c7b669781a8328",
           "src/orchestrator/direct_request_types.rs": "f61e0b0564524d3197885b9c47416927ca6be800b2d325602e1a733f06955a03",
-          "src/orchestrator/direct_requests.rs": "27df0ff8f0e9f7764657b090ef1b476de6c875ba1ec931a0926f2fc09ac1e546",
+          "src/orchestrator/direct_requests.rs": "321739c37a65ac3e0b2a6385d9ce6322e3a21263a902080efd888dc7f7b0fea1",
           "src/orchestrator/error.rs": "225d4b05a613d6638f46fca8fcc85dc4df9e7dfd8b32eb93d7432c3c5504847e",
           "src/orchestrator/event_observer.rs": "9f69c13b97b2cb14d2ad7253e91041d22711e0039f56d3c6226ba995aab89c9b",
           "src/orchestrator/generated/blue.catbird.chat.defs.json": "463988d02f2ebcd95c7685e09f492c3c7b8a54382913224db877ca6e8dda012b",
@@ -978,7 +984,7 @@
           "src/orchestrator/generated/mls_chat_control_fingerprint_source.json": "767d6765652d5b4a44f95f9526f545e6d7ab30b610d967940d47ad4162c3642e",
           "src/orchestrator/generated/mls_chat_signing_domain_vectors.json": "47629e6643deb10841ede3b89077bbcdf38e173520dd01c484c5d15daf7b46e0",
           "src/orchestrator/group_invitation_reference.rs": "b48c983188b60d2c61ce4db5b0f665640807afcb58cff14aecc821311ff4cd23",
-          "src/orchestrator/groups.rs": "a1041979dc14f8b97176056f8fb7f4639a019ed4c5a543b9689a9ca1afd255b7",
+          "src/orchestrator/groups.rs": "3e6fbe4c413ca37ceb4c65d9ef1581d262ca9acf8894a9100fecb5c1b9bef05c",
           "src/orchestrator/incoming.rs": "4243be6e1c528f40acb05b9b9488aa93a1aa154e13fb39353248a50a8bcc9bd5",
           "src/orchestrator/key_packages.rs": "5b2e92e199b4bd973c702beeb5c6e37b33c8abb88b6f72ec418e01260de7cb88",
           "src/orchestrator/leaf_recovery.rs": "572b5e39a1a23905916717ccaa85d1f955ad95fc90c9b387832ab7ab89250add",
@@ -1008,7 +1014,7 @@
           "src/planted.rs": "4d6b1f925e06d7418d4c7d758bcbcf092ed3683ed8bc3a0fe8769c851de43042",
           "src/platform_lifecycle.rs": "26c0872fc96b2dcb1583ee3ec3ba5855acd2774cafc5de08816d6b923099e1e1",
           "src/push/mod.rs": "b4337100467a38f5606f5215890d7429e463b7d94373ddfc4c1d031aa418eacf",
-          "src/push/processor.rs": "0e4000196351135e800d1cc91659c06515d4b2ff5835d327c7d10ec1cce26e88",
+          "src/push/processor.rs": "000a027f9a8637a4b421bd77cafe7cecb115a06b08f9fa2abf19b5a2925a9abe",
           "src/recovery/coordinator.rs": "e63541bf9e3d46ef18f446581330e329d73d98fcb826ae34026ca457a2351e7c",
           "src/recovery/mod.rs": "e3d84ae246505e92985281c3d6615275df2ff701b20d58482c75457e19d0e84f",
           "src/requests/c33.rs": "09d1be1075a013ef9d48e4e3629a89ea3ee53acc77fdf33850a4a53f72c3ec27",
@@ -1017,7 +1023,7 @@
           "src/routing/ds_resolver.rs": "8bf6c3191efd25b5923fa96c6e9bcb48274cdb94ac8fb99833da5bb07e8f41fa",
           "src/routing/mod.rs": "51b4333da8988ff27d78db9526ff1288ccf683e7ab516755fe1eb48a958ae538",
           "src/sim_hooks.rs": "0685eb1ee54bc73895398b870926b0973097eaab449ce0c1cc5e8ca6766bcff4",
-          "src/storage/driver_native.rs": "eb120b33eb4256af997b166e22f82cb014596d5a49053d8b0e4073602e675683",
+          "src/storage/driver_native.rs": "f4c2cb1763067fdfe63fd6ecc15bc42cf6209b324560dad5740e5f8c1e57b63f",
           "src/storage/driver_wasm.rs": "e4c447978f96a55939fe8ed23e2281f2ce763025c728b7919ec4e32d78174430",
           "src/storage/mod.rs": "dbc5372c1a68450c2307c3cf1bb39260b8ae7ad92b2a600897d6e6273e93a4ae",
           "src/storage/openmls_kv.rs": "5b7b06a6c76c148c835c32356117d1d707a136273ed6c8cb7bd6f5a203af6981",
@@ -1040,7 +1046,7 @@
           ".cargo/audit.toml": "70cdd547fce10950dc45d84b48dfcda3995226a7f37cad94aa9db4083df2d6a0",
           ".cargo/config.toml": "84fd4fa17fd967cae6006ba1b0dc430904239dec921c1441dd657387ee802d6c",
           "Cargo.lock": "1c2b7925e9eccb603a2663a075c04461efb0c032a09fc3dd3131e9117677d204",
-          "Cargo.toml": "6d400c47e30be663b3c702adbae65ad9a9c6404a14205c7c6d02c34c6102a444",
+          "Cargo.toml": "77f71c171f8244fe7ec202a5a6d9fc0717406e5117c4c11935b3fce953fc875a",
           "src/aead/dndk_gcm.rs": "300bbe3abd4462262e4f4aabe3e35866ac6bcbee4451c28adaa570ba04945bdf",
           "src/aead/gcm_extended.rs": "9294a6d605bd2805e377bd07f15278a77b5cfdaccb62ea040a88c8fcea68b77d",
           "src/aead/mod.rs": "a3010261c0b7da394fb56f368eaa19fb5e7118fb6c04b37e41f68794e6d83eab",
@@ -1104,7 +1110,7 @@
       {
         "files": {
           "../Cargo.lock": "1c2b7925e9eccb603a2663a075c04461efb0c032a09fc3dd3131e9117677d204",
-          "../Cargo.toml": "6d400c47e30be663b3c702adbae65ad9a9c6404a14205c7c6d02c34c6102a444",
+          "../Cargo.toml": "77f71c171f8244fe7ec202a5a6d9fc0717406e5117c4c11935b3fce953fc875a",
           "Cargo.toml": "8bbb2e9df8c8b7c31bbeefc573d27a92ab3ce948f383efb952d28308c8384e84",
           "src/epoch_chain.rs": "795beeb567aecb9aafc1e08ddefda737c9c7c5ae02994a43988dd49f4af041e5",
           "src/lib.rs": "c14f1248ed2ee5cce9227f852a91ba9f8d9580a485c5696b0ecaae7ae18bea63",
@@ -3031,7 +3037,7 @@
       "registry+https://github.com/rust-lang/crates.io-index#zerofrom@0.1.6": [
         "derive"
       ],
-      "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0": [
+      "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.1": [
         "alloc",
         "default",
         "derive",
@@ -3052,7 +3058,7 @@
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6",
     "uniffi_version": "0.28.3"
   },
-  "inputs_sha256": "bc0de8029f7901f130039e2bfc74b9a0e3c04092dfecc1fecf305d94dddb7b1d",
+  "inputs_sha256": "73f3f0f00912b429b4c6a853eabac5d848d2a79a0a5d405d564903a50a56fc9a",
   "kind": "android",
   "schema": 2
 }

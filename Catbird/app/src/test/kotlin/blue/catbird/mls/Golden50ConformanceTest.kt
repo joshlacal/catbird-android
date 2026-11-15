@@ -152,8 +152,6 @@ class Golden50ConformanceTest {
                 add(File(cursor, "catbird-sim/fixtures/golden_50"))
                 cursor = cursor.parentFile
             }
-            add(File("/Users/joshlacalamito/Developer/.workspaces/dec1-w2/catbird-sim/fixtures/golden_50"))
-            add(File("/Users/joshlacalamito/Developer/Catbird+Petrel/catbird-sim/fixtures/golden_50"))
         }
         return candidates.firstOrNull { File(it, "MANIFEST.sha256").isFile }
             ?: error("Could not locate catbird-sim/fixtures/golden_50/MANIFEST.sha256; set CATBIRD_GOLDEN_50_DIR")

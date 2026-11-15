@@ -42,21 +42,12 @@ dependencyResolutionManagement {
 fun resolveSiblingKotlinSdkDir(
     propertyName: String,
     canonicalRelativePath: String,
-    workspaceFallbackRelativePath: String,
 ): java.io.File {
     val explicit = providers.gradleProperty(propertyName).orNull
     if (!explicit.isNullOrBlank()) {
         return file(explicit)
     }
-    val canonical = file(canonicalRelativePath)
-    if (canonical.exists()) {
-        return canonical
-    }
-    val workspaceFallback = file(workspaceFallbackRelativePath)
-    if (workspaceFallback.exists()) {
-        return workspaceFallback
-    }
-    return canonical
+    return file(canonicalRelativePath)
 }
 
 rootProject.name = "Catbird"
@@ -67,11 +58,9 @@ include(":petrel-kotlin")
 project(":petrel-kotlin").projectDir = resolveSiblingKotlinSdkDir(
     propertyName = "petrelKotlinDir",
     canonicalRelativePath = "../../Petrel/kotlin",
-    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-petrel/kotlin",
 )
 include(":petrel-catbird-kotlin")
 project(":petrel-catbird-kotlin").projectDir = resolveSiblingKotlinSdkDir(
     propertyName = "petrelCatbirdKotlinDir",
     canonicalRelativePath = "../../PetrelCatbird/kotlin",
-    workspaceFallbackRelativePath = "../../../dec1-w0/wave1-petrel-catbird/kotlin",
 )

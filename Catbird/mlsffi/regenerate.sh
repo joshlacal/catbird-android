@@ -119,3 +119,11 @@ fi
 # MlsffiArtifactCoherenceTest into a rubber stamp.
 MLSFFI_REGEN_INVOCATION="$$@$(date -u +%Y%m%dT%H%M%SZ)" \
     "$SCRIPT_DIR/emit-contract-version.sh"
+
+# The receipt generator records where it found each input as absolute paths
+# under "diagnostics" (outside the hashed receipt identity). Rewrite them
+# relative to the workspace root / Android SDK so the tracked receipts carry no
+# home directory or scratch checkout name, then fail closed if any remain and
+# re-verify the rewritten receipts against the artifacts just built.
+python3 "$SCRIPT_DIR/manifest_paths.py" --workspace-root "$REPO_ROOT" relativize
+python3 "$SCRIPT_DIR/manifest_paths.py" --workspace-root "$REPO_ROOT" check --verify
