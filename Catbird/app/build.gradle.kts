@@ -193,6 +193,33 @@ android {
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
                 it.forkEvery = if (isMacArm64) 1 else 40
                 it.systemProperty("robolectric.logging.enabled", "false")
+                it.jvmArgumentProviders.add(
+                    CommandLineArgumentProvider {
+                        val explicitDylib = System.getenv("CATBIRD_MLS_HOST_DYLIB")
+                            ?.takeIf { path -> path.isNotBlank() }
+                            ?.let(::File)
+                        val hostAbiDir = when {
+                            System.getProperty("os.name").startsWith("Mac") && isMacArm64 -> "darwin-aarch64"
+                            System.getProperty("os.name").startsWith("Mac") -> "darwin-x86-64"
+                            else -> "linux-x86-64"
+                        }
+                        val libFileName = if (System.getProperty("os.name").startsWith("Mac")) {
+                            "libcatbird_mls.dylib"
+                        } else {
+                            "libcatbird_mls.so"
+                        }
+                        val candidate = explicitDylib
+                            ?: rootProject.file("mlsffi/build/host-jna/$hostAbiDir/$libFileName")
+                        if (candidate.isFile) {
+                            listOf(
+                                "-Djna.library.path=${candidate.parentFile.absolutePath}",
+                                "-Duniffi.component.catbird_mls.libraryOverride=${candidate.absolutePath}",
+                            )
+                        } else {
+                            emptyList()
+                        }
+                    }
+                )
                 it.testLogging {
                     events("started", "passed", "skipped", "failed")
                     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -498,6 +525,10 @@ dependencies {
     baselineProfile(project(":baselineprofile"))
 
     // Testing
+    // Standard JVM JNA JAR (includes darwin-aarch64 / linux-x86-64 libjnidispatch) so host-JVM
+    // unit tests execute real UniFFI/JNA calls against host libcatbird_mls without MockK; APK
+    // builds continue to package :mlsffi's Android-only jna@aar.
+    testImplementation(libs.jna)
     testImplementation("com.fasterxml.jackson.core:jackson-databind")
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
@@ -524,4 +555,59 @@ kotlin {
             "kotlinx.coroutines.FlowPreview",
         )
     }
+}
+
+val prepareHostCatbirdMlsDylib by tasks.registering {
+    description = "Builds host libcatbird_mls for JVM JNA unit tests if absent after clean."
+    onlyIf {
+        val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")?.takeIf { it.isNotBlank() }?.let(::File)
+        if (explicit?.isFile == true) return@onlyIf false
+        val isMac = System.getProperty("os.name").startsWith("Mac")
+        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+        val abiDir = when {
+            isMac && isArm64 -> "darwin-aarch64"
+            isMac -> "darwin-x86-64"
+            else -> "linux-x86-64"
+        }
+        val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
+        !rootProject.file("mlsffi/build/host-jna/$abiDir/$libName").isFile
+    }
+    doLast {
+        val isMac = System.getProperty("os.name").startsWith("Mac")
+        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+        val abiDir = when {
+            isMac && isArm64 -> "darwin-aarch64"
+            isMac -> "darwin-x86-64"
+            else -> "linux-x86-64"
+        }
+        val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
+        val outFile = rootProject.file("mlsffi/build/host-jna/$abiDir/$libName")
+        val crateCandidates = listOfNotNull(
+            System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
+            rootProject.file("../../catbird-mls-android-build"),
+            rootProject.file("../../catbird-mls"),
+        )
+        val crateDir = crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile } ?: return@doLast
+        outFile.parentFile.mkdirs()
+        val tempTargetDir = File(System.getProperty("java.io.tmpdir"), "catbird-mls-host-jna-${ProcessHandle.current().pid()}")
+        try {
+            val pb = ProcessBuilder("cargo", "build", "--release", "--lib")
+                .directory(crateDir)
+                .inheritIO()
+            pb.environment()["CARGO_TARGET_DIR"] = tempTargetDir.absolutePath
+            pb.environment()["CMAKE_POLICY_VERSION_MINIMUM"] = "3.5"
+            val exit = pb.start().waitFor()
+            check(exit == 0) { "cargo build --release --lib failed for host JNA library (exit $exit)" }
+            File(tempTargetDir, "release/$libName").copyTo(outFile, overwrite = true)
+            if (isMac && File("/usr/bin/strip").canExecute()) {
+                ProcessBuilder("/usr/bin/strip", "-x", outFile.absolutePath).inheritIO().start().waitFor()
+            }
+        } finally {
+            tempTargetDir.deleteRecursively()
+        }
+    }
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(prepareHostCatbirdMlsDylib)
 }
