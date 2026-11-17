@@ -60,6 +60,13 @@ data class OwnDeviceSummary(
         get() = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED
 }
 
+data class MlsSessionEvidence(
+    val accountPdsEndpoint: String?,
+    val authenticatedApiEndpoint: String,
+    val pdsSupportsSpaces: Boolean?,
+    val grantedOauthScopes: List<String>?,
+)
+
 /**
  * Single clean-slate Android coordinator wrapping UniFFI [CatbirdMlsClient],
  * Spaces capability gating (`I15`), `ctl #2` default-off enforcement,
@@ -118,7 +125,7 @@ class MlsSdkManager private constructor(
     private var activeClient: CatbirdMlsClient? = null
     private var activeTransport: AndroidPlatformTransport? = null
     private var activeDid: String? = null
-    private var activePdsEndpoint: String = DEFAULT_PDS_ENDPOINT
+    private var activePdsEndpoint: String = ""
     private var activeHomeDsDid: String = DEFAULT_HOME_DS_DID
     private var activeHomeDsEndpoint: String = DEFAULT_HOME_DS_ENDPOINT
     private var latestFcmToken: String? = null
@@ -270,17 +277,14 @@ class MlsSdkManager private constructor(
     }
 
     /**
-     * Called when an authenticated session is restored or activated.
-     * Under `ctl #2`, when `isMlsChatEnabled() == false`, performs zero network
-     * calls and creates zero SQLite files.
+     * Applies session evidence resolved from the authenticated production session.
+     * Missing endpoint, capability, or grant evidence is ineligible; no value is inferred.
+     * Under `ctl #2`, callers pass unknown evidence without making MLS network calls while
+     * chat is disabled.
      */
     fun onAccountSessionAvailable(
         did: String,
-        pdsEndpoint: String = DEFAULT_PDS_ENDPOINT,
-        pdsSupportsSpaces: Boolean = isKnownSpacesCapablePds(pdsEndpoint),
-        grantedScopes: List<String> = REQUIRED_SPACES_OAUTH_SCOPES,
-        homeDsDid: String = DEFAULT_HOME_DS_DID,
-        homeDsEndpoint: String = DEFAULT_HOME_DS_ENDPOINT,
+        evidence: MlsSessionEvidence,
     ) {
         ensurePreCutoverWipeOnce()
         val normalizedDid = stripDidFragment(did)
@@ -289,17 +293,40 @@ class MlsSdkManager private constructor(
                 closeActiveClientLocked()
             }
             activeDid = normalizedDid
-            activePdsEndpoint = pdsEndpoint
-            activeHomeDsDid = stripDidFragment(homeDsDid)
-            activeHomeDsEndpoint = homeDsEndpoint
+            activePdsEndpoint = evidence.authenticatedApiEndpoint.trim().trimEnd('/')
+            activeHomeDsDid = DEFAULT_HOME_DS_DID
+            activeHomeDsEndpoint = DEFAULT_HOME_DS_ENDPOINT
         }
 
-        val eligibility = evaluateAccountSpacesEligibility(
-            accountDid = normalizedDid,
-            pdsEndpoint = pdsEndpoint,
-            pdsSupportsSpaces = pdsSupportsSpaces,
-            grantedOauthScopes = grantedScopes,
-        )
+        val scopes = evidence.grantedOauthScopes
+        val missingScopes = scopes?.let { granted ->
+            REQUIRED_SPACES_OAUTH_SCOPES.filterNot { required ->
+                scopeGranted(granted, required, normalizedDid)
+            }
+        }
+        val eligibility = when {
+            scopes == null -> unknownEligibility(
+                "Could not verify this session's granted permissions. Check your connection and retry. Standard Bluesky DMs remain active.",
+            )
+            !missingScopes.isNullOrEmpty() -> SpacesEligibilityStatus(
+                eligible = false,
+                blueskyDmsAvailable = true,
+                reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes),
+                userMessage = "Reauthorize this account for the required ATProto Spaces permissions (${missingScopes.joinToString(", ")}), then retry. Standard Bluesky DMs remain active.",
+            )
+            evidence.accountPdsEndpoint.isNullOrBlank() -> unknownEligibility(
+                "Could not verify your account's PDS endpoint. Check your connection and retry. Standard Bluesky DMs remain active.",
+            )
+            evidence.pdsSupportsSpaces == null -> unknownEligibility(
+                "Could not verify ATProto Spaces support at ${evidence.accountPdsEndpoint}. Check your connection and retry. Standard Bluesky DMs remain active.",
+            )
+            else -> evaluateAccountSpacesEligibility(
+                accountDid = normalizedDid,
+                pdsEndpoint = evidence.accountPdsEndpoint,
+                pdsSupportsSpaces = evidence.pdsSupportsSpaces,
+                grantedOauthScopes = scopes,
+            )
+        }
         _spacesStatusFlow.value = eligibility
 
         if (!isMlsChatEnabled() || !eligibility.eligible) {
@@ -308,6 +335,14 @@ class MlsSdkManager private constructor(
 
         openClientIfEligible(normalizedDid)
     }
+
+    private fun unknownEligibility(message: String): SpacesEligibilityStatus =
+        SpacesEligibilityStatus(
+            eligible = false,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+            userMessage = message,
+        )
 
     private fun openClientIfEligible(did: String): CatbirdMlsClient? {
         if (!isMlsChatEnabled()) return null
@@ -1392,7 +1427,8 @@ class MlsSdkManager private constructor(
         val transport = synchronized(clientLock) {
             activeTransport ?: if (isMlsChatEnabled()) transportFactory(activeHomeDsEndpoint, this) else null
         } ?: throw IllegalStateException("MLS Space media transport unavailable")
-        val pdsBase = currentPdsEndpoint().ifBlank { DEFAULT_PDS_ENDPOINT }.trimEnd('/')
+        val pdsBase = currentPdsEndpoint().takeIf { it.isNotBlank() }?.trimEnd('/')
+            ?: throw IllegalStateException("Authenticated PDS API endpoint is unavailable; retry eligibility")
         val encSpace = java.net.URLEncoder.encode(s, Charsets.UTF_8.name())
         val encRepo = java.net.URLEncoder.encode(r, Charsets.UTF_8.name())
         val encCid = java.net.URLEncoder.encode(c, Charsets.UTF_8.name())
@@ -1625,8 +1661,6 @@ class MlsSdkManager private constructor(
     }
 
     companion object {
-        private val DEFAULT_PDS_ENDPOINT: String =
-            blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL.ifBlank { "https://api.catbird.blue" }
         private const val DEFAULT_HOME_DS_DID = "did:web:chat.catbird.blue"
         private const val DEFAULT_HOME_DS_ENDPOINT = "https://chat.catbird.blue"
         private const val DEFAULT_NEST_GATEWAY_DID = "did:web:api.catbird.blue"
@@ -1850,8 +1884,8 @@ class MlsSdkManager private constructor(
                 pdsSupportsSpaces = pdsSupportsSpaces,
                 grantedOauthScopes = grantedOauthScopes,
             )
-            // Evaluate against the Wave-2 Labyrinth/device OAuth scope set using
-            // parameter-subsumption parity with `catbird-mls/src/client/spaces_gate.rs`.
+            // Space scopes use Rust-compatible parameter subsumption. Y-6 device records are
+            // intentionally stricter: only their exact create-only collection grants qualify.
             return evaluateSpacesEligibilityPure(input)
         }
 
@@ -1950,15 +1984,18 @@ class MlsSdkManager private constructor(
                 } else {
                     ALL_REPO_RECORD_ACTIONS
                 }
+                val exactCreateOnly = required in CREATE_ONLY_REPO_SCOPES
 
                 return grantedScopes.any { rawGrant ->
                     val grant = rawGrant.trim()
-                    if (grant == required || grant == "repo:*") return@any true
+                    if (grant == required) return@any true
+                    if (grant == "repo:*") return@any !exactCreateOnly
                     val grantFamily = grant.substringBefore('?')
                     if (grantFamily != reqFamily && grantFamily != "repo:*") return@any false
+                    if (exactCreateOnly && grantFamily != reqFamily) return@any false
                     if ('?' !in grant) {
                         // Bare `repo:<nsid>` grants create + update + delete on that collection.
-                        return@any true
+                        return@any !exactCreateOnly
                     }
                     val grantQuery = grant.substringAfter('?')
                     if (grantQuery.isEmpty()) return@any false
@@ -1971,7 +2008,7 @@ class MlsSdkManager private constructor(
                         if (key != "action" || value !in ALL_REPO_RECORD_ACTIONS) return@any false
                         grantedActions.add(value)
                     }
-                    grantedActions.containsAll(reqActions)
+                    if (exactCreateOnly) grantedActions == reqActions else grantedActions.containsAll(reqActions)
                 }
             }
 
@@ -1998,7 +2035,7 @@ class MlsSdkManager private constructor(
                     eligible = false,
                     blueskyDmsAvailable = true,
                     reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes = missing),
-                    userMessage = "Sign in again to grant ATProto Spaces permissions (${missing.joinToString(", ")}). Standard Bluesky DMs remain active.",
+                    userMessage = "Reauthorize this account for the required ATProto Spaces permissions (${missing.joinToString(", ")}), then retry. Standard Bluesky DMs remain active.",
                 )
             }
             return SpacesEligibilityStatus(
@@ -2012,6 +2049,10 @@ class MlsSdkManager private constructor(
         private val VALID_SPACE_RECORD_ACTIONS = setOf("read", "read_self", "create", "update", "delete")
         private val VALID_SPACE_MANAGE_ACTIONS = setOf("create", "update", "delete")
         private val ALL_REPO_RECORD_ACTIONS = setOf("create", "update", "delete")
+        private val CREATE_ONLY_REPO_SCOPES = setOf(
+            "repo:blue.catbird.chat.device?action=create",
+            "repo:blue.catbird.chat.deviceRevocation?action=create",
+        )
 
         fun buildPushGatewaySigningPayload(
             gatewayDid: String,
@@ -2123,14 +2164,6 @@ class MlsSdkManager private constructor(
                 text.contains("pending_approval", ignoreCase = true)
         }
 
-        fun isKnownSpacesCapablePds(pdsEndpoint: String): Boolean {
-            val lower = pdsEndpoint.trim().lowercase()
-            return lower.contains("swan") ||
-                lower.contains("spaces") ||
-                lower.contains("catbird.blue") ||
-                lower.contains("localhost") ||
-                lower.contains("127.0.0.1")
-        }
     }
 }
 

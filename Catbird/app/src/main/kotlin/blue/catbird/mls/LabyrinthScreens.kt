@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.AuthRepository
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -71,6 +72,7 @@ data class LabyrinthUiFeedback(
 @HiltViewModel
 class LabyrinthViewModel @Inject constructor(
     private val sdkManager: MlsSdkManager,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
 
     internal var passkeyBridge: PasskeyPrfBridge = LabyrinthPasskeyManager
@@ -98,16 +100,48 @@ class LabyrinthViewModel @Inject constructor(
 
     fun setMlsOptIn(enabled: Boolean) {
         sdkManager.setMlsChatEnabled(enabled)
-        _feedback.update {
-            it.copy(
-                statusBanner = if (enabled) "Encrypted Spaces Chat enabled." else "Encrypted Spaces Chat turned off.",
-                errorMessage = null,
-            )
-        }
         if (enabled) {
-            refreshDevices()
+            refreshEligibility()
         } else {
+            _feedback.update {
+                it.copy(statusBanner = "Encrypted Spaces Chat turned off.", errorMessage = null)
+            }
             _ownDevices.value = emptyList()
+        }
+    }
+
+    fun refreshEligibility() {
+        val did = sdkManager.currentDidOrNull()
+        if (did == null) {
+            _feedback.update { it.copy(errorMessage = "Sign in before checking ATProto Spaces eligibility.") }
+            return
+        }
+        _feedback.update { it.copy(statusBanner = "Checking ATProto Spaces eligibility…", errorMessage = null) }
+        viewModelScope.launch {
+            runCatching { authRepository.refreshMLSEligibility(did) }
+                .onSuccess {
+                    val eligible = sdkManager.spacesStatusFlow.value.eligible
+                    _feedback.update {
+                        it.copy(
+                            statusBanner = if (eligible) {
+                                "Encrypted Spaces Chat enabled."
+                            } else {
+                                "Eligibility check complete. Follow the status guidance below."
+                            },
+                            errorMessage = null,
+                        )
+                    }
+                    if (eligible) refreshDevices()
+                }
+                .onFailure { err ->
+                    if (err is CancellationException) throw err
+                    _feedback.update {
+                        it.copy(
+                            statusBanner = null,
+                            errorMessage = err.message ?: "Could not check ATProto Spaces eligibility. Retry when connected.",
+                        )
+                    }
+                }
         }
     }
 
@@ -529,6 +563,14 @@ fun LabyrinthBackupScreen(
                         style = MaterialTheme.typography.labelLarge,
                     )
                     Text(spacesStatus.userMessage, style = MaterialTheme.typography.bodySmall)
+                    if (mlsEnabled && !spacesStatus.eligible) {
+                        OutlinedButton(
+                            onClick = viewModel::refreshEligibility,
+                            shape = CircleShape,
+                        ) {
+                            Text("Retry Eligibility Check")
+                        }
+                    }
                 }
             }
 
