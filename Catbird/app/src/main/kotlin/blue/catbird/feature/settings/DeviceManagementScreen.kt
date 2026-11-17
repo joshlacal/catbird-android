@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -168,6 +169,73 @@ fun DeviceManagementScreen(
                     shape = CircleShape,
                 ) {
                     Text("Cancel")
+                }
+            },
+        )
+    }
+
+    state.pendingRecoveryNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = {},
+            modifier = Modifier
+                .adaptiveDialogWidth()
+                .testTag("device_revocation_recovery_dialog"),
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Save Replacement Recovery Material", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        when {
+                            notice.canAcknowledge ->
+                                "The device was revoked. Your previous recovery code no longer works. Save this replacement."
+                            notice.replacementRecoveryCode != null ->
+                                "The replacement code was not durably saved. Generate a fresh code before acknowledging."
+                            else ->
+                                "The one-time replacement was not retained. Generate and save a fresh recovery code before acknowledging."
+                        },
+                    )
+                    notice.replacementRecoveryCode?.let { code ->
+                        SelectionContainer {
+                            Text(
+                                code,
+                                modifier = Modifier.testTag("device_revocation_recovery_code"),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                    if (notice.rekeyedPasskeyCount > 0) {
+                        Text(
+                            "${notice.rekeyedPasskeyCount} virtual passkey recovery registration(s) were rotated. This count is advisory; review current recovery methods before registering another passkey.",
+                        )
+                    }
+                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = if (notice.canAcknowledge) {
+                        viewModel::acknowledgeRecoveryNotice
+                    } else {
+                        viewModel::generateReplacementRecoveryCode
+                    },
+                    enabled = !state.isAcknowledgingRecovery && !state.isGeneratingRecoveryCode,
+                    modifier = Modifier.testTag(
+                        if (notice.canAcknowledge) {
+                            "device_revocation_acknowledge"
+                        } else {
+                            "device_revocation_generate_replacement"
+                        },
+                    ),
+                    shape = CircleShape,
+                ) {
+                    Text(
+                        when {
+                            state.isGeneratingRecoveryCode -> "Generating…"
+                            state.isAcknowledgingRecovery -> "Saving…"
+                            notice.canAcknowledge -> "I Saved This Code"
+                            else -> "Generate Replacement Code"
+                        },
+                    )
                 }
             },
         )

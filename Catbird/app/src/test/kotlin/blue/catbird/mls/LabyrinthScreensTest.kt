@@ -55,6 +55,7 @@ class LabyrinthScreensTest {
             mailboxSpaceUri = "at://did:plc:alice123/com.atproto.space.mailbox/labyrinth",
             hasRecoveryCode = false,
             hasPasskeyPrf = false,
+            recoveryNeedsAttention = false,
             epochSeq = 5uL,
             activeDeviceIds = listOf("550e8400-e29b-41d4-a716-446655440000"),
             recoveryMethodStale = false,

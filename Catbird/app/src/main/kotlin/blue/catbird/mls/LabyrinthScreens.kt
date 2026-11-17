@@ -80,6 +80,8 @@ class LabyrinthViewModel @Inject constructor(
     val mlsEnabled: StateFlow<Boolean> = sdkManager.mlsEnabledFlow
     val spacesStatus: StateFlow<SpacesEligibilityStatus> = sdkManager.spacesStatusFlow
     val backupStatus: StateFlow<LabyrinthBackupStatus> = sdkManager.labyrinthStatusFlow
+    val pendingRecoveryNotice: StateFlow<PendingLabyrinthRecoveryNotice?> =
+        sdkManager.pendingRecoveryNoticeFlow
 
     private val _ownDevices = MutableStateFlow<List<OwnDeviceSummary>>(emptyList())
     val ownDevices: StateFlow<List<OwnDeviceSummary>> = _ownDevices.asStateFlow()
@@ -240,6 +242,29 @@ class LabyrinthViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _feedback.update { it.copy(errorMessage = err.message ?: "Recovery code setup failed") }
+                }
+        }
+    }
+
+    fun acknowledgeRecoveryNotice() {
+        viewModelScope.launch {
+            runCatching { sdkManager.acknowledgeRecoveryAttention() }
+                .onSuccess {
+                    _feedback.update {
+                        it.copy(
+                            generatedRecoveryCode = null,
+                            statusBanner = "Recovery material acknowledged.",
+                            errorMessage = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _feedback.update {
+                        it.copy(
+                            errorMessage = err.message
+                                ?: "Could not acknowledge recovery material. The replacement remains available.",
+                        )
+                    }
                 }
         }
     }
@@ -449,6 +474,196 @@ fun SpacesRequiredBanner(
     }
 }
 
+@Composable
+internal fun LabyrinthRecoveryAttentionCard(
+    status: LabyrinthBackupStatus,
+    notice: PendingLabyrinthRecoveryNotice?,
+    onGenerateReplacement: () -> Unit,
+    onAcknowledge: () -> Unit,
+    canGenerateReplacement: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!status.recoveryNeedsAttention && notice?.recoveryNeedsAttention != true) return
+    val replacementCode = notice?.replacementRecoveryCode
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("labyrinth_recovery_attention"),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Save Your Replacement Recovery Material",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Text(
+                when {
+                    notice?.canAcknowledge == true ->
+                        "Your previous recovery code no longer works. Save this replacement before acknowledging."
+                    replacementCode != null ->
+                        "The replacement code is not durably saved. Generate a new one before acknowledging."
+                    else ->
+                        "The one-time replacement was not retained. Generate and save a fresh recovery code before acknowledging."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            replacementCode?.let { code ->
+                SelectionContainer {
+                    Text(
+                        code,
+                        modifier = Modifier.testTag("labyrinth_replacement_recovery_code"),
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+            if ((notice?.rekeyedPasskeyCount ?: 0) > 0) {
+                Text(
+                    "${notice!!.rekeyedPasskeyCount} virtual passkey recovery registration(s) were rotated. This count is advisory; review current recovery methods before registering another passkey.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
+            if (notice?.canAcknowledge != true) {
+                Button(
+                    onClick = onGenerateReplacement,
+                    enabled = canGenerateReplacement,
+                    modifier = Modifier.testTag("generate_replacement_recovery_code"),
+                    shape = CircleShape,
+                ) {
+                    Text("Generate Replacement Code")
+                }
+            }
+            Button(
+                onClick = onAcknowledge,
+                enabled = notice?.canAcknowledge == true,
+                modifier = Modifier.testTag("acknowledge_recovery_attention"),
+                shape = CircleShape,
+            ) {
+                Text("I Saved This Code")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LabyrinthEligibilityCard(
+    status: SpacesEligibilityStatus,
+    mlsEnabled: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().testTag("labyrinth_eligibility_card"),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("ATProto Spaces Eligibility", style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = if (status.eligible) "Eligible" else "Unavailable (Bluesky DMs active)",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Text(status.userMessage, style = MaterialTheme.typography.bodySmall)
+            if (mlsEnabled && !status.eligible) {
+                OutlinedButton(onClick = onRetry, shape = CircleShape) {
+                    Text("Retry Eligibility Check")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LabyrinthBackupStatusCard(
+    status: LabyrinthBackupStatus,
+    mailboxUri: String,
+    onMailboxUriChange: (String) -> Unit,
+    onEnable: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().testTag("labyrinth_backup_card"),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Labyrinth Encrypted History Backup", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Status: ${if (status.backupEnabled) "Enabled" else "Disabled"} · Epoch ${status.epochSeq}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "Recovery: ${
+                    when {
+                        status.recoveryNeedsAttention -> "Needs replacement code"
+                        status.hasRecoveryCode && status.hasPasskeyPrf -> "Ready · Code and passkey"
+                        status.hasRecoveryCode -> "Ready · Recovery code"
+                        status.hasPasskeyPrf -> "Ready · Passkey"
+                        else -> "Not configured"
+                    }
+                }",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedTextField(
+                value = mailboxUri,
+                onValueChange = onMailboxUriChange,
+                label = { Text("Mailbox Space URI (optional)") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                singleLine = true,
+            )
+            Button(onClick = onEnable, enabled = enabled, shape = CircleShape) {
+                Text("Enable Labyrinth Backup")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LabyrinthRecoveryCodeCard(
+    generatedCode: String?,
+    recoveryCode: String,
+    onRecoveryCodeChange: (String) -> Unit,
+    onGenerate: () -> Unit,
+    onRestore: () -> Unit,
+    canGenerate: Boolean,
+    canRestore: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().testTag("labyrinth_recovery_card"),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("40-Character GF(32) Recovery Code", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = onGenerate, enabled = canGenerate, shape = CircleShape) {
+                Text("Generate Recovery Code")
+            }
+            generatedCode?.let { code ->
+                SelectionContainer {
+                    Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            OutlinedTextField(
+                value = recoveryCode,
+                onValueChange = onRecoveryCodeChange,
+                label = { Text("Enter 40-char Recovery Code") },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(onClick = onRestore, enabled = canRestore, shape = CircleShape) {
+                Text("Restore History from Code")
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LabyrinthBackupScreen(
@@ -461,6 +676,7 @@ fun LabyrinthBackupScreen(
     val backupStatus by viewModel.backupStatus.collectAsState()
     val ownDevices by viewModel.ownDevices.collectAsState()
     val feedback by viewModel.feedback.collectAsState()
+    val pendingRecoveryNotice by viewModel.pendingRecoveryNotice.collectAsState()
 
     var mailboxUriInput by remember { mutableStateOf("") }
     var recoveryCodeInput by remember { mutableStateOf("") }
@@ -525,6 +741,14 @@ fun LabyrinthBackupScreen(
                 }
             }
 
+            LabyrinthRecoveryAttentionCard(
+                status = backupStatus,
+                notice = pendingRecoveryNotice,
+                onGenerateReplacement = viewModel::generateRecoveryCode,
+                onAcknowledge = viewModel::acknowledgeRecoveryNotice,
+                canGenerateReplacement = mlsEnabled && spacesStatus.eligible,
+            )
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
@@ -551,28 +775,11 @@ fun LabyrinthBackupScreen(
                 }
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("ATProto Spaces Eligibility", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (spacesStatus.eligible) "Eligible" else "Unavailable (Bluesky DMs active)",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Text(spacesStatus.userMessage, style = MaterialTheme.typography.bodySmall)
-                    if (mlsEnabled && !spacesStatus.eligible) {
-                        OutlinedButton(
-                            onClick = viewModel::refreshEligibility,
-                            shape = CircleShape,
-                        ) {
-                            Text("Retry Eligibility Check")
-                        }
-                    }
-                }
-            }
+            LabyrinthEligibilityCard(
+                status = spacesStatus,
+                mlsEnabled = mlsEnabled,
+                onRetry = viewModel::refreshEligibility,
+            )
 
             feedback.statusBanner?.let { msg ->
                 Card(
@@ -616,14 +823,19 @@ fun LabyrinthBackupScreen(
                     ) {
                         Button(
                             onClick = { viewModel.enrollPasskeyPrf(context) },
-                            enabled = mlsEnabled && spacesStatus.eligible && !feedback.isPasskeyBusy,
+                            enabled = mlsEnabled &&
+                                spacesStatus.eligible &&
+                                !backupStatus.recoveryNeedsAttention &&
+                                !feedback.isPasskeyBusy,
                             shape = CircleShape,
                         ) {
                             Text("Set Up Passkey Backup")
                         }
                         OutlinedButton(
                             onClick = { viewModel.restoreFromPasskeyPrf(context) },
-                            enabled = mlsEnabled && !feedback.isPasskeyBusy,
+                            enabled = mlsEnabled &&
+                                !backupStatus.recoveryNeedsAttention &&
+                                !feedback.isPasskeyBusy,
                             shape = CircleShape,
                         ) {
                             Text("Restore with Passkey")
@@ -632,74 +844,25 @@ fun LabyrinthBackupScreen(
                 }
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Labyrinth Encrypted History Backup", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Status: ${if (backupStatus.backupEnabled) "Enabled" else "Disabled"} · Epoch ${backupStatus.epochSeq}",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = mailboxUriInput,
-                        onValueChange = { mailboxUriInput = it },
-                        label = { Text("Mailbox Space URI (optional)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
-                    )
-                    Button(
-                        onClick = { viewModel.enableBackup(mailboxUriInput) },
-                        enabled = mlsEnabled && spacesStatus.eligible,
-                        shape = CircleShape,
-                    ) {
-                        Text("Enable Labyrinth Backup")
-                    }
-                }
-            }
+            LabyrinthBackupStatusCard(
+                status = backupStatus,
+                mailboxUri = mailboxUriInput,
+                onMailboxUriChange = { mailboxUriInput = it },
+                onEnable = { viewModel.enableBackup(mailboxUriInput) },
+                enabled = mlsEnabled && spacesStatus.eligible,
+            )
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("40-Character GF(32) Recovery Code", style = MaterialTheme.typography.titleMedium)
-                    Button(
-                        onClick = viewModel::generateRecoveryCode,
-                        enabled = mlsEnabled && spacesStatus.eligible,
-                        shape = CircleShape,
-                    ) {
-                        Text("Generate Recovery Code")
-                    }
-                    feedback.generatedRecoveryCode?.let { code ->
-                        SelectionContainer {
-                            Text(
-                                text = code,
-                                fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = recoveryCodeInput,
-                        onValueChange = { recoveryCodeInput = it },
-                        label = { Text("Enter 40-char Recovery Code") },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedButton(
-                        onClick = { viewModel.restoreFromRecoveryCode(recoveryCodeInput) },
-                        enabled = mlsEnabled && recoveryCodeInput.isNotBlank(),
-                        shape = CircleShape,
-                    ) {
-                        Text("Restore History from Code")
-                    }
-                }
-            }
+            LabyrinthRecoveryCodeCard(
+                generatedCode = pendingRecoveryNotice?.replacementRecoveryCode ?: feedback.generatedRecoveryCode,
+                recoveryCode = recoveryCodeInput,
+                onRecoveryCodeChange = { recoveryCodeInput = it },
+                onGenerate = viewModel::generateRecoveryCode,
+                onRestore = { viewModel.restoreFromRecoveryCode(recoveryCodeInput) },
+                canGenerate = mlsEnabled && spacesStatus.eligible,
+                canRestore = mlsEnabled &&
+                    !backupStatus.recoveryNeedsAttention &&
+                    recoveryCodeInput.isNotBlank(),
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),

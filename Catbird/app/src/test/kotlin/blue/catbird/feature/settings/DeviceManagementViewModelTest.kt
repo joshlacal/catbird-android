@@ -1,5 +1,7 @@
 package blue.catbird.feature.settings
 
+
+import blue.catbird.mls.PendingLabyrinthRecoveryNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -178,14 +180,54 @@ class DeviceManagementViewModelTest {
         assertNull(viewModel.uiState.value.approvingDeviceId)
     }
 
+    @Test
+    fun `orphaned native recovery attention requires durable regeneration before acknowledgement`() = runTest {
+        val orphaned = PendingLabyrinthRecoveryNotice(
+            accountDid = "did:plc:alice",
+            replacementRecoveryCode = null,
+            rekeyedPasskeyCount = 1,
+            recoveryNeedsAttention = true,
+            replacementRecoveryCodeDurablyStored = false,
+        )
+        val repaired = orphaned.copy(
+            replacementRecoveryCode = "FRESH-RECOVERY-CODE",
+            replacementRecoveryCodeDurablyStored = true,
+        )
+        val gateway = FakeDeviceManagementGateway(
+            devices = emptyList(),
+            initialRecoveryNotice = orphaned,
+            generateResult = Result.success(repaired),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+
+        viewModel.acknowledgeRecoveryNotice()
+        advanceUntilIdle()
+        assertEquals(0, gateway.acknowledgementCount)
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("Generate"))
+
+        viewModel.generateReplacementRecoveryCode()
+        advanceUntilIdle()
+        assertEquals(repaired, viewModel.uiState.value.pendingRecoveryNotice)
+
+        viewModel.acknowledgeRecoveryNotice()
+        advanceUntilIdle()
+        assertEquals(1, gateway.acknowledgementCount)
+        assertNull(viewModel.uiState.value.pendingRecoveryNotice)
+    }
+
     private class FakeDeviceManagementGateway(
         private val devices: List<DeviceManagementDevice>,
         private val removeResult: Result<Unit> = Result.success(Unit),
         private val approveResult: Result<Unit> = Result.success(Unit),
+        initialRecoveryNotice: PendingLabyrinthRecoveryNotice? = null,
+        private val generateResult: Result<PendingLabyrinthRecoveryNotice> =
+            Result.failure(UnsupportedOperationException("Recovery generation not configured")),
     ) : DeviceManagementGateway {
         val removedDeviceIds = mutableListOf<String>()
         val approvedDeviceIds = mutableListOf<String>()
-
+        var acknowledgementCount = 0
+            private set
+        private var recoveryNotice = initialRecoveryNotice
         override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
             Result.success(
                 devices
@@ -208,10 +250,23 @@ class DeviceManagementViewModelTest {
             }
         }
 
-        override suspend fun removeDevice(deviceId: String): Result<Unit> {
-            return removeResult.onSuccess {
+        override suspend fun removeDevice(
+            deviceId: String,
+        ): Result<blue.catbird.mls.PendingLabyrinthRecoveryNotice?> =
+            removeResult.map {
                 removedDeviceIds += deviceId
+                null
             }
+
+        override fun pendingRecoveryNotice(): PendingLabyrinthRecoveryNotice? = recoveryNotice
+
+        override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
+            generateResult.onSuccess { recoveryNotice = it }
+
+        override suspend fun acknowledgeRecoveryNotice(): Result<Unit> {
+            acknowledgementCount++
+            recoveryNotice = null
+            return Result.success(Unit)
         }
     }
 }
