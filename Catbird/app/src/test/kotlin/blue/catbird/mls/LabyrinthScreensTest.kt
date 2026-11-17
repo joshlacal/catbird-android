@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import blue.catbird.data.auth.AuthRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -89,7 +90,7 @@ class LabyrinthScreensTest {
         every { mockClient.verifyAndReindexHistory("convo-verify-42") } returns 17u
 
         val manager = createActiveManager(mockClient)
-        val viewModel = LabyrinthViewModel(manager)
+        val viewModel = LabyrinthViewModel(manager, mockk<AuthRepository>(relaxed = true))
 
         composeTestRule.setContent {
             MaterialTheme {

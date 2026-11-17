@@ -53,7 +53,9 @@ class MLSInitializer @Inject constructor(
             authRepository.authState.collect { state ->
                 when (state) {
                     is AuthState.Authenticated -> {
-                        sdkManager.onAccountSessionAvailable(did = state.did)
+                        if (!MlsSdkManager.canonicalDidEquals(sdkManager.currentDidOrNull(), state.did)) {
+                            authRepository.refreshMLSEligibility(state.did)
+                        }
                     }
                     is AuthState.Unauthenticated -> {
                         MLSSyncWorker.cancelPeriodicSync(appContext)

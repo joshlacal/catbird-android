@@ -5,11 +5,17 @@ import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.MlsSessionEvidence
 import blue.catbird.petrel.auth.OAuthConfig
 import blue.catbird.petrel.auth.oauth.SessionState
 import blue.catbird.petrel.auth.token.TokenRefreshResult
 import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.generated.ComAtprotoIdentityResolveDidParameters
+import blue.catbird.petrel.generated.ComAtprotoSpaceListSpacesParameters
+import blue.catbird.petrel.generated.listSpaces
+import blue.catbird.petrel.generated.resolveDid
 import blue.catbird.petrel.client.gatewayHandleCallback
 import blue.catbird.petrel.client.gatewayLogoutViaStrategy
 import blue.catbird.services.notifications.BskyPushRegistrar
@@ -35,6 +41,14 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.net.URI
 
 /**
  * Repository for handling Authentication and initializing the MLS Core stack.
@@ -56,6 +70,38 @@ class AuthRepository(
         private const val BSKY_APPVIEW_DID = "did:web:api.bsky.app#bsky_appview"
         private const val BSKY_CHAT_DID = "did:web:api.bsky.chat#bsky_chat"
         private const val MLS_CHAT_DID = "did:web:chat.catbird.blue#atproto_mls"
+    }
+
+    internal fun pdsEndpointFromDidDocument(accountDid: String, didDocument: JsonElement): String? {
+        val canonicalDid = MlsSdkManager.stripDidFragment(accountDid)
+        val document = runCatching { didDocument.jsonObject }.getOrNull() ?: return null
+        val documentDid = document["id"]?.jsonPrimitive?.contentOrNull
+        if (!MlsSdkManager.canonicalDidEquals(documentDid, canonicalDid)) return null
+        val services = runCatching { document["service"]?.jsonArray }.getOrNull() ?: return null
+        return services.firstNotNullOfOrNull { element ->
+            val service = runCatching { element.jsonObject }.getOrNull() ?: return@firstNotNullOfOrNull null
+            val id = service["id"]?.jsonPrimitive?.contentOrNull
+            val type = service["type"]?.jsonPrimitive?.contentOrNull
+            val endpoint = service["serviceEndpoint"]?.jsonPrimitive?.contentOrNull
+            if (
+                (id == "#atproto_pds" || id == "$canonicalDid#atproto_pds") &&
+                type == "AtprotoPersonalDataServer" &&
+                isSafePdsEndpoint(endpoint)
+            ) {
+                endpoint!!.trim().trimEnd('/')
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun isSafePdsEndpoint(raw: String?): Boolean {
+        val uri = runCatching { URI(raw?.trim().orEmpty()) }.getOrNull() ?: return false
+        return uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null &&
+            uri.query == null &&
+            uri.fragment == null
     }
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
@@ -187,12 +233,97 @@ class AuthRepository(
 
     private suspend fun initializeMLSCore(userDid: String) {
         try {
-            mlsSdkManager.onAccountSessionAvailable(did = userDid)
+            refreshMLSEligibility(userDid)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "MLS session notification skipped for $userDid: ${e.message} — proceeding with Bluesky session")
         }
+    }
+
+    suspend fun refreshMLSEligibility(userDid: String) {
+        if (!mlsSdkManager.isMlsChatEnabled()) {
+            mlsSdkManager.onAccountSessionAvailable(
+                did = userDid,
+                evidence = MlsSessionEvidence(
+                    accountPdsEndpoint = null,
+                    authenticatedApiEndpoint = "",
+                    pdsSupportsSpaces = null,
+                    grantedOauthScopes = null,
+                ),
+            )
+            return
+        }
+        val authenticatedApiEndpoint = atProtoClient.networkService.getBaseUrl().trim().trimEnd('/')
+
+        val evidence = try {
+            resolveMlsSessionEvidence(userDid, authenticatedApiEndpoint)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not refresh MLS eligibility for $userDid: ${e.message}")
+            MlsSessionEvidence(
+                accountPdsEndpoint = null,
+                authenticatedApiEndpoint = authenticatedApiEndpoint,
+                pdsSupportsSpaces = null,
+                grantedOauthScopes = null,
+            )
+        }
+        mlsSdkManager.onAccountSessionAvailable(did = userDid, evidence = evidence)
+    }
+
+    private suspend fun resolveMlsSessionEvidence(
+        userDid: String,
+        authenticatedApiEndpoint: String,
+    ): MlsSessionEvidence {
+        val canonicalDid = MlsSdkManager.stripDidFragment(userDid)
+        val sessionResponse = atProtoClient.networkService.performRequest<MlsGatewaySessionInfo>(
+            method = "GET",
+            endpoint = "$authenticatedApiEndpoint/auth/session",
+            headers = mapOf("Accept" to "application/json"),
+        )
+        val session = sessionResponse.data?.takeIf {
+            sessionResponse.responseCode in 200..299 &&
+                MlsSdkManager.canonicalDidEquals(it.did, canonicalDid)
+        }
+        val grantedScopes = session?.grantedScopes
+            ?.map(String::trim)
+            ?.filter(String::isNotEmpty)
+            ?.distinct()
+            ?.takeIf { it.isNotEmpty() }
+
+        val didDocument = if (session != null) {
+            atProtoClient.com.atproto.identity.resolveDid(
+                ComAtprotoIdentityResolveDidParameters(did = DID.parse(canonicalDid)),
+            ).data?.didDoc
+        } else {
+            null
+        }
+        val pdsEndpoint = didDocument?.let { pdsEndpointFromDidDocument(canonicalDid, it) }
+        val hasRequiredScopes = grantedScopes?.let { granted ->
+            MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.all { required ->
+                MlsSdkManager.scopeGranted(granted, required, canonicalDid)
+            }
+        } == true
+        val pdsSupportsSpaces = if (pdsEndpoint != null && hasRequiredScopes) {
+            val probe = atProtoClient.com.atproto.space.listSpaces(
+                ComAtprotoSpaceListSpacesParameters(limit = 1),
+            )
+            when (probe.responseCode) {
+                in 200..299 -> probe.data?.let { true }
+                404 -> false
+                else -> null
+            }
+        } else {
+            null
+        }
+
+        return MlsSessionEvidence(
+            accountPdsEndpoint = pdsEndpoint,
+            authenticatedApiEndpoint = authenticatedApiEndpoint,
+            pdsSupportsSpaces = pdsSupportsSpaces,
+            grantedOauthScopes = grantedScopes,
+        )
     }
 
     private fun scheduleAuthenticatedMLSWork() {
@@ -805,6 +936,13 @@ class AuthRepository(
         }
     }
 }
+
+@Serializable
+private data class MlsGatewaySessionInfo(
+    val did: String,
+    @SerialName("granted_scopes")
+    val grantedScopes: List<String>? = null,
+)
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)

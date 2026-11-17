@@ -28,6 +28,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -151,6 +152,38 @@ class AuthRepositoryTest {
         } catch (e: CancellationException) {
             // Success: cancellation propagated
         }
+    }
+
+    @Test
+    fun `PDS endpoint comes only from the account DID service and requires HTTPS`() {
+        val (repo, _) = createRepository()
+        val valid = Json.parseToJsonElement(
+            """
+            {
+              "id": "did:plc:alice",
+              "service": [{
+                "id": "did:plc:alice#atproto_pds",
+                "type": "AtprotoPersonalDataServer",
+                "serviceEndpoint": "https://swan.example/"
+              }]
+            }
+            """.trimIndent(),
+        )
+        val cleartext = Json.parseToJsonElement(
+            """
+            {
+              "id": "did:plc:alice",
+              "service": [{
+                "id": "#atproto_pds",
+                "type": "AtprotoPersonalDataServer",
+                "serviceEndpoint": "http://swan.example"
+              }]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("https://swan.example", repo.pdsEndpointFromDidDocument("did:plc:alice", valid))
+        assertNull(repo.pdsEndpointFromDidDocument("did:plc:alice", cleartext))
     }
 
     @Test

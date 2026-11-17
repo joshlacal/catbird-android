@@ -30,6 +30,18 @@ class MlsSdkAndPushTest {
         return generator.generateKey()
     }
 
+    private fun sessionEvidence(
+        pdsEndpoint: String = "https://api.catbird.blue",
+        supportsSpaces: Boolean? = true,
+        grantedScopes: List<String>? = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES,
+        authenticatedApiEndpoint: String = pdsEndpoint,
+    ): MlsSessionEvidence = MlsSessionEvidence(
+        accountPdsEndpoint = pdsEndpoint,
+        authenticatedApiEndpoint = authenticatedApiEndpoint,
+        pdsSupportsSpaces = supportsSpaces,
+        grantedOauthScopes = grantedScopes,
+    )
+
     @Test
     fun `pre-cutover wipe deletes Room mls_database and legacy sqlite artifacts while preserving catbird_app_db`() {
         val filesRoot = tempFolder.newFolder("files")
@@ -90,8 +102,11 @@ class MlsSdkAndPushTest {
         assertFalse("MLS must default to off per ctl #2", manager.isMlsChatEnabled())
         manager.onAccountSessionAvailable(
             did = "did:plc:alice123",
-            pdsEndpoint = "https://pds.example",
-            grantedScopes = listOf("atproto"),
+            evidence = sessionEvidence(
+                pdsEndpoint = "https://pds.example",
+                supportsSpaces = false,
+                grantedScopes = listOf("atproto"),
+            ),
         )
 
         assertEquals("zero HTTP calls when MLS is off", 0, httpCalls)
@@ -100,6 +115,31 @@ class MlsSdkAndPushTest {
             "zero SQLite DB files created when MLS is off",
             !mlsDir.exists() || mlsDir.listFiles().orEmpty().isEmpty(),
         )
+    }
+
+    @Test
+    fun `unknown production session evidence fails closed without opening MLS`() {
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("unknown-evidence-files"),
+            databasesDir = tempFolder.newFolder("unknown-evidence-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer unused" }),
+            mlsOptInProvider = { true },
+        )
+
+        manager.onAccountSessionAvailable(
+            did = "did:plc:alice123",
+            evidence = MlsSessionEvidence(
+                accountPdsEndpoint = null,
+                authenticatedApiEndpoint = "https://api.catbird.blue",
+                pdsSupportsSpaces = null,
+                grantedOauthScopes = null,
+            ),
+        )
+
+        assertFalse(manager.spacesStatusFlow.value.eligible)
+        assertTrue(manager.spacesStatusFlow.value.userMessage.contains("retry", ignoreCase = true))
+        assertNull(manager.clientOrNull())
     }
 
     @Test
@@ -156,8 +196,24 @@ class MlsSdkAndPushTest {
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.readState"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6].contains("collection=blue.catbird.labyrinth.authorRedaction"))
 
-        // Query-parameter subsumption: `transition:generic` satisfies `atproto`, reordered/superset
-        // `space:` parameters and bare `repo:blue.catbird.chat.device` + `deviceRevocation` satisfy Wave-2 requirements.
+        val missingCreateOnlyGrant = MlsSdkManager.evaluateAccountSpacesEligibility(
+            accountDid = "did:plc:alice123",
+            pdsEndpoint = "https://swan.catbird.blue",
+            pdsSupportsSpaces = true,
+            grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.filterNot {
+                it == "repo:blue.catbird.chat.device?action=create"
+            },
+        )
+        assertFalse("Missing create-only device grant must fail closed", missingCreateOnlyGrant.eligible)
+        assertEquals(
+            SpacesUnavailableReason.MissingOAuthScopes(
+                listOf("repo:blue.catbird.chat.device?action=create"),
+            ),
+            missingCreateOnlyGrant.reason,
+        )
+
+        // Query-parameter subsumption: `transition:generic` satisfies `atproto`, while
+        // reordered/superset `space:` parameters preserve the exact create-only device grants.
         val (mailboxFamily, mailboxQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].split('?', limit = 2)
         val reorderedSupersetMailbox =
             "$mailboxFamily?${mailboxQuery.split('&').reversed().joinToString("&")}&action=read_self&manage=update"
@@ -173,8 +229,8 @@ class MlsSdkAndPushTest {
                 "transition:generic",
                 "blob:*/*",
                 "repo:blue.catbird.labyrinth.mailboxKeys",
-                "repo:blue.catbird.chat.device",
-                "repo:blue.catbird.chat.deviceRevocation",
+                "repo:blue.catbird.chat.device?action=create",
+                "repo:blue.catbird.chat.deviceRevocation?action=create",
                 reorderedSupersetMailbox,
                 wildcardConvo,
             ),
@@ -210,10 +266,34 @@ class MlsSdkAndPushTest {
             ),
         )
         assertFalse(
+            "Broad device grant must not satisfy the create-only requirement",
+            MlsSdkManager.scopeGranted(
+                listOf("repo:blue.catbird.chat.device"),
+                "repo:blue.catbird.chat.device?action=create",
+                "did:plc:alice123",
+            ),
+        )
+        assertFalse(
             "Create-only mailboxKeys must not satisfy full mailboxKeys repo requirement",
             MlsSdkManager.scopeGranted(
                 listOf("repo:blue.catbird.labyrinth.mailboxKeys?action=create"),
                 "repo:blue.catbird.labyrinth.mailboxKeys",
+                "did:plc:alice123",
+            ),
+        )
+        assertTrue(
+            "Create-only device grant must satisfy the create-only requirement",
+            MlsSdkManager.scopeGranted(
+                listOf("repo:blue.catbird.chat.device?action=create"),
+                "repo:blue.catbird.chat.device?action=create",
+                "did:plc:alice123",
+            ),
+        )
+        assertFalse(
+            "Create-only device grant must not be widened to update or delete",
+            MlsSdkManager.scopeGranted(
+                listOf("repo:blue.catbird.chat.device?action=create"),
+                "repo:blue.catbird.chat.device",
                 "did:plc:alice123",
             ),
         )
@@ -646,7 +726,10 @@ class MlsSdkAndPushTest {
             transport = transport,
             mlsOptInProvider = { false },
         )
-        manager.onAccountSessionAvailable(did = aliceDid, pdsEndpoint = "https://api.catbird.blue")
+        manager.onAccountSessionAvailable(
+            did = aliceDid,
+            evidence = sessionEvidence(),
+        )
         val normalizedDeviceId = manager.currentActorDeviceIdOrNull()
         assertEquals("550e8400-e29b-41d4-a716-446655440000", normalizedDeviceId)
     }
@@ -918,7 +1001,10 @@ class MlsSdkAndPushTest {
         assertNull("sign-out purge must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
 
         keyStore.storePushWakeKey("did:plc:alice123", pushKey)
-        manager.onAccountSessionAvailable(did = "did:plc:alice123")
+        manager.onAccountSessionAvailable(
+            did = "did:plc:alice123",
+            evidence = sessionEvidence(),
+        )
         manager.setMlsChatEnabled(false)
         assertNull("disabling chat must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
     }
@@ -1242,7 +1328,10 @@ class MlsSdkAndPushTest {
                 transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer live-token" }),
                 mlsOptInProvider = { false },
             )
-            manager.onAccountSessionAvailable(did = aliceDid)
+            manager.onAccountSessionAvailable(
+                did = aliceDid,
+                evidence = sessionEvidence(),
+            )
             val firstDeviceId = manager.currentActorDeviceIdOrNull()
             assertNotNull(firstDeviceId)
 
@@ -1260,7 +1349,10 @@ class MlsSdkAndPushTest {
             assertNull("Purge must clear persisted device_id", manager.peekCurrentDeviceId(aliceDid))
 
             // Re-signing in on the same install must mint a fresh UUIDv4 deviceId!
-            manager.onAccountSessionAvailable(did = aliceDid)
+            manager.onAccountSessionAvailable(
+                did = aliceDid,
+                evidence = sessionEvidence(),
+            )
             val secondDeviceId = manager.currentActorDeviceIdOrNull()
             assertNotNull(secondDeviceId)
             assertFalse("Re-sign-in after sign-out must rotate deviceId", firstDeviceId == secondDeviceId)
@@ -1379,7 +1471,10 @@ class MlsSdkAndPushTest {
                 transport = AndroidPlatformTransport(okHttp, authHeaderProvider = { "Bearer pds-token" }),
                 mlsOptInProvider = { true },
             )
-            manager.onAccountSessionAvailable(did = repoDid, pdsEndpoint = "https://swan.place")
+            manager.onAccountSessionAvailable(
+                did = repoDid,
+                evidence = sessionEvidence(pdsEndpoint = "https://swan.place"),
+            )
 
             val cache = MLSImageCache(manager)
             val decrypted1 = cache.getImageBytes(locator, key, iv, sha256Hex)
@@ -1413,7 +1508,10 @@ class MlsSdkAndPushTest {
             transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { null }),
             mlsOptInProvider = { false },
         )
-        manager.onAccountSessionAvailable(did = aliceDid)
+        manager.onAccountSessionAvailable(
+            did = aliceDid,
+            evidence = sessionEvidence(),
+        )
         val selfDeviceId = manager.currentActorDeviceIdOrNull()!!
 
         // Self-revocation on unified revokeDeviceUnified must reject immediately with IllegalArgumentException
