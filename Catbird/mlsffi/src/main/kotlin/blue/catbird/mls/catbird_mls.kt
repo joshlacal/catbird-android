@@ -1245,6 +1245,14 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1288,6 +1296,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_acknowledge_entries_up_to(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`upToSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_acknowledge_recovery_attention(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_add_group_members(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_read_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`candidateSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1328,6 +1338,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_enroll_device(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_export_conversation_integrity_evidence_json(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_flush_labyrinth_queue(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_fulfill_pending_group_leaves(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1348,6 +1360,8 @@ internal interface UniffiLib : Library {
     ): Byte
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_is_handle_closed(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_recovery_presence(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_status(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_leave_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1365,6 +1379,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_pending_labyrinth_queue(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_read_states(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_recovery_methods(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_requests(`ptr`: Pointer,`consentFilter`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1686,6 +1702,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_acknowledge_entries_up_to(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_acknowledge_recovery_attention(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_add_group_members(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_read_state(
@@ -1726,6 +1744,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_export_conversation_integrity_evidence_json(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_fulfill_pending_group_leaves(
@@ -1746,6 +1766,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_recovery_presence(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_status(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_leave_conversation(
@@ -1763,6 +1785,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_pending_labyrinth_queue(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_read_states(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_recovery_methods(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_requests(
     ): Short
@@ -1958,6 +1982,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_acknowledge_entries_up_to() != 42076.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_acknowledge_recovery_attention() != 63245.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_add_group_members() != 60833.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2018,6 +2045,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device() != 1871.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_export_conversation_integrity_evidence_json() != 24030.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue() != 4710.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2048,6 +2078,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed() != 20885.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_recovery_presence() != 40371.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_status() != 9390.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2073,6 +2106,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_read_states() != 57127.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_recovery_methods() != 51530.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_requests() != 27470.toShort()) {
@@ -2138,7 +2174,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_revoke_device() != 58386.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_revoke_labyrinth_device() != 44837.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_revoke_labyrinth_device() != 17147.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_send_message() != 55190.toShort()) {
@@ -2818,6 +2854,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `acknowledgeEntriesUpTo`(`conversationId`: kotlin.String, `upToSeq`: kotlin.Long)
     
+    fun `acknowledgeRecoveryAttention`(): LabyrinthBackupStatus
+    
     fun `addGroupMembers`(`conversationId`: kotlin.String, `memberDids`: List<kotlin.String>): ConversationRow
     
     fun `advanceReadState`(`conversationId`: kotlin.String, `candidateSeq`: kotlin.ULong): MailboxReadStateRecord
@@ -2858,6 +2896,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `enrollDevice`(`grantedOauthScopes`: List<kotlin.String>): EnrollmentReceipt
     
+    fun `exportConversationIntegrityEvidenceJson`(`conversationId`: kotlin.String): kotlin.String
+    
     fun `flushLabyrinthQueue`(): kotlin.UInt
     
     fun `fulfillPendingGroupLeaves`(): kotlin.UInt
@@ -2878,6 +2918,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `isHandleClosed`(): kotlin.Boolean
     
+    fun `labyrinthRecoveryPresence`(): LabyrinthRecoveryPresence
+    
     fun `labyrinthStatus`(): LabyrinthBackupStatus
     
     fun `leaveConversation`(`conversationId`: kotlin.String): LeaveConversationOutcome
@@ -2895,6 +2937,8 @@ public interface CatbirdMlsClientInterface {
     fun `listPendingLabyrinthQueue`(`conversationId`: kotlin.String?, `limit`: kotlin.UInt): List<QueuedLabyrinthArchivePayload>
     
     fun `listReadStates`(): List<MailboxReadStateRecord>
+    
+    fun `listRecoveryMethods`(): List<LabyrinthRecoveryMethodInfo>
     
     fun `listRequests`(`consentFilter`: kotlin.String?): List<RequestRow>
     
@@ -2938,7 +2982,7 @@ public interface CatbirdMlsClientInterface {
     
     fun `revokeDevice`(`targetDeviceId`: kotlin.String): DeviceRevocationReport
     
-    fun `revokeLabyrinthDevice`(`targetDeviceId`: kotlin.String): LabyrinthBackupStatus
+    fun `revokeLabyrinthDevice`(`targetDeviceId`: kotlin.String): LabyrinthRevocationOutcome
     
     fun `sendMessage`(`conversationId`: kotlin.String, `messageId`: kotlin.String, `text`: kotlin.String): MessageRow
     
@@ -3091,6 +3135,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    @Throws(MlsException::class)override fun `acknowledgeRecoveryAttention`(): LabyrinthBackupStatus {
+            return FfiConverterTypeLabyrinthBackupStatus.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_acknowledge_recovery_attention(
+        it, _status)
+}
+    }
+    )
+    }
     
 
     
@@ -3348,6 +3405,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `exportConversationIntegrityEvidenceJson`(`conversationId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_export_conversation_integrity_evidence_json(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `flushLabyrinthQueue`(): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithPointer {
@@ -3476,6 +3546,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `labyrinthRecoveryPresence`(): LabyrinthRecoveryPresence {
+            return FfiConverterTypeLabyrinthRecoveryPresence.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_recovery_presence(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `labyrinthStatus`(): LabyrinthBackupStatus {
             return FfiConverterTypeLabyrinthBackupStatus.lift(
     callWithPointer {
@@ -3585,6 +3668,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_read_states(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `listRecoveryMethods`(): List<LabyrinthRecoveryMethodInfo> {
+            return FfiConverterSequenceTypeLabyrinthRecoveryMethodInfo.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_recovery_methods(
         it, _status)
 }
     }
@@ -3860,8 +3956,8 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
-    @Throws(MlsException::class)override fun `revokeLabyrinthDevice`(`targetDeviceId`: kotlin.String): LabyrinthBackupStatus {
-            return FfiConverterTypeLabyrinthBackupStatus.lift(
+    @Throws(MlsException::class)override fun `revokeLabyrinthDevice`(`targetDeviceId`: kotlin.String): LabyrinthRevocationOutcome {
+            return FfiConverterTypeLabyrinthRevocationOutcome.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_revoke_labyrinth_device(
@@ -7977,6 +8073,11 @@ data class LabyrinthBackupStatus (
     var `mailboxSpaceUri`: kotlin.String, 
     var `hasRecoveryCode`: kotlin.Boolean, 
     var `hasPasskeyPrf`: kotlin.Boolean, 
+    /**
+     * A rotation minted a replacement code that still needs to be saved or
+     * replaced by the account owner. Durable across app restarts.
+     */
+    var `recoveryNeedsAttention`: kotlin.Boolean, 
     var `epochSeq`: kotlin.ULong, 
     var `activeDeviceIds`: List<kotlin.String>, 
     /**
@@ -8019,6 +8120,7 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterBoolean.read(buf),
@@ -8035,6 +8137,7 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
             FfiConverterString.allocationSize(value.`mailboxSpaceUri`) +
             FfiConverterBoolean.allocationSize(value.`hasRecoveryCode`) +
             FfiConverterBoolean.allocationSize(value.`hasPasskeyPrf`) +
+            FfiConverterBoolean.allocationSize(value.`recoveryNeedsAttention`) +
             FfiConverterULong.allocationSize(value.`epochSeq`) +
             FfiConverterSequenceString.allocationSize(value.`activeDeviceIds`) +
             FfiConverterBoolean.allocationSize(value.`recoveryMethodStale`) +
@@ -8050,6 +8153,7 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
             FfiConverterString.write(value.`mailboxSpaceUri`, buf)
             FfiConverterBoolean.write(value.`hasRecoveryCode`, buf)
             FfiConverterBoolean.write(value.`hasPasskeyPrf`, buf)
+            FfiConverterBoolean.write(value.`recoveryNeedsAttention`, buf)
             FfiConverterULong.write(value.`epochSeq`, buf)
             FfiConverterSequenceString.write(value.`activeDeviceIds`, buf)
             FfiConverterBoolean.write(value.`recoveryMethodStale`, buf)
@@ -8058,6 +8162,151 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
             FfiConverterBoolean.write(value.`directoryPublicationStalled`, buf)
             FfiConverterULong.write(value.`directoryPublicationRetryCount`, buf)
             FfiConverterOptionalString.write(value.`directoryPublicationError`, buf)
+    }
+}
+
+
+
+/**
+ * One verified virtual recovery method in the account's current epoch.
+ */
+data class LabyrinthRecoveryMethodInfo (
+    var `vdeviceId`: kotlin.ByteArray, 
+    var `mechanism`: kotlin.String, 
+    var `deviceKey`: kotlin.ByteArray, 
+    var `createdAtMs`: kotlin.ULong, 
+    var `lastUsedAtMs`: kotlin.ULong?, 
+    var `staleAtMs`: kotlin.ULong?, 
+    var `staleNow`: kotlin.Boolean, 
+    var `revoked`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLabyrinthRecoveryMethodInfo: FfiConverterRustBuffer<LabyrinthRecoveryMethodInfo> {
+    override fun read(buf: ByteBuffer): LabyrinthRecoveryMethodInfo {
+        return LabyrinthRecoveryMethodInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LabyrinthRecoveryMethodInfo) = (
+            FfiConverterByteArray.allocationSize(value.`vdeviceId`) +
+            FfiConverterString.allocationSize(value.`mechanism`) +
+            FfiConverterByteArray.allocationSize(value.`deviceKey`) +
+            FfiConverterULong.allocationSize(value.`createdAtMs`) +
+            FfiConverterOptionalULong.allocationSize(value.`lastUsedAtMs`) +
+            FfiConverterOptionalULong.allocationSize(value.`staleAtMs`) +
+            FfiConverterBoolean.allocationSize(value.`staleNow`) +
+            FfiConverterBoolean.allocationSize(value.`revoked`)
+    )
+
+    override fun write(value: LabyrinthRecoveryMethodInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`vdeviceId`, buf)
+            FfiConverterString.write(value.`mechanism`, buf)
+            FfiConverterByteArray.write(value.`deviceKey`, buf)
+            FfiConverterULong.write(value.`createdAtMs`, buf)
+            FfiConverterOptionalULong.write(value.`lastUsedAtMs`, buf)
+            FfiConverterOptionalULong.write(value.`staleAtMs`, buf)
+            FfiConverterBoolean.write(value.`staleNow`, buf)
+            FfiConverterBoolean.write(value.`revoked`, buf)
+    }
+}
+
+
+
+/**
+ * Independent account-archive presence used before offering fresh genesis.
+ */
+data class LabyrinthRecoveryPresence (
+    var `localState`: kotlin.Boolean, 
+    var `mailboxEpoch`: kotlin.Boolean, 
+    var `pdsHead`: kotlin.Boolean, 
+    var `dsHead`: kotlin.Boolean, 
+    var `requiresRecovery`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLabyrinthRecoveryPresence: FfiConverterRustBuffer<LabyrinthRecoveryPresence> {
+    override fun read(buf: ByteBuffer): LabyrinthRecoveryPresence {
+        return LabyrinthRecoveryPresence(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LabyrinthRecoveryPresence) = (
+            FfiConverterBoolean.allocationSize(value.`localState`) +
+            FfiConverterBoolean.allocationSize(value.`mailboxEpoch`) +
+            FfiConverterBoolean.allocationSize(value.`pdsHead`) +
+            FfiConverterBoolean.allocationSize(value.`dsHead`) +
+            FfiConverterBoolean.allocationSize(value.`requiresRecovery`)
+    )
+
+    override fun write(value: LabyrinthRecoveryPresence, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`localState`, buf)
+            FfiConverterBoolean.write(value.`mailboxEpoch`, buf)
+            FfiConverterBoolean.write(value.`pdsHead`, buf)
+            FfiConverterBoolean.write(value.`dsHead`, buf)
+            FfiConverterBoolean.write(value.`requiresRecovery`, buf)
+    }
+}
+
+
+
+/**
+ * A Labyrinth-only revocation result that does not discard a fresh code.
+ */
+data class LabyrinthRevocationOutcome (
+    var `status`: LabyrinthBackupStatus, 
+    var `rekeyedRecoveryCode`: kotlin.String?, 
+    var `rekeyedPasskeyIds`: List<kotlin.ByteArray>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLabyrinthRevocationOutcome: FfiConverterRustBuffer<LabyrinthRevocationOutcome> {
+    override fun read(buf: ByteBuffer): LabyrinthRevocationOutcome {
+        return LabyrinthRevocationOutcome(
+            FfiConverterTypeLabyrinthBackupStatus.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LabyrinthRevocationOutcome) = (
+            FfiConverterTypeLabyrinthBackupStatus.allocationSize(value.`status`) +
+            FfiConverterOptionalString.allocationSize(value.`rekeyedRecoveryCode`) +
+            FfiConverterSequenceByteArray.allocationSize(value.`rekeyedPasskeyIds`)
+    )
+
+    override fun write(value: LabyrinthRevocationOutcome, buf: ByteBuffer) {
+            FfiConverterTypeLabyrinthBackupStatus.write(value.`status`, buf)
+            FfiConverterOptionalString.write(value.`rekeyedRecoveryCode`, buf)
+            FfiConverterSequenceByteArray.write(value.`rekeyedPasskeyIds`, buf)
     }
 }
 
@@ -9173,7 +9422,11 @@ data class RegisteredDeviceInfo (
     var `lastActiveAt`: kotlin.String?, 
     var `dormantAt`: kotlin.String?, 
     var `labyrinthDeviceKeyHex`: kotlin.String?, 
-    var `isCurrentDevice`: kotlin.Boolean
+    var `isCurrentDevice`: kotlin.Boolean, 
+    /**
+     * An active PDS/DS device not explicitly recognized on this client, or a directory mismatch.
+     */
+    var `unrecognized`: kotlin.Boolean
 ) {
     
     companion object
@@ -9196,6 +9449,7 @@ public object FfiConverterTypeRegisteredDeviceInfo: FfiConverterRustBuffer<Regis
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -9210,7 +9464,8 @@ public object FfiConverterTypeRegisteredDeviceInfo: FfiConverterRustBuffer<Regis
             FfiConverterOptionalString.allocationSize(value.`lastActiveAt`) +
             FfiConverterOptionalString.allocationSize(value.`dormantAt`) +
             FfiConverterOptionalString.allocationSize(value.`labyrinthDeviceKeyHex`) +
-            FfiConverterBoolean.allocationSize(value.`isCurrentDevice`)
+            FfiConverterBoolean.allocationSize(value.`isCurrentDevice`) +
+            FfiConverterBoolean.allocationSize(value.`unrecognized`)
     )
 
     override fun write(value: RegisteredDeviceInfo, buf: ByteBuffer) {
@@ -9225,6 +9480,7 @@ public object FfiConverterTypeRegisteredDeviceInfo: FfiConverterRustBuffer<Regis
             FfiConverterOptionalString.write(value.`dormantAt`, buf)
             FfiConverterOptionalString.write(value.`labyrinthDeviceKeyHex`, buf)
             FfiConverterBoolean.write(value.`isCurrentDevice`, buf)
+            FfiConverterBoolean.write(value.`unrecognized`, buf)
     }
 }
 
@@ -13703,6 +13959,34 @@ public object FfiConverterSequenceTypeGroupMemberDebugInfo: FfiConverterRustBuff
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeGroupMemberDebugInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLabyrinthRecoveryMethodInfo: FfiConverterRustBuffer<List<LabyrinthRecoveryMethodInfo>> {
+    override fun read(buf: ByteBuffer): List<LabyrinthRecoveryMethodInfo> {
+        val len = buf.getInt()
+        return List<LabyrinthRecoveryMethodInfo>(len) {
+            FfiConverterTypeLabyrinthRecoveryMethodInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LabyrinthRecoveryMethodInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLabyrinthRecoveryMethodInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LabyrinthRecoveryMethodInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLabyrinthRecoveryMethodInfo.write(it, buf)
         }
     }
 }

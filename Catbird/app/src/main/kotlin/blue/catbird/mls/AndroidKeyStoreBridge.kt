@@ -16,6 +16,11 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class PendingRecoveryMaterial(
+    val replacementRecoveryCode: String?,
+    val rekeyedPasskeyCount: Int,
+)
+
 /**
  * Clean-slate Android Keystore bridge implementing both [PlatformKeyStore]
  * (foreground SDK) and [PushKeystore] (background FCM wake path).
@@ -85,6 +90,7 @@ class AndroidKeyStoreBridge private constructor(
         keyValueStore.remove("$PREFIX_DPOP_TOKEN$normalized")
         keyValueStore.remove("$PREFIX_DPOP_EXPIRES$normalized")
         keyValueStore.remove("$PREFIX_ACCOUNT_DID$normalized")
+        keyValueStore.remove("$PREFIX_RECOVERY_MATERIAL$normalized")
         val matchingSigKeys = keyValueStore.allKeys().filter { key ->
             key.startsWith(PREFIX_SIG_KEY) && key.removePrefix(PREFIX_SIG_KEY).contains(normalized)
         }
@@ -116,6 +122,51 @@ class AndroidKeyStoreBridge private constructor(
         val normalized = normalizeHash(accountDidHash)
         if (normalized.isEmpty()) return@synchronized null
         unwrapStringOrNull("$PREFIX_ACCOUNT_DID$normalized", "accountdid:$normalized")
+    }
+
+    /**
+     * Retains recovery material returned by a destructive rotation until the account owner
+     * explicitly acknowledges saving it. The payload is account-scoped and AES-GCM wrapped.
+     */
+    fun storePendingRecoveryMaterial(
+        accountDid: String,
+        replacementRecoveryCode: String?,
+        rekeyedPasskeyCount: Int,
+    ) = synchronized(lock) {
+        require(rekeyedPasskeyCount >= 0) { "Re-keyed passkey count must not be negative" }
+        val hash = accountDidHash(accountDid)
+        val code = replacementRecoveryCode?.trim()?.takeIf { it.isNotEmpty() }
+        val payload = "1\n$rekeyedPasskeyCount\n${code.orEmpty()}".toByteArray(Charsets.UTF_8)
+        keyValueStore.putString(
+            "$PREFIX_RECOVERY_MATERIAL$hash",
+            wrapBytes(payload, "recovery-material:$hash".toByteArray(Charsets.UTF_8)),
+        )
+    }
+
+    fun loadPendingRecoveryMaterial(accountDid: String): PendingRecoveryMaterial? = synchronized(lock) {
+        val hash = accountDidHash(accountDid)
+        val payload = unwrapStringOrNull(
+            "$PREFIX_RECOVERY_MATERIAL$hash",
+            "recovery-material:$hash",
+        ) ?: return@synchronized null
+        val parts = payload.split('\n', limit = 3)
+        if (parts.size != 3 || parts[0] != "1") return@synchronized null
+        val passkeyCount = parts[1].toIntOrNull()?.takeIf { it >= 0 } ?: return@synchronized null
+        PendingRecoveryMaterial(
+            replacementRecoveryCode = parts[2].takeIf { it.isNotEmpty() },
+            rekeyedPasskeyCount = passkeyCount,
+        )
+    }
+
+    fun clearPendingRecoveryMaterial(accountDid: String) = synchronized(lock) {
+        val hash = accountDidHash(accountDid)
+        keyValueStore.remove("$PREFIX_RECOVERY_MATERIAL$hash")
+    }
+
+    private fun accountDidHash(accountDid: String): String {
+        val canonicalDid = MlsSdkManager.stripDidFragment(accountDid)
+        require(canonicalDid.isNotBlank()) { "Account DID must not be blank" }
+        return MlsSdkManager.accountDidHashHex(canonicalDid)
     }
 
     /**
@@ -270,10 +321,14 @@ class AndroidKeyStoreBridge private constructor(
     private class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
         override fun getString(key: String): String? = prefs.getString(key, null)
         override fun putString(key: String, value: String) {
-            prefs.edit().putString(key, value).commit()
+            if (!prefs.edit().putString(key, value).commit()) {
+                throw MlsException.StorageFailed("Failed to persist wrapped MLS key material")
+            }
         }
         override fun remove(key: String) {
-            prefs.edit().remove(key).commit()
+            if (!prefs.edit().remove(key).commit()) {
+                throw MlsException.StorageFailed("Failed to remove wrapped MLS key material")
+            }
         }
         override fun allKeys(): Set<String> = prefs.all.keys.toSet()
     }
@@ -305,6 +360,7 @@ class AndroidKeyStoreBridge private constructor(
         private const val PREFIX_ACCOUNT_DID = "account_did:"
         private const val PREFIX_PUSH_WAKE_KEY = "push_wake_key:"
         private const val PREFIX_PUSH_WAKE_KID = "push_wake_kid:"
+        private const val PREFIX_RECOVERY_MATERIAL = "recovery_material:"
 
         fun inMemoryForTesting(
             wrappingKey: SecretKey,

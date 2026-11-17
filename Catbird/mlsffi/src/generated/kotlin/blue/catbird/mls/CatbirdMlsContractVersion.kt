@@ -2,8 +2,8 @@
 // Emitted by mlsffi/emit-contract-version.sh from catbird-mls
 // src/bridge_mappers.rs (SECURITY_STORAGE_CAPABILITIES_VERSION).
 //
-// Source: catbird-mls @ 7aff644276aa1a8af3dee1811f22458105cac1a8
-// Source inputs SHA-256: 73f3f0f00912b429b4c6a853eabac5d848d2a79a0a5d405d564903a50a56fc9a
+// Source: catbird-mls @ 488e81363f56ece6a7801473eaaba1da655e63e9
+// Source inputs SHA-256: 57100742e5163db4d7c2ff91b386b0179f34b5021cedcc252c7d0522da909656
 //
 // Exists so :app unit tests can pin MLSClient's hand-declared capabilities
 // version against the library this module actually ships, without loading the
@@ -15,15 +15,15 @@ package blue.catbird.mls
 const val CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION: Int = 2
 
 /** The catbird-mls revision the artifacts in this module were built from. */
-const val CATBIRD_MLS_SOURCE_REVISION: String = "7aff644276aa1a8af3dee1811f22458105cac1a8"
+const val CATBIRD_MLS_SOURCE_REVISION: String = "488e81363f56ece6a7801473eaaba1da655e63e9"
 
 /** SHA-256 of the catbird_mls.kt this invocation generated. */
-const val CATBIRD_MLS_BINDINGS_SHA256: String = "0aa81b036d0739b1d745b93ed9264fcb23047d159c903d6970eba7d48b01a4e6"
+const val CATBIRD_MLS_BINDINGS_SHA256: String = "17f3912359894a5a2a02e49cecd9dab59e9b90a6392eb01278c48db85f6a3c22"
 
 /** One "<abi> <size> <sha256>" line per packaged native library. */
 const val CATBIRD_MLS_JNILIBS_MANIFEST: String = """
-arm64-v8a 33890760 1c8e28460ff178b218a67c1c75bbc824f6dfc21b0f064949d9a51dbf3b9b9388
-armeabi-v7a 24296380 d5713a5362d346d1c58c87d2f76af164915db241413d08b08b9cd1046fdeeb4d
-x86 36951456 7ec87825458ef625c224de187fbf6e35b7591f528dba59194ca6db85728b3060
-x86_64 35758888 8a37c31a96891e7b4f69d5b2ab5e3f97725959db2f22a2267b4a28d4b2069950
+arm64-v8a 34634584 a94537f8e3fc68396e817393ab21bdef9e385c9c35d3a33ed9e1823bf763beb3
+armeabi-v7a 24875488 3990494e71f9b1a9764adbb8453258bcee3f39a275e2275366d837b8aae8822a
+x86 37924812 701e9a33ec26be193ad9bd979c74afb2e330f115d0fb9dc97c7c0469d266a9ac
+x86_64 36406360 6949a58315001cfce1f88f1d9f2545d65e723bc0ef5e7fe6af912c478a5131bd
 """
