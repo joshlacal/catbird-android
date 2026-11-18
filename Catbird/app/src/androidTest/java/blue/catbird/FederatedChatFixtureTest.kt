@@ -60,6 +60,23 @@ class FederatedChatFixtureTest {
                 assertTrue(manager.enableLabyrinthBackup().backupEnabled)
                 result.put("device", checkNotNull(manager.peekCurrentDeviceId(did)))
             }
+            "generate-code" -> {
+                val code = checkNotNull(manager.setupRecoveryCode())
+                val notice = checkNotNull(manager.pendingRecoveryNoticeFlow.value)
+                check(notice.canAcknowledge && notice.replacementRecoveryCode == code)
+                assertEquals(did, notice.accountDid)
+                result.put("generation", notice.generation.toString())
+            }
+            "ack-code" -> {
+                manager.refreshLabyrinthStatus()
+                val notice = checkNotNull(manager.pendingRecoveryNoticeFlow.value)
+                check(notice.canAcknowledge)
+                assertEquals(did, notice.accountDid)
+                assertEquals(args.getString("generation"), notice.generation.toString())
+                val status = manager.acknowledgeRecoveryAttention(notice)
+                check(!status.recoveryNeedsAttention && manager.pendingRecoveryNoticeFlow.value == null)
+                result.put("generation", status.recoveryGeneration.toString())
+            }
             "create" -> {
                 val group = manager.createConversation(listOf(checkNotNull(args.getString("peer"))))
                 result.put("conversation", group.conversationID)
