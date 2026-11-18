@@ -37,7 +37,9 @@ class FederatedChatFixtureTest {
         val deliveryHost = URI(BuildConfig.CATBIRD_HOME_DS_URL).host
         check(BuildConfig.DEBUG && gatewayHost.endsWith(".request-fixture.catbird.blue") &&
             deliveryHost.endsWith(".request-fixture.catbird.blue") && deliveryHost != gatewayHost)
-        val fixture = JSONObject(File(context.filesDir, "chat-fixture-session.json").readText())
+        val input = File(context.filesDir, "chat-fixture-session.json")
+        val fixture = JSONObject(input.readText())
+        check(input.delete())
         val did = fixture.getString("did")
         val session = fixture.getString("session")
         val store = AndroidGatewaySessionStore(context)
@@ -66,6 +68,47 @@ class FederatedChatFixtureTest {
                 check(notice.canAcknowledge && notice.replacementRecoveryCode == code)
                 assertEquals(did, notice.accountDid)
                 result.put("generation", notice.generation.toString())
+            }
+            "switch-receipt" -> {
+                val alternate = fixture.getJSONObject("alternate")
+                val otherDid = alternate.getString("did")
+                check(otherDid != did && otherDid.endsWith(".request-fixture.catbird.blue"))
+                manager.refreshLabyrinthStatus()
+                val before = checkNotNull(manager.pendingRecoveryNoticeFlow.value)
+                check(before.canAcknowledge && before.accountDid == did)
+                assertEquals(args.getString("generation"), before.generation.toString())
+
+                store.saveSession(otherDid, alternate.getString("session"))
+                auth.switchAccount(otherDid).getOrThrow()
+                assertEquals(AuthState.Authenticated(otherDid), auth.authState.value)
+                manager.refreshLabyrinthStatus()
+                check(manager.pendingRecoveryNoticeFlow.value?.accountDid != did)
+
+                auth.switchAccount(did).getOrThrow()
+                assertEquals(AuthState.Authenticated(did), auth.authState.value)
+                manager.refreshLabyrinthStatus()
+                val restored = checkNotNull(manager.pendingRecoveryNoticeFlow.value)
+                check(restored == before && restored.canAcknowledge)
+                result.put("switchedTo", otherDid).put("generation", restored.generation.toString())
+            }
+            "recipient-key" -> {
+                FixtureRecoveryHandoff.createRecipient(context.filesDir)
+                result.put("device", checkNotNull(manager.peekCurrentDeviceId(did)))
+            }
+            "wrap-code" -> {
+                manager.refreshLabyrinthStatus()
+                val notice = checkNotNull(manager.pendingRecoveryNoticeFlow.value)
+                check(notice.canAcknowledge && notice.accountDid == did)
+                assertEquals(args.getString("generation"), notice.generation.toString())
+                FixtureRecoveryHandoff.wrap(context.filesDir, checkNotNull(notice.replacementRecoveryCode))
+                result.put("generation", notice.generation.toString())
+            }
+            "restore-code" -> {
+                val code = FixtureRecoveryHandoff.unwrap(context.filesDir)
+                val status = manager.restoreWithRecoveryCode(code, did)
+                check(status.backupEnabled && status.hasRecoveryCode)
+                result.put("device", checkNotNull(manager.peekCurrentDeviceId(did)))
+                    .put("pendingApproval", manager.isDevicePendingApproval())
             }
             "ack-code" -> {
                 manager.refreshLabyrinthStatus()
