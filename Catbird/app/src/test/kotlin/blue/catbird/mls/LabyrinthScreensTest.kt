@@ -16,6 +16,7 @@ import blue.catbird.data.auth.AuthRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
 import org.junit.Rule
 import org.junit.Test
@@ -91,7 +92,7 @@ class LabyrinthScreensTest {
         every { mockClient.verifyAndReindexHistory("convo-verify-42") } returns 17u
 
         val manager = createActiveManager(mockClient)
-        val viewModel = LabyrinthViewModel(manager, mockk<AuthRepository>(relaxed = true))
+        val viewModel = LabyrinthViewModel(manager, mockk<AuthRepository>(relaxed = true), Dispatchers.Main.immediate)
 
         composeTestRule.setContent {
             MaterialTheme {

@@ -25,7 +25,7 @@ import javax.crypto.KeyGenerator
  * enforces `FC-08` (`0` `external_commit` / `force_rejoin`), validates every actor DID,
  * device UUIDv4, conversation UUIDv4, message UUIDv4, and XRPC wire frame through both
  * Android Kotlin validators ([ConversationIdentity], [MlsSdkManager], [MLSMessagePayload])
- * and real host-JVM UniFFI/JNA symbols ([accountDidHashHex], [chatV2ValidateIdentifier],
+ * and real UniFFI/JNA symbols ([accountDidHashHex], [chatV2ValidateIdentifier],
  * [chatV2BasicCredential], [CatbirdMlsClient]), and asserts category invariants across all
  * 10 Wave-2 protocol categories (`5` transcripts per category = `50` total).
  */
@@ -186,6 +186,9 @@ class Golden50ConformanceTest {
         "com.atproto.repo.listRecords",
         "com.atproto.repo.deleteRecord",
         "com.atproto.sync.getRecord",
+        "com.atproto.sync.getLatestCommit",
+        "com.atproto.sync.getBlocks",
+        "com.atproto.sync.getRepo",
         "com.atproto.identity.resolveDid",
         "com.atproto.server.getServiceAuth",
     )
@@ -339,7 +342,22 @@ class Golden50ConformanceTest {
                 totalValidatedClientFrames += 1
             }
 
-            transcripts += transcript
+            if (expectedIndex == 5) {
+                assertTrue(
+                    "Transcript 05 must exercise com.atproto.space.uploadBlob",
+                    transcript.wireFrames.any { it.url.contains("/xrpc/com.atproto.space.uploadBlob") && it.status == 200 },
+                )
+            }
+            if (transcript.category == GoldenCategory.FEDERATED_DS_RELAY_RESET) {
+                assertTrue("Expected two delivery services in ${transcript.slug}", transcript.federatedTwoDs)
+                assertTrue(
+                    "Federated transcript ${transcript.slug} must traverse the second delivery service",
+                    transcript.wireFrames.any { URI.create(it.url).host == "ds-b.catbird.blue" },
+                )
+            }
+            // The Android test process has a bounded heap. All frame checks finish before
+            // the next transcript loads, so retain only the state used below.
+            transcripts += transcript.copy(wireFrames = emptyList())
         }
 
         assertTrue(
@@ -355,10 +373,6 @@ class Golden50ConformanceTest {
         // 1. Direct 1:1 + Space attachment locator (#05) + Kotlin MLSMessagePayload & MLSBlobCrypto round-trip.
         val t05 = transcripts[4]
         assertEquals("direct_1to1_attachment_space_locator", t05.slug)
-        assertTrue(
-            "Transcript 05 must exercise com.atproto.space.uploadBlob",
-            t05.wireFrames.any { it.url.contains("/xrpc/com.atproto.space.uploadBlob") && it.status == 200 },
-        )
         val attMsg = t05.conversations.first().messages.last()
         assertNotNull(attMsg)
         assertTrue(attMsg.plaintext.startsWith("dm05-att:bafkrei"))
@@ -381,15 +395,6 @@ class Golden50ConformanceTest {
 
         // 4. Epoch ratchets (16..20): positive epoch advancement across open conversations.
         assertTrue(transcripts.subList(15, 20).all { it.conversations.first().epoch >= 1L })
-
-        // 5. Federated DS relay/reset (21..25): two-DS flag + cross-DS wire frames (`ds-b.catbird.blue`).
-        for (federated in transcripts.subList(20, 25)) {
-            assertTrue("Expected federatedTwoDs in ${federated.slug}", federated.federatedTwoDs)
-            assertTrue(
-                "Federated transcript ${federated.slug} must traverse second DS",
-                federated.wireFrames.any { it.url.contains("https://ds-b.catbird.blue/") },
-            )
-        }
 
         // 6. Y-7 pruning & Space backfill (26..30): pruned_application_rows > 0.
         assertTrue(
