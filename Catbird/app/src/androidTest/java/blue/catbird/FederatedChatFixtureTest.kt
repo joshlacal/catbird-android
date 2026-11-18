@@ -167,19 +167,22 @@ class FederatedChatFixtureTest {
                 client.setHistoryBackupEnabled(checkNotNull(conversation), enabled)
                 assertEquals(enabled, client.historyBackupEnabled(conversation))
             }
+            "sync" -> result.put("applied", manager.sync().toLong())
             "flush-backup" -> result.put("flushed", manager.flushLabyrinthQueue().toLong())
-            "restored-history" -> {
+            "restored-history", "read-stored-history" -> {
                 val group = checkNotNull(conversation)
                 val kept = checkNotNull(args.getString("keptMessage"))
                 val excluded = checkNotNull(args.getString("noBackupMessage"))
                 check(kept != excluded)
-                val imported = manager.restoreConversationFromOwnerMailbox(group)
-                val verified = manager.verifyAndReindexHistory(group)
+                if (phase == "restored-history") {
+                    val imported = manager.restoreConversationFromOwnerMailbox(group)
+                    val verified = manager.verifyAndReindexHistory(group)
+                    result.put("imported", imported.toLong()).put("verified", verified.toLong())
+                }
                 val restored = client.listMessages(group, null, 100u).map { it.messageId }
                 assertTrue("The backup-eligible message must restore", kept in restored)
                 check(excluded !in restored) { "A noBackup message appeared in recovered history" }
                 result.put("conversation", group).put("kept", kept).put("excluded", excluded)
-                    .put("imported", imported.toLong()).put("verified", verified.toLong())
             }
             "delete" -> manager.deleteAccountDataForAccount(did)
             else -> error("Unknown chat fixture phase")
