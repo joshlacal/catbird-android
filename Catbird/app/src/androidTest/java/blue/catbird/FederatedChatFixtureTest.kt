@@ -55,6 +55,7 @@ class FederatedChatFixtureTest {
         val result = JSONObject().put("phase", phase).put("account", did)
         val conversation = args.getString("conversation")
         when (phase) {
+            "signin" -> result.put("eligible", manager.spacesStatusFlow.value.eligible)
             "enroll" -> {
                 assertTrue(manager.enableLabyrinthBackup().backupEnabled)
                 result.put("device", checkNotNull(manager.peekCurrentDeviceId(did)))
