@@ -185,23 +185,22 @@ class MlsSdkManager private constructor(
     private val _membershipEventsByConvoFlow =
         MutableStateFlow<Map<String, List<MembershipEventEntity>>>(emptyMap())
 
-    private val _labyrinthStatusFlow = MutableStateFlow(
-        LabyrinthBackupStatus(
-            backupEnabled = false,
-            mailboxSpaceUri = "",
-            hasRecoveryCode = false,
-            hasPasskeyPrf = false,
-            recoveryNeedsAttention = false,
-            epochSeq = 0uL,
-            activeDeviceIds = emptyList(),
-            recoveryMethodStale = false,
-            rotationExclusions = emptyList(),
-            pendingDirectoryEpoch = null,
-            directoryPublicationStalled = false,
-            directoryPublicationRetryCount = 0uL,
-            directoryPublicationError = null,
-        )
+    private fun signedOutBackupStatus() = LabyrinthBackupStatus(
+        backupEnabled = false,
+        mailboxSpaceUri = "",
+        hasRecoveryCode = false,
+        hasPasskeyPrf = false,
+        recoveryNeedsAttention = false,
+        epochSeq = 0uL,
+        activeDeviceIds = emptyList(),
+        recoveryMethodStale = false,
+        rotationExclusions = emptyList(),
+        pendingDirectoryEpoch = null,
+        directoryPublicationStalled = false,
+        directoryPublicationRetryCount = 0uL,
+        directoryPublicationError = null,
     )
+    private val _labyrinthStatusFlow = MutableStateFlow(signedOutBackupStatus())
     val labyrinthStatusFlow: StateFlow<LabyrinthBackupStatus> = _labyrinthStatusFlow.asStateFlow()
 
     private val _pendingRecoveryNoticeFlow = MutableStateFlow<PendingLabyrinthRecoveryNotice?>(null)
@@ -447,6 +446,7 @@ class MlsSdkManager private constructor(
         runCatching { activeClient?.close() }
         activeClient = null
         activeTransport = null
+        _labyrinthStatusFlow.value = signedOutBackupStatus()
         _pendingRecoveryNoticeFlow.value = null
         _conversationsFlow.value = emptyList()
         _requestsFlow.value = emptyList()
@@ -1282,11 +1282,15 @@ class MlsSdkManager private constructor(
             status
         }
 
-    fun restoreWithRecoveryCode(code: String): LabyrinthBackupStatus {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before restoring Labyrinth history")
-        val status = client.restoreWithRecoveryCode(code)
-        _labyrinthStatusFlow.value = status
+    fun restoreWithRecoveryCode(code: String, accountDid: String): LabyrinthBackupStatus {
+        val session = checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
+            "The active account changed during recovery."
+        }
+        val status = session.client.restoreWithRecoveryCode(code)
+        synchronized(clientLock) {
+            check(isCurrent(session)) { "The active account changed during recovery." }
+            _labyrinthStatusFlow.value = status
+        }
         refreshStateFromSdk(conversationId = null)
         scheduleBackgroundOutboxDrain()
         return status
