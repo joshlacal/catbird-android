@@ -19,6 +19,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import timber.log.Timber
+import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
@@ -83,26 +84,23 @@ class AndroidPlatformTransport(
         }
 
         val client = if (spaceCredential) signedReadClient else okHttpClient
-        val response = runCatching { client.newCall(builder.build()).execute() }
-            .getOrElse { err ->
-                throw MlsException.Internal("OkHttp transport error for ${request.url}: ${err.message}")
-            }
-
-        response.use { resp ->
-            val headers = ArrayList<PlatformHttpHeader>(resp.headers.size)
-            for (index in 0 until resp.headers.size) {
-                headers.add(
-                    PlatformHttpHeader(
-                        name = resp.headers.name(index),
-                        value = resp.headers.value(index),
-                    )
+        return try {
+            client.newCall(builder.build()).execute().use { response ->
+                val headers = List(response.headers.size) { index ->
+                    PlatformHttpHeader(response.headers.name(index), response.headers.value(index))
+                }
+                PlatformHttpResponse(
+                    status = response.code.toUShort(),
+                    headers = headers,
+                    body = response.body.bytes(),
                 )
             }
-            val bodyBytes = resp.body?.bytes() ?: ByteArray(0)
-            return PlatformHttpResponse(
-                status = resp.code.coerceIn(0, UShort.MAX_VALUE.toInt()).toUShort(),
-                headers = headers,
-                body = bodyBytes,
+        } catch (_: IOException) {
+            // A lost response leaves the request outcome unknown. UniFFI cannot lift thrown flat MLSErrors.
+            PlatformHttpResponse(
+                status = 503u,
+                headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
+                body = """{"error":"ServiceUnavailable","message":"No response was received. Retry to confirm the result."}""".encodeToByteArray(),
             )
         }
     }

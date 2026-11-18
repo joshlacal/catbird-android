@@ -329,6 +329,18 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `lost HTTP response crosses native callback as an unconfirmed retryable result`() {
+        val client = OkHttpClient.Builder().addInterceptor { throw java.io.IOException("connection ended") }.build()
+        val transport = AndroidPlatformTransport(client, authHeaderProvider = { null })
+        val response = transport.executeHttp(PlatformHttpRequest(
+            method = "POST", url = "https://fixture.example/xrpc/com.example.write",
+            headers = emptyList(), body = "{}".encodeToByteArray(),
+        ))
+        assertEquals(503u.toUShort(), response.status)
+        assertTrue(response.body.decodeToString().contains("ServiceUnavailable"))
+    }
+
+    @Test
     fun `AndroidPlatformTransport preserves Atproto-Space-Mac and Atproto-Space-Credential headers`() {
         var observedCredentialHeader: String? = null
         val okHttp = OkHttpClient.Builder()
