@@ -1263,6 +1263,8 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1418,6 +1420,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_group_member(`ptr`: Pointer,`actorRole`: RustBuffer.ByValue,`conversationId`: RustBuffer.ByValue,`targetDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_recovery_method(`ptr`: Pointer,`vdeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_repin_peer(`ptr`: Pointer,`peerDid`: RustBuffer.ByValue,`confirmedHead`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_replenish_key_packages(`ptr`: Pointer,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
@@ -1834,6 +1838,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_recovery_method(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_repin_peer(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_replenish_key_packages(
@@ -2178,6 +2184,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member() != 53894.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_recovery_method() != 30675.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_repin_peer() != 60466.toShort()) {
@@ -3010,6 +3019,8 @@ public interface CatbirdMlsClientInterface {
     fun `registerPasskeyPrf`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray): LabyrinthBackupStatus
     
     fun `removeGroupMember`(`actorRole`: MemberRole, `conversationId`: kotlin.String, `targetDid`: kotlin.String)
+    
+    fun `removeRecoveryMethod`(`vdeviceId`: kotlin.ByteArray): LabyrinthRevocationOutcome
     
     fun `repinPeer`(`peerDid`: kotlin.String, `confirmedHead`: kotlin.ByteArray)
     
@@ -3907,6 +3918,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    @Throws(MlsException::class)override fun `removeRecoveryMethod`(`vdeviceId`: kotlin.ByteArray): LabyrinthRevocationOutcome {
+            return FfiConverterTypeLabyrinthRevocationOutcome.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_recovery_method(
+        it, FfiConverterByteArray.lower(`vdeviceId`),_status)
+}
+    }
+    )
+    }
     
 
     

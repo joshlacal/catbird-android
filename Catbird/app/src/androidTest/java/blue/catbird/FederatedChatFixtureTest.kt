@@ -10,6 +10,7 @@ import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.LiveValidationEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -119,6 +120,66 @@ class FederatedChatFixtureTest {
                 val status = manager.acknowledgeRecoveryAttention(notice)
                 check(!status.recoveryNeedsAttention && manager.pendingRecoveryNoticeFlow.value == null)
                 result.put("generation", status.recoveryGeneration.toString())
+            }
+            "list-recovery-methods" -> {
+                manager.refreshLabyrinthStatus()
+                val status = client.labyrinthStatus()
+                val methods = JSONArray()
+                for (method in manager.listRecoveryMethods()) {
+                    methods.put(
+                        JSONObject()
+                            .put("vdeviceIdHex", method.vdeviceId.joinToString("") { "%02x".format(it) })
+                            .put("mechanism", method.mechanism)
+                            .put("deviceKeyHex", method.deviceKey.joinToString("") { "%02x".format(it) })
+                            .put("createdAtMs", method.createdAtMs.toLong())
+                            .put("staleNow", method.staleNow)
+                            .put("revoked", method.revoked),
+                    )
+                }
+                result.put("epochSeq", status.epochSeq.toLong())
+                    .put("hasRecoveryCode", status.hasRecoveryCode)
+                    .put("recoveryNeedsAttention", status.recoveryNeedsAttention)
+                    .put("generation", status.recoveryGeneration.toString())
+                    .put("methods", methods)
+            }
+            "remove-recovery-method" -> {
+                val targetHex = checkNotNull(args.getString("vdeviceIdHex")).trim().lowercase()
+                val gateway = EntryPointAccessors.fromApplication(
+                    context,
+                    LiveValidationEntryPoint::class.java,
+                ).deviceManagementGateway()
+                val beforeMethods = gateway.listRecoveryMethods().getOrThrow()
+                assertTrue(
+                    "Target recovery method must exist before removal",
+                    beforeMethods.any { it.vdeviceIdHex == targetHex && !it.revoked },
+                )
+                val epochBefore = client.labyrinthStatus().epochSeq
+                gateway.removeRecoveryMethod(targetHex).getOrThrow()
+                val afterStatus = client.labyrinthStatus()
+                assertTrue(
+                    "Mailbox epoch must advance on recovery method removal",
+                    afterStatus.epochSeq > epochBefore,
+                )
+                val afterMethods = gateway.listRecoveryMethods().getOrThrow()
+                check(afterMethods.none { it.vdeviceIdHex == targetHex }) {
+                    "Removed recovery method still appeared in verified active methods"
+                }
+                val remaining = JSONArray()
+                for (method in afterMethods) {
+                    remaining.put(
+                        JSONObject()
+                            .put("vdeviceIdHex", method.vdeviceIdHex)
+                            .put("mechanism", method.mechanism)
+                            .put("revoked", method.revoked),
+                    )
+                }
+                result.put("removedVdeviceIdHex", targetHex)
+                    .put("epochBefore", epochBefore.toLong())
+                    .put("epochAfter", afterStatus.epochSeq.toLong())
+                    .put("hasRecoveryCode", afterStatus.hasRecoveryCode)
+                    .put("recoveryNeedsAttention", afterStatus.recoveryNeedsAttention)
+                    .put("generation", afterStatus.recoveryGeneration.toString())
+                    .put("remainingMethods", remaining)
             }
             "create" -> {
                 val group = manager.createConversation(listOf(checkNotNull(args.getString("peer"))))
