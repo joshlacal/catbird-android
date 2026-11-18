@@ -706,6 +706,13 @@ class MlsSdkAndPushTest {
             observedAuthByUrl["https://chat.catbird.blue/xrpc/blue.catbird.chat.acknowledgeEntries"],
         )
 
+        for (method in listOf("blue.catbird.labyrinth.getRecoveryShareCapabilities", "blue.catbird.labyrinth.deleteAccountData")) {
+            val url = "https://chat.catbird.blue/xrpc/$method"
+            transport.executeHttp(PlatformHttpRequest("POST", url, emptyList(), "{}".toByteArray()))
+            assertEquals("Bearer minted-ds-jwt-xyz", observedAuthByUrl[url])
+            assertTrue(observedAuthByUrl.keys.any { it.contains("/xrpc/com.atproto.server.getServiceAuth?") && it.endsWith("lxm=$method") })
+        }
+
         // 3. Third-party origin NEVER receives nest session token!
         transport.executeHttp(
             PlatformHttpRequest(
@@ -1267,14 +1274,27 @@ class MlsSdkAndPushTest {
             displayName = "alice.bsky.social",
             challenge = ByteArray(32) { 0x22 },
         )
-        assertTrue(regJson.contains("\"id\":\"catbird.blue\""))
+        assertTrue(regJson.contains("\"id\":\"passkeys.catbird.blue\""))
+        val secondRegistration = LabyrinthPasskeyManager.buildCreatePublicKeyCredentialRequestJson(
+            accountDid = did, displayName = "alice.bsky.social", challenge = ByteArray(32) { 0x22 },
+        )
+        assertFalse(regJson == secondRegistration)
         assertTrue(regJson.contains("\"prf\""))
 
         val fakeCredId = ByteArray(16) { (it + 1).toByte() }
         val fakePrf = ByteArray(32) { (0xA0 + it).toByte() }
+        val authData = ByteArray(37)
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(LabyrinthPasskeyManager.RP_ID.toByteArray()).copyInto(authData)
+        authData[32] = 0x0d
+        val encodedAuthData = LabyrinthPasskeyManager.base64UrlEncode(authData)
+        val scopedGet = LabyrinthPasskeyManager.buildGetPublicKeyCredentialRequestJson(did, credentialId = fakeCredId)
+        assertTrue(scopedGet.contains("\"allowCredentials\""))
+        assertTrue(scopedGet.contains(LabyrinthPasskeyManager.base64UrlEncode(fakeCredId)))
         val responseJson = """
             {
               "rawId": "${LabyrinthPasskeyManager.base64UrlEncode(fakeCredId)}",
+              "response": {"authenticatorData": "$encodedAuthData"},
               "clientExtensionResults": {
                 "prf": {
                   "results": {
@@ -1287,6 +1307,10 @@ class MlsSdkAndPushTest {
         val extracted = LabyrinthPasskeyManager.parsePasskeyPrfResponseJson(responseJson)
         assertArrayEquals(fakeCredId, extracted.credentialId)
         assertArrayEquals(fakePrf, extracted.prfOutput32)
+        authData[32] = 0x05
+        val deviceBound = responseJson.replace(encodedAuthData, LabyrinthPasskeyManager.base64UrlEncode(authData))
+        assertTrue(runCatching { LabyrinthPasskeyManager.parsePasskeyPrfResponseJson(deviceBound) }
+            .exceptionOrNull() is PasskeyPrfUnsupportedException)
 
         val manager = MlsSdkManager.forTesting(
             filesDir = tempFolder.newFolder("prf-files"),
@@ -1331,6 +1355,7 @@ class MlsSdkAndPushTest {
             hasPasskeyPrf = true,
             recoveryNeedsAttention = true,
             epochSeq = 11uL,
+            recoveryGeneration = 3uL,
             activeDeviceIds = listOf("11111111-1111-4111-8111-111111111111"),
             recoveryMethodStale = false,
             rotationExclusions = emptyList(),
@@ -1352,13 +1377,14 @@ class MlsSdkAndPushTest {
                 groupsUpdated = 2u,
                 labyrinthRotated = true,
                 newEpochSeq = 12uL,
+                recoveryGeneration = 3uL,
                 pdsRecordDeleted = true,
                 rekeyedRecoveryCode = "UNIFIED-REPLACEMENT-CODE",
                 rekeyedPasskeyIds = emptyList(),
             )
         every { client.labyrinthStatus() } returns attentionStatus
-        every { client.setupRecoveryCode() } returns "SETUP-RECOVERY-CODE"
-        every { client.acknowledgeRecoveryAttention() } returns
+        every { client.setupRecoveryCodeWithReceipt() } returns GeneratedRecoveryCode(code = "SETUP-RECOVERY-CODE", recoveryGeneration = 4uL)
+        every { client.acknowledgeRecoveryGeneration(any()) } returns
             attentionStatus.copy(recoveryNeedsAttention = false)
 
         val manager = MlsSdkManager.forTesting(
@@ -1386,19 +1412,46 @@ class MlsSdkAndPushTest {
             mlsOptInProvider = { false },
         )
         restarted.onAccountSessionAvailable(did, sessionEvidence())
-        assertEquals("UNIFIED-REPLACEMENT-CODE", restarted.pendingRecoveryNoticeFlow.value?.replacementRecoveryCode)
+        assertNull(restarted.pendingRecoveryNoticeFlow.value)
         restarted.setActiveClientForTesting(client, did, eligible = true)
-        restarted.acknowledgeRecoveryAttention()
+        restarted.refreshLabyrinthStatus()
+        assertEquals("UNIFIED-REPLACEMENT-CODE", restarted.pendingRecoveryNoticeFlow.value?.replacementRecoveryCode)
+        restarted.acknowledgeRecoveryAttention(restarted.pendingRecoveryNoticeFlow.value!!)
         assertNull(restarted.pendingRecoveryNoticeFlow.value)
         assertNull(keyStore.loadPendingRecoveryMaterial(did))
 
+        every { client.labyrinthStatus() } returns attentionStatus.copy(recoveryGeneration = 4uL)
         restarted.setupRecoveryCode()
         assertEquals("SETUP-RECOVERY-CODE", restarted.pendingRecoveryNoticeFlow.value?.replacementRecoveryCode)
         assertEquals("SETUP-RECOVERY-CODE", keyStore.loadPendingRecoveryMaterial(did)?.replacementRecoveryCode)
         io.mockk.verifyOrder {
-            client.acknowledgeRecoveryAttention()
-            client.setupRecoveryCode()
+            client.acknowledgeRecoveryGeneration(any())
+            client.setupRecoveryCodeWithReceipt()
         }
+    }
+
+    @Test
+    fun `switching accounts during generation cannot publish the old account's recovery code`() {
+        val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("account-switch-files"),
+            databasesDir = tempFolder.newFolder("account-switch-dbs"),
+            keyStore = keyStore,
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { null }),
+            mlsOptInProvider = { false },
+        )
+        val alice = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        val bob = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(alice, "did:plc:alice")
+        every { alice.setupRecoveryCodeWithReceipt() } answers {
+            manager.onAccountSessionAvailable("did:plc:bob", sessionEvidence())
+            manager.setActiveClientForTesting(bob, "did:plc:bob")
+            GeneratedRecoveryCode(code = "ALICE-CODE", recoveryGeneration = 3uL)
+        }
+
+        assertTrue(runCatching { manager.setupRecoveryCode() }.isFailure)
+        assertNull(manager.pendingRecoveryNoticeFlow.value)
+        assertNull(keyStore.loadPendingRecoveryMaterial("did:plc:bob"))
     }
 
     @Test
@@ -1413,6 +1466,7 @@ class MlsSdkAndPushTest {
             hasPasskeyPrf = true,
             recoveryNeedsAttention = true,
             epochSeq = 21uL,
+            recoveryGeneration = 1uL,
             activeDeviceIds = listOf("11111111-1111-4111-8111-111111111111"),
             recoveryMethodStale = false,
             rotationExclusions = emptyList(),
@@ -1422,8 +1476,10 @@ class MlsSdkAndPushTest {
             directoryPublicationError = null,
         )
         every { client.labyrinthStatus() } returns attentionStatus
-        every { client.setupRecoveryCode() } returnsMany
-            listOf("STALE-RECOVERY-CODE", "FRESH-RECOVERY-CODE")
+        every { client.setupRecoveryCodeWithReceipt() } returnsMany listOf(
+            GeneratedRecoveryCode(code = "STALE-RECOVERY-CODE", recoveryGeneration = 1uL),
+            GeneratedRecoveryCode(code = "FRESH-RECOVERY-CODE", recoveryGeneration = 3uL),
+        )
         every { client.revokeDevice("44444444-4444-4444-8444-444444444444") } returns
             DeviceRevocationReport(
                 targetDeviceId = "44444444-4444-4444-8444-444444444444",
@@ -1431,11 +1487,12 @@ class MlsSdkAndPushTest {
                 groupsUpdated = 1u,
                 labyrinthRotated = true,
                 newEpochSeq = 22uL,
+                recoveryGeneration = 2uL,
                 pdsRecordDeleted = true,
                 rekeyedRecoveryCode = null,
                 rekeyedPasskeyIds = emptyList(),
             )
-        every { client.acknowledgeRecoveryAttention() } returns
+        every { client.acknowledgeRecoveryGeneration(any()) } returns
             attentionStatus.copy(recoveryNeedsAttention = false)
         val manager = MlsSdkManager.forTesting(
             filesDir = tempFolder.newFolder("orphaned-recovery-files"),
@@ -1451,20 +1508,27 @@ class MlsSdkAndPushTest {
         assertNotNull(orphaned)
         assertNull(orphaned?.replacementRecoveryCode)
         assertFalse(orphaned?.canAcknowledge ?: true)
-        val blockedAck = runCatching { manager.acknowledgeRecoveryAttention() }
+        val blockedAck = runCatching { manager.acknowledgeRecoveryAttention(manager.pendingRecoveryNoticeFlow.value!!) }
         assertTrue(blockedAck.isFailure)
-        io.mockk.verify(exactly = 0) { client.acknowledgeRecoveryAttention() }
+        io.mockk.verify(exactly = 0) { client.acknowledgeRecoveryGeneration(any()) }
 
         assertEquals("STALE-RECOVERY-CODE", manager.setupRecoveryCode())
+        every { client.labyrinthStatus() } returns attentionStatus.copy(recoveryGeneration = 2uL)
+        // Simulate restart after native rotation and before Android has retained the replacement.
+        val stale = manager.pendingRecoveryNoticeFlow.value!!
+        manager.refreshLabyrinthStatus()
+        assertNull(manager.pendingRecoveryNoticeFlow.value?.replacementRecoveryCode)
+        assertTrue(runCatching { manager.acknowledgeRecoveryAttention(stale) }.isFailure)
         manager.revokeDeviceUnified("44444444-4444-4444-8444-444444444444")
         val rotatedWithoutReceipt = manager.pendingRecoveryNoticeFlow.value
         assertNull(rotatedWithoutReceipt?.replacementRecoveryCode)
         assertFalse(rotatedWithoutReceipt?.canAcknowledge ?: true)
         assertNull(keyStore.loadPendingRecoveryMaterial(did)?.replacementRecoveryCode)
-        val secondBlockedAck = runCatching { manager.acknowledgeRecoveryAttention() }
+        val secondBlockedAck = runCatching { manager.acknowledgeRecoveryAttention(manager.pendingRecoveryNoticeFlow.value!!) }
         assertTrue(secondBlockedAck.isFailure)
-        io.mockk.verify(exactly = 0) { client.acknowledgeRecoveryAttention() }
+        io.mockk.verify(exactly = 0) { client.acknowledgeRecoveryGeneration(any()) }
 
+        every { client.labyrinthStatus() } returns attentionStatus.copy(recoveryGeneration = 3uL)
         assertEquals("FRESH-RECOVERY-CODE", manager.setupRecoveryCode())
         val repaired = manager.pendingRecoveryNoticeFlow.value
         assertTrue(repaired?.canAcknowledge == true)
@@ -1472,14 +1536,14 @@ class MlsSdkAndPushTest {
             "FRESH-RECOVERY-CODE",
             keyStore.loadPendingRecoveryMaterial(did)?.replacementRecoveryCode,
         )
-        manager.acknowledgeRecoveryAttention()
+        manager.acknowledgeRecoveryAttention(manager.pendingRecoveryNoticeFlow.value!!)
         assertNull(manager.pendingRecoveryNoticeFlow.value)
         assertNull(keyStore.loadPendingRecoveryMaterial(did))
         io.mockk.verifyOrder {
-            client.setupRecoveryCode()
+            client.setupRecoveryCodeWithReceipt()
             client.revokeDevice("44444444-4444-4444-8444-444444444444")
-            client.setupRecoveryCode()
-            client.acknowledgeRecoveryAttention()
+            client.setupRecoveryCodeWithReceipt()
+            client.acknowledgeRecoveryGeneration(any())
         }
     }
 

@@ -15,6 +15,7 @@
  */
 
 import java.util.Properties
+import java.net.URI
 
 plugins {
     alias(libs.plugins.android.application)
@@ -38,6 +39,22 @@ fun localBuildSetting(
         ?: providers.environmentVariable(name).orNull
         ?: ""
 
+// Instrumentation can select a disposable gateway and delivery home for a debug APK.
+// Both origins must belong to the local fixture namespace. Release uses its compiled defaults.
+val fixtureGateway = providers.gradleProperty("catbirdFixtureGateway").orNull
+val fixtureDelivery = providers.gradleProperty("catbirdFixtureDelivery").orNull
+val fixtureDeliveryDid = providers.gradleProperty("catbirdFixtureDeliveryDid").orNull
+val fixtureRes = providers.gradleProperty("catbirdFixtureResources").orNull
+if (listOf(fixtureGateway, fixtureDelivery, fixtureDeliveryDid, fixtureRes).any { it != null }) {
+    for (origin in listOf(fixtureGateway, fixtureDelivery)) {
+        val uri = URI(requireNotNull(origin))
+        require(uri.scheme == "https" && uri.host?.endsWith(".request-fixture.catbird.blue") == true &&
+            uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
+            uri.path.orEmpty().trim('/').isEmpty()) { "Invalid fixture origin" }
+    }
+    require(fixtureDeliveryDid?.startsWith("did:web:") == true && !fixtureRes.isNullOrBlank())
+}
+
 android {
     namespace = "blue.catbird"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -50,6 +67,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "CATBIRD_GATEWAY_URL", "\"https://api.catbird.blue\"")
+        buildConfigField("String", "CATBIRD_HOME_DS_URL", "\"https://chat.catbird.blue\"")
+        buildConfigField("String", "CATBIRD_HOME_DS_DID", "\"did:web:chat.catbird.blue\"")
         buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", "\"https://api.catbird.blue\"")
         buildConfigField("String", "CATBIRD_OAUTH_CLIENT_ID", "\"https://catbird.blue/oauth-client-metadata.json\"")
         buildConfigField("String", "CATBIRD_OAUTH_CALLBACK_URL", "\"https://catbird.blue/oauth/callback\"")
@@ -133,6 +152,12 @@ android {
             isDebuggable = true
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            if (fixtureGateway != null) {
+                buildConfigField("String", "CATBIRD_GATEWAY_URL", buildConfigString(fixtureGateway))
+                buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", buildConfigString(fixtureGateway))
+                buildConfigField("String", "CATBIRD_HOME_DS_URL", buildConfigString(requireNotNull(fixtureDelivery)))
+                buildConfigField("String", "CATBIRD_HOME_DS_DID", buildConfigString(requireNotNull(fixtureDeliveryDid)))
+            }
         }
 
         release {
@@ -236,6 +261,8 @@ android {
             excludes += "/META-INF/NOTICE*"
         }
         jniLibs {
+            // regenerate.sh already strips these binaries and records their final byte digests.
+            keepDebugSymbols += "**/libcatbird_mls.so"
             excludes += listOf(
                 "lib/armeabi/*",
                 "lib/mips/*",
@@ -248,6 +275,9 @@ android {
     // `<out>/kotlin/<package>/*.kt` + `<out>/resources/META-INF/...` (Maven
     // convention), so the output root is .../brand/main and srcDirs points
     // at .../brand/main/kotlin.
+    sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
+    sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/kotlin")
+    fixtureRes?.let { sourceSets["debug"].res.srcDir(it) }
     sourceSets["main"].kotlin.srcDirs(
         "build/generated/source/brand/main/kotlin"
     )

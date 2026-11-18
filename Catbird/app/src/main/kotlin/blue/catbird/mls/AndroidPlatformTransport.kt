@@ -215,7 +215,7 @@ class AndroidPlatformTransport(
         }
         if (sameOrigin(targetUrl, defaultHomeDsEndpoint) && pdsEndpoint != null) {
             val nsid = extractXrpcNsid(targetUrl)
-            if (nsid != null && nsid.startsWith("blue.catbird.chat.")) {
+            if (nsid != null && (nsid.startsWith("blue.catbird.chat.") || nsid.startsWith("blue.catbird.labyrinth."))) {
                 val bareHomeDsDid = stripDidFragment(homeDsDidProvider?.invoke() ?: DEFAULT_HOME_DS_DID)
                 return mintChatServiceAuthHeader(
                     pdsEndpoint = pdsEndpoint,

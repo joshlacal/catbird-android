@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -42,6 +43,7 @@ data class GroupMemberItem(
 
 data class GroupDetailUiState(
     val conversationName: String = "",
+    val historyBackupEnabled: Boolean? = null,
     val description: String = "",
     val avatarUrl: String? = null,
     val members: List<GroupMemberItem> = emptyList(),
@@ -94,7 +96,15 @@ class GroupDetailViewModel @Inject constructor(
         viewModelScope.launch {
             mlsSdkManager.observeConversation(conversationId).collect { entity ->
                 if (entity != null) {
+                    val historyBackup = withContext(ioDispatcher) {
+                        try {
+                            mlsSdkManager.clientOrNull()?.historyBackupEnabled(conversationId)
+                        } catch (_: blue.catbird.mls.MlsException) {
+                            null
+                        }
+                    }
                     _uiState.value = _uiState.value.copy(
+                        historyBackupEnabled = historyBackup,
                         conversationName = entity.title ?: "Group",
                         description = entity.description ?: "",
                         avatarUrl = entity.avatarURL,

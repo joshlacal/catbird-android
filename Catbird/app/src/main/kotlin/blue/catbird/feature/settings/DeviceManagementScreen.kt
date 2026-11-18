@@ -214,7 +214,7 @@ fun DeviceManagementScreen(
             confirmButton = {
                 Button(
                     onClick = if (notice.canAcknowledge) {
-                        viewModel::acknowledgeRecoveryNotice
+                        { viewModel.acknowledgeRecoveryNotice(notice) }
                     } else {
                         viewModel::generateReplacementRecoveryCode
                     },

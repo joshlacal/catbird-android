@@ -62,11 +62,11 @@ interface PasskeyPrfBridge {
 
 /**
  * Android CredentialManager WebAuthn Passkey `prf` extension helper for Labyrinth
- * encrypted history recovery (`catbird.blue` relying party, deterministic 32-byte
+ * encrypted history recovery (`passkeys.catbird.blue` relying party, deterministic 32-byte
  * `SHA-256("catbird.labyrinth.passkey-recovery.v1:<canonicalDid>")` salt matching iOS).
  */
 object LabyrinthPasskeyManager : PasskeyPrfBridge {
-    const val RP_ID = "catbird.blue"
+    const val RP_ID = "passkeys.catbird.blue"
     const val RP_NAME = "Catbird"
     const val PRF_DOMAIN_PREFIX = "catbird.labyrinth.passkey-recovery.v1:"
 
@@ -107,8 +107,7 @@ object LabyrinthPasskeyManager : PasskeyPrfBridge {
     ): String {
         val canonicalDid = MlsSdkManager.normalizeAccountDid(accountDid)
         require(canonicalDid.isNotBlank()) { "Account DID must not be blank" }
-        val userIdBytes = MessageDigest.getInstance("SHA-256")
-            .digest(canonicalDid.toByteArray(Charsets.UTF_8))
+        val userIdBytes = ByteArray(32).also(secureRandom::nextBytes)
         val saltB64Url = base64UrlEncode(derivePrfSalt(canonicalDid))
         val effectiveDisplayName = displayName?.trim()?.takeIf { it.isNotBlank() } ?: canonicalDid
 
@@ -178,6 +177,7 @@ object LabyrinthPasskeyManager : PasskeyPrfBridge {
     fun buildGetPublicKeyCredentialRequestJson(
         accountDid: String,
         challenge: ByteArray = randomChallenge(),
+        credentialId: ByteArray? = null,
     ): String {
         val canonicalDid = MlsSdkManager.normalizeAccountDid(accountDid)
         require(canonicalDid.isNotBlank()) { "Account DID must not be blank" }
@@ -186,6 +186,14 @@ object LabyrinthPasskeyManager : PasskeyPrfBridge {
         return buildJsonObject {
             put("challenge", base64UrlEncode(challenge))
             put("rpId", RP_ID)
+            credentialId?.let { id ->
+                put("allowCredentials", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "public-key")
+                        put("id", base64UrlEncode(id))
+                    })
+                })
+            }
             put("timeout", 120_000)
             put("userVerification", "required")
             put(
@@ -214,12 +222,20 @@ object LabyrinthPasskeyManager : PasskeyPrfBridge {
             throw IllegalArgumentException("Malformed WebAuthn Passkey response JSON", err)
         }
 
-        val rawIdStr = root["rawId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: root["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("Passkey response did not include credential rawId")
-        val credentialId = base64UrlDecode(rawIdStr)
-        if (credentialId.isEmpty()) {
-            throw IllegalArgumentException("Decoded Passkey credentialId is empty")
+        val credentialId = credentialId(root)
+        val authenticatorData = root["response"]?.jsonObject?.get("authenticatorData")
+            ?.jsonPrimitive?.contentOrNull?.let(::base64UrlDecode)
+        require(authenticatorData != null && authenticatorData.size >= 37) {
+            "Passkey provider did not supply complete authenticator data."
+        }
+        val rpIdHash = MessageDigest.getInstance("SHA-256").digest(RP_ID.toByteArray(Charsets.UTF_8))
+        require(MessageDigest.isEqual(rpIdHash, authenticatorData.copyOfRange(0, 32))) {
+            "The passkey belongs to a different recovery domain."
+        }
+        val flags = authenticatorData[32].toInt()
+        require(flags and 0x05 == 0x05) { "The authenticator did not verify the user." }
+        if (flags and 0x08 == 0) {
+            throw PasskeyPrfUnsupportedException("Choose a passkey that can be backed up across devices.")
         }
 
         val ext = root["clientExtensionResults"]?.jsonObject
@@ -327,18 +343,21 @@ object LabyrinthPasskeyManager : PasskeyPrfBridge {
             )
         }
 
-        // Some authenticators evaluate `prf.eval.first` directly during creation;
-        // others return `prf.enabled = true` and require one assertion to evaluate.
-        return try {
-            parsePasskeyPrfResponseJson(registrationJson)
-        } catch (_: PasskeyPrfUnsupportedException) {
-            authenticatePasskeyWithPrf(activityContext = activityContext, accountDid = canonicalDid)
-        }
+        // A fresh assertion supplies both authenticator flags and the PRF result. Scope the
+        // second ceremony to the credential just created so a different account cannot be picked.
+        val id = credentialId(webAuthnJson.parseToJsonElement(registrationJson).jsonObject)
+        return authenticateWithCredential(activityContext, canonicalDid, id)
     }
 
     override suspend fun authenticatePasskeyWithPrf(
         activityContext: Context,
         accountDid: String,
+    ): PasskeyPrfMaterial = authenticateWithCredential(activityContext, accountDid, null)
+
+    private suspend fun authenticateWithCredential(
+        activityContext: Context,
+        accountDid: String,
+        expectedCredentialId: ByteArray?,
     ): PasskeyPrfMaterial {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             throw PasskeyPrfUnsupportedException(
@@ -349,7 +368,7 @@ object LabyrinthPasskeyManager : PasskeyPrfBridge {
             ?: throw PasskeyPrfUnsupportedException("Android CredentialManager is unavailable on this device.")
 
         val canonicalDid = MlsSdkManager.normalizeAccountDid(accountDid)
-        val requestJson = buildGetPublicKeyCredentialRequestJson(accountDid = canonicalDid)
+        val requestJson = buildGetPublicKeyCredentialRequestJson(accountDid = canonicalDid, credentialId = expectedCredentialId)
 
         val retrievalData = Bundle().apply {
             putString(BUNDLE_KEY_SUBTYPE, SUBTYPE_GET_PUBLIC_KEY)
@@ -400,7 +419,18 @@ object LabyrinthPasskeyManager : PasskeyPrfBridge {
             )
         }
 
-        return parsePasskeyPrfResponseJson(assertionJson)
+        return parsePasskeyPrfResponseJson(assertionJson).also { result ->
+            require(expectedCredentialId == null || result.credentialId.contentEquals(expectedCredentialId)) {
+                "The provider returned a different passkey from the newly registered credential."
+            }
+        }
+    }
+
+    private fun credentialId(root: JsonObject): ByteArray {
+        val rawIdStr = root["rawId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: root["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("Passkey response did not include credential rawId")
+        return base64UrlDecode(rawIdStr).also { require(it.isNotEmpty()) { "Empty passkey credential ID" } }
     }
 
     private fun randomChallenge(): ByteArray = ByteArray(32).also(secureRandom::nextBytes)
