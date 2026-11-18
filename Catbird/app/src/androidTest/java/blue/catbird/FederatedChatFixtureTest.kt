@@ -172,6 +172,14 @@ class FederatedChatFixtureTest {
                 checkNotNull(args.getString("message")), checkNotNull(args.getString("keptMessage")),
                 checkNotNull(args.getString("text")), checkNotNull(args.getString("guardText")),
             ))
+            "approve-device" -> {
+                val target = checkNotNull(args.getString("device"))
+                fun status() = manager.fetchOwnDeviceInventory().single { it.deviceId == target }.status
+                assertEquals(blue.catbird.mls.OwnDeviceLifecycleState.PENDING_APPROVAL, status())
+                manager.approveDevice(target)
+                assertEquals(blue.catbird.mls.OwnDeviceLifecycleState.ACTIVE, status())
+                result.put("approved", target)
+            }
             "sync" -> result.put("applied", manager.sync().toLong())
             "flush-backup" -> result.put("flushed", manager.flushLabyrinthQueue().toLong())
             "restored-history", "read-stored-history" -> {
