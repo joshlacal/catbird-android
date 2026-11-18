@@ -66,8 +66,14 @@ class FederatedChatFixtureTest {
             }
             "accept" -> {
                 manager.sync()
-                val request = manager.requestsFlow.value.single { it.conversationId == conversation }
-                assertEquals(conversation, manager.acceptRequest(request.requestId)?.conversationID)
+                val requestedGroup = checkNotNull(conversation)
+                val request = manager.requestsFlow.value.singleOrNull { it.conversationId == requestedGroup }
+                if (request != null) {
+                    assertEquals(requestedGroup, manager.acceptRequest(request.requestId)?.conversationID)
+                }
+                assertEquals(requestedGroup, manager.getConversationSnapshot(requestedGroup)?.conversationID)
+                assertTrue(client.listMembers(requestedGroup).contains(did))
+                result.put("conversation", requestedGroup).put("acceptedRequest", request != null)
             }
             "send" -> {
                 val row = manager.sendTextMessage(checkNotNull(conversation), checkNotNull(args.getString("text")))
