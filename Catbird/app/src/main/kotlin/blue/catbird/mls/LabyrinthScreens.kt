@@ -271,8 +271,9 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun restoreFromRecoveryCode(code: String) {
+        val accountDid = sdkManager.currentDidOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
-            runCatching { sdkManager.restoreWithRecoveryCode(code.trim()) }
+            runCatching { sdkManager.restoreWithRecoveryCode(code.trim(), accountDid) }
                 .onSuccess { status ->
                     _feedback.update {
                         it.copy(
