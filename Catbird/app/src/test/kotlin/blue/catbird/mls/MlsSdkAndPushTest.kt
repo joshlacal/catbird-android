@@ -1338,7 +1338,7 @@ class MlsSdkAndPushTest {
                 directoryPublicationError = null,
             )
         }
-        val restored = manager.restoreWithPasskeyPrf(fakeCredId, fakePrf)
+        val restored = manager.restoreWithPasskeyPrf(fakeCredId, fakePrf, "did:plc:alice123")
         assertTrue(restored.backupEnabled)
         assertEquals(9uL, restored.epochSeq)
     }

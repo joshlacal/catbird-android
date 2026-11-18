@@ -8,7 +8,6 @@ import blue.catbird.data.auth.MlsSdkManagerEntryPoint
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.LiveValidationEntryPoint
-import blue.catbird.mls.MlsSdkManager
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -57,9 +56,8 @@ class FederatedChatFixtureTest {
         val conversation = args.getString("conversation")
         when (phase) {
             "enroll" -> {
-                val enrolled = client.enrollDevice(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES)
-                assertEquals(did, enrolled.accountDid)
-                result.put("device", enrolled.deviceId)
+                assertTrue(manager.enableLabyrinthBackup().backupEnabled)
+                result.put("device", checkNotNull(manager.peekCurrentDeviceId(did)))
             }
             "create" -> {
                 val group = manager.createConversation(listOf(checkNotNull(args.getString("peer"))))

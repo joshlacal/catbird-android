@@ -46,7 +46,6 @@ class LabyrinthReadinessUiProofTest {
     fun eligibilityBackupAndDurableRecoveryAttentionRenderWithoutAccountOrNetwork() {
         var retryCount = 0
         var acknowledgeCount = 0
-        var mailboxUri by mutableStateOf("at://did:plc:alice/com.atproto.space.mailbox/labyrinth")
         var recoveryCode by mutableStateOf("")
         var status by mutableStateOf(enabledBackupStatus())
         val replacementCode = "0123456789ABCDEFGHJKMNPQRSTVWXYZ01234567"
@@ -95,8 +94,6 @@ class LabyrinthReadinessUiProofTest {
                     )
                     LabyrinthBackupStatusCard(
                         status = status,
-                        mailboxUri = mailboxUri,
-                        onMailboxUriChange = { mailboxUri = it },
                         onEnable = {},
                         enabled = true,
                     )
