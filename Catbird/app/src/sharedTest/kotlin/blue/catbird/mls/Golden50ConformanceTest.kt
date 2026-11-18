@@ -143,6 +143,14 @@ class Golden50ConformanceTest {
     )
 
     private fun resolveGolden50Dir(): File {
+        if (System.getProperty("java.vm.name") == "Dalvik") {
+            val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            val fixtures = File(context.filesDir, "golden_50")
+            require(File(fixtures, "MANIFEST.sha256").isFile) {
+                "Copy the producer corpus to the test app's private files/golden_50 directory"
+            }
+            return fixtures
+        }
         val candidates = buildList {
             System.getenv("CATBIRD_GOLDEN_50_DIR")?.takeIf { it.isNotBlank() }?.let {
                 add(File(it))

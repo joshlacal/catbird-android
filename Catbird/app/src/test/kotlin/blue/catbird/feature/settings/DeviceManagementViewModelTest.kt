@@ -192,6 +192,7 @@ class DeviceManagementViewModelTest {
         val repaired = orphaned.copy(
             replacementRecoveryCode = "FRESH-RECOVERY-CODE",
             replacementRecoveryCodeDurablyStored = true,
+            generation = 2uL,
         )
         val gateway = FakeDeviceManagementGateway(
             devices = emptyList(),
@@ -200,7 +201,7 @@ class DeviceManagementViewModelTest {
         )
         val viewModel = DeviceManagementViewModel(gateway)
 
-        viewModel.acknowledgeRecoveryNotice()
+        viewModel.acknowledgeRecoveryNotice(orphaned)
         advanceUntilIdle()
         assertEquals(0, gateway.acknowledgementCount)
         assertTrue(viewModel.uiState.value.error.orEmpty().contains("Generate"))
@@ -209,7 +210,7 @@ class DeviceManagementViewModelTest {
         advanceUntilIdle()
         assertEquals(repaired, viewModel.uiState.value.pendingRecoveryNotice)
 
-        viewModel.acknowledgeRecoveryNotice()
+        viewModel.acknowledgeRecoveryNotice(repaired)
         advanceUntilIdle()
         assertEquals(1, gateway.acknowledgementCount)
         assertNull(viewModel.uiState.value.pendingRecoveryNotice)
@@ -227,7 +228,7 @@ class DeviceManagementViewModelTest {
         val approvedDeviceIds = mutableListOf<String>()
         var acknowledgementCount = 0
             private set
-        private var recoveryNotice = initialRecoveryNotice
+        override val recoveryNoticeFlow = kotlinx.coroutines.flow.MutableStateFlow(initialRecoveryNotice)
         override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
             Result.success(
                 devices
@@ -258,14 +259,12 @@ class DeviceManagementViewModelTest {
                 null
             }
 
-        override fun pendingRecoveryNotice(): PendingLabyrinthRecoveryNotice? = recoveryNotice
-
         override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
-            generateResult.onSuccess { recoveryNotice = it }
+            generateResult.onSuccess { recoveryNoticeFlow.value = it }
 
-        override suspend fun acknowledgeRecoveryNotice(): Result<Unit> {
+        override suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit> {
             acknowledgementCount++
-            recoveryNotice = null
+            recoveryNoticeFlow.value = null
             return Result.success(Unit)
         }
     }

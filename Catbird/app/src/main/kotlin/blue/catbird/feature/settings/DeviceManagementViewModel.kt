@@ -48,9 +48,9 @@ interface DeviceManagementGateway {
     suspend fun listDevices(): Result<List<DeviceManagementDevice>>
     suspend fun approveDevice(deviceId: String): Result<Unit>
     suspend fun removeDevice(deviceId: String): Result<PendingLabyrinthRecoveryNotice?>
-    fun pendingRecoveryNotice(): PendingLabyrinthRecoveryNotice? = null
+    val recoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?>
     suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice>
-    suspend fun acknowledgeRecoveryNotice(): Result<Unit>
+    suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit>
 }
 
 @Singleton
@@ -105,8 +105,7 @@ class MlsDeviceManagementGateway @Inject constructor(
             }
         }
 
-    override fun pendingRecoveryNotice(): PendingLabyrinthRecoveryNotice? =
-        sdkManager.pendingRecoveryNoticeFlow.value
+    override val recoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?> = sdkManager.pendingRecoveryNoticeFlow
 
 
     override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
@@ -122,10 +121,10 @@ class MlsDeviceManagementGateway @Inject constructor(
                 Timber.e(it, "DeviceManagement: generateReplacementRecoveryCode failed")
             }
         }
-    override suspend fun acknowledgeRecoveryNotice(): Result<Unit> =
+    override suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit> =
         withContext(ioDispatcher) {
             runCatching {
-                sdkManager.acknowledgeRecoveryAttention()
+                sdkManager.acknowledgeRecoveryAttention(expected)
                 Unit
             }.onFailure {
                 Timber.e(it, "DeviceManagement: acknowledgeRecoveryNotice failed")
@@ -138,9 +137,17 @@ class DeviceManagementViewModel @Inject constructor(
     private val gateway: DeviceManagementGateway,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
-        DeviceManagementUiState(pendingRecoveryNotice = gateway.pendingRecoveryNotice()),
+        DeviceManagementUiState(pendingRecoveryNotice = gateway.recoveryNoticeFlow.value),
     )
     val uiState: StateFlow<DeviceManagementUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            gateway.recoveryNoticeFlow.collect { notice ->
+                _uiState.update { it.copy(pendingRecoveryNotice = notice) }
+            }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
@@ -152,7 +159,7 @@ class DeviceManagementViewModel @Inject constructor(
                             isLoading = false,
                             devices = devices,
                             error = null,
-                            pendingRecoveryNotice = gateway.pendingRecoveryNotice(),
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                         )
                     }
                 }
@@ -224,12 +231,12 @@ class DeviceManagementViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(removingDeviceId = deviceId, error = null) }
             gateway.removeDevice(deviceId)
-                .onSuccess { recoveryNotice ->
+                .onSuccess {
                     _uiState.update { state ->
                         state.copy(
                             devices = state.devices.filterNot { it.deviceId == deviceId },
                             removingDeviceId = null,
-                            pendingRecoveryNotice = recoveryNotice ?: gateway.pendingRecoveryNotice(),
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             error = null,
                         )
                     }
@@ -238,7 +245,7 @@ class DeviceManagementViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             removingDeviceId = null,
-                            pendingRecoveryNotice = gateway.pendingRecoveryNotice(),
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             error = error.message ?: "Unable to remove device",
                         )
                     }
@@ -251,10 +258,10 @@ class DeviceManagementViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isGeneratingRecoveryCode = true, error = null) }
             gateway.generateReplacementRecoveryCode()
-                .onSuccess { notice ->
+                .onSuccess {
                     _uiState.update {
                         it.copy(
-                            pendingRecoveryNotice = notice,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             isGeneratingRecoveryCode = false,
                             error = null,
                         )
@@ -263,8 +270,7 @@ class DeviceManagementViewModel @Inject constructor(
                 .onFailure { error ->
                     _uiState.update {
                         it.copy(
-                            pendingRecoveryNotice = gateway.pendingRecoveryNotice()
-                                ?: it.pendingRecoveryNotice,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             isGeneratingRecoveryCode = false,
                             error = error.message
                                 ?: "Unable to generate and securely save a replacement recovery code.",
@@ -273,8 +279,8 @@ class DeviceManagementViewModel @Inject constructor(
                 }
         }
     }
-    fun acknowledgeRecoveryNotice() {
-        if (_uiState.value.pendingRecoveryNotice?.canAcknowledge != true) {
+    fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice) {
+        if (!expected.canAcknowledge || expected != gateway.recoveryNoticeFlow.value) {
             _uiState.update {
                 it.copy(
                     error = "Generate and securely save a fresh recovery code before acknowledging.",
@@ -284,7 +290,7 @@ class DeviceManagementViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isAcknowledgingRecovery = true, error = null) }
-            gateway.acknowledgeRecoveryNotice()
+            gateway.acknowledgeRecoveryNotice(expected)
                 .onSuccess {
                     _uiState.update {
                         it.copy(

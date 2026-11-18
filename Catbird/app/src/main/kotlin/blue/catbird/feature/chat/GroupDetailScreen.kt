@@ -311,6 +311,16 @@ fun GroupDetailScreen(
 
                 item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
 
+                uiState.historyBackupEnabled?.let { enabled ->
+                    item {
+                        Text(
+                            text = if (enabled) "Encrypted history backup is allowed" else "Encrypted history backup is off",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+
                 // Notifications row
                 item {
                     Row(

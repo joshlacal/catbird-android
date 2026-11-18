@@ -61,7 +61,6 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class LabyrinthUiFeedback(
-    val generatedRecoveryCode: String? = null,
     val otcFormattedOffer: String? = null,
     val liveOtcSessionId: String? = null,
     val statusBanner: String? = null,
@@ -234,7 +233,6 @@ class LabyrinthViewModel @Inject constructor(
                 .onSuccess { code ->
                     _feedback.update {
                         it.copy(
-                            generatedRecoveryCode = code,
                             statusBanner = if (code != null) "40-character recovery code generated." else "MLS client not active.",
                             errorMessage = null,
                         )
@@ -246,13 +244,12 @@ class LabyrinthViewModel @Inject constructor(
         }
     }
 
-    fun acknowledgeRecoveryNotice() {
+    fun acknowledgeRecoveryNotice(notice: PendingLabyrinthRecoveryNotice) {
         viewModelScope.launch {
-            runCatching { sdkManager.acknowledgeRecoveryAttention() }
+            runCatching { sdkManager.acknowledgeRecoveryAttention(notice) }
                 .onSuccess {
                     _feedback.update {
                         it.copy(
-                            generatedRecoveryCode = null,
                             statusBanner = "Recovery material acknowledged.",
                             errorMessage = null,
                         )
@@ -411,7 +408,6 @@ class LabyrinthViewModel @Inject constructor(
                 .onSuccess { report ->
                     _feedback.update {
                         it.copy(
-                            generatedRecoveryCode = report.rekeyedRecoveryCode ?: it.generatedRecoveryCode,
                             statusBanner = "Revoked device $deviceId (epoch ${report.newEpochSeq ?: 0uL}).",
                             errorMessage = null,
                         )
@@ -479,7 +475,7 @@ internal fun LabyrinthRecoveryAttentionCard(
     status: LabyrinthBackupStatus,
     notice: PendingLabyrinthRecoveryNotice?,
     onGenerateReplacement: () -> Unit,
-    onAcknowledge: () -> Unit,
+    onAcknowledge: (PendingLabyrinthRecoveryNotice) -> Unit,
     canGenerateReplacement: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -538,7 +534,7 @@ internal fun LabyrinthRecoveryAttentionCard(
                 }
             }
             Button(
-                onClick = onAcknowledge,
+                onClick = { notice?.let(onAcknowledge) },
                 enabled = notice?.canAcknowledge == true,
                 modifier = Modifier.testTag("acknowledge_recovery_attention"),
                 shape = CircleShape,
@@ -814,7 +810,7 @@ fun LabyrinthBackupScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Passkey Automatic Backup (WebAuthn PRF)", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Protect and restore your encrypted chat history using your Google Password Manager or hardware security key passkey.",
+                        "Choose a passkey that syncs across devices. If you used an earlier Catbird passkey, set up a new passkey on a trusted device or restore with your recovery code first. Without either, the older passkey alone cannot restore this backup.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     FlowRow(
@@ -853,7 +849,7 @@ fun LabyrinthBackupScreen(
             )
 
             LabyrinthRecoveryCodeCard(
-                generatedCode = pendingRecoveryNotice?.replacementRecoveryCode ?: feedback.generatedRecoveryCode,
+                generatedCode = pendingRecoveryNotice?.replacementRecoveryCode,
                 recoveryCode = recoveryCodeInput,
                 onRecoveryCodeChange = { recoveryCodeInput = it },
                 onGenerate = viewModel::generateRecoveryCode,

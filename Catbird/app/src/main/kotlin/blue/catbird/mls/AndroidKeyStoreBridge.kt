@@ -17,6 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class PendingRecoveryMaterial(
+    val generation: ULong,
     val replacementRecoveryCode: String?,
     val rekeyedPasskeyCount: Int,
 )
@@ -130,13 +131,15 @@ class AndroidKeyStoreBridge private constructor(
      */
     fun storePendingRecoveryMaterial(
         accountDid: String,
+        generation: ULong,
         replacementRecoveryCode: String?,
         rekeyedPasskeyCount: Int,
     ) = synchronized(lock) {
         require(rekeyedPasskeyCount >= 0) { "Re-keyed passkey count must not be negative" }
         val hash = accountDidHash(accountDid)
         val code = replacementRecoveryCode?.trim()?.takeIf { it.isNotEmpty() }
-        val payload = "1\n$rekeyedPasskeyCount\n${code.orEmpty()}".toByteArray(Charsets.UTF_8)
+        require(generation > 0uL) { "A recovery receipt must have a native generation" }
+        val payload = "2\n$generation\n$rekeyedPasskeyCount\n${code.orEmpty()}".toByteArray(Charsets.UTF_8)
         keyValueStore.putString(
             "$PREFIX_RECOVERY_MATERIAL$hash",
             wrapBytes(payload, "recovery-material:$hash".toByteArray(Charsets.UTF_8)),
@@ -149,11 +152,13 @@ class AndroidKeyStoreBridge private constructor(
             "$PREFIX_RECOVERY_MATERIAL$hash",
             "recovery-material:$hash",
         ) ?: return@synchronized null
-        val parts = payload.split('\n', limit = 3)
-        if (parts.size != 3 || parts[0] != "1") return@synchronized null
-        val passkeyCount = parts[1].toIntOrNull()?.takeIf { it >= 0 } ?: return@synchronized null
+        val parts = payload.split('\n', limit = 4)
+        if (parts.size != 4 || parts[0] != "2") return@synchronized null
+        val generation = parts[1].toULongOrNull()?.takeIf { it > 0uL } ?: return@synchronized null
+        val passkeyCount = parts[2].toIntOrNull()?.takeIf { it >= 0 } ?: return@synchronized null
         PendingRecoveryMaterial(
-            replacementRecoveryCode = parts[2].takeIf { it.isNotEmpty() },
+            generation = generation,
+            replacementRecoveryCode = parts[3].takeIf { it.isNotEmpty() },
             rekeyedPasskeyCount = passkeyCount,
         )
     }

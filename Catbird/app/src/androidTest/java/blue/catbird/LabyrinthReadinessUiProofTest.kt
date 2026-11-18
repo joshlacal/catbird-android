@@ -57,6 +57,7 @@ class LabyrinthReadinessUiProofTest {
                 rekeyedPasskeyCount = 1,
                 recoveryNeedsAttention = true,
                 replacementRecoveryCodeDurablyStored = true,
+                generation = 1uL,
             ),
         )
 

@@ -73,9 +73,10 @@ data class PendingLabyrinthRecoveryNotice(
     val rekeyedPasskeyCount: Int,
     val recoveryNeedsAttention: Boolean,
     val replacementRecoveryCodeDurablyStored: Boolean,
+    val generation: ULong = 0uL,
 ) {
     val canAcknowledge: Boolean
-        get() = replacementRecoveryCode != null && replacementRecoveryCodeDurablyStored
+        get() = generation > 0uL && replacementRecoveryCode != null && replacementRecoveryCodeDurablyStored
 }
 
 /**
@@ -89,7 +90,7 @@ class MlsSdkManager private constructor(
     private val filesDir: File,
     private val databasesDir: File,
     private val keyStore: AndroidKeyStoreBridge,
-    private val transportFactory: (homeDsEndpoint: String, manager: MlsSdkManager) -> AndroidPlatformTransport,
+    private val transportFactory: (accountDid: String?, homeDsEndpoint: String, manager: MlsSdkManager) -> AndroidPlatformTransport,
     private val mlsOptInReader: () -> Boolean,
     private val mlsOptInWriter: (Boolean) -> Unit,
     private val sessionDidProvider: () -> String?,
@@ -108,20 +109,21 @@ class MlsSdkManager private constructor(
         databasesDir = context.applicationContext.getDatabasePath("catbird_app.db").parentFile
             ?: File(context.applicationContext.applicationInfo.dataDir, "databases"),
         keyStore = keyStore,
-        transportFactory = { homeDs, mgr ->
+        transportFactory = { owner, homeDs, mgr ->
+            val pds = mgr.currentPdsEndpoint()
+            val homeDid = mgr.currentHomeDsDid()
             AndroidPlatformTransport(
                 okHttpClient = okHttpClient,
                 authHeaderProvider = {
-                    val did = mgr.currentDidOrNull() ?: sessionManager.getSession()?.did
-                    val token = gatewaySessionStore.peekSession(did)
-                        ?: sessionManager.getSession()?.gatewaySessionId
-                        ?: sessionManager.getSession()?.accessToken
+                    val session = sessionManager.getSession()?.takeIf { canonicalDidEquals(it.did, owner) }
+                    val token = owner?.let(gatewaySessionStore::peekSession)
+                        ?: session?.gatewaySessionId ?: session?.accessToken
                     token?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
                 },
                 defaultHomeDsEndpoint = homeDs,
-                pdsEndpointProvider = { mgr.currentPdsEndpoint() },
-                homeDsDidProvider = { mgr.currentHomeDsDid() },
-                actorDeviceIdProvider = { mgr.currentActorDeviceIdOrNull() },
+                pdsEndpointProvider = { pds },
+                homeDsDidProvider = { homeDid },
+                actorDeviceIdProvider = { owner?.let { mgr.getOrCreateDeviceId(it) } },
             )
         },
         mlsOptInReader = { settingsRepository.mlsChatEnabled },
@@ -280,7 +282,7 @@ class MlsSdkManager private constructor(
     fun storageRootPath(): String = File(filesDir, "catbird-mls").absolutePath
 
     fun pushFetchTransportOrNull(): PushFetchTransport? = synchronized(clientLock) {
-        activeTransport ?: if (isMlsChatEnabled()) transportFactory(activeHomeDsEndpoint, this) else null
+        activeTransport ?: if (isMlsChatEnabled()) transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this) else null
     }
 
     fun ensurePreCutoverWipeOnce() {
@@ -313,16 +315,6 @@ class MlsSdkManager private constructor(
             activeHomeDsDid = DEFAULT_HOME_DS_DID
             activeHomeDsEndpoint = DEFAULT_HOME_DS_ENDPOINT
         }
-        _pendingRecoveryNoticeFlow.value = keyStore.loadPendingRecoveryMaterial(normalizedDid)?.let { material ->
-            PendingLabyrinthRecoveryNotice(
-                accountDid = normalizedDid,
-                replacementRecoveryCode = material.replacementRecoveryCode,
-                rekeyedPasskeyCount = material.rekeyedPasskeyCount,
-                recoveryNeedsAttention = true,
-                replacementRecoveryCodeDurablyStored = material.replacementRecoveryCode != null,
-            )
-        }
-
         val scopes = evidence.grantedOauthScopes
         val missingScopes = scopes?.let { granted ->
             REQUIRED_SPACES_OAUTH_SCOPES.filterNot { required ->
@@ -379,7 +371,7 @@ class MlsSdkManager private constructor(
             keyStore.storeAccountDid(canonicalDid)
             val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
             val deviceId = getOrCreateDeviceId(canonicalDid)
-            val transport = transportFactory(activeHomeDsEndpoint, this)
+            val transport = transportFactory(canonicalDid, activeHomeDsEndpoint, this)
             val config = CatbirdMlsClientConfig(
                 storageRoot = storageDir.absolutePath,
                 accountDid = canonicalDid,
@@ -453,6 +445,7 @@ class MlsSdkManager private constructor(
         runCatching { activeClient?.close() }
         activeClient = null
         activeTransport = null
+        _pendingRecoveryNoticeFlow.value = null
         _conversationsFlow.value = emptyList()
         _requestsFlow.value = emptyList()
         _messagesByConvoFlow.value = emptyMap()
@@ -583,7 +576,7 @@ class MlsSdkManager private constructor(
             keyStore.storeAccountDid(canonicalDid)
             val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
             val deviceId = getOrCreateDeviceId(canonicalDid)
-            val transport = transportFactory(activeHomeDsEndpoint, this)
+            val transport = transportFactory(canonicalDid, activeHomeDsEndpoint, this)
             val config = CatbirdMlsClientConfig(
                 storageRoot = storageDir.absolutePath,
                 accountDid = canonicalDid,
@@ -760,35 +753,43 @@ class MlsSdkManager private constructor(
         }
     }
 
+    private data class RecoverySession(val client: CatbirdMlsClient, val did: String)
+    private val recoveryMutationLock = Any()
+
+    private fun recoverySession(): RecoverySession? = synchronized(clientLock) {
+        val client = activeClient ?: return@synchronized null
+        val did = activeDid ?: return@synchronized null
+        RecoverySession(client, stripDidFragment(did))
+    }
+
+    private fun isCurrent(session: RecoverySession): Boolean =
+        activeClient === session.client && canonicalDidEquals(activeDid, session.did)
+
     fun refreshLabyrinthStatus() {
-        val client = clientOrNull() ?: return
+        val session = recoverySession() ?: return
         runCatching {
-            val status = client.labyrinthStatus()
-            _labyrinthStatusFlow.value = status
-            if (status.recoveryNeedsAttention && _pendingRecoveryNoticeFlow.value == null) {
-                currentDidOrNull()?.let { did ->
-                    val unresolved = PendingLabyrinthRecoveryNotice(
-                        accountDid = did,
-                        replacementRecoveryCode = null,
-                        rekeyedPasskeyCount = 0,
+            val status = session.client.labyrinthStatus()
+            synchronized(clientLock) {
+                if (!isCurrent(session)) return
+                _labyrinthStatusFlow.value = status
+                // A v1 receipt or a receipt left over from an interrupted rotation cannot
+                // identify the native generation. Reveal only material belonging to this rotation.
+                val material = if (status.recoveryNeedsAttention) {
+                    keyStore.loadPendingRecoveryMaterial(session.did)
+                        ?.takeIf { it.generation == status.recoveryGeneration }
+                } else null
+                _pendingRecoveryNoticeFlow.value = if (status.recoveryNeedsAttention) {
+                    PendingLabyrinthRecoveryNotice(
+                        accountDid = session.did,
+                        replacementRecoveryCode = material?.replacementRecoveryCode,
+                        rekeyedPasskeyCount = material?.rekeyedPasskeyCount ?: 0,
                         recoveryNeedsAttention = true,
-                        replacementRecoveryCodeDurablyStored = false,
+                        replacementRecoveryCodeDurablyStored = material?.replacementRecoveryCode != null,
+                        generation = status.recoveryGeneration,
                     )
-                    // Publish the repair state before touching secure storage. Corrupt or
-                    // unavailable storage must not hide native attention from any UI.
-                    _pendingRecoveryNoticeFlow.value = unresolved
-                    keyStore.loadPendingRecoveryMaterial(did)?.let { material ->
-                        _pendingRecoveryNoticeFlow.value = unresolved.copy(
-                            replacementRecoveryCode = material.replacementRecoveryCode,
-                            rekeyedPasskeyCount = material.rekeyedPasskeyCount,
-                            replacementRecoveryCodeDurablyStored = material.replacementRecoveryCode != null,
-                        )
-                    }
-                }
+                } else null
             }
-        }.onFailure { err ->
-            Timber.w(err, "labyrinthStatus failed")
-        }
+        }.onFailure { err -> Timber.w(err, "labyrinthStatus failed") }
     }
 
     fun sendTextMessage(
@@ -1212,70 +1213,65 @@ class MlsSdkManager private constructor(
         return status
     }
 
-    fun setupRecoveryCode(): String? {
-        val client = clientOrNull() ?: return null
-        val code = client.setupRecoveryCode().trim()
+    fun setupRecoveryCode(): String? = synchronized(recoveryMutationLock) {
+        val session = recoverySession() ?: return@synchronized null
+        val result = session.client.setupRecoveryCodeWithReceipt()
+        val code = result.code.trim()
         check(code.isNotEmpty()) { "Native recovery setup returned an empty recovery code" }
-        retainPendingRecoveryMaterial(
-            replacementRecoveryCode = code,
-            rekeyedPasskeyCount = 0,
-        )
+        retainPendingRecoveryMaterial(session, result.recoveryGeneration, code, 0)
         refreshLabyrinthStatus()
         scheduleBackgroundOutboxDrain()
-        return code
+        code
     }
 
     private fun retainPendingRecoveryMaterial(
+        session: RecoverySession,
+        generation: ULong,
         replacementRecoveryCode: String?,
         rekeyedPasskeyCount: Int,
     ) {
-        val did = currentDidOrNull()
-            ?: throw IllegalStateException("Account DID is unavailable while retaining recovery material")
-        val notice = PendingLabyrinthRecoveryNotice(
-            accountDid = did,
-            replacementRecoveryCode = replacementRecoveryCode?.trim()?.takeIf { it.isNotEmpty() },
-            rekeyedPasskeyCount = rekeyedPasskeyCount,
-            recoveryNeedsAttention = true,
-            replacementRecoveryCodeDurablyStored = false,
-        )
-        // Keep the destructive result visible even if secure persistence fails. A failed write
-        // cannot enable acknowledgement; setup may be retried while native attention stays set.
-        _pendingRecoveryNoticeFlow.value = notice
-        keyStore.storePendingRecoveryMaterial(
-            accountDid = did,
-            replacementRecoveryCode = notice.replacementRecoveryCode,
-            rekeyedPasskeyCount = notice.rekeyedPasskeyCount,
-        )
-        _pendingRecoveryNoticeFlow.value = notice.copy(
-            replacementRecoveryCodeDurablyStored = notice.replacementRecoveryCode != null,
-        )
+        synchronized(clientLock) {
+            check(isCurrent(session)) { "The active account changed during recovery." }
+            val code = replacementRecoveryCode?.trim()?.takeIf(String::isNotEmpty)
+            val notice = PendingLabyrinthRecoveryNotice(
+                accountDid = session.did,
+                replacementRecoveryCode = null,
+                rekeyedPasskeyCount = rekeyedPasskeyCount,
+                recoveryNeedsAttention = true,
+                replacementRecoveryCodeDurablyStored = false,
+                generation = generation,
+            )
+            _pendingRecoveryNoticeFlow.value = notice
+            if (generation == 0uL) return
+            keyStore.storePendingRecoveryMaterial(session.did, generation, code, rekeyedPasskeyCount)
+            _pendingRecoveryNoticeFlow.value = notice.copy(
+                replacementRecoveryCode = code,
+                replacementRecoveryCodeDurablyStored = code != null,
+            )
+        }
     }
 
-    fun acknowledgeRecoveryAttention(): LabyrinthBackupStatus {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before acknowledging recovery material")
-        val did = currentDidOrNull()
-            ?: throw IllegalStateException("Account DID is unavailable while acknowledging recovery material")
-        val durableCode = keyStore.loadPendingRecoveryMaterial(did)
-            ?.replacementRecoveryCode
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: throw IllegalStateException(
-                "Generate and securely save a fresh recovery code before acknowledging this recovery update",
-            )
-        val notice = _pendingRecoveryNoticeFlow.value
-            ?.takeIf { canonicalDidEquals(it.accountDid, did) }
-        check(notice?.replacementRecoveryCode == durableCode && notice.canAcknowledge) {
-            "The fresh recovery code is not yet durably saved; generate it again before acknowledging"
+    fun acknowledgeRecoveryAttention(expected: PendingLabyrinthRecoveryNotice): LabyrinthBackupStatus =
+        synchronized(recoveryMutationLock) {
+            val session = checkNotNull(recoverySession()) { "MLS client must be active" }
+            synchronized(clientLock) {
+                val durable = keyStore.loadPendingRecoveryMaterial(session.did)
+                check(isCurrent(session) && expected.accountDid == session.did &&
+                    expected.canAcknowledge && expected == _pendingRecoveryNoticeFlow.value &&
+                    durable?.generation == expected.generation &&
+                    durable.replacementRecoveryCode == expected.replacementRecoveryCode
+                ) { "The recovery code changed. Review the current code before acknowledging." }
+            }
+            val status = session.client.acknowledgeRecoveryGeneration(expected.generation)
+            synchronized(clientLock) {
+                if (isCurrent(session)) {
+                    keyStore.clearPendingRecoveryMaterial(session.did)
+                    _labyrinthStatusFlow.value = status
+                    _pendingRecoveryNoticeFlow.value = null
+                }
+            }
+            status
         }
-        // Clear native attention only after a usable fresh method is durably retained. If local
-        // receipt removal fails after native acknowledgement, keep it visible for safe retry.
-        val status = client.acknowledgeRecoveryAttention()
-        _labyrinthStatusFlow.value = status
-        keyStore.clearPendingRecoveryMaterial(did)
-        _pendingRecoveryNoticeFlow.value = null
-        return status
-    }
 
     fun restoreWithRecoveryCode(code: String): LabyrinthBackupStatus {
         val client = clientOrNull()
@@ -1331,7 +1327,7 @@ class MlsSdkManager private constructor(
         }
         val transport = synchronized(clientLock) {
             activeTransport ?: if (isMlsChatEnabled() && did != null) {
-                transportFactory(activeHomeDsEndpoint, this)
+                transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this)
             } else {
                 null
             }
@@ -1464,7 +1460,7 @@ class MlsSdkManager private constructor(
         return client.listDevices()
     }
 
-    fun revokeDeviceUnified(targetDeviceId: String): DeviceRevocationReport {
+    fun revokeDeviceUnified(targetDeviceId: String): DeviceRevocationReport = synchronized(recoveryMutationLock) {
         val normalizedTarget = targetDeviceId.trim()
         require(normalizedTarget.isNotEmpty()) { "Target device ID must not be empty" }
         val selfDeviceId = peekCurrentDeviceId()
@@ -1473,25 +1469,27 @@ class MlsSdkManager private constructor(
                 "Cannot revoke this device from Device Management. Sign out from Account Settings to retire this device."
             )
         }
-        val client = clientOrNull()
+        val session = recoverySession()
             ?: throw IllegalStateException("MLS client must be active before revoking a device")
-        val report = client.revokeDevice(normalizedTarget)
+        val report = session.client.revokeDevice(normalizedTarget)
         if (
             report.labyrinthRotated ||
             report.rekeyedRecoveryCode != null ||
             report.rekeyedPasskeyIds.isNotEmpty()
         ) {
             retainPendingRecoveryMaterial(
+                session = session,
+                generation = report.recoveryGeneration,
                 replacementRecoveryCode = report.rekeyedRecoveryCode,
                 rekeyedPasskeyCount = report.rekeyedPasskeyIds.size,
             )
         }
         refreshLabyrinthStatus()
         scheduleBackgroundOutboxDrain()
-        return report
+        report
     }
 
-    fun revokeLabyrinthDevice(targetDeviceId: String): LabyrinthRevocationOutcome {
+    fun revokeLabyrinthDevice(targetDeviceId: String): LabyrinthRevocationOutcome = synchronized(recoveryMutationLock) {
         val normalizedTarget = targetDeviceId.trim()
         require(normalizedTarget.isNotEmpty()) { "Target device ID must not be empty" }
         val selfDeviceId = peekCurrentDeviceId()
@@ -1500,22 +1498,24 @@ class MlsSdkManager private constructor(
                 "Cannot revoke this device from Device Management. Sign out from Account Settings to retire this device."
             )
         }
-        val client = clientOrNull()
+        val session = recoverySession()
             ?: throw IllegalStateException("MLS client must be active before revoking a device")
-        val outcome = client.revokeLabyrinthDevice(normalizedTarget)
-        _labyrinthStatusFlow.value = outcome.status
+        val outcome = session.client.revokeLabyrinthDevice(normalizedTarget)
+        synchronized(clientLock) { if (isCurrent(session)) _labyrinthStatusFlow.value = outcome.status }
         if (
             outcome.status.recoveryNeedsAttention ||
             outcome.rekeyedRecoveryCode != null ||
             outcome.rekeyedPasskeyIds.isNotEmpty()
         ) {
             retainPendingRecoveryMaterial(
+                session = session,
+                generation = outcome.status.recoveryGeneration,
                 replacementRecoveryCode = outcome.rekeyedRecoveryCode,
                 rekeyedPasskeyCount = outcome.rekeyedPasskeyIds.size,
             )
         }
         scheduleBackgroundOutboxDrain()
-        return outcome
+        outcome
     }
 
     fun verifyAndReindexHistory(conversationId: String): UInt {
@@ -1552,7 +1552,7 @@ class MlsSdkManager private constructor(
             "Space attachment locator components must be non-empty"
         }
         val transport = synchronized(clientLock) {
-            activeTransport ?: if (isMlsChatEnabled()) transportFactory(activeHomeDsEndpoint, this) else null
+            activeTransport ?: if (isMlsChatEnabled()) transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this) else null
         } ?: throw IllegalStateException("MLS Space media transport unavailable")
         val pdsBase = currentPdsEndpoint().takeIf { it.isNotBlank() }?.trimEnd('/')
             ?: throw IllegalStateException("Authenticated PDS API endpoint is unavailable; retry eligibility")
@@ -1788,8 +1788,8 @@ class MlsSdkManager private constructor(
     }
 
     companion object {
-        private const val DEFAULT_HOME_DS_DID = "did:web:chat.catbird.blue"
-        private const val DEFAULT_HOME_DS_ENDPOINT = "https://chat.catbird.blue"
+        private const val DEFAULT_HOME_DS_DID = blue.catbird.BuildConfig.CATBIRD_HOME_DS_DID
+        private const val DEFAULT_HOME_DS_ENDPOINT = blue.catbird.BuildConfig.CATBIRD_HOME_DS_URL
         private const val DEFAULT_NEST_GATEWAY_DID = "did:web:api.catbird.blue"
         private const val DEFAULT_NEST_GATEWAY_ENDPOINT = "https://api.catbird.blue"
         private const val PUSH_GATEWAY_DOMAIN_TAG = "CATBIRD-CHAT-PUSH-GATEWAY\u0000"
@@ -1820,7 +1820,7 @@ class MlsSdkManager private constructor(
                 filesDir = filesDir,
                 databasesDir = databasesDir,
                 keyStore = keyStore,
-                transportFactory = { _, _ -> transport },
+                transportFactory = { _, _, _ -> transport },
                 mlsOptInReader = { optIn },
                 mlsOptInWriter = { optIn = it },
                 sessionDidProvider = { null },
