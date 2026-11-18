@@ -216,8 +216,32 @@ class DeviceManagementViewModelTest {
         assertNull(viewModel.uiState.value.pendingRecoveryNotice)
     }
 
+    @Test
+    fun `removeRecoveryMethod retires target method ID from ui state`() = runTest {
+        val oldHex = "0102030405060708090a0b0c0d0e0f10"
+        val newHex = "f1f2f3f4f5f6f7f8f9fafbfcfdfeff00"
+        val gateway = FakeDeviceManagementGateway(
+            devices = emptyList(),
+            recoveryMethods = listOf(
+                DeviceManagementRecoveryMethod(vdeviceIdHex = oldHex, mechanism = "code", createdAtMs = 100L),
+                DeviceManagementRecoveryMethod(vdeviceIdHex = newHex, mechanism = "code", createdAtMs = 200L),
+            ),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf(oldHex, newHex), viewModel.uiState.value.recoveryMethods.map { it.vdeviceIdHex })
+
+        viewModel.removeRecoveryMethod(oldHex.uppercase())
+        advanceUntilIdle()
+        assertEquals(listOf(oldHex), gateway.removedRecoveryMethodIds)
+        assertEquals(listOf(newHex), viewModel.uiState.value.recoveryMethods.map { it.vdeviceIdHex })
+        assertNull(viewModel.uiState.value.removingRecoveryMethodId)
+    }
+
     private class FakeDeviceManagementGateway(
         private val devices: List<DeviceManagementDevice>,
+        private val recoveryMethods: List<DeviceManagementRecoveryMethod> = emptyList(),
         private val removeResult: Result<Unit> = Result.success(Unit),
         private val approveResult: Result<Unit> = Result.success(Unit),
         initialRecoveryNotice: PendingLabyrinthRecoveryNotice? = null,
@@ -225,6 +249,7 @@ class DeviceManagementViewModelTest {
             Result.failure(UnsupportedOperationException("Recovery generation not configured")),
     ) : DeviceManagementGateway {
         val removedDeviceIds = mutableListOf<String>()
+        val removedRecoveryMethodIds = mutableListOf<String>()
         val approvedDeviceIds = mutableListOf<String>()
         var acknowledgementCount = 0
             private set
@@ -257,6 +282,17 @@ class DeviceManagementViewModelTest {
             removeResult.map {
                 removedDeviceIds += deviceId
                 null
+            }
+
+        override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> =
+            Result.success(recoveryMethods.filterNot { it.vdeviceIdHex in removedRecoveryMethodIds })
+
+        override suspend fun removeRecoveryMethod(
+            vdeviceIdHex: String,
+        ): Result<blue.catbird.mls.PendingLabyrinthRecoveryNotice?> =
+            removeResult.map {
+                removedRecoveryMethodIds += vdeviceIdHex
+                recoveryNoticeFlow.value
             }
 
         override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =

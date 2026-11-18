@@ -1596,6 +1596,44 @@ class MlsSdkManager private constructor(
         outcome
     }
 
+    fun listRecoveryMethods(): List<LabyrinthRecoveryMethodInfo> {
+        val session = recoverySession()
+            ?: throw IllegalStateException("MLS client must be active before listing recovery methods")
+        return session.client.listRecoveryMethods()
+    }
+
+    fun removeRecoveryMethod(vdeviceId: ByteArray): LabyrinthRevocationOutcome = synchronized(recoveryMutationLock) {
+        require(vdeviceId.size == 16) { "Recovery method ID must be 16 bytes" }
+        val session = recoverySession()
+            ?: throw IllegalStateException("MLS client must be active before removing a recovery method")
+        val outcome = session.client.removeRecoveryMethod(vdeviceId.copyOf())
+        synchronized(clientLock) { if (isCurrent(session)) _labyrinthStatusFlow.value = outcome.status }
+        if (
+            outcome.rekeyedRecoveryCode != null ||
+            outcome.rekeyedPasskeyIds.isNotEmpty()
+        ) {
+            retainPendingRecoveryMaterial(
+                session = session,
+                generation = outcome.status.recoveryGeneration,
+                replacementRecoveryCode = outcome.rekeyedRecoveryCode,
+                rekeyedPasskeyCount = outcome.rekeyedPasskeyIds.size,
+            )
+        }
+        scheduleBackgroundOutboxDrain()
+        outcome
+    }
+
+    fun removeRecoveryMethodHex(vdeviceIdHex: String): LabyrinthRevocationOutcome {
+        val normalized = vdeviceIdHex.trim().lowercase()
+        require(normalized.length == 32 && normalized.all { it in '0'..'9' || it in 'a'..'f' }) {
+            "Recovery method ID hex must be 32 lowercase hex characters"
+        }
+        val bytes = ByteArray(16) { idx ->
+            normalized.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+        }
+        return removeRecoveryMethod(bytes)
+    }
+
     fun verifyAndReindexHistory(conversationId: String): UInt {
         val client = clientOrNull()
             ?: throw IllegalStateException("MLS client must be active before reindexing conversation history")

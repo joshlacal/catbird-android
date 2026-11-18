@@ -1999,5 +1999,61 @@ class MlsSdkAndPushTest {
         assertNull(declineOutcome)
         assertFalse(manager.conversationsFlow.value.single { it.conversationID == "convo-req-2" }.isActive)
     }
+
+    @Test
+    fun `removeRecoveryMethodHex validates hex ID and preserves unacknowledged replacement code`() {
+        val did = "did:plc:bob"
+        val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        val statusAfterSetup = LabyrinthBackupStatus(
+            backupEnabled = true,
+            mailboxSpaceUri = "at://did:plc:bob/com.atproto.space.mailbox/labyrinth",
+            epochSeq = 4uL,
+            hasRecoveryCode = true,
+            hasPasskeyPrf = false,
+            recoveryNeedsAttention = true,
+            recoveryGeneration = 77uL,
+            activeDeviceIds = listOf("11111111-1111-4111-8111-111111111111"),
+            recoveryMethodStale = false,
+            rotationExclusions = emptyList(),
+            pendingDirectoryEpoch = null,
+            directoryPublicationStalled = false,
+            directoryPublicationRetryCount = 0uL,
+            directoryPublicationError = null,
+        )
+        val statusAfterRemove = statusAfterSetup.copy(epochSeq = 5uL)
+        val oldIdBytes = ByteArray(16) { idx -> (idx + 1).toByte() }
+        val oldIdHex = "0102030405060708090a0b0c0d0e0f10"
+        io.mockk.every { client.setupRecoveryCodeWithReceipt() } returns
+            GeneratedRecoveryCode(code = "REPLACEMENT-CODE-40", recoveryGeneration = 77uL)
+        io.mockk.every { client.labyrinthStatus() } returns statusAfterSetup
+        io.mockk.every { client.removeRecoveryMethod(match { it.contentEquals(oldIdBytes) }) } returns
+            LabyrinthRevocationOutcome(
+                status = statusAfterRemove,
+                rekeyedRecoveryCode = null,
+                rekeyedPasskeyIds = emptyList(),
+            )
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("remove-method-files"),
+            databasesDir = tempFolder.newFolder("remove-method-dbs"),
+            keyStore = keyStore,
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer test-token" }),
+            mlsOptInProvider = { true },
+        )
+        manager.setActiveClientForTesting(client, did, eligible = true)
+
+        assertEquals("REPLACEMENT-CODE-40", manager.setupRecoveryCode())
+        assertTrue(runCatching { manager.removeRecoveryMethodHex("invalid-hex") }.isFailure)
+
+        val outcome = manager.removeRecoveryMethodHex(oldIdHex.uppercase())
+        assertEquals(5uL, outcome.status.epochSeq)
+        assertEquals(5uL, manager.labyrinthStatusFlow.value?.epochSeq)
+        assertEquals(
+            "REPLACEMENT-CODE-40",
+            manager.pendingRecoveryNoticeFlow.value?.replacementRecoveryCode,
+        )
+        assertEquals(77uL, manager.pendingRecoveryNoticeFlow.value?.generation)
+    }
 }
 

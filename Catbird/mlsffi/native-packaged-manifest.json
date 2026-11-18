@@ -7,27 +7,27 @@
   ],
   "artifacts": {
     "src/main/jniLibs/arm64-v8a/libcatbird_mls.so": {
-      "bytes": 34980400,
-      "sha256": "790cd9a0fce503e2f8ce4fed1ee68ff1f55584c7189431015539fefeb62649d5"
+      "bytes": 35047912,
+      "sha256": "5f7c22a78861c34acafae4a9ea042d8de2053003af955669f6bf2eda4336b79a"
     },
     "src/main/jniLibs/armeabi-v7a/libcatbird_mls.so": {
-      "bytes": 25124872,
-      "sha256": "0b73218f5e7c599ea95ec7e842eddad78816ede3ce406c7b393b27c6cc243709"
+      "bytes": 25104732,
+      "sha256": "9b4709549b4ed4a6fc0a259b43f1d55a7fdf641181e13b1f7b1e5b6d765af7fc"
     },
     "src/main/jniLibs/x86/libcatbird_mls.so": {
-      "bytes": 38316108,
-      "sha256": "cf7ddc52298d0e956ec62fd42c277d809b1c09961037b374cc634419ea136783"
+      "bytes": 38358620,
+      "sha256": "d6eb2bc9faaea4f85d0c0da9a46e7205388cbf59de6d9f49ec981f994397d22c"
     },
     "src/main/jniLibs/x86_64/libcatbird_mls.so": {
-      "bytes": 37017032,
-      "sha256": "035bc118d0222fc38f1ee39d7254a423d84ec697856a7fb7976587c364dd6afe"
+      "bytes": 37063128,
+      "sha256": "b4b30f89d482c220c57f0c2b59bc38665a51abeae795f9784d994994bea958cf"
     },
     "src/main/kotlin/blue/catbird/mls/catbird_mls.kt": {
-      "bytes": 557226,
-      "sha256": "e65dead73bd1478d1f595ca9494f67df9894fbdd8e726decde067d15217126e9"
+      "bytes": 558291,
+      "sha256": "ac9c6b4fb186ef4ecb7a6f684c491599617bde9a65f43de7fbc65a497ec163db"
     }
   },
-  "build_id": "2440a33b-8e78-4904-8a50-010c13a3f887",
+  "build_id": "ca7e4685-7a9c-46f7-920e-ab1003a0b88e",
   "diagnostics": {
     "extra_pipeline_inputs": {
       "android-module/emit-contract-version.sh": "android/Catbird/mlsffi/emit-contract-version.sh",
@@ -67,8 +67,8 @@
       "android-ndk/source-properties": "e73b7dc557cea2da9212c09ee1795434957d62e63b7550eef69fd1887a355d94"
     },
     "features": "labyrinth",
-    "native_source_revision": "53d02fc296f7d5c20930802ed9f2d0363d8c5d8c",
-    "native_source_tree": "91ef9fcd7228f034bf0eed9a1dd999f26dd7ec67",
+    "native_source_revision": "f388a3f9ea427de82b4d6b40c0daf9d3ed903aee",
+    "native_source_tree": "ab0fc9863e6680cbcb23cee807e5e7728f3b2fd4",
     "path_packages": [
       {
         "files": {
@@ -918,8 +918,8 @@
           "src/client/live_plane_unit_tests.rs": "f1b78304efe3da394a68ad48cbde139177baca02680a8f82505f06d71a3a970d",
           "src/client/live_sync.rs": "c1ed3b960cf4d2efb5f87ca254e9eace89540c9a2213f9a9fe2eded53841cfd0",
           "src/client/live_sync_unit_tests.rs": "41712ebe9ac050737aba568130226bf5cc331268796e49785919bac580b00e31",
-          "src/client/mod.rs": "81d3b85a01f87c9824b5fab4ea8a373e6c566bdc986b540c8cf278f90556e7a4",
-          "src/client/native_archive.rs": "6328da396d6a6775c38e7332c1d464aaddf11dc964ae8dad68b958939f2c710f",
+          "src/client/mod.rs": "2abd6731c191ab7055af72f8eb9a5392cdbec4be217baaf33d2c6b4064047112",
+          "src/client/native_archive.rs": "4c620c19a5d1c9da439e4c9ef9d9710dacd016b1a43bc7768fd3298431b6f44d",
           "src/client/native_archive_space.rs": "0685044fdb6e60628e625f1736d092d0fc03c8a7e952e35630a7d1c233b8b9d4",
           "src/client/offline_archive.rs": "81ed24684b6fb3907b9b71ed4c1cfb958e46be6c2ca227950bf3bcce43d74831",
           "src/client/orchestrator_tail_unit_tests.rs": "db23e2cb7dd26ed9b088543e5ee297c093a19c6b426241b5285800bc37a8d15d",
@@ -932,7 +932,7 @@
           "src/error.rs": "990dd64ea188ea646ccfe68e9e84d23057487fd7a68268a0b3b6471828442b41",
           "src/ffi/circles_ffi.rs": "81c6a749003cc3ce14bbd87438d0e24a906cc62c621e04b7bc6a741b22ef5334",
           "src/ffi/mod.rs": "0c098d802169e245f6d9836a5b5829776d2ce8fa15f6081b422f8bbe7ccbf6c2",
-          "src/ffi/uniffi_exports.rs": "3d79ef9b5dc59d278c5fa5699c6ce861d76a722431bccf5a3f4a9f44c44e286b",
+          "src/ffi/uniffi_exports.rs": "a21b6712f846696a8bf010a3c0efe976a02ea56d85ebc004a33f3a6b8517f965",
           "src/field_encryption.rs": "0c06b0546845f13094e8abea625f4bf1c22ef42bad58329bb581828adcdf20aa",
           "src/groups/lifecycle.rs": "fd16351cc80c53399524d6ee17e4c140f5b810fbb9c1c7c9b182516d105afdeb",
           "src/groups/metadata_v1.rs": "c8dac23de9d414e67609052c1994b4a9fbcde212845dac74b657a8ab603ca847",
@@ -950,7 +950,7 @@
           "src/labyrinth/queue.rs": "1da2537fb0403709773d768acb794c314e4735a12f31948a9d5f05f1d25699f9",
           "src/labyrinth/recovery_shares.rs": "da644e9564c8eef07dfa971ac0c13ffd9c89a43da693fd422d05e546983210d2",
           "src/labyrinth/repo_proof.rs": "9d65713f584f63c98e12b2d1626c95183c49d73cdd844683d3ff09952dfa6f14",
-          "src/labyrinth/session.rs": "243843e83b4cd9eceb4f243263a99b5bbe1740c43a9d3c300529c26426792b3d",
+          "src/labyrinth/session.rs": "f30f1910fa1ea52b19d7a9901f0014edbf5f219b289a8bc8cc7fa34949b45484",
           "src/labyrinth/signer.rs": "a5652f2d9cc0dd38dd8d183aa99ff44d53359b1817c1d66def3c879bb919fe08",
           "src/labyrinth/space.rs": "111c27a13d2e7712662b715283ed5ee0bf33fbdb9e54fddf4a957f71472683ab",
           "src/labyrinth/state.rs": "ff811d5a69f7112030eca81d382cbd5a33346c3d741bcaf7c59f322cc1c29d0c",
@@ -3078,10 +3078,10 @@
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6",
     "uniffi_version": "0.28.3"
   },
-  "inputs_sha256": "64edc2f3591fb3339455f626db95cc0809215aafaeeed5d5807d5ea2cc6609a9",
+  "inputs_sha256": "73b2e51ec0b46e29c80f9efdad2c0c70df6ee0d84f617e7f6a7b7fac27adccbf",
   "kind": "android",
   "postprocessing": {
-    "parent_content_sha256": "f4b5a1cb174d4fdea78c4db0ee15f628a207e7ed72b0550aef8e4a23122ae131",
+    "parent_content_sha256": "468f3b0efadf4256cb70210af23a09a32d31f3de14d896b1d0e22f1f9d8c4d44",
     "tool_sha256": "c0aaf0350bf35742bf978d78a16fc10c195cdaa57e09148904164d30a8e33fa0"
   },
   "schema": 2

@@ -33,10 +33,22 @@ data class DeviceManagementDevice(
     val canApprove: Boolean = !isCurrentDevice && status == OwnDeviceLifecycleState.PENDING_APPROVAL,
 )
 
+data class DeviceManagementRecoveryMethod(
+    val vdeviceIdHex: String,
+    val mechanism: String,
+    val createdAtMs: Long,
+    val lastUsedAtMs: Long? = null,
+    val staleNow: Boolean = false,
+    val revoked: Boolean = false,
+    val canRemove: Boolean = !revoked,
+)
+
 data class DeviceManagementUiState(
     val isLoading: Boolean = false,
     val devices: List<DeviceManagementDevice> = emptyList(),
+    val recoveryMethods: List<DeviceManagementRecoveryMethod> = emptyList(),
     val removingDeviceId: String? = null,
+    val removingRecoveryMethodId: String? = null,
     val approvingDeviceId: String? = null,
     val pendingRecoveryNotice: PendingLabyrinthRecoveryNotice? = null,
     val isGeneratingRecoveryCode: Boolean = false,
@@ -46,8 +58,11 @@ data class DeviceManagementUiState(
 
 interface DeviceManagementGateway {
     suspend fun listDevices(): Result<List<DeviceManagementDevice>>
+    suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> = Result.success(emptyList())
     suspend fun approveDevice(deviceId: String): Result<Unit>
     suspend fun removeDevice(deviceId: String): Result<PendingLabyrinthRecoveryNotice?>
+    suspend fun removeRecoveryMethod(vdeviceIdHex: String): Result<PendingLabyrinthRecoveryNotice?> =
+        Result.failure(UnsupportedOperationException("Recovery method removal not configured"))
     val recoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?>
     suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice>
     suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit>
@@ -86,6 +101,25 @@ class MlsDeviceManagementGateway @Inject constructor(
             }
         }
 
+    override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> =
+        withContext(ioDispatcher) {
+            runCatching {
+                sdkManager.listRecoveryMethods().map { method ->
+                    DeviceManagementRecoveryMethod(
+                        vdeviceIdHex = method.vdeviceId.joinToString("") { "%02x".format(it) },
+                        mechanism = method.mechanism,
+                        createdAtMs = method.createdAtMs.toLong(),
+                        lastUsedAtMs = method.lastUsedAtMs?.toLong(),
+                        staleNow = method.staleNow,
+                        revoked = method.revoked,
+                        canRemove = !method.revoked,
+                    )
+                }
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: listRecoveryMethods failed")
+            }
+        }
+
     override suspend fun approveDevice(deviceId: String): Result<Unit> =
         withContext(ioDispatcher) {
             runCatching {
@@ -102,6 +136,16 @@ class MlsDeviceManagementGateway @Inject constructor(
                 sdkManager.pendingRecoveryNoticeFlow.value
             }.onFailure {
                 Timber.e(it, "DeviceManagement: removeDevice failed")
+            }
+        }
+
+    override suspend fun removeRecoveryMethod(vdeviceIdHex: String): Result<PendingLabyrinthRecoveryNotice?> =
+        withContext(ioDispatcher) {
+            runCatching {
+                sdkManager.removeRecoveryMethodHex(vdeviceIdHex)
+                sdkManager.pendingRecoveryNoticeFlow.value
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: removeRecoveryMethod failed")
             }
         }
 
@@ -152,12 +196,14 @@ class DeviceManagementViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
+            val recoveryMethods = gateway.listRecoveryMethods().getOrElse { emptyList() }
             gateway.listDevices()
                 .onSuccess { devices ->
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             devices = devices,
+                            recoveryMethods = recoveryMethods,
                             error = null,
                             pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                         )
@@ -247,6 +293,35 @@ class DeviceManagementViewModel @Inject constructor(
                             removingDeviceId = null,
                             pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             error = error.message ?: "Unable to remove device",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun removeRecoveryMethod(vdeviceIdHex: String) {
+        val normalized = vdeviceIdHex.trim().lowercase()
+        viewModelScope.launch {
+            _uiState.update { it.copy(removingRecoveryMethodId = normalized, error = null) }
+            gateway.removeRecoveryMethod(normalized)
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            recoveryMethods = state.recoveryMethods.filterNot {
+                                it.vdeviceIdHex.equals(normalized, ignoreCase = true)
+                            },
+                            removingRecoveryMethodId = null,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            removingRecoveryMethodId = null,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                            error = error.message ?: "Unable to remove recovery method",
                         )
                     }
                 }
