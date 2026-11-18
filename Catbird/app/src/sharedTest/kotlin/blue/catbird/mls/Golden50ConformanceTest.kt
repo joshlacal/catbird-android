@@ -194,7 +194,7 @@ class Golden50ConformanceTest {
     )
 
     @Test
-    fun `Golden-50 MANIFEST sha256 and all 10 protocol categories conform across Kotlin and native JNA`() {
+    fun golden50ManifestAndProtocolCategoriesConformAcrossKotlinAndNative() {
         val goldenDir = resolveGolden50Dir()
         val manifestFile = File(goldenDir, "MANIFEST.sha256")
         val manifestLines = manifestFile.readLines()
