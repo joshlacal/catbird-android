@@ -106,12 +106,6 @@ android {
             useSupportLibrary = true
         }
 
-        // NDK configuration for native libraries (MLSFFI Rust bindings)
-        // For emulator testing on Apple Silicon, restrict to arm64-v8a to keep APK small
-        // For release, use: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
     }
 
     signingConfigs {
@@ -149,6 +143,7 @@ android {
 
     buildTypes {
         debug {
+            ndk.abiFilters += "arm64-v8a"
             isDebuggable = true
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
@@ -161,6 +156,7 @@ android {
         }
 
         release {
+            ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
