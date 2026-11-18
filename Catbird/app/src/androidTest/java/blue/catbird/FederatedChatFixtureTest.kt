@@ -167,6 +167,11 @@ class FederatedChatFixtureTest {
                 client.setHistoryBackupEnabled(checkNotNull(conversation), enabled)
                 assertEquals(enabled, client.historyBackupEnabled(conversation))
             }
+            "open-terminal-removal" -> result.put("observed", verifyOpenMessageRemoval(
+                context, manager, client, did, checkNotNull(conversation),
+                checkNotNull(args.getString("message")), checkNotNull(args.getString("keptMessage")),
+                checkNotNull(args.getString("text")), checkNotNull(args.getString("guardText")),
+            ))
             "sync" -> result.put("applied", manager.sync().toLong())
             "flush-backup" -> result.put("flushed", manager.flushLabyrinthQueue().toLong())
             "restored-history", "read-stored-history" -> {
