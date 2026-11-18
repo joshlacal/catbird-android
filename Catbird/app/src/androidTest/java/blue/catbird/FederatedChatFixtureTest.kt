@@ -136,8 +136,12 @@ class FederatedChatFixtureTest {
                 result.put("conversation", requestedGroup).put("acceptedRequest", request != null)
             }
             "send" -> {
-                val row = manager.sendTextMessage(checkNotNull(conversation), checkNotNull(args.getString("text")))
-                result.put("message", row.messageID)
+                val group = checkNotNull(conversation)
+                val text = checkNotNull(args.getString("text"))
+                val row = manager.sendTextMessage(group, text)
+                assertEquals(did, row.senderDID)
+                result.put("conversation", group).put("message", row.messageID)
+                    .put("sender", row.senderDID).put("text", text)
             }
             "receive" -> {
                 manager.sync()
@@ -146,8 +150,11 @@ class FederatedChatFixtureTest {
                 val id = checkNotNull(args.getString("message"))
                 val row = manager.peekMessagesSnapshot(group).single { it.messageID == id }
                 assertEquals(did, row.currentUserDID)
-                assertEquals(args.getString("text"), JSONObject(checkNotNull(row.plaintext)).getString("text"))
-                result.put("message", row.messageID)
+                val text = JSONObject(checkNotNull(row.plaintext)).getString("text")
+                assertEquals(checkNotNull(args.getString("text")), text)
+                assertEquals(checkNotNull(args.getString("peer")), row.senderDID)
+                result.put("conversation", group).put("message", row.messageID)
+                    .put("sender", row.senderDID).put("text", text)
             }
             "read-policy" -> {
                 client.sync()
