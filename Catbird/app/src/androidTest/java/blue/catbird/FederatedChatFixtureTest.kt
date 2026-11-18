@@ -64,20 +64,23 @@ class FederatedChatFixtureTest {
                 result.put("conversation", group.conversationID)
             }
             "accept" -> {
-                client.sync()
-                val request = client.listRequests(null).single { it.conversationId == conversation }
-                checkNotNull(manager.acceptRequest(request.requestId))
+                manager.sync()
+                val request = manager.requestsFlow.value.single { it.conversationId == conversation }
+                assertEquals(conversation, manager.acceptRequest(request.requestId)?.conversationID)
             }
             "send" -> {
                 val row = manager.sendTextMessage(checkNotNull(conversation), checkNotNull(args.getString("text")))
                 result.put("message", row.messageID)
             }
             "receive" -> {
-                client.sync()
+                manager.sync()
+                val group = checkNotNull(conversation)
+                manager.refreshStateFromSdk(group)
                 val id = checkNotNull(args.getString("message"))
-                val row = client.listMessages(checkNotNull(conversation), null, 100u).single { it.messageId == id }
-                assertEquals(args.getString("text"), JSONObject(row.plaintextJson).getString("text"))
-                result.put("message", row.messageId)
+                val row = manager.peekMessagesSnapshot(group).single { it.messageID == id }
+                assertEquals(did, row.currentUserDID)
+                assertEquals(args.getString("text"), JSONObject(checkNotNull(row.plaintext)).getString("text"))
+                result.put("message", row.messageID)
             }
             "read-policy" -> {
                 client.sync()
