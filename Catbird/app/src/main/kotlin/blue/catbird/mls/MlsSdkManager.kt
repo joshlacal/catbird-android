@@ -138,6 +138,7 @@ class MlsSdkManager private constructor(
     private var activeClient: CatbirdMlsClient? = null
     private var activeTransport: AndroidPlatformTransport? = null
     private var activeDid: String? = null
+    private var activeGrantedScopes: List<String> = emptyList()
     private var activePdsEndpoint: String = ""
     private var activeHomeDsDid: String = DEFAULT_HOME_DS_DID
     private var activeHomeDsEndpoint: String = DEFAULT_HOME_DS_ENDPOINT
@@ -311,6 +312,7 @@ class MlsSdkManager private constructor(
                 closeActiveClientLocked()
             }
             activeDid = normalizedDid
+            activeGrantedScopes = evidence.grantedOauthScopes.orEmpty().toList()
             activePdsEndpoint = evidence.authenticatedApiEndpoint.trim().trimEnd('/')
             activeHomeDsDid = DEFAULT_HOME_DS_DID
             activeHomeDsEndpoint = DEFAULT_HOME_DS_ENDPOINT
@@ -1203,13 +1205,20 @@ class MlsSdkManager private constructor(
 
     // -- Labyrinth Backup & Restore ------------------------------------------
 
-    fun enableLabyrinthBackup(mailboxSpaceUri: String): LabyrinthBackupStatus? {
-        val client = clientOrNull() ?: return null
-        val status = client.labyrinthStatus().copy(
-            backupEnabled = true,
-            mailboxSpaceUri = mailboxSpaceUri,
-        )
-        _labyrinthStatusFlow.value = status
+    fun enableLabyrinthBackup(): LabyrinthBackupStatus {
+        val (session, scopes) = synchronized(clientLock) {
+            checkNotNull(recoverySession()) { "Sign in and enable encrypted chat before enabling backup." } to
+                activeGrantedScopes
+        }
+        val receipt = session.client.enrollDevice(scopes)
+        check(receipt.accountDid == session.did && receipt.labyrinthBackupEnabled) {
+            "The delivery service did not confirm enrollment for this account."
+        }
+        val status = session.client.labyrinthStatus()
+        synchronized(clientLock) {
+            check(isCurrent(session)) { "The active account changed during enrollment." }
+            _labyrinthStatusFlow.value = status
+        }
         return status
     }
 
@@ -1283,18 +1292,22 @@ class MlsSdkManager private constructor(
         return status
     }
 
-    fun registerPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray): LabyrinthBackupStatus {
+    fun registerPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray, accountDid: String): LabyrinthBackupStatus {
         require(credentialId.isNotEmpty()) { "Passkey credential ID must not be empty" }
         require(prfOutput32.size == 32) { "Passkey PRF secret must be 32 bytes" }
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before registering Passkey PRF")
-        val status = client.registerPasskeyPrf(credentialId, prfOutput32)
-        _labyrinthStatusFlow.value = status
+        val session = checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
+            "The active account changed during passkey registration."
+        }
+        val status = session.client.registerPasskeyPrf(credentialId, prfOutput32)
+        synchronized(clientLock) {
+            check(isCurrent(session)) { "The active account changed during passkey registration." }
+            _labyrinthStatusFlow.value = status
+        }
         scheduleBackgroundOutboxDrain()
         return status
     }
 
-    fun restoreWithPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray): LabyrinthBackupStatus {
+    fun restoreWithPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray, accountDid: String): LabyrinthBackupStatus {
         require(credentialId.isNotEmpty()) { "Passkey credential ID must not be empty" }
         require(prfOutput32.size == 32) { "Passkey PRF secret must be 32 bytes" }
         val hook = restorePasskeyPrfHook
@@ -1305,10 +1318,14 @@ class MlsSdkManager private constructor(
             scheduleBackgroundOutboxDrain()
             return status
         }
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before restoring with Passkey PRF")
-        val status = client.restoreWithPasskeyPrf(credentialId, prfOutput32)
-        _labyrinthStatusFlow.value = status
+        val session = checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
+            "The active account changed during passkey recovery."
+        }
+        val status = session.client.restoreWithPasskeyPrf(credentialId, prfOutput32)
+        synchronized(clientLock) {
+            check(isCurrent(session)) { "The active account changed during passkey recovery." }
+            _labyrinthStatusFlow.value = status
+        }
         refreshStateFromSdk(conversationId = null)
         scheduleBackgroundOutboxDrain()
         return status

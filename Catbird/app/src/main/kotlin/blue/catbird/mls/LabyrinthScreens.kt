@@ -52,6 +52,10 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
+import blue.catbird.di.IoDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +76,7 @@ data class LabyrinthUiFeedback(
 class LabyrinthViewModel @Inject constructor(
     private val sdkManager: MlsSdkManager,
     private val authRepository: AuthRepository,
+    @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     internal var passkeyBridge: PasskeyPrfBridge = LabyrinthPasskeyManager
@@ -89,7 +94,7 @@ class LabyrinthViewModel @Inject constructor(
     val feedback: StateFlow<LabyrinthUiFeedback> = _feedback.asStateFlow()
 
     fun refreshDevices() {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching {
                 sdkManager.refreshLabyrinthStatus()
                 sdkManager.fetchOwnDeviceInventory()
@@ -118,7 +123,7 @@ class LabyrinthViewModel @Inject constructor(
             return
         }
         _feedback.update { it.copy(statusBanner = "Checking ATProto Spaces eligibility…", errorMessage = null) }
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { authRepository.refreshMLSEligibility(did) }
                 .onSuccess {
                     val eligible = sdkManager.spacesStatusFlow.value.eligible
@@ -146,11 +151,10 @@ class LabyrinthViewModel @Inject constructor(
         }
     }
 
-    fun enableBackup(mailboxSpaceUri: String) {
-        viewModelScope.launch {
+    fun enableBackup() {
+        viewModelScope.launch(ioDispatcher) {
             runCatching {
-                val uri = mailboxSpaceUri.trim().ifBlank { "at://self/com.atproto.space.mailbox/labyrinth" }
-                sdkManager.enableLabyrinthBackup(uri)
+                sdkManager.enableLabyrinthBackup()
             }.onSuccess {
                 _feedback.update { it.copy(statusBanner = "Labyrinth encrypted backup enabled.", errorMessage = null) }
                 refreshDevices()
@@ -171,7 +175,7 @@ class LabyrinthViewModel @Inject constructor(
                     accountDid = accountDid,
                     displayName = accountDid,
                 )
-                sdkManager.registerPasskeyPrf(material.credentialId, material.prfOutput32)
+                withContext(ioDispatcher) { sdkManager.registerPasskeyPrf(material.credentialId, material.prfOutput32, accountDid) }
                 _feedback.update {
                     it.copy(
                         isPasskeyBusy = false,
@@ -204,7 +208,7 @@ class LabyrinthViewModel @Inject constructor(
                     activityContext = activityContext,
                     accountDid = accountDid,
                 )
-                val status = sdkManager.restoreWithPasskeyPrf(material.credentialId, material.prfOutput32)
+                val status = withContext(ioDispatcher) { sdkManager.restoreWithPasskeyPrf(material.credentialId, material.prfOutput32, accountDid) }
                 _feedback.update {
                     it.copy(
                         isPasskeyBusy = false,
@@ -228,7 +232,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun generateRecoveryCode() {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.setupRecoveryCode() }
                 .onSuccess { code ->
                     _feedback.update {
@@ -245,7 +249,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun acknowledgeRecoveryNotice(notice: PendingLabyrinthRecoveryNotice) {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.acknowledgeRecoveryAttention(notice) }
                 .onSuccess {
                     _feedback.update {
@@ -267,7 +271,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun restoreFromRecoveryCode(code: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.restoreWithRecoveryCode(code.trim()) }
                 .onSuccess { status ->
                     _feedback.update {
@@ -285,7 +289,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun startOtcOffer() {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.initiateOtcPairing() }
                 .onSuccess { offer ->
                     _feedback.update {
@@ -303,7 +307,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun completeOtcPairing(code: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.completeOtcPairing(code.trim()) }
                 .onSuccess { completion ->
                     _feedback.update {
@@ -321,7 +325,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun startLiveOtcSession(code: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.startOtcPairing(code.trim()) }
                 .onSuccess { session ->
                     _feedback.update {
@@ -339,7 +343,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun respondLiveOtcSession(sessionIdHex: String, code: String?) {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.respondOtcPairing(sessionIdHex.trim(), code?.trim()) }
                 .onSuccess {
                     _feedback.update {
@@ -357,7 +361,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun approveDevice(deviceId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.approveDevice(deviceId) }
                 .onSuccess {
                     _feedback.update {
@@ -375,7 +379,7 @@ class LabyrinthViewModel @Inject constructor(
     }
 
     fun verifyAndReindexConversation(conversationId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.verifyAndReindexHistory(conversationId.trim()) }
                 .onSuccess { reindexed ->
                     _feedback.update {
@@ -403,7 +407,7 @@ class LabyrinthViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.revokeDeviceUnified(deviceId) }
                 .onSuccess { report ->
                     _feedback.update {
@@ -576,8 +580,6 @@ internal fun LabyrinthEligibilityCard(
 @Composable
 internal fun LabyrinthBackupStatusCard(
     status: LabyrinthBackupStatus,
-    mailboxUri: String,
-    onMailboxUriChange: (String) -> Unit,
     onEnable: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
@@ -604,14 +606,6 @@ internal fun LabyrinthBackupStatusCard(
                     }
                 }",
                 style = MaterialTheme.typography.bodySmall,
-            )
-            OutlinedTextField(
-                value = mailboxUri,
-                onValueChange = onMailboxUriChange,
-                label = { Text("Mailbox Space URI (optional)") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                singleLine = true,
             )
             Button(onClick = onEnable, enabled = enabled, shape = CircleShape) {
                 Text("Enable Labyrinth Backup")
@@ -674,7 +668,6 @@ fun LabyrinthBackupScreen(
     val feedback by viewModel.feedback.collectAsState()
     val pendingRecoveryNotice by viewModel.pendingRecoveryNotice.collectAsState()
 
-    var mailboxUriInput by remember { mutableStateOf("") }
     var recoveryCodeInput by remember { mutableStateOf("") }
     var otcCodeInput by remember { mutableStateOf("") }
     var otcSessionIdInput by remember { mutableStateOf("") }
@@ -842,9 +835,7 @@ fun LabyrinthBackupScreen(
 
             LabyrinthBackupStatusCard(
                 status = backupStatus,
-                mailboxUri = mailboxUriInput,
-                onMailboxUriChange = { mailboxUriInput = it },
-                onEnable = { viewModel.enableBackup(mailboxUriInput) },
+                onEnable = viewModel::enableBackup,
                 enabled = mlsEnabled && spacesStatus.eligible,
             )
 
