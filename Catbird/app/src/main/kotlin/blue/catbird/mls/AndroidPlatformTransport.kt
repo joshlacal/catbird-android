@@ -41,8 +41,11 @@ class AndroidPlatformTransport(
     private val homeDsDidProvider: (() -> String)? = null,
     private val actorDeviceIdProvider: (() -> String?)? = null,
     private val onRealtimeFrame: ((ByteArray) -> Unit)? = null,
+    private val accountDid: String? = null,
+    private val accountPdsEndpoint: String? = null,
 ) : PlatformTransport, PushFetchTransport {
 
+    private val signedReadClient = okHttpClient.newBuilder().followRedirects(false).build()
     private val wsLock = Any()
     private var activeWebSocket: WebSocket? = null
 
@@ -57,8 +60,13 @@ class AndroidPlatformTransport(
             else -> null
         }
 
+        val spaceCredential = request.headers.any {
+            it.name.equals("Authorization", ignoreCase = true) &&
+                it.value.startsWith("Atproto-Space-Credential ", ignoreCase = true)
+        }
+        val target = if (spaceCredential) personalSpaceReadUrl(request, method) else request.url
         val builder = Request.Builder()
-            .url(request.url)
+            .url(target)
             .method(method, requestBody)
 
         var hasAuthHeader = false
@@ -74,7 +82,8 @@ class AndroidPlatformTransport(
             }
         }
 
-        val response = runCatching { okHttpClient.newCall(builder.build()).execute() }
+        val client = if (spaceCredential) signedReadClient else okHttpClient
+        val response = runCatching { client.newCall(builder.build()).execute() }
             .getOrElse { err ->
                 throw MlsException.Internal("OkHttp transport error for ${request.url}: ${err.message}")
             }
@@ -96,6 +105,25 @@ class AndroidPlatformTransport(
                 body = bodyBytes,
             )
         }
+    }
+
+    // Nest accepts the signed-in session for OAuth requests. A signed personal Space read
+    // instead authenticates directly to the account PDS with a proof-bound credential.
+    private fun personalSpaceReadUrl(request: PlatformHttpRequest, method: String): String {
+        val pds = accountPdsEndpoint?.toHttpUrlOrNull()
+        val url = request.url.toHttpUrlOrNull()
+        val gateway = pdsEndpointProvider?.invoke()
+        val audience = request.headers.singleOrNull { it.name.equals("Atproto-Space-Audience", true) }?.value
+        check(method == "GET" && pds != null && pds.isHttps && url != null &&
+            accountDid != null && audience == accountDid &&
+            extractXrpcNsid(request.url)?.startsWith("com.atproto.space.") == true &&
+            (sameOrigin(request.url, pds.toString()) || (gateway != null && sameOrigin(request.url, gateway)))) {
+            "The signed personal Space read did not match this account's verified PDS."
+        }
+        return pds.newBuilder()
+            .encodedPath(pds.encodedPath.trimEnd('/') + url.encodedPath)
+            .encodedQuery(url.encodedQuery)
+            .build().toString()
     }
 
     override fun connectRealtimeStream(homeDsEndpoint: String, cursorSeq: Long?) {

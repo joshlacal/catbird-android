@@ -302,6 +302,33 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `signed personal Space read preserves proof at the account PDS`() {
+        val account = "did:web:alice.example"
+        val gateway = "https://gateway.example"
+        val query = "space=at%3A%2F%2Fdid%3Aweb%3Aalice.example"
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("https://account.example/xrpc/com.atproto.space.getRecord?$query", request.url.toString())
+            assertEquals("Atproto-Space-Credential fixture", request.header("Authorization"))
+            assertEquals(account, request.header("Atproto-Space-Audience"))
+            assertEquals("fixture-proof", request.header("Signature"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("{}".toResponseBody()).build()
+        }.build()
+        val transport = AndroidPlatformTransport(
+            http, authHeaderProvider = { error("Personal Space reads carry their own credential") },
+            pdsEndpointProvider = { gateway }, accountDid = account, accountPdsEndpoint = "https://account.example",
+        )
+        val response = transport.executeHttp(PlatformHttpRequest(
+            method = "GET", url = "$gateway/xrpc/com.atproto.space.getRecord?$query",
+            headers = listOf(PlatformHttpHeader("Authorization", "Atproto-Space-Credential fixture"),
+                PlatformHttpHeader("Atproto-Space-Audience", account), PlatformHttpHeader("Signature", "fixture-proof")),
+            body = null,
+        ))
+        assertEquals(200u.toUShort(), response.status)
+    }
+
+    @Test
     fun `AndroidPlatformTransport preserves Atproto-Space-Mac and Atproto-Space-Credential headers`() {
         var observedCredentialHeader: String? = null
         val okHttp = OkHttpClient.Builder()

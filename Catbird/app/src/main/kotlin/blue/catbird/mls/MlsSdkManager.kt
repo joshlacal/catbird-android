@@ -121,6 +121,8 @@ class MlsSdkManager private constructor(
                     token?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
                 },
                 defaultHomeDsEndpoint = homeDs,
+                accountDid = owner,
+                accountPdsEndpoint = mgr.currentAccountPdsEndpoint(),
                 pdsEndpointProvider = { pds },
                 homeDsDidProvider = { homeDid },
                 actorDeviceIdProvider = { owner?.let { mgr.getOrCreateDeviceId(it) } },
@@ -139,6 +141,7 @@ class MlsSdkManager private constructor(
     private var activeTransport: AndroidPlatformTransport? = null
     private var activeDid: String? = null
     private var activeGrantedScopes: List<String> = emptyList()
+    private var activeAccountPdsEndpoint: String? = null
     private var activePdsEndpoint: String = ""
     private var activeHomeDsDid: String = DEFAULT_HOME_DS_DID
     private var activeHomeDsEndpoint: String = DEFAULT_HOME_DS_ENDPOINT
@@ -255,6 +258,8 @@ class MlsSdkManager private constructor(
             ?.let(::stripDidFragment)
             ?.takeIf { it.isNotBlank() }
 
+    private fun currentAccountPdsEndpoint(): String? = synchronized(clientLock) { activeAccountPdsEndpoint }
+
     internal fun currentPdsEndpoint(): String =
         synchronized(clientLock) { activePdsEndpoint }
 
@@ -313,6 +318,7 @@ class MlsSdkManager private constructor(
             activeDid = normalizedDid
             activeGrantedScopes = evidence.grantedOauthScopes.orEmpty().toList()
             activePdsEndpoint = evidence.authenticatedApiEndpoint.trim().trimEnd('/')
+            activeAccountPdsEndpoint = evidence.accountPdsEndpoint?.trim()?.trimEnd('/')
             activeHomeDsDid = DEFAULT_HOME_DS_DID
             activeHomeDsEndpoint = DEFAULT_HOME_DS_ENDPOINT
         }
