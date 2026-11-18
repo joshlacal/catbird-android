@@ -274,6 +274,10 @@ android {
     sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
     sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/kotlin")
     fixtureRes?.let { sourceSets["debug"].res.srcDir(it) }
+    providers.gradleProperty("catbirdGolden50Dir").orNull?.let { corpus ->
+        require(file(corpus).resolve("MANIFEST.sha256").isFile) { "Golden-50 manifest missing from $corpus" }
+        sourceSets["androidTest"].assets.srcDir(corpus)
+    }
     sourceSets["main"].kotlin.srcDirs(
         "build/generated/source/brand/main/kotlin"
     )

@@ -144,8 +144,20 @@ class Golden50ConformanceTest {
 
     private fun resolveGolden50Dir(): File {
         if (System.getProperty("java.vm.name") == "Dalvik") {
-            val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-            val fixtures = File(context.filesDir, "golden_50")
+            val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            val assets = instrumentation.context.assets
+            val embeddedFiles = assets.list("").orEmpty()
+            if ("MANIFEST.sha256" in embeddedFiles) {
+                val fixtures = tempFolder.newFolder("golden_50")
+                val corpusFiles = embeddedFiles.filter { it.startsWith("transcript_") && it.endsWith(".json") }
+                for (name in corpusFiles + "MANIFEST.sha256") {
+                    assets.open(name).use { input ->
+                        File(fixtures, name).outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+                return fixtures
+            }
+            val fixtures = File(instrumentation.targetContext.filesDir, "golden_50")
             require(File(fixtures, "MANIFEST.sha256").isFile) {
                 "Copy the producer corpus to the test app's private files/golden_50 directory"
             }
