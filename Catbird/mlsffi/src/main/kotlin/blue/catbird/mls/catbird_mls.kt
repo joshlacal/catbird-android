@@ -1261,6 +1261,8 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1345,6 +1347,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_decline_direct_request(`ptr`: Pointer,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_delete_account_data(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_delete_account_data_for_hosted_account(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_enroll_device(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1760,6 +1764,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_delete_account_data(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_delete_account_data_for_hosted_account(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_export_conversation_integrity_evidence_json(
@@ -2067,6 +2073,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_delete_account_data() != 54098.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_delete_account_data_for_hosted_account() != 4833.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_enroll_device() != 1871.toShort()) {
@@ -2932,6 +2941,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `deleteAccountData`()
     
+    fun `deleteAccountDataForHostedAccount`()
+    
     fun `enrollDevice`(`grantedOauthScopes`: List<kotlin.String>): EnrollmentReceipt
     
     fun `exportConversationIntegrityEvidenceJson`(`conversationId`: kotlin.String): kotlin.String
@@ -3442,6 +3453,18 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_delete_account_data(
+        it, _status)
+}
+    }
+    
+    
+
+    
+    @Throws(MlsException::class)override fun `deleteAccountDataForHostedAccount`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_delete_account_data_for_hosted_account(
         it, _status)
 }
     }
