@@ -60,7 +60,7 @@ class LegacyAccountDeletionUpgradeTest {
         check(client.listMessages(conversation, null, 1u).isEmpty())
         val key = "native.account_deleted:$conversation:$peer"
         val ownerHash = accountDidHashHex(did)
-        val path = File(manager.storageRootPath(), "catbird-mls/$ownerHash.db")
+        val path = File(manager.storageRootPath(), "$ownerHash.db")
         check(path.isFile)
         val rawKey = AndroidKeyStoreBridge(context).loadDbKey(ownerHash)
         val evidence = File(context.filesDir, "legacy-marker-basis.json")
