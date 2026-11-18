@@ -533,8 +533,7 @@ class MlsSdkManager private constructor(
     }
 
     /**
-     * Permanently erases remote and local encrypted MLS & Labyrinth Space data for [did]
-     * BEFORE `com.atproto.server.deleteAccount` invalidates the PDS session.
+     * Erases encrypted chat data and local state for [did] without closing the provider account.
      *
      * Whenever MLS chat is enabled OR a local per-account `<did_hash>.db` artifact exists
      * (including users who previously enrolled and later toggled MLS off), this opens or
@@ -572,6 +571,26 @@ class MlsSdkManager private constructor(
             client.deleteAccountData()
         }
         purgeAccountState(targetDid)
+    }
+
+    /** Preserve the SDK journal and device authority until the provider confirms account deletion. */
+    internal fun confirmHostedAccountErasure(did: String, evidence: MlsSessionEvidence) {
+        val owner = normalizeAccountDid(did)
+        val pds = evidence.accountPdsEndpoint?.trim()?.trimEnd('/')
+        val gateway = evidence.authenticatedApiEndpoint.trim().trimEnd('/')
+        check(!pds.isNullOrBlank() && gateway.isNotBlank()) {
+            "Could not verify this account’s data server. Retry before deleting the account."
+        }
+        val client = synchronized(clientLock) {
+            check(canonicalDidEquals(activeDid, owner)) { "The signed-in chat account changed." }
+            if (activePdsEndpoint != gateway || activeAccountPdsEndpoint != pds) {
+                closeActiveClientLocked()
+            }
+            activePdsEndpoint = gateway
+            activeAccountPdsEndpoint = pds
+            openClientForAccountDeletionOrThrow(owner)
+        }
+        client.deleteAccountDataForHostedAccount()
     }
 
     private fun openClientForAccountDeletionOrThrow(did: String): CatbirdMlsClient {
