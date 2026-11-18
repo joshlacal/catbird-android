@@ -2,6 +2,10 @@ package blue.catbird.mls
 
 
 import io.mockk.every
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -31,6 +35,59 @@ class MlsSdkAndPushTest {
         generator.init(256)
         return generator.generateKey()
     }
+
+    @Test
+    fun `global terminal change replaces the observed room without reading inactive rooms`() = runBlocking {
+        val manager = messageTestManager()
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, "did:plc:alice")
+        val baseline = messageTestRow("before")
+        val guard = messageTestRow("guard")
+        every { client.listMessages("active", null, 100u) } returnsMany listOf(listOf(baseline, guard), listOf(guard))
+        val emissions = Channel<List<String>>(Channel.UNLIMITED)
+        val subscription = launch {
+            manager.observeMessages("active").collect { rows -> emissions.send(rows.map { it.messageID }) }
+        }
+        try {
+            withTimeout(5000) {
+                assertEquals(listOf("before", "guard"), emissions.receive())
+                manager.changeObserver.onChange(PlatformChangeEvent.ConversationsUpdated)
+                assertEquals(listOf("guard"), emissions.receive())
+            }
+        } finally {
+            subscription.cancel()
+        }
+        io.mockk.verify(exactly = 2) { client.listMessages("active", null, 100u) }
+        io.mockk.verify(exactly = 0) { client.listMessages("inactive", any(), any()) }
+    }
+
+    @Test
+    fun `late snapshot from prior account cannot replace current room messages`() {
+        val manager = messageTestManager()
+        val alice = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        val bob = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(alice, "did:plc:alice")
+        every { bob.listMessages("active", null, 100u) } returns listOf(messageTestRow("current"))
+        every { alice.listMessages("active", null, 100u) } answers {
+            manager.setActiveClientForTesting(bob, "did:plc:bob")
+            manager.getMessagesSnapshot("active")
+            listOf(messageTestRow("stale"))
+        }
+        assertTrue(manager.getMessagesSnapshot("active").isEmpty())
+        assertEquals(listOf("current"), manager.peekMessagesSnapshot("active").map { it.messageID })
+    }
+
+    private fun messageTestManager() = MlsSdkManager.forTesting(
+        tempFolder.newFolder(), tempFolder.newFolder(),
+        AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+        AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { null }), { true },
+    )
+
+    private fun messageTestRow(id: String) = MessageRow(
+        messageId = id, conversationId = "active", groupId = byteArrayOf(1), epoch = 1,
+        seq = 2, senderDid = "did:plc:sender", senderDeviceId = "remote",
+        plaintextJson = """{"text":"message"}""", createdAtMs = 1000, isOwn = false,
+    )
 
     private fun sessionEvidence(
         pdsEndpoint: String = "https://api.catbird.blue",
