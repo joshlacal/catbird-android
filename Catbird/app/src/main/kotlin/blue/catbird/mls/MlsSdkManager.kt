@@ -13,11 +13,17 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsDeviceStatus
 import blue.catbird.petrel.generated.BlueCatbirdChatDefsOwnDeviceView
 import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesOutput
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -183,6 +189,10 @@ class MlsSdkManager private constructor(
     val requestsFlow: StateFlow<List<RequestRow>> = _requestsFlow.asStateFlow()
 
     private val _messagesByConvoFlow = MutableStateFlow<Map<String, List<MessageEntity>>>(emptyMap())
+    // A terminal control can change message rows without emitting MessagesUpdated. Only live
+    // collectors reload their own room when native announces a change to conversations.
+    private val conversationChanges = MutableStateFlow(0L)
+    private val messageReads = mutableMapOf<String, Any>()
     private val _membersByConvoFlow = MutableStateFlow<Map<String, List<MemberEntity>>>(emptyMap())
     private val _reactionsByConvoFlow = MutableStateFlow<Map<String, List<ReactionEntity>>>(emptyMap())
     private val _membershipEventsByConvoFlow =
@@ -210,13 +220,16 @@ class MlsSdkManager private constructor(
     val pendingRecoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?> =
         _pendingRecoveryNoticeFlow.asStateFlow()
 
-    private val changeObserver = object : PlatformChangeObserver {
+    internal val changeObserver = object : PlatformChangeObserver {
         override fun onChange(event: PlatformChangeEvent) {
             when (event) {
                 is PlatformChangeEvent.ConversationsUpdated,
-                is PlatformChangeEvent.RequestsUpdated,
-                is PlatformChangeEvent.Resumed,
-                -> refreshStateFromSdk(conversationId = null)
+                is PlatformChangeEvent.Resumed -> {
+                    conversationChanges.update { it + 1 }
+                    refreshStateFromSdk(conversationId = null)
+                }
+
+                is PlatformChangeEvent.RequestsUpdated -> refreshStateFromSdk(conversationId = null)
 
                 is PlatformChangeEvent.MessagesUpdated ->
                     refreshStateFromSdk(conversationId = event.conversationId)
@@ -456,7 +469,10 @@ class MlsSdkManager private constructor(
         _pendingRecoveryNoticeFlow.value = null
         _conversationsFlow.value = emptyList()
         _requestsFlow.value = emptyList()
+        messageReads.clear()
         _messagesByConvoFlow.value = emptyMap()
+        _reactionsByConvoFlow.value = emptyMap()
+        conversationChanges.update { it + 1 }
     }
 
     fun purgeAccountState(did: String) {
@@ -636,8 +652,20 @@ class MlsSdkManager private constructor(
     fun observeConversation(conversationId: String): Flow<ConversationEntity?> =
         conversationsFlow.map { rows -> rows.firstOrNull { it.conversationID == conversationId } }
 
-    fun observeMessages(conversationId: String): Flow<List<MessageEntity>> =
-        _messagesByConvoFlow.map { map -> map[conversationId].orEmpty() }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeMessages(conversationId: String): Flow<List<MessageEntity>> {
+        val owner = currentDidOrNull()
+        return conversationChanges.flatMapLatest {
+            if (owner == null || !canonicalDidEquals(owner, currentDidOrNull())) {
+                flowOf(emptyList())
+            } else {
+                getMessagesSnapshot(conversationId)
+                _messagesByConvoFlow.map { rooms ->
+                    rooms[conversationId].orEmpty().filter { canonicalDidEquals(it.currentUserDID, owner) }
+                }
+            }
+        }.flowOn(Dispatchers.IO)
+    }
 
     fun observeMembers(conversationId: String): Flow<List<MemberEntity>> =
         _membersByConvoFlow.map { map -> map[conversationId].orEmpty() }
@@ -652,31 +680,35 @@ class MlsSdkManager private constructor(
         _conversationsFlow.value.firstOrNull { it.conversationID == conversationId }
 
     fun getMessagesSnapshot(conversationId: String, limit: Int = 100): List<MessageEntity> {
-        val did = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
-        val client = clientOrNull()
-        if (client != null) {
-            val rows = runCatching {
-                client.listMessages(conversationId, beforeSeq = null, limit = limit.coerceIn(1, 500).toUInt())
-            }.getOrNull()
-            if (rows != null) {
-                val reactionRows = mutableListOf<MessageRow>()
-                val displayEntities = mutableListOf<MessageEntity>()
-                for (row in rows) {
-                    val entity = MessageEntity.fromSdkRow(row, did)
-                    if (entity.contentType == "reaction") {
-                        reactionRows += row
-                    } else {
-                        displayEntities += entity
-                    }
-                }
-                if (reactionRows.isNotEmpty()) {
-                    hydrateReactionsFromRows(conversationId, reactionRows)
-                }
-                _messagesByConvoFlow.value = _messagesByConvoFlow.value + (conversationId to displayEntities)
-                return displayEntities
-            }
+        val read = Any()
+        val (client, did) = synchronized(clientLock) {
+            val current = activeClient ?: return emptyList()
+            val owner = activeDid ?: return emptyList()
+            messageReads[conversationId] = read
+            current to stripDidFragment(owner)
         }
-        return _messagesByConvoFlow.value[conversationId].orEmpty()
+        val rows = runCatching {
+            client.listMessages(conversationId, beforeSeq = null, limit = limit.coerceIn(1, 500).toUInt())
+        }.getOrNull()
+        val reactionRows = mutableListOf<MessageRow>()
+        val displayEntities = mutableListOf<MessageEntity>()
+        rows?.forEach { row ->
+            val entity = MessageEntity.fromSdkRow(row, did)
+            if (entity.contentType == "reaction") reactionRows += row else displayEntities += entity
+        }
+        return synchronized(clientLock) {
+            if (activeClient !== client || !canonicalDidEquals(activeDid, did)) {
+                return@synchronized emptyList()
+            }
+            if (messageReads[conversationId] === read) {
+                messageReads.remove(conversationId)
+                if (rows != null) {
+                    if (reactionRows.isNotEmpty()) hydrateReactionsFromRows(conversationId, reactionRows)
+                    _messagesByConvoFlow.update { it + (conversationId to displayEntities) }
+                }
+            }
+            _messagesByConvoFlow.value[conversationId].orEmpty()
+        }
     }
 
     private fun hydrateReactionsFromRows(conversationId: String, rows: List<MessageRow>) {
