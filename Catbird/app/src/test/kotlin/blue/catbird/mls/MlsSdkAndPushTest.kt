@@ -1274,7 +1274,7 @@ class MlsSdkAndPushTest {
             displayName = "alice.bsky.social",
             challenge = ByteArray(32) { 0x22 },
         )
-        assertTrue(regJson.contains("\"id\":\"passkeys.catbird.blue\""))
+        assertTrue(regJson.contains("\"id\":\"passkey.catbird.blue\""))
         val secondRegistration = LabyrinthPasskeyManager.buildCreatePublicKeyCredentialRequestJson(
             accountDid = did, displayName = "alice.bsky.social", challenge = ByteArray(32) { 0x22 },
         )

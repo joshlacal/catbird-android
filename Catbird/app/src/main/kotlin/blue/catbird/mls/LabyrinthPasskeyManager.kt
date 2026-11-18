@@ -62,11 +62,11 @@ interface PasskeyPrfBridge {
 
 /**
  * Android CredentialManager WebAuthn Passkey `prf` extension helper for Labyrinth
- * encrypted history recovery (`passkeys.catbird.blue` relying party, deterministic 32-byte
+ * encrypted history recovery (`passkey.catbird.blue` relying party, deterministic 32-byte
  * `SHA-256("catbird.labyrinth.passkey-recovery.v1:<canonicalDid>")` salt matching iOS).
  */
 object LabyrinthPasskeyManager : PasskeyPrfBridge {
-    const val RP_ID = "passkeys.catbird.blue"
+    const val RP_ID = "passkey.catbird.blue"
     const val RP_NAME = "Catbird"
     const val PRF_DOMAIN_PREFIX = "catbird.labyrinth.passkey-recovery.v1:"
 
