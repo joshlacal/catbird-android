@@ -2,8 +2,8 @@
 // Emitted by mlsffi/emit-contract-version.sh from catbird-mls
 // src/bridge_mappers.rs (SECURITY_STORAGE_CAPABILITIES_VERSION).
 //
-// Source: catbird-mls @ c38a604b77e45963da8e539af1ea4c7f68530f41
-// Source inputs SHA-256: 131f92bb666a41891b67738f706bb6b5614adb50ca326a3cab4bc7a44b81f079
+// Source: catbird-mls @ bc2762a004219fa562d5d9b9077f90a949931af9
+// Source inputs SHA-256: 452843e23e388f08039e351eebb540e4cd6ed0ff4a1502a59e6228bf0d214195
 //
 // Exists so :app unit tests can pin MLSClient's hand-declared capabilities
 // version against the library this module actually ships, without loading the
@@ -15,15 +15,15 @@ package blue.catbird.mls
 const val CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION: Int = 2
 
 /** The catbird-mls revision the artifacts in this module were built from. */
-const val CATBIRD_MLS_SOURCE_REVISION: String = "c38a604b77e45963da8e539af1ea4c7f68530f41"
+const val CATBIRD_MLS_SOURCE_REVISION: String = "bc2762a004219fa562d5d9b9077f90a949931af9"
 
 /** SHA-256 of the catbird_mls.kt this invocation generated. */
-const val CATBIRD_MLS_BINDINGS_SHA256: String = "c0cbaf182e47106d578954ccd2b546c1c3f6419e1c837c0aef4f8abc51a84a4e"
+const val CATBIRD_MLS_BINDINGS_SHA256: String = "e65dead73bd1478d1f595ca9494f67df9894fbdd8e726decde067d15217126e9"
 
 /** One "<abi> <size> <sha256>" line per packaged native library. */
 const val CATBIRD_MLS_JNILIBS_MANIFEST: String = """
-arm64-v8a 34664640 77d9a58dfecb7cde9ccf6452a9be46301176cc6f05bbccd5f2ba2a49dd1ffdd9
-armeabi-v7a 25055120 5f562d74fb91c8431369991c7856d410d1151ff633379b89eaea3c04abd9daf7
-x86 38256208 3450b99a05f345b45b13873ca8ef80c739a49c61d6f49343d6b90f191c7312a5
-x86_64 36698560 ec43c00e71ab7198dc6f7a5ec876bb3e281e3e13417bf0828e0f4be48f5baf20
+arm64-v8a 34939536 a9ecbc9cb2faa07aa98de7e3e1a49a0095bfae6297ff2e01d9e843a6aa1cffe8
+armeabi-v7a 25088956 aa9e2c848bee17fc04e2ea6244a5f57b099e1398c9ee6abe5bba7d6805499685
+x86 38268196 3048dd14e79ef8ea39dcc48c13a8de21f1a15784a6c08082625cda78300ec8e2
+x86_64 37072760 0722bef181b8987256f0e8430cab951444377303b3e2ddefa4225a4448454633
 """
