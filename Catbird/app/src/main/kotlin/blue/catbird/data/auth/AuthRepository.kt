@@ -524,7 +524,19 @@ class AuthRepository(
      */
     suspend fun deleteEncryptedChatDataBeforeAccountDeletion(did: String) = withContext(Dispatchers.IO) {
         Log.i(TAG, "Deleting server & local encrypted MLS account data prior to PDS deletion: $did")
-        mlsSdkManager.deleteAccountDataForAccount(did)
+        val generation = stateGeneration.get()
+        fun requireCurrentAccount() {
+            val authenticated = (_authState.value as? AuthState.Authenticated)?.did
+            check(generation == stateGeneration.get() && MlsSdkManager.canonicalDidEquals(authenticated, did)) {
+                "The account changed. Reopen Account Settings for the account you want to delete."
+            }
+        }
+        requireCurrentAccount()
+        val gateway = atProtoClient.networkService.getBaseUrl().trim().trimEnd('/')
+        val evidence = resolveMlsSessionEvidence(did, gateway)
+        requireCurrentAccount()
+        mlsSdkManager.confirmHostedAccountErasure(did, evidence)
+        requireCurrentAccount()
     }
     /**
      * Purge local encrypted MLS data and session state for the given DID on account deletion.

@@ -1628,6 +1628,32 @@ class MlsSdkAndPushTest {
         }
 
     @Test
+    fun `hosted deletion requests peer confirmation with chat off and retains the journal for provider retry`() {
+        val did = "did:plc:alice"
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("hosted-deletion-files"),
+            databasesDir = tempFolder.newFolder("hosted-deletion-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { null }),
+            mlsOptInProvider = { false },
+        )
+        val evidence = MlsSessionEvidence("https://alice.example", "https://gateway.example", true, emptyList())
+        manager.onAccountSessionAvailable(did, evidence)
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.openClientForDeleteOverride = { _, _, _, _ -> client }
+        assertTrue(runCatching { manager.confirmHostedAccountErasure("did:plc:bob", evidence) }.isFailure)
+        assertTrue(runCatching { manager.confirmHostedAccountErasure(did, evidence.copy(accountPdsEndpoint = null)) }.isFailure)
+        io.mockk.every { client.deleteAccountDataForHostedAccount() } throws IllegalStateException("PeerErasurePending")
+        assertTrue(runCatching { manager.confirmHostedAccountErasure(did, evidence) }.isFailure)
+        val device = checkNotNull(manager.peekCurrentDeviceId(did))
+        io.mockk.every { client.deleteAccountDataForHostedAccount() } returns Unit
+        manager.confirmHostedAccountErasure(did, evidence)
+        assertEquals(device, manager.peekCurrentDeviceId(did))
+        io.mockk.verify(exactly = 2) { client.deleteAccountDataForHostedAccount() }
+        io.mockk.verify(exactly = 0) { client.deleteAccountData() }
+    }
+
+    @Test
     fun `deleteAccountDataForAccount fails closed and preserves local signing keys and DB on open or remote wipe failure`() {
         val filesDir = tempFolder.newFolder("delete-failclosed-files")
         val dbsDir = tempFolder.newFolder("delete-failclosed-dbs")
