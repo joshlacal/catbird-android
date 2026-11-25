@@ -9,12 +9,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,13 +27,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,14 +60,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -83,14 +98,6 @@ fun ConversationListScreen(
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    val listState = rememberLazyListState()
-    val isNewChatFabExpanded by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48
-        }
-    }
-
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -113,113 +120,24 @@ fun ConversationListScreen(
     var leaveMlsTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
     var leaveBskyTarget by remember { mutableStateOf<UnifiedConversation.Bluesky?>(null) }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Chats",
-                        style = expressiveTopAppBarTitleStyle(),
-                        maxLines = 1,
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-                scrollBehavior = scrollBehavior,
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNewConversation,
-                expanded = isNewChatFabExpanded,
-                modifier = Modifier.displayCutoutPadding(),
-                icon = {
-                    Icon(Icons.Default.Edit, contentDescription = null)
-                },
-                text = { Text("New chat") },
-            )
-        },
-    ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isRefreshing,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            if (uiState.conversations.isEmpty() && uiState.requestCount == 0 && !uiState.isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.ChatBubbleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        )
-                        Text(
-                            "No conversations yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "Start one!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("conversation_list"),
-                ) {
-                    // Requests Banner
-                    if (uiState.requestCount > 0) {
-                        item(key = "requests_banner") {
-                            RequestsBanner(
-                                requestCount = uiState.requestCount,
-                                avatars = uiState.requestAvatars,
-                                onClick = onRequestsClick,
-                            )
-                        }
-                    }
-
-                    items(
-                        uiState.conversations,
-                        key = { it.id },
-                        contentType = { "conversation" },
-                    ) { convo ->
-                        ConversationRow(
-                            conversation = convo,
-                            onClick = {
-                                when (convo) {
-                                    is UnifiedConversation.Mls -> onConversationClick(convo.id)
-                                    is UnifiedConversation.Bluesky -> onBlueskyConversationClick(convo.id)
-                                }
-                            },
-                            onLongClick = {
-                                when (convo) {
-                                    is UnifiedConversation.Mls -> mlsActionTarget = convo
-                                    is UnifiedConversation.Bluesky -> bskyActionTarget = convo
-                                }
-                            },
-                        )
-                    }
-                }
+    ConversationInboxContent(
+        uiState = uiState,
+        onNewConversation = onNewConversation,
+        onRequestsClick = onRequestsClick,
+        onRefresh = viewModel::refresh,
+        onOpen = { conversation ->
+            when (conversation) {
+                is UnifiedConversation.Mls -> onConversationClick(conversation.id)
+                is UnifiedConversation.Bluesky -> onBlueskyConversationClick(conversation.id)
             }
-        }
-    }
+        },
+        onLongPress = { conversation ->
+            when (conversation) {
+                is UnifiedConversation.Mls -> mlsActionTarget = conversation
+                is UnifiedConversation.Bluesky -> bskyActionTarget = conversation
+            }
+        },
+    )
 
     // MLS action sheet
     mlsActionTarget?.let { target ->
@@ -343,65 +261,257 @@ fun ConversationListScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ConversationInboxContent(
+    uiState: ConversationListUiState,
+    onNewConversation: () -> Unit,
+    onRequestsClick: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpen: (UnifiedConversation) -> Unit,
+    onLongPress: (UnifiedConversation) -> Unit,
+) {
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val listState = rememberLazyListState()
+    val isNewChatFabExpanded by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48
+        }
+    }
+
+    val hasInboxItems = uiState.conversations.isNotEmpty() || uiState.requestCount > 0
+    val showEmpty = !hasInboxItems && !uiState.isLoading && uiState.error == null
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Chats",
+                        style = expressiveTopAppBarTitleStyle(),
+                        maxLines = 1,
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        floatingActionButton = {
+            if (!showEmpty) {
+                ExtendedFloatingActionButton(
+                    onClick = onNewConversation,
+                    expanded = isNewChatFabExpanded,
+                    modifier = Modifier.displayCutoutPadding().semantics { contentDescription = "New chat" },
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    icon = {
+                        Icon(Icons.Default.Edit, contentDescription = null)
+                    },
+                    text = { Text("New chat", modifier = Modifier.clearAndSetSemantics {}) },
+                )
+            }
+        },
+    ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            val currentError = uiState.error
+            if (currentError != null && !hasInboxItems) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ConversationListErrorView(
+                        error = currentError,
+                        onRetry = onRefresh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("conversation_error"),
+                    )
+                }
+            } else if (showEmpty) {
+                EmptyInbox(onNewConversation)
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("conversation_list"),
+                ) {
+                    val inlineError = uiState.error
+                    if (inlineError != null) {
+                        item(key = "conversation_list_error") {
+                            ConversationListErrorView(
+                                error = inlineError,
+                                onRetry = onRefresh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .testTag("conversation_error"),
+                            )
+                        }
+                    }
+                    // Requests Banner
+                    if (uiState.requestCount > 0) {
+                        item(key = "requests_banner") {
+                            RequestsBanner(
+                                requestCount = uiState.requestCount,
+                                avatars = uiState.requestAvatars,
+                                onClick = onRequestsClick,
+                            )
+                        }
+                    }
+
+                    items(
+                        uiState.conversations,
+                        key = { it.id },
+                        contentType = { "conversation" },
+                    ) { convo ->
+                        ConversationRow(
+                            conversation = convo,
+                            onClick = { onOpen(convo) },
+                            onLongClick = { onLongPress(convo) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyInbox(onNewConversation: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(width = 116.dp, height = 88.dp)) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(72.dp, 54.dp)
+                    .rotate(9f)
+                    .background(
+                        MaterialTheme.colorScheme.tertiaryContainer,
+                        RoundedCornerShape(24.dp, 24.dp, 4.dp, 24.dp),
+                    ),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .size(80.dp, 62.dp)
+                    .rotate(-7f)
+                    .background(
+                        MaterialTheme.colorScheme.primary,
+                        RoundedCornerShape(24.dp, 24.dp, 24.dp, 4.dp),
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(3) { Spacer(Modifier.size(7.dp).background(MaterialTheme.colorScheme.onPrimary, CircleShape)) }
+            }
+        }
+        Text(
+            text = "No conversations yet",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Button(onClick = onNewConversation) {
+            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("New chat")
+        }
+    }
+}
+
 @Composable
 private fun RequestsBanner(
     requestCount: Int,
     avatars: List<String?>,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 36.dp, bottomEnd = 8.dp, bottomStart = 22.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
-                if (avatars.isNotEmpty()) {
-                    avatars.take(3).forEach { avatarUrl ->
-                        AvatarImage(
-                            avatarUrl = avatarUrl,
-                            displayName = "Request",
-                            size = 32.dp,
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(modifier = Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
+                    if (avatars.isNotEmpty()) {
+                        avatars.take(3).forEach { avatarUrl ->
+                            AvatarImage(
+                                avatarUrl = avatarUrl,
+                                displayName = "Request",
+                                size = 32.dp,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface),
+                            )
+                        }
+                    } else {
+                        Box(
                             modifier = Modifier
+                                .size(32.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface),
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = requestCount.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = requestCount.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
                     }
                 }
+
+                Text(
+                    text = "$requestCount chat request${if (requestCount > 1) "s" else ""}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
             }
 
-            Text(
-                text = "$requestCount chat request${if (requestCount > 1) "s" else ""}",
-                style = MaterialTheme.typography.titleMedium,
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
             )
         }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -419,19 +529,30 @@ private fun ConversationRow(
     val mutedText = if (isMuted) "Muted, " else ""
     val encryptedText = if (conversation is UnifiedConversation.Mls) "Encrypted, " else ""
     val lastMsg = conversation.lastMessagePreview?.let { "Last message: $it" } ?: ""
-    val timeText = conversation.lastActivityAt.takeIf { it > 0 }?.let { ", ${formatTimestamp(it)}" } ?: ""
+    val timestamp = conversation.lastActivityAt.takeIf { it > 0 }?.let(::formatTimestamp)
+    val timeText = timestamp?.let { ", $it" }.orEmpty()
     val rowDescription = "${conversation.title}, $encryptedText$mutedText$unreadText$lastMsg$timeText"
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (hasUnread && !isMuted) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                RoundedCornerShape(20.dp),
+            )
             .testTag("conversation_item")
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = rowDescription
             }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -450,14 +571,14 @@ private fun ConversationRow(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     if (conversation is UnifiedConversation.Mls) {
                         Icon(
                             Icons.Default.Lock,
                             contentDescription = "Encrypted",
                             modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                     }
                     Text(
@@ -477,9 +598,9 @@ private fun ConversationRow(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                conversation.lastActivityAt.takeIf { it > 0 }?.let { epochMs ->
+                timestamp?.let { time ->
                     Text(
-                        text = formatTimestamp(epochMs),
+                        text = time,
                         style = MaterialTheme.typography.labelMedium,
                         color = when {
                             isMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
@@ -676,5 +797,57 @@ private fun ActionSheetRow(
             style = MaterialTheme.typography.bodyLarge,
             color = tint,
         )
+    }
+}
+
+@Composable
+fun ConversationListErrorView(
+    error: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        tonalElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Retry",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
     }
 }

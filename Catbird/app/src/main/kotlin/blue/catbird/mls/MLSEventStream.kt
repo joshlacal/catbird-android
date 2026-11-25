@@ -100,10 +100,15 @@ class MLSEventStream @Inject constructor(
                     Timber.i("MLSEventStream: minting ticket (cursor=${cursor?.take(16) ?: "null"}…)")
                     val ticket = subscriptionClient.fetchTicket(cursor)
                     Timber.i("MLSEventStream: connecting to ${ticket.endpoint}")
-                    subscriptionClient.subscribe(ticket).collect { message ->
-                        dispatch(message, scope)
-                        receivedAny = true
-                        backoff = INITIAL_BACKOFF_MS
+                    try {
+                        syncEngine.setStreamConnected(true)
+                        subscriptionClient.subscribe(ticket).collect { message ->
+                            dispatch(message, scope)
+                            receivedAny = true
+                            backoff = INITIAL_BACKOFF_MS
+                        }
+                    } finally {
+                        syncEngine.setStreamConnected(false)
                     }
                     val sleep = jitter(if (receivedAny) INITIAL_BACKOFF_MS else backoff)
                     if (receivedAny) {
@@ -114,15 +119,22 @@ class MLSEventStream @Inject constructor(
                     }
                     delay(sleep)
                 } catch (ce: CancellationException) {
+                    syncEngine.setStreamConnected(false)
                     throw ce
                 } catch (e: Exception) {
-                    if (subscriptionClient.isStaleTicketError(e)) {
+                    syncEngine.setStreamConnected(false)
+                    val isTicketOrSessionError = subscriptionClient.isStaleTicketError(e) ||
+                        e is blue.catbird.mls.chatv2.ChatGatewayException ||
+                        e.message?.contains("ticket", ignoreCase = true) == true ||
+                        e.message?.contains("session", ignoreCase = true) == true ||
+                        e.message?.contains("cursor", ignoreCase = true) == true
+                    if (isTicketOrSessionError) {
                         subscriptionClient.invalidateInventorySession()
                         sessionManager.getSession()?.did?.let { did ->
                             credentialStore.clearEventStreamCursor(did)
                         }
                         cursor = null
-                        Timber.i("MLSEventStream: stale subscription ticket; inventory session invalidated")
+                        Timber.i("MLSEventStream: ticket/session error; inventory session invalidated and cursor cleared")
                     }
                     val sleep = jitter(backoff)
                     Timber.w(e, "MLSEventStream: disconnected, reconnecting in ${sleep}ms")
@@ -133,6 +145,10 @@ class MLSEventStream @Inject constructor(
         }
     }
 
+    /** The current in-memory resume cursor. */
+    val currentCursor: String?
+        get() = cursor
+
     /** ±25% jitter on the backoff delay to spread reconnects when many devices wake at once. */
     private fun jitter(base: Long): Long {
         val spread = base / 4
@@ -142,18 +158,24 @@ class MLSEventStream @Inject constructor(
     fun stop() {
         streamJob?.cancel()
         streamJob = null
+        syncEngine.setStreamConnected(false)
     }
 
     internal fun handleSocketError(code: Int?, reason: String?) {
-        val isStale = code == 4401 || code == 401 || code == 403 ||
+        val isStale = code == 4401 || code == 401 || code == 403 || code == 400 || code == 409 ||
             reason?.contains("expired", ignoreCase = true) == true ||
-            reason?.contains("invalid", ignoreCase = true) == true
-        if (isStale) {
+            reason?.contains("invalid", ignoreCase = true) == true ||
+            reason?.contains("mismatch", ignoreCase = true) == true ||
+            reason?.contains("incomplete", ignoreCase = true) == true ||
+            reason?.contains("session", ignoreCase = true) == true ||
+            reason?.contains("ticket", ignoreCase = true) == true
+        if (isStale || code != null || reason != null) {
             subscriptionClient.invalidateInventorySession()
             sessionManager.getSession()?.did?.let { did ->
                 credentialStore.clearEventStreamCursor(did)
             }
             cursor = null
+            syncEngine.setStreamConnected(false)
             Timber.i("MLSEventStream: socket error code=$code reason=$reason; invalidated inventory session and cleared cursor")
         }
     }

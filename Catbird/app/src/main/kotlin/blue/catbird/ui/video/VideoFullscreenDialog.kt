@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -55,6 +57,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
+import blue.catbird.ui.adaptive.ConfigureDialogWindowForEdgeToEdge
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
 import blue.catbird.ui.video.pip.LocalVideoPipManager
@@ -110,6 +113,8 @@ fun VideoFullscreenDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        ConfigureDialogWindowForEdgeToEdge(hideSystemBars = true)
+
         BackHandler(enabled = true) {
             onDismiss()
         }
@@ -140,6 +145,7 @@ fun VideoFullscreenDialog(
                             onClick = onDismiss,
                             modifier = Modifier
                                 .statusBarsPadding()
+                                .displayCutoutPadding()
                                 .padding(8.dp)
                                 .align(Alignment.TopStart),
                         ) {
@@ -160,6 +166,7 @@ fun VideoFullscreenDialog(
                                 },
                                 modifier = Modifier
                                     .statusBarsPadding()
+                                    .displayCutoutPadding()
                                     .padding(8.dp)
                                     .align(Alignment.TopEnd),
                             ) {
@@ -201,6 +208,7 @@ fun VideoFullscreenDialog(
                             onClick = onDismiss,
                             modifier = Modifier
                                 .statusBarsPadding()
+                                .displayCutoutPadding()
                                 .padding(8.dp)
                                 .align(Alignment.TopStart),
                         ) {
@@ -221,6 +229,7 @@ fun VideoFullscreenDialog(
                                 },
                                 modifier = Modifier
                                     .statusBarsPadding()
+                                    .displayCutoutPadding()
                                     .padding(8.dp)
                                     .align(Alignment.TopEnd),
                             ) {
@@ -284,24 +293,51 @@ fun TabletopVideoControls(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
                 .padding(24.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Header: Title / Alt description
-            Column {
-                Text(
-                    text = "Now Playing",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (!alt.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+            // Header: Title / Alt description and window actions (PiP, Close)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = alt,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        text = "Now Playing",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                    if (!alt.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = alt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    IconButton(onClick = onEnterPip) {
+                        Icon(
+                            imageVector = Icons.Default.PictureInPictureAlt,
+                            contentDescription = "Picture in Picture",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 

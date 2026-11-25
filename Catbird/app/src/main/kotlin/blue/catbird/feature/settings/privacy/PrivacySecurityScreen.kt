@@ -3,18 +3,26 @@ package blue.catbird.feature.settings.privacy
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -25,9 +33,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -48,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.EmailFlowState
+import blue.catbird.theme.expressiveSectionHeaderStyle
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +83,7 @@ fun PrivacySecurityScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Privacy and Security") },
+                title = { Text("Privacy and Security", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -92,42 +106,57 @@ fun PrivacySecurityScreen(
 
             // Email 2FA Toggle
             item {
-                ListItem(
-                    headlineContent = { Text("Email 2FA") },
-                    supportingContent = {
-                        Text("Require an email confirmation code when signing in to your account.")
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Filled.Shield,
-                            contentDescription = null,
-                            tint = if (uiState.emailAuthFactor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.emailAuthFactor,
-                            onCheckedChange = { enable ->
-                                if (!enable) {
-                                    viewModel.toggle2FA(false)
-                                    showDisable2FADialog = true
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        headlineContent = { Text("Email 2FA") },
+                        supportingContent = {
+                            Text("Require an email confirmation code when signing in to your account.")
+                        },
+                        leadingContent = {
+                            PrivacyIconBadge(
+                                icon = Icons.Filled.Shield,
+                                containerColor = if (uiState.emailAuthFactor) {
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    viewModel.toggle2FA(true)
-                                }
-                            },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
-                )
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                contentColor = if (uiState.emailAuthFactor) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = uiState.emailAuthFactor,
+                                onCheckedChange = { enable ->
+                                    if (!enable) {
+                                        viewModel.toggle2FA(false)
+                                        showDisable2FADialog = true
+                                    } else {
+                                        viewModel.toggle2FA(true)
+                                    }
+                                },
+                                modifier = Modifier.semantics { role = Role.Switch },
+                            )
+                        },
+                    )
+                }
             }
-
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             item {
                 SectionHeader("Privacy")
             }
 
-            // Activity Privacy (Notification Declaration)
+            // Activity Privacy + Logged-out Visibility grouped card
             item {
                 val subscriptionSubtitle = when (uiState.allowSubscriptions) {
                     "followers" -> "Anyone who follows me"
@@ -137,39 +166,64 @@ fun PrivacySecurityScreen(
                     else -> uiState.allowSubscriptions ?: "Anyone who follows me"
                 }
 
-                ListItem(
-                    headlineContent = { Text("Allow others to be notified of your posts") },
-                    supportingContent = { Text(subscriptionSubtitle) },
-                    trailingContent = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Column {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Allow others to be notified of your posts") },
+                            supportingContent = { Text(subscriptionSubtitle) },
+                            leadingContent = {
+                                PrivacyIconBadge(
+                                    icon = Icons.Filled.NotificationsActive,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            modifier = Modifier.clickable { onNavigateToActivityPrivacy() },
                         )
-                    },
-                    modifier = Modifier.clickable { onNavigateToActivityPrivacy() },
-                )
-            }
-
-            // Logged-out Visibility (PWI Opt Out)
-            item {
-                ListItem(
-                    headlineContent = { Text("Logged-out visibility") },
-                    supportingContent = {
-                        Text("Request that your profile and posts be hidden from people who are not signed in. Other apps may not honor this request.")
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = !uiState.pwiOptOut,
-                            onCheckedChange = { viewModel.togglePwiOptOut() },
-                            enabled = !uiState.pwiPending,
-                            modifier = Modifier.semantics { role = Role.Switch },
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         )
-                    },
-                )
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Logged-out visibility") },
+                            supportingContent = {
+                                Text("Request that your profile and posts be hidden from people who are not signed in. Other apps may not honor this request.")
+                            },
+                            leadingContent = {
+                                PrivacyIconBadge(
+                                    icon = Icons.Filled.VisibilityOff,
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = !uiState.pwiOptOut,
+                                    onCheckedChange = { viewModel.togglePwiOptOut() },
+                                    enabled = !uiState.pwiPending,
+                                    modifier = Modifier.semantics { role = Role.Switch },
+                                )
+                            },
+                        )
+                    }
+                }
             }
-
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             // Public content info card
             item {
@@ -177,8 +231,9 @@ fun PrivacySecurityScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                     ),
                 ) {
                     Row(
@@ -188,11 +243,12 @@ fun PrivacySecurityScreen(
                         Icon(
                             Icons.Filled.Info,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
                             "AT Protocol is an open and public network. Most settings here are client requests, but public posts, profiles, and blocks remain publicly inspectable on the network.",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
                 }
@@ -207,9 +263,16 @@ fun PrivacySecurityScreen(
                 showDisable2FADialog = false
                 viewModel.dismiss2FADialog()
             },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Disable Email 2FA") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text("Enter the security code sent to your email to disable Two-Factor Authentication:")
                     OutlinedTextField(
                         value = token,
@@ -253,11 +316,34 @@ fun PrivacySecurityScreen(
 }
 
 @Composable
+private fun PrivacyIconBadge(
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        modifier = Modifier.size(40.dp),
+        color = containerColor,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = contentColor,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = expressiveSectionHeaderStyle(),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
     )
 }
+

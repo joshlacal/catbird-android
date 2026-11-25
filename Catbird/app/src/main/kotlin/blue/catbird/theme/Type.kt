@@ -94,6 +94,13 @@ fun expressiveTopAppBarTitleStyle(): TextStyle =
         else -> TitleMediumEmphasized
     }
 
+@Composable
+fun expressiveSectionHeaderStyle(): TextStyle =
+    MaterialTheme.typography.titleSmall.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.04.em,
+    )
+
 val CatbirdTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = DisplayLargeFamily,
@@ -196,4 +203,60 @@ val TitleMediumEmphasized = TextStyle(
     fontWeight = FontWeight.Bold,
     fontSize = 16.sp,
     lineHeight = 24.sp,
+)
+
+private val EditorialDisplayLargeFamily = robotoFlex(weight = 850, width = 135f, opticalSize = 40f)
+private val EditorialDisplayMediumFamily = robotoFlex(weight = 850, width = 135f, opticalSize = 36f)
+private val EditorialDisplaySmallFamily = robotoFlex(weight = 850, width = 135f, opticalSize = 34f)
+private val EditorialHeadlineLargeFamily = robotoFlex(weight = 750, width = 115f, opticalSize = 32f)
+private val EditorialHeadlineMediumFamily = robotoFlex(weight = 750, width = 115f, opticalSize = 28f)
+private val EditorialHeadlineSmallFamily = robotoFlex(weight = 750, width = 115f, opticalSize = 24f)
+private val EditorialTitleLargeFamily = robotoFlex(weight = 700, width = 112f, opticalSize = 22f)
+private val EditorialTitleMediumFamily = robotoFlex(weight = 650, width = 108f, opticalSize = 16f)
+private val EditorialTitleSmallFamily = robotoFlex(weight = 600, width = 106f, opticalSize = 14f)
+private val EditorialLabelLargeFamily = robotoFlex(weight = 650, width = 106f, opticalSize = 14f)
+
+val CatbirdEditorialTypography: Typography = CatbirdTypography.copy(
+    displayLarge = CatbirdTypography.displayLarge.copy(
+        fontFamily = EditorialDisplayLargeFamily,
+        fontWeight = FontWeight(850),
+        letterSpacing = (-0.025).em,
+    ),
+    displayMedium = CatbirdTypography.displayMedium.copy(
+        fontFamily = EditorialDisplayMediumFamily,
+        fontWeight = FontWeight(850),
+        letterSpacing = (-0.025).em,
+    ),
+    displaySmall = CatbirdTypography.displaySmall.copy(
+        fontFamily = EditorialDisplaySmallFamily,
+        fontWeight = FontWeight(850),
+        letterSpacing = (-0.025).em,
+    ),
+    headlineLarge = CatbirdTypography.headlineLarge.copy(
+        fontFamily = EditorialHeadlineLargeFamily,
+        letterSpacing = (-0.01).em,
+    ),
+    headlineMedium = CatbirdTypography.headlineMedium.copy(
+        fontFamily = EditorialHeadlineMediumFamily,
+        letterSpacing = (-0.01).em,
+    ),
+    headlineSmall = CatbirdTypography.headlineSmall.copy(
+        fontFamily = EditorialHeadlineSmallFamily,
+        letterSpacing = (-0.01).em,
+    ),
+    titleLarge = CatbirdTypography.titleLarge.copy(
+        fontFamily = EditorialTitleLargeFamily,
+        fontWeight = FontWeight.Bold,
+    ),
+    titleMedium = CatbirdTypography.titleMedium.copy(
+        fontFamily = EditorialTitleMediumFamily,
+        fontWeight = FontWeight.SemiBold,
+    ),
+    titleSmall = CatbirdTypography.titleSmall.copy(
+        fontFamily = EditorialTitleSmallFamily,
+        fontWeight = FontWeight.SemiBold,
+    ),
+    labelLarge = CatbirdTypography.labelLarge.copy(
+        fontFamily = EditorialLabelLargeFamily,
+    ),
 )

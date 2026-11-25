@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -13,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.util.embed.EmbedPlayerSource
 
 @Composable
@@ -25,9 +28,21 @@ fun EmbedConsentDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("External Media") },
+        modifier = Modifier.adaptiveDialogWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "External Media",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Text(
                     text = "This content is hosted by ${source.label}. Do you want to enable external media?",
                     style = MaterialTheme.typography.bodyMedium,
@@ -44,13 +59,15 @@ fun EmbedConsentDialog(
             Column(modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onEnableAll,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Enable external media")
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 FilledTonalButton(
                     onClick = onEnableSource,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Enable ${source.label} only")
@@ -58,6 +75,7 @@ fun EmbedConsentDialog(
                 Spacer(Modifier.height(4.dp))
                 TextButton(
                     onClick = onHide,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("No thanks")

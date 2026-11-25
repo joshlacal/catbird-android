@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Verified
@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.data.repository.BadgeState
 import blue.catbird.data.repository.VerificationRole
 import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
 fun VerificationsDialog(
@@ -42,6 +43,9 @@ fun VerificationsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.adaptiveDialogWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -51,11 +55,18 @@ fun VerificationsDialog(
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isVerifier) "Trusted Verifier" else "Verified Account")
+                Text(
+                    if (isVerifier) "Trusted Verifier" else "Verified Account",
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
             }
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 if (isVerifier) {
                     Text(
                         text = "This account is a trusted verifier on the AT Protocol network and can issue verifications to other users.",
@@ -72,31 +83,44 @@ fun VerificationsDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
-                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                        items(verifications) { ver ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onVerifierClick(ver.issuerDid) }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = ver.issuerHandle?.let { "@$it" } ?: ver.issuerDid,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    if (!ver.isValid) {
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column {
+                            verifications.forEachIndexed { index, ver ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onVerifierClick(ver.issuerDid) }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Status: Invalid",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error,
+                                            text = ver.issuerHandle?.let { "@$it" } ?: ver.issuerDid,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.primary,
                                         )
+                                        if (!ver.isValid) {
+                                            Text(
+                                                text = "Status: Invalid",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
                                     }
                                 }
+                                if (index < verifications.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    )
+                                }
                             }
-                            HorizontalDivider()
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -120,7 +144,10 @@ fun VerificationsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Close")
             }
         },

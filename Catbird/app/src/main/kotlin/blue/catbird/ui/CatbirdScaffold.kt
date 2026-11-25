@@ -1,32 +1,74 @@
 package blue.catbird.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.WindowWidthSizeClass
+import blue.catbird.feature.home.FeedPickerDrawerContent
+import blue.catbird.feature.home.HomeViewModel
 import blue.catbird.navigation.CatbirdNavHost
 import blue.catbird.navigation.Routes
 import blue.catbird.navigation.SCROLL_TO_TOP_KEY
 import blue.catbird.navigation.TopLevelDestination
+import blue.catbird.ui.lightbox.LightboxController
+import blue.catbird.ui.lightbox.LocalLightboxController
+import kotlinx.coroutines.launch
+
+/**
+ * CompositionLocal providing access to the hoisted [DrawerState] for the feeds drawer.
+ * Can be consumed by screens such as [blue.catbird.feature.home.FeedScreen] to open/close
+ * the navigation drawer while ensuring the drawer and its scrim render over the
+ * [NavigationSuiteScaffold]'s bottom navigation bar.
+ */
+val LocalFeedDrawerState = compositionLocalOf<DrawerState?> { null }
+
+/**
+ * CompositionLocal providing access to [HomeViewModel] if shared across the shell.
+ */
+val LocalHomeViewModel = compositionLocalOf<HomeViewModel?> { null }
 
 /**
  * Calculates the adaptive navigation suite layout type based on window size class and device posture.
@@ -52,6 +94,51 @@ fun calculateAdaptiveNavigationSuiteType(adaptiveInfo: WindowAdaptiveInfo): Navi
     }
 }
 
+/**
+ * Determines whether a destination route or active overlay is full-screen,
+ * requiring suppression of the navigation suite (bottom bar / rail).
+ */
+fun isFullScreenDestination(route: String?, isLightboxActive: Boolean = false): Boolean {
+    if (isLightboxActive) return true
+    val base = route?.substringBefore('?') ?: return false
+    return base == Routes.LOGIN ||
+        base == Routes.ONBOARDING ||
+        base == Routes.POST_COMPOSER.substringBefore('?') ||
+        base == Routes.VIDEO_FEED.substringBefore('?') ||
+        base == Routes.STARTER_PACK_WIZARD.substringBefore('?') ||
+        base == "image_viewer" ||
+        base == "media_viewer"
+}
+
+/**
+ * Calculates the effective [NavigationSuiteType], suppressing navigation items
+ * when unauthenticated or in full-screen destinations (video feed, composer, lightbox).
+ */
+fun calculateEffectiveNavigationSuiteType(
+    adaptiveInfo: WindowAdaptiveInfo,
+    isAuthenticated: Boolean = true,
+    route: String? = null,
+    isLightboxActive: Boolean = false,
+): NavigationSuiteType {
+    if (!isAuthenticated || isFullScreenDestination(route, isLightboxActive)) {
+        return NavigationSuiteType.None
+    }
+    return calculateAdaptiveNavigationSuiteType(adaptiveInfo)
+}
+
+/**
+ * Overload for directly specifying whether the destination is full-screen.
+ */
+fun calculateEffectiveNavigationSuiteType(
+    adaptiveInfo: WindowAdaptiveInfo,
+    isFullScreenDestination: Boolean,
+): NavigationSuiteType {
+    if (isFullScreenDestination) {
+        return NavigationSuiteType.None
+    }
+    return calculateAdaptiveNavigationSuiteType(adaptiveInfo)
+}
+
 @Composable
 fun CatbirdScaffold(
     navController: NavHostController = rememberNavController(),
@@ -59,6 +146,8 @@ fun CatbirdScaffold(
     unreadChatCount: Int = 0,
     unreadNotificationCount: Int = 0,
     notificationBadgeLabel: String = if (unreadNotificationCount > 0) unreadNotificationCount.toString() else "",
+    homeViewModel: HomeViewModel = hiltViewModel(),
+    lightboxController: LightboxController = remember { LightboxController() },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -79,14 +168,16 @@ fun CatbirdScaffold(
         }
     }
 
-    val isFullScreenRoute = currentRoute == Routes.LOGIN ||
-        currentRoute == Routes.ONBOARDING ||
-        currentRoute == Routes.POST_COMPOSER ||
-        currentRoute?.startsWith("post_composer") == true
-    val showNavigationSuite = isAuthenticated && !isFullScreenRoute
+    val currentLightboxRequest by lightboxController.current.collectAsStateWithLifecycle()
+    val isLightboxActive = currentLightboxRequest != null
+
     val adaptiveInfo = currentWindowAdaptiveInfo()
-    val defaultLayoutType = calculateAdaptiveNavigationSuiteType(adaptiveInfo)
-    val layoutType = if (showNavigationSuite) defaultLayoutType else NavigationSuiteType.None
+    val layoutType = calculateEffectiveNavigationSuiteType(
+        adaptiveInfo = adaptiveInfo,
+        isAuthenticated = isAuthenticated,
+        route = currentRoute,
+        isLightboxActive = isLightboxActive,
+    )
 
     LaunchedEffect(isAuthenticated, currentRoute) {
         if (!isAuthenticated && currentRoute != null && currentRoute != Routes.LOGIN) {
@@ -97,82 +188,229 @@ fun CatbirdScaffold(
         }
     }
 
-    NavigationSuiteScaffold(
-        layoutType = layoutType,
-        navigationSuiteItems = {
-            TopLevelDestination.entries.forEach { destination ->
-                val selected = destination.route == currentTab
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val gesturesEnabled = isAuthenticated && (currentRoute == Routes.HOME || drawerState.isOpen)
 
-                item(
-                    selected = selected,
-                    onClick = {
-                        when {
-                            destination.route == currentTab ||
-                                (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
-                                val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
-                                runCatching {
-                                    navController.getBackStackEntry(entryRoute)
-                                }.getOrNull()?.savedStateHandle?.let { handle ->
-                                    val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                    handle[SCROLL_TO_TOP_KEY] = current + 1
-                                } ?: runCatching {
-                                    navController.getBackStackEntry(destination.route)
-                                }.getOrNull()?.savedStateHandle?.let { handle ->
-                                    val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                    handle[SCROLL_TO_TOP_KEY] = current + 1
+    val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val pinnedFeeds = homeUiState.pinnedFeeds
+
+    CompositionLocalProvider(
+        LocalFeedDrawerState provides drawerState,
+        LocalHomeViewModel provides homeViewModel,
+        LocalLightboxController provides lightboxController,
+    ) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = gesturesEnabled,
+            drawerContent = {
+                if (isAuthenticated) {
+                    ModalDrawerSheet(
+                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        FeedPickerDrawerContent(
+                            savedFeeds = remember(pinnedFeeds, homeUiState.savedFeeds) {
+                                (pinnedFeeds + homeUiState.savedFeeds).mapNotNull { it.savedFeed }
+                            },
+                            currentFeedUri = pinnedFeeds.getOrNull(homeUiState.selectedIndex)?.uri,
+                            pinnedFeedInfos = pinnedFeeds,
+                            unpinnedFeedInfos = homeUiState.savedFeeds,
+                            selectedPinnedIndex = homeUiState.selectedIndex,
+                            onPinnedFeedInfoSelected = { index, _ ->
+                                scope.launch { drawerState.close() }
+                                homeViewModel.onPageSelected(index)
+                                if (currentRoute != Routes.HOME) {
+                                    navController.navigate(Routes.HOME) {
+                                        popUpTo(navController.graph.startDestinationId) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
                                 }
-                            }
-                            currentRoute != destination.route -> {
-                                currentTab = destination.route
-                                navController.navigate(destination.route) {
+                            },
+                            onUnpinnedFeedInfoSelected = { info ->
+                                scope.launch { drawerState.close() }
+                                when (info.descriptor) {
+                                    is blue.catbird.domain.feed.FeedDescriptor.ListFeed -> {
+                                        navController.navigate(Routes.listDetail(info.uri))
+                                    }
+                                    is blue.catbird.domain.feed.FeedDescriptor.Feedgen -> {
+                                        navController.navigate(Routes.feedDetail(info.uri))
+                                    }
+                                    else -> {}
+                                }
+                            },
+                            onTogglePin = { savedFeed ->
+                                homeViewModel.togglePinFeed(savedFeed)
+                            },
+                            onManageFeeds = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.SAVED_FEEDS_EDITOR)
+                            },
+                            onDiscoverFeeds = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.FEED_DISCOVERY)
+                            },
+                            onNavigateToBookmarks = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.BOOKMARKS)
+                            },
+                            onNavigateToLists = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.LISTS)
+                            },
+                            onNavigateToProfile = {
+                                scope.launch { drawerState.close() }
+                                currentTab = Routes.MY_PROFILE
+                                navController.navigate(Routes.MY_PROFILE) {
                                     popUpTo(navController.graph.startDestinationId) {
                                         saveState = true
                                     }
                                     launchSingleTop = true
                                     restoreState = true
                                 }
+                            },
+                            onNavigateToSettings = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.SETTINGS)
+                            },
+                        )
+                    }
+                }
+            },
+        ) {
+            CatbirdDestinationScaffold(
+                layoutType = layoutType,
+                currentTab = currentTab,
+                unreadChatCount = unreadChatCount,
+                notificationBadgeLabel = notificationBadgeLabel,
+                onSelect = { destination ->
+                    when {
+                        destination.route == currentTab ||
+                            (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
+                            val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
+                            runCatching {
+                                navController.getBackStackEntry(entryRoute)
+                            }.getOrNull()?.savedStateHandle?.let { handle ->
+                                val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                handle[SCROLL_TO_TOP_KEY] = current + 1
+                            } ?: runCatching {
+                                navController.getBackStackEntry(destination.route)
+                            }.getOrNull()?.savedStateHandle?.let { handle ->
+                                val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                handle[SCROLL_TO_TOP_KEY] = current + 1
                             }
                         }
-                    },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                when (destination) {
-                                    TopLevelDestination.Chats -> {
-                                        if (unreadChatCount > 0) {
-                                            Badge { Text(if (unreadChatCount >= 100) "99+" else "$unreadChatCount") }
-                                        }
-                                    }
-                                    TopLevelDestination.Notifications -> {
-                                        if (notificationBadgeLabel.isNotBlank()) {
-                                            Badge { Text(notificationBadgeLabel) }
-                                        }
-                                    }
-                                    else -> {}
+                        currentRoute != destination.route -> {
+                            currentTab = destination.route
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.startDestinationId) {
+                                    saveState = true
                                 }
-                            },
-                        ) {
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    }
+                },
+            ) {
+                val contentModifier = if (layoutType == NavigationSuiteType.NavigationBar) {
+                    Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                } else {
+                    Modifier
+                }
+                CatbirdNavHost(
+                    navController = navController,
+                    isAuthenticated = isAuthenticated,
+                    modifier = contentModifier,
+                    lightboxController = lightboxController,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CatbirdDestinationScaffold(
+    layoutType: NavigationSuiteType,
+    currentTab: String,
+    unreadChatCount: Int,
+    notificationBadgeLabel: String,
+    onSelect: (TopLevelDestination) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val items = NavigationSuiteDefaults.itemColors(
+        navigationBarItemColors = NavigationBarItemDefaults.colors(
+            indicatorColor = scheme.primary,
+            selectedIconColor = scheme.onPrimary,
+            selectedTextColor = scheme.onSurface,
+        ),
+        navigationRailItemColors = NavigationRailItemDefaults.colors(
+            indicatorColor = scheme.primary,
+            selectedIconColor = scheme.onPrimary,
+            selectedTextColor = scheme.onSurface,
+        ),
+        navigationDrawerItemColors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = scheme.primary,
+            selectedIconColor = scheme.onPrimary,
+            selectedTextColor = scheme.onPrimary,
+        ),
+    )
+    NavigationSuiteScaffold(
+        layoutType = layoutType,
+        navigationSuiteColors = NavigationSuiteDefaults.colors(
+            navigationBarContainerColor = scheme.surfaceContainerLow,
+            navigationRailContainerColor = scheme.surfaceContainerLow,
+            navigationDrawerContainerColor = scheme.surfaceContainerLow,
+        ),
+        navigationSuiteItems = {
+            TopLevelDestination.entries.forEach { destination ->
+                val selected = destination.route == currentTab
+                val count = when (destination) {
+                    TopLevelDestination.Chats -> when {
+                        unreadChatCount >= 100 -> "99+"
+                        unreadChatCount > 0 -> unreadChatCount.toString()
+                        else -> ""
+                    }
+                    TopLevelDestination.Notifications -> notificationBadgeLabel
+                    else -> ""
+                }
+                item(
+                    selected = selected,
+                    onClick = { onSelect(destination) },
+                    colors = items,
+                    icon = {
+                        BadgedBox(badge = {
+                            if (count.isNotBlank()) Badge { Text(count) }
+                        }) {
                             Icon(
-                                imageVector = if (selected) destination.selectedIcon
-                                else destination.unselectedIcon,
+                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
                                 contentDescription = null,
                             )
                         }
                     },
                     label = {
+                        val compactNotifications = layoutType == NavigationSuiteType.NavigationBar &&
+                            destination == TopLevelDestination.Notifications
+                        val useShortLabel = compactNotifications &&
+                            (LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.1f)
                         Text(
-                            text = destination.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = if (useShortLabel) "Alerts" else destination.label,
+                            modifier = if (useShortLabel) Modifier.clearAndSetSemantics {
+                                text = AnnotatedString(destination.label)
+                            } else Modifier,
+                            style = if (compactNotifications && !useShortLabel) MaterialTheme.typography.labelSmall
+                                else MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                 )
             }
         },
-    ) {
-        CatbirdNavHost(
-            navController = navController,
-            isAuthenticated = isAuthenticated,
-            modifier = Modifier,
-        )
-    }
+        content = content,
+    )
 }

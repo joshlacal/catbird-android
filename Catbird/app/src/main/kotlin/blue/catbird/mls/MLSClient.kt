@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.security.MessageDigest
@@ -213,6 +214,13 @@ class MLSClient @Inject constructor(
                         throw IllegalStateException("Account was reset during initialization ($expectedRevision vs ${MLSStorageCoordinator.currentRevision(normalizedDid)})")
                     }
 
+                    // A restored context may already own its public key before the
+                    // signing-key callback runs. Persist it for this storage generation.
+                    val signingPublicKey = runCatching { context.identityPublicKey(normalizedDid) }.getOrNull()
+                    if (signingPublicKey?.size == 32) {
+                        credentialStore.storeSigningPublicKey(normalizedDid, signingPublicKey, sessionRevision = expectedRevision)
+                    }
+
                     clientBridge = bridge
                     orchestratorBridge = orchestrator
                     mlsContext = context
@@ -273,16 +281,17 @@ class MLSClient @Inject constructor(
         orchestratorBridge ?: throw IllegalStateException("MLS not initialized. Call ensureContext first.")
 
     /** Sign only while the initialized MLS context is still owned by [userDid]. */
+    @Deprecated(
+        "ADR-001 retired challenge-response binding; use MlsContext.signWithIdentityKey directly",
+        level = DeprecationLevel.WARNING,
+    )
     @Synchronized
     fun signDeviceAuthChallenge(userDid: String, challenge: ByteArray): ByteArray {
         val normalized = MLSStorageGeneration.normalizeDid(userDid)
         if (currentUserDid != normalized) {
             throw IllegalStateException("MLS context changed during device authentication")
         }
-        // c7ed's generated clean-chat API no longer exposes a device-auth
-        // signing method. Keep the account/lifecycle guard, then fail closed
-        // until the dedicated signed-auth adapter is propagated.
-        throw CanonicalChatBindingUnavailableException("deviceAuthSigning")
+        return getContext().signWithIdentityKey(normalized, challenge)
     }
 
     fun getContext(): MlsContext =
@@ -306,6 +315,17 @@ class MLSClient @Inject constructor(
             Timber.w(e, "getServerKeyPackageCount failed; treating as 0")
             0u
         }
+
+    suspend fun acceptConversation(conversationId: String) = withContext(Dispatchers.IO) {
+        platformLayer.acceptConversation(conversationId)
+    }
+
+    suspend fun isConversationPendingInvitation(conversationId: String): Boolean = withContext(Dispatchers.IO) {
+        platformLayer.checkConversationPendingInvitation(conversationId)
+    }
+
+    fun isConversationPendingInvitationCached(conversationId: String): Boolean =
+        platformLayer.isConversationPendingInvitation(conversationId)
 
     @Synchronized
     fun shutdown() {

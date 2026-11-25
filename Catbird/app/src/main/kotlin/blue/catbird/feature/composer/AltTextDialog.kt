@@ -2,6 +2,9 @@ package blue.catbird.feature.composer
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -15,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
 fun AltTextDialog(
@@ -26,9 +31,22 @@ fun AltTextDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("Alt Text") },
+        modifier = Modifier.adaptiveDialogWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Alt Text",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
+            ) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = {
@@ -37,6 +55,7 @@ fun AltTextDialog(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     label = { Text("Describe this image") },
                     supportingText = {
                         Text(
@@ -51,13 +70,17 @@ fun AltTextDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(text) }
+                onClick = { onSave(text) },
+                shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            TextButton(
+                onClick = onDismissRequest,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
                 Text("Cancel")
             }
         }

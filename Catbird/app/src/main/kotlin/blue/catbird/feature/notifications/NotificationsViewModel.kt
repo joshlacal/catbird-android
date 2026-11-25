@@ -118,18 +118,25 @@ class NotificationsViewModel @Inject constructor(
         // Initialize tabs
         val cachedAllPage = unreadNotificationsManager.consumeCachedFirstPage()
         if (cachedAllPage != null && cachedAllPage.items.isNotEmpty()) {
-            tabStates.update { current ->
-                current + (NotificationFilter.ALL to TabState(
-                    items = cachedAllPage.items,
-                    cursor = cachedAllPage.cursor,
-                    hasMore = cachedAllPage.cursor != null,
-                    isLoading = false,
-                    error = null,
-                ))
+            val needsHydration = cachedAllPage.items.any { item ->
+                item.subjectPost == null && item.subjectUri?.contains("app.bsky.feed.post") == true
             }
-            if (lastActiveTab == NotificationFilter.ALL) {
-                viewModelScope.launch {
-                    unreadNotificationsManager.markAllRead()
+            if (needsHydration) {
+                loadInitialPage(NotificationFilter.ALL)
+            } else {
+                tabStates.update { current ->
+                    current + (NotificationFilter.ALL to TabState(
+                        items = cachedAllPage.items,
+                        cursor = cachedAllPage.cursor,
+                        hasMore = cachedAllPage.cursor != null,
+                        isLoading = false,
+                        error = null,
+                    ))
+                }
+                if (lastActiveTab == NotificationFilter.ALL) {
+                    viewModelScope.launch {
+                        unreadNotificationsManager.markAllRead()
+                    }
                 }
             }
         } else {

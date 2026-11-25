@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -24,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,7 +38,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.data.repository.ThreadgateAllowSetting
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPref
@@ -182,114 +190,141 @@ fun PostInteractionSettingsForm(
         onChange(nextSettings, quotesDisabled)
     }
 
-    Column(modifier = modifier) {
-        Text(
-            text = "Quote settings",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onChange(settings, !quotesDisabled) }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Allow quote posts",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "Quote settings",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
-                Text(
-                    text = if (!quotesDisabled) "Anyone can quote your post" else "Quote posts disabled for this post",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onChange(settings, !quotesDisabled) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Allow quote posts",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = if (!quotesDisabled) "Anyone can quote your post" else "Quote posts disabled for this post",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = !quotesDisabled,
+                        onCheckedChange = { onChange(settings, !it) },
+                    )
+                }
             }
-            Switch(
-                checked = !quotesDisabled,
-                onCheckedChange = { onChange(settings, !it) },
-            )
         }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-
-        Text(
-            text = "Who can reply",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
-        if (replySettingsDisabled) {
-            Text(
-                text = "Reply settings are chosen by the author of the thread.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                FilterChip(
-                    selected = isEverybody,
-                    onClick = { updateReplyRules(ThreadgateSetting.Everybody) },
-                    label = { Text("Everybody") },
-                    leadingIcon = if (isEverybody) {
-                        { Icon(Icons.Default.Check, contentDescription = null) }
-                    } else null,
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Who can reply",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
 
-                FilterChip(
-                    selected = isNobody,
-                    onClick = { updateReplyRules(ThreadgateSetting.Nobody) },
-                    label = { Text("Nobody") },
-                    leadingIcon = if (isNobody) {
-                        { Icon(Icons.Default.Check, contentDescription = null) }
-                    } else null,
-                )
-
-                FilterChip(
-                    selected = isMention,
-                    onClick = { updateReplyRules(ThreadgateSetting.Mention) },
-                    label = { Text("Mentioned users") },
-                    leadingIcon = if (isMention) {
-                        { Icon(Icons.Default.Check, contentDescription = null) }
-                    } else null,
-                )
-
-                FilterChip(
-                    selected = isFollowing,
-                    onClick = { updateReplyRules(ThreadgateSetting.Following) },
-                    label = { Text("Users you follow") },
-                    leadingIcon = if (isFollowing) {
-                        { Icon(Icons.Default.Check, contentDescription = null) }
-                    } else null,
-                )
-
-                FilterChip(
-                    selected = isFollowers,
-                    onClick = { updateReplyRules(ThreadgateSetting.Followers) },
-                    label = { Text("Your followers") },
-                    leadingIcon = if (isFollowers) {
-                        { Icon(Icons.Default.Check, contentDescription = null) }
-                    } else null,
-                )
-
-                myLists.forEach { list ->
-                    val isSelected = selectedListUris.contains(list.uri)
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { updateReplyRules(ThreadgateSetting.ListRule(list.uri)) },
-                        label = { Text("List: ${list.name}") },
-                        leadingIcon = if (isSelected) {
-                            { Icon(Icons.Default.Check, contentDescription = null) }
-                        } else null,
+                if (replySettingsDisabled) {
+                    Text(
+                        text = "Reply settings are chosen by the author of the thread.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
                     )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        FilterChip(
+                            selected = isEverybody,
+                            onClick = { updateReplyRules(ThreadgateSetting.Everybody) },
+                            label = { Text("Everybody") },
+                            shape = CircleShape,
+                            leadingIcon = if (isEverybody) {
+                                { Icon(Icons.Default.Check, contentDescription = null) }
+                            } else null,
+                        )
+
+                        FilterChip(
+                            selected = isNobody,
+                            onClick = { updateReplyRules(ThreadgateSetting.Nobody) },
+                            label = { Text("Nobody") },
+                            shape = CircleShape,
+                            leadingIcon = if (isNobody) {
+                                { Icon(Icons.Default.Check, contentDescription = null) }
+                            } else null,
+                        )
+
+                        FilterChip(
+                            selected = isMention,
+                            onClick = { updateReplyRules(ThreadgateSetting.Mention) },
+                            label = { Text("Mentioned users") },
+                            shape = CircleShape,
+                            leadingIcon = if (isMention) {
+                                { Icon(Icons.Default.Check, contentDescription = null) }
+                            } else null,
+                        )
+
+                        FilterChip(
+                            selected = isFollowing,
+                            onClick = { updateReplyRules(ThreadgateSetting.Following) },
+                            label = { Text("Users you follow") },
+                            shape = CircleShape,
+                            leadingIcon = if (isFollowing) {
+                                { Icon(Icons.Default.Check, contentDescription = null) }
+                            } else null,
+                        )
+
+                        FilterChip(
+                            selected = isFollowers,
+                            onClick = { updateReplyRules(ThreadgateSetting.Followers) },
+                            label = { Text("Your followers") },
+                            shape = CircleShape,
+                            leadingIcon = if (isFollowers) {
+                                { Icon(Icons.Default.Check, contentDescription = null) }
+                            } else null,
+                        )
+
+                        myLists.forEach { list ->
+                            val isSelected = selectedListUris.contains(list.uri)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { updateReplyRules(ThreadgateSetting.ListRule(list.uri)) },
+                                label = { Text("List: ${list.name}") },
+                                shape = CircleShape,
+                                leadingIcon = if (isSelected) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else null,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -315,17 +350,21 @@ fun PostInteractionSettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
         modifier = modifier,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .adaptiveSheetWidth()
                 .padding(horizontal = 24.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
                 text = "Post interaction settings",
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
 
@@ -339,22 +378,30 @@ fun PostInteractionSettingsSheet(
 
             if (isDirty) {
                 Spacer(modifier = Modifier.height(16.dp))
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { setAsDefault = !setAsDefault }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { setAsDefault = !setAsDefault },
                 ) {
-                    Checkbox(
-                        checked = setAsDefault,
-                        onCheckedChange = { setAsDefault = it },
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Save as default for future posts",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = setAsDefault,
+                            onCheckedChange = { setAsDefault = it },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Save as default for future posts",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
 
@@ -365,6 +412,7 @@ fun PostInteractionSettingsSheet(
                     onSave(setAsDefault)
                     onDismiss()
                 },
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 24.dp),

@@ -29,13 +29,13 @@ object ImageLoaderModule {
             .okHttpClient(okHttpClient)
             .memoryCache {
                 MemoryCache.Builder(context)
-                    .maxSizePercent(0.15)
+                    .maxSizePercent(0.16)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(context.cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(50L * 1024 * 1024)
+                    .maxSizeBytes(250L * 1024 * 1024)
                     .build()
             }
             .components {
@@ -46,7 +46,8 @@ object ImageLoaderModule {
                 }
             }
             .allowHardware(true)
-            .crossfade(false)
+            .allowRgb565(true)
+            .crossfade(120)
             .build()
     }
 }

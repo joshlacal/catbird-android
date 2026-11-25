@@ -39,6 +39,7 @@ import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsMemberRole
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationsParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetConversationStateParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesParameters
+import blue.catbird.petrel.generated.BlueCatbirdChatGetPendingWelcomesOutputItemsUnion
 import blue.catbird.petrel.generated.BlueCatbirdChatGetEntriesParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetBlobParameters
 import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesParameters
@@ -53,9 +54,12 @@ import blue.catbird.petrel.generated.getBlob
 import blue.catbird.petrel.generated.getOwnDevices
 import blue.catbird.petrel.generated.getDevices
 import blue.catbird.petrel.generated.uploadBlob
+import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsParticipantStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import android.util.Base64
 import java.time.Instant
@@ -69,7 +73,7 @@ import javax.inject.Singleton
 
 internal fun assertMlsCallbackNotMainThread(
     isDebugBuild: Boolean = BuildConfig.DEBUG,
-    isMainThread: Boolean = Looper.getMainLooper().thread === Thread.currentThread(),
+    isMainThread: Boolean = Looper.getMainLooper()?.thread === Thread.currentThread(),
 ) {
     if (!isMainThread) return
 
@@ -237,6 +241,7 @@ class MLSPlatformLayer @Inject constructor(
     // constructs its CatbirdClientBridge with this layer as the callback
     // target, so we can only resolve back to MLSClient lazily at call time).
     private val mlsClientProvider: Provider<MLSClient>,
+    private val subscriptionClientProvider: Provider<CanonicalSubscriptionClient>? = null,
 ) : OrchestratorStorageCallback, OrchestratorApiCallback, OrchestratorCredentialCallback {
     private var fallbackConversationDao: ConversationDao? = null
     private var fallbackMessageDao: MessageDao? = null
@@ -265,6 +270,7 @@ class MLSPlatformLayer @Inject constructor(
         groupMetadataResolver: MLSGroupMetadataResolver? = null,
         mlsClientProvider: Provider<MLSClient>? = null,
         databaseProvider: DatabaseProvider = DatabaseProvider(android.app.Application()),
+        subscriptionClientProvider: Provider<CanonicalSubscriptionClient>? = null,
     ) : this(
         sessionManager = sessionManager,
         databaseProvider = databaseProvider,
@@ -277,6 +283,7 @@ class MLSPlatformLayer @Inject constructor(
         profileRepository = profileRepository ?: error("Stub profileRepository"),
         groupMetadataResolver = groupMetadataResolver ?: error("Stub groupMetadataResolver"),
         mlsClientProvider = mlsClientProvider ?: Provider { error("Stub mlsClientProvider") },
+        subscriptionClientProvider = subscriptionClientProvider,
     ) {
         this.fallbackConversationDao = conversationDao
         this.fallbackMessageDao = messageDao
@@ -291,11 +298,14 @@ class MLSPlatformLayer @Inject constructor(
     private val activeRevisions = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     fun bindActiveRevision(userDid: String, revision: Long) {
+        inventoryState = InventoryState()
         activeRevisions[MLSStorageGeneration.normalizeDid(userDid)] = revision
     }
 
     fun unbindActiveRevision(userDid: String) {
-        activeRevisions.remove(MLSStorageGeneration.normalizeDid(userDid))
+        if (activeRevisions.remove(MLSStorageGeneration.normalizeDid(userDid)) != null) {
+            inventoryState = InventoryState()
+        }
     }
 
     fun activeRevision(userDid: String): Long? =
@@ -376,8 +386,23 @@ class MLSPlatformLayer @Inject constructor(
 
     private fun securityTenantDid(): String =
         activeRevisions.keys().toList().firstOrNull()
-            ?: sessionManager.getSession()?.did
+            ?: sessionManager.getSession()?.did?.takeIf { it.isNotBlank() }
             ?: throw OrchestratorBridgeException.Storage("Authenticated MLS tenant is unavailable")
+
+    // Capture this object before a request suspends. A reply from a previous
+    // login can only update that generation's discarded capability and invitations.
+    private class InventoryState {
+        @Volatile var sessionId: String? = null
+        val pendingInvitations = ConcurrentHashMap.newKeySet<String>()
+    }
+
+    @Volatile private var inventoryState = InventoryState()
+    internal var activeInventorySessionId: String?
+        get() = inventoryState.sessionId
+        set(value) { inventoryState.sessionId = value }
+
+    fun isConversationPendingInvitation(conversationId: String): Boolean =
+        inventoryState.pendingInvitations.contains(conversationId)
 
     private fun securityTenantKey(tenantDid: String = securityTenantDid()): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -1139,6 +1164,7 @@ class MLSPlatformLayer @Inject constructor(
             keepLegacyPlaintext = message.text
         }
 
+        val messageDate = parseMessageTimestamp(message.timestamp)
         messageDao.insertMessage(
             MessageEntity(
                 messageID = message.id,
@@ -1147,7 +1173,7 @@ class MLSPlatformLayer @Inject constructor(
                 senderDID = message.senderDid,
                 plaintext = keepLegacyPlaintext,
                 contentType = if (systemMessageType != null) "system" else "text",
-                sentAt = Date(),
+                sentAt = messageDate,
                 epoch = message.epoch.toLong(),
                 sequenceNumber = message.sequenceNumber.toLong(),
                 isSent = message.isOwn,
@@ -1158,7 +1184,14 @@ class MLSPlatformLayer @Inject constructor(
                 payloadKeyVersion = if (encryptedWire != null) 1 else null,
             )
         )
-        conversationDao.updateLastMessageAt(message.conversationId, Date(), Date())
+        conversationDao.updateLastMessageAt(message.conversationId, messageDate, Date())
+    }
+
+    private fun parseMessageTimestamp(raw: String?): Date {
+        if (raw.isNullOrBlank()) return Date()
+        return runCatching { Date.from(Instant.parse(raw)) }.getOrNull()
+            ?: raw.toLongOrNull()?.let { Date(it) }
+            ?: Date()
     }
 
     override fun getMessages(
@@ -1328,7 +1361,7 @@ class MLSPlatformLayer @Inject constructor(
 
     fun currentDeviceUuidOrNull(): String? {
         val userDid = currentDid() ?: return null
-        return credentialStore.getDeviceUuid(userDid)?.takeIf { it.isNotBlank() }
+        return credentialStore.getDeviceUuid(userDid, sessionRevision = activeRevision(userDid))?.takeIf { it.isNotBlank() }
     }
     override fun submitPreparedRequest(
         method: String,
@@ -1339,7 +1372,7 @@ class MLSPlatformLayer @Inject constructor(
         assertNotMain()
         val endpoint = nsid.removePrefix("/").removePrefix("xrpc/")
         val userDid = currentDid()
-        val deviceId = userDid?.let { credentialStore.getDeviceUuid(it) }
+        val deviceId = userDid?.let { credentialStore.getDeviceUuid(it, sessionRevision = activeRevision(it)) }
 
         try {
             val queryParamsMap: Map<String, String>? = if (query != null && query.isNotEmpty()) {
@@ -1393,7 +1426,9 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getConversations(limit: UInt, cursor: String?): FfiConversationListPage = runBlocking {
+        val inventory = inventoryState
         assertNotMain()
+        val myDid = currentDid()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
         val response = atProtoClient.blue.catbird.chat.getConversations(
             BlueCatbirdChatGetConversationsParameters(
@@ -1411,16 +1446,31 @@ class MLSPlatformLayer @Inject constructor(
                 )
             }
 
+        if (inventory !== inventoryState || myDid != currentDid()) {
+            storageFailure("Account changed during conversation inventory request")
+        }
+        output.inventorySessionId.takeIf { it.isNotBlank() }?.let {
+            inventory.sessionId = it
+        }
+
         Timber.i(
             "getConversations: returned ${output.items.size} items (cursor=${output.nextPageCursor})"
         )
 
-        val myDid = currentDid()
         val activeStates = output.items.mapNotNull {
             (it as? BlueCatbirdChatDefsConversationInventoryItem.ConversationInventoryState)?.value?.state
         }
 
         activeStates.forEach { convo ->
+            val isPendingForMe = myDid != null && convo.participants.any {
+                it.userDid.toString() == myDid &&
+                    it.status == BlueCatbirdChatDefsDefsParticipantStatus.value_pending
+            }
+            if (isPendingForMe) {
+                inventory.pendingInvitations.add(convo.coordinates.conversationId)
+            } else {
+                inventory.pendingInvitations.remove(convo.coordinates.conversationId)
+            }
             upsertConversationFromServerInitial(convo, myDid)
         }
 
@@ -1582,13 +1632,43 @@ class MLSPlatformLayer @Inject constructor(
     }
 
     override fun getWelcome(convoId: String): ByteArray = runBlocking {
+        val inventory = inventoryState
         assertNotMain()
         val actorDeviceId = currentDeviceUuidOrNull() ?: ""
+
+        // Single Owner Policy: The subscription client is the sole owner of the inventory session.
+        // Re-use its active session or acquire through it. Do NOT call getConversations(limit=1)
+        // as a fallback because that creates/rotates a server session and invalidates the event stream.
+        val subClient = runCatching { subscriptionClientProvider?.get() }.getOrNull()
+        var sessionId = subClient?.currentSessionId?.takeIf { it.isNotBlank() && it != convoId }
+            ?: inventory.sessionId?.takeIf { it.isNotBlank() && it != convoId }
+
+        if (sessionId.isNullOrBlank() && subClient != null) {
+            sessionId = runCatching {
+                subClient.getOrAcquireInventorySessionId()
+            }.getOrNull()?.takeIf { it.isNotBlank() && it != convoId }
+            if (sessionId != null) {
+                inventory.sessionId = sessionId
+            }
+        }
+
+        // If no valid session is available from the single owner, fail with an ephemeral 404
+        // so the sync loop will re-attempt on the next tick without corrupting session state.
+        if (sessionId.isNullOrBlank()) {
+            Timber.i(
+                "getWelcome($convoId): no valid inventory session capability available from subscription client — treating as ephemeral 404",
+            )
+            throw OrchestratorBridgeException.ServerException(
+                404u,
+                "No valid inventory session available for convo $convoId",
+            )
+        }
+
         val response = atProtoClient.blue.catbird.chat.getPendingWelcomes(
             BlueCatbirdChatGetPendingWelcomesParameters(
                 actorDeviceId = actorDeviceId,
-                inventorySessionId = convoId,
-                limit = 1,
+                inventorySessionId = sessionId,
+                limit = 50,
             )
         )
 
@@ -1603,7 +1683,25 @@ class MLSPlatformLayer @Inject constructor(
             )
         }
 
-        val welcomeBytes = response.data?.items?.firstOrNull()?.opaqueWelcome?.data
+        val items = response.data?.items
+        val matchingItem = items?.firstOrNull { item ->
+            when (item) {
+                is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.WelcomeView ->
+                    runCatching { item.value.conversationId.toString().equals(convoId, ignoreCase = true) }.getOrDefault(false)
+                is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.DirectRequestWelcomeView ->
+                    runCatching { item.value.conversationId.toString().equals(convoId, ignoreCase = true) }.getOrDefault(false)
+                else -> false
+            }
+        } ?: items?.firstOrNull()
+
+        val welcomeBytes = when (matchingItem) {
+            is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.WelcomeView ->
+                matchingItem.value.opaqueWelcome.data
+            is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.DirectRequestWelcomeView ->
+                matchingItem.value.opaqueWelcome.data
+            is BlueCatbirdChatGetPendingWelcomesOutputItemsUnion.Unexpected,
+            null -> null
+        }
         if (welcomeBytes == null || welcomeBytes.isEmpty()) {
             Timber.i(
                 "getWelcome($convoId): no pending Welcome (server returned empty) — treating as 404",
@@ -1667,7 +1765,12 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storeSigningKey(userDid: String, keyData: ByteArray) {
         assertNotMain()
-        credentialStore.storeSigningKey(userDid, keyData, sessionRevision = activeRevision(userDid))
+        val revision = activeRevision(userDid)
+        credentialStore.storeSigningKey(userDid, keyData, sessionRevision = revision)
+        val publicKey = runCatching { mlsClientProvider.get().getContext().identityPublicKey(userDid) }.getOrNull()
+        if (publicKey?.size == 32) {
+            credentialStore.storeSigningPublicKey(userDid, publicKey, sessionRevision = revision)
+        }
     }
 
     override fun getSigningKey(userDid: String): ByteArray? {
@@ -1686,14 +1789,24 @@ class MLSPlatformLayer @Inject constructor(
         keyId: String,
     ): CleanChatSigningAuthorityFfi? {
         assertNotMain()
+        val revision = activeRevision(userDid)
+        val publicKey = credentialStore.getSigningPublicKey(userDid, sessionRevision = revision)
+            ?: runCatching {
+                val context = mlsClientProvider.get().getContext()
+                runCatching { context.identityPublicKey(userDid) }.getOrNull()
+                    ?: credentialStore.getServerDeviceId(userDid, sessionRevision = revision)?.let { devId ->
+                        runCatching { context.identityPublicKey("$userDid#$devId") }.getOrNull()
+                    }
+            }.getOrNull()?.also { if (it.size == 32) credentialStore.storeSigningPublicKey(userDid, it, sessionRevision = revision) }
+
         return buildCleanChatSigningAuthority(
             authenticatedDid = sessionManager.getSession()?.did,
             userDid = userDid,
             transcript = transcript,
             keyId = keyId,
             binding = credentialStore.getDeviceAuthBinding(userDid),
-            authGeneration = credentialStore.deviceAuthGeneration(userDid),
-            publicKey = credentialStore.getSigningPublicKey(userDid),
+            authGeneration = credentialStore.getServerAuthGeneration(userDid, sessionRevision = revision),
+            publicKey = publicKey,
             sign = { did, bytes ->
                 mlsClientProvider.get().getContext().signWithIdentityKey(did, bytes)
             },
@@ -1717,10 +1830,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun storeDeviceUuid(userDid: String, uuid: String) {
         assertNotMain()
-        credentialStore.storeDeviceUuid(userDid, uuid, sessionRevision = activeRevision(userDid))
-        if (uuid.isNotBlank()) {
-            credentialStore.storeServerDeviceId(userDid, uuid, sessionRevision = activeRevision(userDid))
-        }
+        credentialStore.storeOrchestratorDeviceId(userDid, uuid, sessionRevision = activeRevision(userDid))
     }
 
     override fun getDeviceUuid(userDid: String): String? {
@@ -1735,7 +1845,7 @@ class MLSPlatformLayer @Inject constructor(
 
     override fun clearAll(userDid: String) {
         assertNotMain()
-        credentialStore.clearAll(userDid)
+        credentialStore.clearAll(userDid, sessionRevision = activeRevision(userDid))
     }
 
     override fun getAuthorizedDeviceKeys(userDid: String): List<ByteArray>? {
@@ -1747,15 +1857,17 @@ class MLSPlatformLayer @Inject constructor(
 
     private fun currentDeviceId(): String {
         val userDid = currentDid() ?: return ""
-        return credentialStore.getDeviceUuid(userDid) ?: ""
+        return credentialStore.getDeviceUuid(userDid, sessionRevision = activeRevision(userDid)) ?: ""
     }
 
     private suspend fun upsertConversationFromServerInitial(
         convo: BlueCatbirdChatDefsConversationState,
         myDid: String?,
     ) {
+        val userDid = myDid ?: return
+        val conversationDao = conversationDao(userDid)
+        val memberDao = memberDao(userDid)
         val existing = conversationDao.getConversation(convo.coordinates.conversationId)
-        val userDid = myDid ?: sessionManager.getSession()?.did ?: return
         val groupIdBytes = convo.coordinates.groupId.data
         val serverResetGeneration = convo.coordinates.generation
 
@@ -2009,6 +2121,69 @@ class MLSPlatformLayer @Inject constructor(
 
     private fun groupIdFromFfi(groupId: String): ByteArray =
         hexToBytes(groupId) ?: groupId.toByteArray()
+
+    suspend fun checkConversationPendingInvitation(conversationId: String): Boolean = withContext(Dispatchers.IO) {
+        val inventory = inventoryState
+        if (inventory.pendingInvitations.contains(conversationId)) return@withContext true
+        val myDid = currentDid() ?: return@withContext false
+        val actorDeviceId = currentDeviceUuidOrNull()
+        if (!actorDeviceId.isNullOrBlank()) {
+            try {
+                val response = atProtoClient.blue.catbird.chat.getConversationState(
+                    BlueCatbirdChatGetConversationStateParameters(
+                        actorDeviceId = actorDeviceId,
+                        conversationId = conversationId,
+                    )
+                )
+                val state = response.data?.state
+                val isPending = state?.participants?.any {
+                    it.userDid.toString() == myDid &&
+                        it.status == BlueCatbirdChatDefsDefsParticipantStatus.value_pending
+                } == true
+                if (isPending) {
+                    inventory.pendingInvitations.add(conversationId)
+                } else {
+                    inventory.pendingInvitations.remove(conversationId)
+                }
+                return@withContext isPending
+            } catch (e: Exception) {
+                Timber.w(e, "checkConversationPendingInvitation XRPC failed for $conversationId")
+            }
+        }
+        try {
+            val convos = mlsClientProvider.get().getOrchestrator().listConversations(myDid)
+            val match = convos.firstOrNull { it.conversationId == conversationId }
+            val canonicalJson = match?.canonicalStateJson
+            if (canonicalJson != null) {
+                val isPending = canonicalJson.contains("\"status\":\"pending\"") ||
+                    canonicalJson.contains("\"status\":\"value_pending\"")
+                if (isPending) {
+                    inventory.pendingInvitations.add(conversationId)
+                    return@withContext true
+                }
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "checkConversationPendingInvitation listConversations fallback failed for $conversationId")
+        }
+        inventory.pendingInvitations.contains(conversationId)
+    }
+
+    suspend fun acceptConversation(conversationId: String) = withContext(Dispatchers.IO) {
+        val inventory = inventoryState
+        val orchestrator = mlsClientProvider.get().getOrchestrator()
+        guardFfi("OrchestratorBridge.acceptConversation") {
+            orchestrator.acceptConversation(conversationId)
+        }
+        inventory.pendingInvitations.remove(conversationId)
+        try {
+            val bridge = mlsClientProvider.get().getClientBridge()
+            guardFfi("CatbirdClientBridge.sync") {
+                bridge.sync(true)
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "Post-acceptance sync failed (will retry)")
+        }
+    }
 
     companion object {
         private const val HEX = "0123456789abcdef"

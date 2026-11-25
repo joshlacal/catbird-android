@@ -126,6 +126,9 @@ data class ConversationDetailUiState(
     /** Active reply target set via long-press → "Reply"; null = normal send. */
     val replyTarget: ReplyTarget? = null,
     val typingState: TypingIndicatorState = TypingIndicatorState.None,
+    val isPendingInvitation: Boolean = false,
+    val isAcceptingInvitation: Boolean = false,
+    val draftRestored: String? = null,
 )
 
 @HiltViewModel
@@ -160,6 +163,32 @@ class ConversationDetailViewModel @Inject constructor(
 
         /** Max decrypted-plaintext entries retained across Room re-emissions. */
         const val PLAINTEXT_CACHE_MAX = 500
+
+        fun cleanErrorMessage(e: Throwable): String {
+            val raw = when (e) {
+                is OrchestratorBridgeException.InvalidInput -> e.errorMessage
+                is OrchestratorBridgeException.Storage -> e.errorMessage
+                is OrchestratorBridgeException.Api -> e.errorMessage
+                is OrchestratorBridgeException.Credential -> e.errorMessage
+                is OrchestratorBridgeException.Mls -> e.errorMessage
+                is OrchestratorBridgeException.RecoveryFailed -> e.errorMessage
+                is OrchestratorBridgeException.ConversationQuarantined -> "Conversation paused. Reset to continue."
+                is OrchestratorBridgeException.EpochMismatch -> "Epoch mismatch. Please sync and try again."
+                is OrchestratorBridgeException.NotAuthenticated -> "Not authenticated"
+                is MlsFfiPanicException -> "Secure messaging engine error"
+                else -> e.message.orEmpty()
+            }
+            return cleanErrorMessage(raw)
+        }
+
+        fun cleanErrorMessage(message: String?): String {
+            if (message.isNullOrBlank()) return "An error occurred"
+            var cleaned = message.trim()
+            while (cleaned.startsWith("message=", ignoreCase = true)) {
+                cleaned = cleaned.substring("message=".length).trim()
+            }
+            return cleaned.ifBlank { "An error occurred" }
+        }
     }
 
     private val conversationId: String = savedStateHandle["conversationId"] ?: ""
@@ -210,6 +239,7 @@ class ConversationDetailViewModel @Inject constructor(
         observeReactions()
         observeTyping()
         markAsRead()
+        checkPendingInvitation()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -352,42 +382,132 @@ class ConversationDetailViewModel @Inject constructor(
         sendMessage(targetMessage.text)
     }
 
+    fun checkPendingInvitation() {
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val isPending = mlsClient.isConversationPendingInvitation(conversationId)
+                _uiState.update { it.copy(isPendingInvitation = isPending) }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to check pending invitation for $conversationId")
+            }
+        }
+    }
+
+    fun acceptInvitation() {
+        viewModelScope.launch(ioDispatcher) {
+            _uiState.update { it.copy(isAcceptingInvitation = true, error = null) }
+            try {
+                mlsClient.acceptConversation(conversationId)
+                _uiState.update {
+                    it.copy(
+                        isAcceptingInvitation = false,
+                        isPendingInvitation = false,
+                    )
+                }
+                loadConversationInfo()
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to accept conversation invitation for $conversationId")
+                _uiState.update {
+                    it.copy(
+                        isAcceptingInvitation = false,
+                        error = cleanErrorMessage(e),
+                    )
+                }
+            }
+        }
+    }
+
+    fun declineInvitation() {
+        leaveConversation()
+    }
+
+    fun clearDraftRestored() {
+        _uiState.update { it.copy(draftRestored = null) }
+    }
+
     fun sendMessage(text: String) {
         if (text.isBlank()) return
-        savedStateHandle.remove<String>("draft_$conversationId")
-        savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
-        savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
-        draftStore?.clear(conversationId)
-        typingIndicatorManager?.onLocalMessageSent { }
+
+        // If an invitation is pending, block sending and preserve draft
+        if (_uiState.value.isPendingInvitation) {
+            savedStateHandle["draft_$conversationId"] = text
+            savedStateHandle[KEY_DRAFT_TEXT] = text
+            draftStore?.set(conversationId, text)
+            _uiState.update {
+                it.copy(
+                    error = "Accept this invitation before sending messages.",
+                    draftRestored = text,
+                )
+            }
+            return
+        }
+
         // Defense in depth: composer is hidden when quarantined, but the
         // user could still hit Send via voice command / accessibility before
         // recomposition. Surface the same UX as the orchestrator's preflight.
         if (_uiState.value.quarantine != null) {
-            _uiState.value = _uiState.value.copy(
-                error = "Conversation paused. Reset to continue.",
-            )
+            savedStateHandle["draft_$conversationId"] = text
+            savedStateHandle[KEY_DRAFT_TEXT] = text
+            draftStore?.set(conversationId, text)
+            _uiState.update {
+                it.copy(
+                    error = "Conversation paused. Reset to continue.",
+                    draftRestored = text,
+                )
+            }
             return
         }
+
         // Snapshot + clear the reply target up-front so the composer bar
         // disappears immediately and a failed send doesn't silently re-target.
+        // If send fails, replyTarget is restored alongside the draft.
         val replyTarget = _uiState.value.replyTarget
+        typingIndicatorManager?.onLocalMessageSent { }
+
+        // Clear saved draft and reply target up-front so that in-flight messages
+        // immediately clear the composer draft state. If send fails in the coroutine
+        // below, the draft and reply target are restored in the catch block.
+        savedStateHandle.remove<String>("draft_$conversationId")
+        savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
+        savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
+        draftStore?.clear(conversationId)
+
         // P0-1: messageProcessor.sendMessage() suspends but its body calls
         // bridge.sendMessage() synchronously, which goes through
         // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
         viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(isSending = true, error = null, replyTarget = null)
+            _uiState.update { it.copy(isSending = true, error = null, replyTarget = null) }
             try {
                 messageProcessor.sendMessage(
                     conversationId,
                     text,
                     replyTo = replyTarget?.let { MLSReplyRef(it.messageId) },
                 )
-                _uiState.value = _uiState.value.copy(isSending = false)
+                // Only clear saved draft and reply target after success
+                savedStateHandle.remove<String>("draft_$conversationId")
+                savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
+                savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
+                draftStore?.clear(conversationId)
+                _uiState.update { it.copy(isSending = false) }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isSending = false,
-                    error = userFriendlySendError(e),
-                )
+                // Retain draft across send failure / rejection
+                savedStateHandle["draft_$conversationId"] = text
+                savedStateHandle[KEY_DRAFT_TEXT] = text
+                draftStore?.set(conversationId, text)
+
+                val errString = e.message.orEmpty()
+                val isInvitationPending = errString.contains("Accept this invitation") ||
+                    (e is OrchestratorBridgeException.InvalidInput && e.errorMessage.contains("Accept this invitation"))
+
+                _uiState.update {
+                    it.copy(
+                        isSending = false,
+                        error = userFriendlySendError(e),
+                        draftRestored = text,
+                        replyTarget = replyTarget,
+                        isPendingInvitation = if (isInvitationPending) true else it.isPendingInvitation,
+                    )
+                }
             }
         }
     }
@@ -603,7 +723,7 @@ class ConversationDetailViewModel @Inject constructor(
                     "Conversation is busy. Try again shortly."
                 }
             }
-            else -> e.message ?: "Failed to send message"
+            else -> cleanErrorMessage(e).ifBlank { "Failed to send message" }
         }
     }
 
@@ -623,7 +743,7 @@ class ConversationDetailViewModel @Inject constructor(
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to leave conversation",
+                    error = cleanErrorMessage(e).ifBlank { "Failed to leave conversation" },
                 )
             }
         }
@@ -636,7 +756,7 @@ class ConversationDetailViewModel @Inject constructor(
                 conversationDao.updateMutedUntil(conversationId, mutedUntil)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to update mute state",
+                    error = cleanErrorMessage(e).ifBlank { "Failed to update mute state" },
                 )
             }
         }
@@ -649,7 +769,7 @@ class ConversationDetailViewModel @Inject constructor(
                 blockCoordinator.block(did)
                 _uiState.value = _uiState.value.copy(blockSuccess = true)
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to block user")
+                _uiState.value = _uiState.value.copy(error = cleanErrorMessage(e).ifBlank { "Failed to block user" })
             }
         }
     }
@@ -666,7 +786,7 @@ class ConversationDetailViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(reportSuccess = true)
                 },
                 onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to report spam")
+                    _uiState.value = _uiState.value.copy(error = cleanErrorMessage(e).ifBlank { "Failed to report spam" })
                 }
             )
         }
@@ -777,7 +897,7 @@ class ConversationDetailViewModel @Inject constructor(
                     }
                 }
                 _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to update reaction"
+                    error = cleanErrorMessage(e).ifBlank { "Failed to update reaction" }
                 )
             }
         }

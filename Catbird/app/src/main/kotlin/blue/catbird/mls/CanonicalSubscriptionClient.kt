@@ -15,18 +15,21 @@ import blue.catbird.petrel.generated.BlueCatbirdChatGetSubscriptionTicketOutput
 import blue.catbird.petrel.generated.BlueCatbirdChatSubscribeEventsMessage
 import blue.catbird.petrel.runtime.subscription.CborFrame
 import blue.catbird.petrel.runtime.subscription.parseBinaryFrame
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.websocket.WebSockets
-import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 
 /**
  * The canonical realtime subscription seam (Task 5).
@@ -95,20 +98,47 @@ class CanonicalSubscriptionClient(
         }
     }
 
+    /** The active inventory session capability token, if one is retained. */
+    val currentSessionId: String?
+        get() = inventorySession?.inventorySessionId
+
+    /**
+     * Acquire a fresh inventory session or return the currently retained capability token.
+     */
+    suspend fun getOrAcquireInventorySessionId(): String {
+        inventorySession?.inventorySessionId?.let { return it }
+        val did = didProvider()
+            ?: throw CanonicalChatRequestException("No authenticated DID for the inventory session")
+        return acquireInventorySession(did).inventorySessionId
+    }
+
     /** Discard the inventory session after a consumed, expired, or cursor-invalid ticket. */
     fun invalidateInventorySession() {
         inventorySession = null
     }
 
     /** Whether an error means the cached ticket/session cannot be reused. */
-    internal fun isStaleTicketError(error: Throwable): Boolean =
-        when ((error as? ChatGatewayException)?.error?.errorName) {
+    internal fun isStaleTicketError(error: Throwable): Boolean {
+        val gatewayException = generateSequence(error) { it.cause }
+            .filterIsInstance<ChatGatewayException>()
+            .firstOrNull() ?: return false
+        return when (gatewayException.error.errorName) {
             "InvalidTicket",
             "TicketExpired",
             "CursorExpired",
-            "InventorySessionExpired" -> true
+            "InventorySessionExpired",
+            "InventorySessionMismatch",
+            "InventoryIncomplete",
+            // Defensive: CursorMismatch, SessionMissing, and SessionBindingMismatch are
+            // server-internal repository variants that map to InventorySessionMismatch on
+            // the wire (mls-ds/server/src/handlers/chat/subscription.rs:179-188); included
+            // defensively in case surfaced directly.
+            "CursorMismatch",
+            "SessionMissing",
+            "SessionBindingMismatch" -> true
             else -> false
         }
+    }
 
     private fun BlueCatbirdChatGetSubscriptionTicketOutput.toSubscriptionTicket(
         session: InventorySession,
@@ -244,17 +274,48 @@ fun interface SubscriptionSocketFactory {
  * rejected as a protocol mismatch; malformed and unsupported frames fail the
  * stream before a message can reach downstream effects or cursor persistence.
  */
-class DefaultSubscriptionSocketFactory : SubscriptionSocketFactory {
-    override fun open(url: String): Flow<BlueCatbirdChatSubscribeEventsMessage> = flow {
-        val client = HttpClient(CIO) {
-            install(WebSockets)
-        }
-        try {
-            client.webSocket(url) {
-                emitAll(decodeSubscriptionFrames(incoming.receiveAsFlow()))
+class DefaultSubscriptionSocketFactory(
+    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .pingInterval(30, TimeUnit.SECONDS)
+        .build(),
+) : SubscriptionSocketFactory {
+    override fun open(url: String): Flow<BlueCatbirdChatSubscribeEventsMessage> = callbackFlow {
+        val request = Request.Builder().url(url).build()
+        val webSocket = okHttpClient.newWebSocket(
+            request,
+            object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    try {
+                        val message = decodeSubscriptionBinaryFrame(bytes.toByteArray())
+                        trySend(message)
+                    } catch (t: Throwable) {
+                        close(t)
+                        webSocket.close(1008, "Policy violation")
+                    }
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val ex = CanonicalSubscriptionProtocolException("Expected a binary canonical subscription frame")
+                    close(ex)
+                    webSocket.close(1003, "Unsupported data")
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(code, reason)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    close()
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    close(t)
+                }
             }
-        } finally {
-            client.close()
+        )
+
+        awaitClose {
+            webSocket.close(1000, "Normal closure")
         }
     }
 }

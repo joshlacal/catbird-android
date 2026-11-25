@@ -110,16 +110,30 @@ class UnreadNotificationsManager @Inject constructor(
         if (accountManager.currentDid.value == null) return
         mutex.withLock {
             val isPriority = notificationPrefsRepository.isPriorityEnabled.value
+            val shouldHydrate = !isPoll || invalidate
             val result = repository.getFeedPage(
                 filter = NotificationFilter.ALL,
                 cursor = null,
                 limit = 40,
-                hydrateSubjects = invalidate,
+                hydrateSubjects = shouldHydrate,
                 priority = if (isPriority) true else null,
             )
             result.onSuccess { page ->
                 currentUnreadCount = page.unreadCountOnPage
-                cachedFirstPage = page
+                if (shouldHydrate) {
+                    val hasUnhydratedPost = page.items.any { item ->
+                        item.subjectPost == null && item.subjectUri?.contains("app.bsky.feed.post") == true
+                    }
+                    cachedFirstPage = if (hasUnhydratedPost) null else page
+                } else if (
+                    cachedFirstPage != null && (
+                        page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key ||
+                            page.unreadCountOnPage != cachedFirstPage?.unreadCountOnPage ||
+                            page.items.firstOrNull()?.additional?.size != cachedFirstPage?.items?.firstOrNull()?.additional?.size
+                        )
+                ) {
+                    cachedFirstPage = null
+                }
                 val maxIndexedAt = page.items.maxOfOrNull { it.primary.indexedAtInstant }
                 cachedSyncedAt = if (maxIndexedAt != null && maxIndexedAt.isAfter(page.seenAt)) {
                     maxIndexedAt

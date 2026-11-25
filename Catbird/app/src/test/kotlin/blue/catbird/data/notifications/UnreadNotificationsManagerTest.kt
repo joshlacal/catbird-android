@@ -195,4 +195,68 @@ class UnreadNotificationsManagerTest {
         assertTrue(manager.hasUnread.value)
         coVerify { repository.getFeedPage(any(), any(), any(), any(), priority = true) }
     }
+
+    @Test
+    fun `background poll does not overwrite hydrated cachedFirstPage with unhydrated page`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        val hydratedPage = samplePage(2)
+        val unhydratedPollPage = samplePage(2).copy(cursor = "unhydrated-cursor")
+
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = true, any()) } returns
+            Result.success(hydratedPage)
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = false, any()) } returns
+            Result.success(unhydratedPollPage)
+
+        manager.checkUnread(invalidate = true, isPoll = false)
+        runCurrent()
+
+        manager.checkUnread(invalidate = false, isPoll = true)
+        runCurrent()
+
+        val consumed = manager.consumeCachedFirstPage()
+        assertNotNull(consumed)
+        assertEquals("cursor-1", consumed?.cursor)
+    }
+
+    @Test
+    fun `background poll invalidates cachedFirstPage when unreadCountOnPage changes`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        val hydratedPage = samplePage(2)
+        val pollPageMarkedRead = samplePage(2).copy(unreadCountOnPage = 0)
+
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = true, any()) } returns
+            Result.success(hydratedPage)
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = false, any()) } returns
+            Result.success(pollPageMarkedRead)
+
+        manager.checkUnread(invalidate = true, isPoll = false)
+        runCurrent()
+
+        manager.checkUnread(invalidate = false, isPoll = true)
+        runCurrent()
+
+        assertNull(manager.consumeCachedFirstPage())
+    }
+
+    @Test
+    fun `checkUnread does not cache page with unhydrated post subjects`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        val basePage = samplePage(1)
+        val unhydratedPostPage = basePage.copy(
+            items = basePage.items.map {
+                it.copy(
+                    subjectUri = "at://did:plc:me/app.bsky.feed.post/1",
+                    subjectPost = null,
+                )
+            }
+        )
+
+        coEvery { repository.getFeedPage(any(), any(), any(), hydrateSubjects = true, any()) } returns
+            Result.success(unhydratedPostPage)
+
+        manager.checkUnread(invalidate = true, isPoll = false)
+        runCurrent()
+
+        assertNull(manager.consumeCachedFirstPage())
+    }
 }

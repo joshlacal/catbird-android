@@ -1,5 +1,8 @@
 package blue.catbird.feature.search.explore
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,23 +22,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -46,7 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,10 +67,12 @@ import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.domain.model.TrendingTopic
 import blue.catbird.feature.search.FeedRowItem
+import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.StarterPackCard
 import blue.catbird.ui.components.StarterPackCardSkeleton
 import coil.compose.AsyncImage
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +97,8 @@ fun ExploreContent(
         modifier = modifier.fillMaxSize(),
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             // 1. Trending Topics Module
@@ -95,7 +109,6 @@ fun ExploreContent(
                         onTopicClick = onTopicClick,
                         onHideTrending = onHideTrending,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                 }
             }
 
@@ -108,7 +121,6 @@ fun ExploreContent(
                     onFeedClick = onFeedClick,
                     onExpandFeeds = onExpandFeeds,
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
             }
 
             // 3. Suggested Accounts Module
@@ -122,7 +134,6 @@ fun ExploreContent(
                     onAuthorClick = onAuthorClick,
                     onFollowClick = onFollowClick,
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
             }
 
             // 4. Starter Packs Module
@@ -172,15 +183,33 @@ private fun TrendingTopicsModule(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Trending on Bluesky",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    text = "Trending on Bluesky",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Trending options")
@@ -188,6 +217,8 @@ private fun TrendingTopicsModule(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
                         text = { Text("Hide trending topics") },
@@ -227,12 +258,19 @@ private fun TrendingTopicsModule(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 } else {
-                    trends.forEachIndexed { index, topic ->
-                        TrendingRow(
-                            rank = index + 1,
-                            topic = topic,
-                            onClick = { onTopicClick(topic) },
-                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        trends.forEachIndexed { index, topic ->
+                            TrendingRow(
+                                rank = index + 1,
+                                topic = topic,
+                                onClick = { onTopicClick(topic) },
+                            )
+                        }
                     }
                 }
             }
@@ -246,70 +284,168 @@ private fun TrendingRow(
     topic: TrendingTopic,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val locale = LocalConfiguration.current.locales[0]
+    val isHot = topic.status?.equals("hot", ignoreCase = true) == true || rank <= 2
+    val categoryLabel = topic.category
+        ?.replace("-", " ")
+        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = "$rank",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(28.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = topic.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!topic.description.isNullOrBlank()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Expressive rank badge
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(30.dp)
+                    .background(
+                        color = if (rank <= 3) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = topic.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = "$rank",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (rank <= 3) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 2.dp),
-            ) {
-                if (topic.actorAvatarUrls.isNotEmpty()) {
-                    Box {
-                        topic.actorAvatarUrls.take(3).forEachIndexed { i, avatarUrl ->
-                            AsyncImage(
-                                model = avatarUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .offset(x = (i * 12).dp)
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = 1.dp,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        shape = CircleShape,
-                                    ),
+
+            Column(modifier = Modifier.weight(1f)) {
+                // Category + HOT pill header row
+                if (!categoryLabel.isNullOrBlank() || isHot) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    ) {
+                        if (!categoryLabel.isNullOrBlank()) {
+                            Text(
+                                text = categoryLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accentTextColor(),
                             )
                         }
+                        if (isHot) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFFF9500).copy(alpha = 0.16f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocalFireDepartment,
+                                        contentDescription = null,
+                                        tint = Color(0xFFE67E00),
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                    Text(
+                                        text = "HOT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFE67E00),
+                                    )
+                                }
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.width((topic.actorAvatarUrls.take(3).size * 12).dp))
                 }
+
                 Text(
-                    text = "${topic.postCount} posts",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = topic.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (!topic.description.isNullOrBlank()) {
+                    Text(
+                        text = topic.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
+                    if (topic.actorAvatarUrls.isNotEmpty()) {
+                        Box {
+                            topic.actorAvatarUrls.take(3).forEachIndexed { i, avatarUrl ->
+                                AsyncImage(
+                                    model = avatarUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .offset(x = (i * 12).dp)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = 1.5.dp,
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            shape = CircleShape,
+                                        ),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(((topic.actorAvatarUrls.take(3).size - 1) * 12 + 4).dp))
+                    }
+                    if (topic.postCount > 0) {
+                        Text(
+                            text = "${formatTrendPostCount(topic.postCount)} posts",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
+
+            Icon(
+                imageVector = Icons.Default.NorthEast,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .size(16.dp),
+            )
         }
     }
+}
+
+private fun formatTrendPostCount(count: Int): String = when {
+    count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0).replace(".0M", "M")
+    count >= 10_000 -> String.format(Locale.US, "%.1fK", count / 1_000.0).replace(".0K", "K")
+    count >= 1_000 -> String.format(Locale.US, "%,d", count)
+    else -> count.toString()
 }
 
 @Composable
@@ -324,7 +460,7 @@ private fun SuggestedFeedsModule(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -333,8 +469,15 @@ private fun SuggestedFeedsModule(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            IconButton(onClick = onSearchFeedsClick) {
-                Icon(Icons.Default.Search, contentDescription = "Search feeds")
+            FilledTonalIconButton(
+                onClick = onSearchFeedsClick,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = "Search feeds",
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
 
@@ -359,20 +502,38 @@ private fun SuggestedFeedsModule(
                 val feeds = state.value
                 val visibleFeeds = if (expanded) feeds else feeds.take(6)
 
-                visibleFeeds.forEach { feed ->
-                    FeedRowItem(
-                        feed = feed,
-                        onClick = { onFeedClick(feed.uri) },
-                    )
-                    HorizontalDivider()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Column {
+                        visibleFeeds.forEachIndexed { index, feed ->
+                            FeedRowItem(
+                                feed = feed,
+                                onClick = { onFeedClick(feed.uri) },
+                            )
+                            if (index < visibleFeeds.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (!expanded && feeds.size > 6) {
-                    TextButton(
+                    FilledTonalButton(
                         onClick = onExpandFeeds,
+                        shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(8.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Text("Load more suggested feeds")
                     }
@@ -396,7 +557,7 @@ private fun SuggestedAccountsModule(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -405,29 +566,36 @@ private fun SuggestedAccountsModule(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            IconButton(onClick = onSearchUsersClick) {
-                Icon(Icons.Default.Search, contentDescription = "Search users")
+            FilledTonalIconButton(
+                onClick = onSearchUsersClick,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = "Search users",
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
 
-        // Interest tags row
+        // Expressive tonal interest pills row
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
         ) {
             item {
-                FilterChip(
+                InterestPill(
+                    label = "For You",
                     selected = selectedInterest == null,
                     onClick = { onSelectInterest(null) },
-                    label = { Text("For You") },
                 )
             }
             items(interests) { interest ->
-                FilterChip(
+                InterestPill(
+                    label = interest.replaceFirstChar { it.uppercase() },
                     selected = selectedInterest == interest,
                     onClick = { onSelectInterest(interest) },
-                    label = { Text(interest.replaceFirstChar { it.uppercase() }) },
                 )
             }
         }
@@ -459,17 +627,71 @@ private fun SuggestedAccountsModule(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 } else {
-                    users.forEach { user ->
-                        ExploreUserRow(
-                            profile = user,
-                            onClick = { onAuthorClick(user.did) },
-                            onFollowClick = { onFollowClick(user) },
-                        )
-                        HorizontalDivider()
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Column {
+                            users.forEachIndexed { index, user ->
+                                ExploreUserRow(
+                                    profile = user,
+                                    onClick = { onAuthorClick(user.did) },
+                                    onFollowClick = { onFollowClick(user) },
+                                )
+                                if (index < users.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InterestPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        label = "interest_pill_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "interest_pill_fg",
+    )
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = bgColor,
+        contentColor = contentColor,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -483,11 +705,12 @@ private fun ExploreUserRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarImage(
             avatarUrl = profile.avatarUrl,
+            displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
             contentDescription = profile.displayName ?: profile.handle,
             size = 44.dp,
         )
@@ -496,6 +719,7 @@ private fun ExploreUserRow(
             Text(
                 text = profile.displayName ?: profile.handle,
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -509,12 +733,22 @@ private fun ExploreUserRow(
         }
         Spacer(modifier = Modifier.width(8.dp))
         if (profile.isFollowing) {
-            OutlinedButton(onClick = onFollowClick) {
-                Text("Following")
+            FilledTonalButton(
+                onClick = onFollowClick,
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+            ) {
+                Text("Following", style = MaterialTheme.typography.labelLarge)
             }
         } else {
-            Button(onClick = onFollowClick) {
-                Text("Follow")
+            Button(
+                onClick = onFollowClick,
+                shape = CircleShape,
+            ) {
+                Text("Follow", style = MaterialTheme.typography.labelLarge)
             }
         }
     }

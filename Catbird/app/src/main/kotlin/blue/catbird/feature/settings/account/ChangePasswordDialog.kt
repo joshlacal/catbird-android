@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
 fun ChangePasswordDialog(
@@ -37,18 +41,25 @@ fun ChangePasswordDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.adaptiveDialogWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                when (uiState.stage) {
+                text = when (uiState.stage) {
                     ChangePasswordStage.REQUEST_CODE -> "Change Password"
                     ChangePasswordStage.CHANGE_PASSWORD -> "Enter Reset Code"
                     ChangePasswordStage.DONE -> "Password Changed"
-                }
+                },
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (uiState.error != null) {
@@ -80,6 +91,7 @@ fun ChangePasswordDialog(
                             label = { Text("Code (XXXXX-XXXXX)") },
                             singleLine = true,
                             enabled = !uiState.isProcessing,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -89,6 +101,7 @@ fun ChangePasswordDialog(
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             enabled = !uiState.isProcessing,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (uiState.isProcessing) {
@@ -113,6 +126,7 @@ fun ChangePasswordDialog(
                     Button(
                         onClick = onRequestCode,
                         enabled = !uiState.isProcessing,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Send Code")
                     }
@@ -121,12 +135,16 @@ fun ChangePasswordDialog(
                     Button(
                         onClick = { onChangePassword(code, password) },
                         enabled = !uiState.isProcessing && code.isNotBlank() && password.length >= 8,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Save Password")
                     }
                 }
                 ChangePasswordStage.DONE -> {
-                    Button(onClick = onDismiss) {
+                    Button(
+                        onClick = onDismiss,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Close")
                     }
                 }
@@ -136,16 +154,26 @@ fun ChangePasswordDialog(
             when (uiState.stage) {
                 ChangePasswordStage.REQUEST_CODE -> {
                     Row {
-                        TextButton(onClick = onSkipToCode) {
+                        TextButton(
+                            onClick = onSkipToCode,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                        ) {
                             Text("Already have a code?")
                         }
-                        TextButton(onClick = onDismiss) {
+                        TextButton(
+                            onClick = onDismiss,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                        ) {
                             Text("Cancel")
                         }
                     }
                 }
                 ChangePasswordStage.CHANGE_PASSWORD -> {
-                    TextButton(onClick = onBack, enabled = !uiState.isProcessing) {
+                    TextButton(
+                        onClick = onBack,
+                        enabled = !uiState.isProcessing,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
                         Text("Back")
                     }
                 }

@@ -7,6 +7,7 @@ import blue.catbird.mls.chatv2.ChatGatewayClient
 import blue.catbird.mls.chatv2.ChatGatewayResponse
 import blue.catbird.mls.chatv2.CleanChatGate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,6 +134,170 @@ class MLSCredentialStoreDeviceAuthTest {
         )
         assertTrue(session.isSendAllowed(USER_DID))
         assertEquals(serverDeviceId, session.signingContext(USER_DID).deviceId)
+    }
+
+    @Test
+    fun `storeSigningPublicKey requires exactly 32 bytes and rejects other lengths`() {
+        val store = testStore()
+        for (invalidSize in listOf(0, 16, 31, 33, 64)) {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                store.storeSigningPublicKey(USER_DID, ByteArray(invalidSize))
+            }
+        }
+        val validKey = ByteArray(32) { it.toByte() }
+        store.storeSigningPublicKey(USER_DID, validKey)
+        org.junit.Assert.assertArrayEquals(validKey, store.getSigningPublicKey(USER_DID))
+    }
+
+    @Test
+    fun `signing public key persists across store instances and isolates between accounts`() {
+        val store = testStore()
+        val keyAlice = ByteArray(32) { 0xAA.toByte() }
+        val keyBob = ByteArray(32) { 0xBB.toByte() }
+        val userBob = "did:plc:bob"
+
+        store.storeSigningPublicKey(USER_DID, keyAlice)
+        store.storeSigningPublicKey(userBob, keyBob)
+
+        org.junit.Assert.assertArrayEquals(keyAlice, store.getSigningPublicKey(USER_DID))
+        org.junit.Assert.assertArrayEquals(keyBob, store.getSigningPublicKey(userBob))
+        assertNull(store.getSigningPublicKey("did:plc:charlie"))
+    }
+
+    @Test
+    fun `deleteSigningKey and clearAll purge signing public key from store`() {
+        val store = testStore()
+        val keyAlice = ByteArray(32) { 0xAA.toByte() }
+        val keyBob = ByteArray(32) { 0xBB.toByte() }
+        val userBob = "did:plc:bob"
+
+        store.storeSigningPublicKey(USER_DID, keyAlice)
+        store.storeSigningPublicKey(userBob, keyBob)
+
+        store.deleteSigningKey(USER_DID)
+        assertNull(store.getSigningPublicKey(USER_DID))
+        org.junit.Assert.assertArrayEquals(keyBob, store.getSigningPublicKey(userBob))
+
+        store.clearAll(userBob)
+        assertNull(store.getSigningPublicKey(userBob))
+    }
+
+    @Test
+    fun `storeServerAuthGeneration persists positive Long, rejects non-positive, and clears on clearAll`() {
+        val store = testStore()
+        assertNull(store.getServerAuthGeneration(USER_DID))
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeServerAuthGeneration(USER_DID, 0L)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeServerAuthGeneration(USER_DID, -1L)
+        }
+
+        store.storeServerAuthGeneration(USER_DID, 42L)
+        assertEquals(42L, store.getServerAuthGeneration(USER_DID))
+
+        store.clearAll(USER_DID)
+        assertNull(store.getServerAuthGeneration(USER_DID))
+    }
+
+    @Test
+    fun `storeDeviceRecordPublished persists and matches valid 32-byte key`() {
+        val store = testStore()
+        val key = ByteArray(32) { (it + 5).toByte() }
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key)
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+    }
+
+    @Test
+    fun `isDeviceRecordPublished returns false on deviceId mismatch, key mismatch, or wrong user`() {
+        val store = testStore()
+        val key1 = ByteArray(32) { 1 }
+        val key2 = ByteArray(32) { 2 }
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key1)
+
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key1))
+        assertFalse(store.isDeviceRecordPublished(USER_DID, OTHER_DEVICE_ID, key1))
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key2))
+        assertFalse(store.isDeviceRecordPublished("did:plc:bob", DEVICE_ID, key1))
+    }
+
+    @Test
+    fun `storeDeviceRecordPublished rejects blank deviceId or invalid key length`() {
+        val store = testStore()
+        val validKey = ByteArray(32) { 1 }
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, "", validKey)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, "   ", validKey)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, ByteArray(31))
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, ByteArray(33))
+        }
+    }
+
+    @Test
+    fun `clearDeviceRecordPublished and clearAll remove published record state`() {
+        val store = testStore()
+        val key = ByteArray(32) { 9 }
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key)
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.clearDeviceRecordPublished(USER_DID)
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key)
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+
+        store.clearAll(USER_DID)
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
+    }
+
+    @Test
+    fun `enrollment keeps an established local UUID while recording server device ID`() {
+        val store = testStore()
+        store.storeDeviceUuid(USER_DID, LOCAL_DEVICE_ID)
+        store.storeOrchestratorDeviceId(USER_DID, DEVICE_ID)
+        assertEquals(LOCAL_DEVICE_ID, store.getDeviceUuid(USER_DID))
+        assertEquals(DEVICE_ID, store.getServerDeviceId(USER_DID))
+    }
+
+    @Test
+    fun `stale revision cannot change or observe new device metadata`() {
+        val store = testStore()
+        val key = ByteArray(32) { 7 }
+        val revision = MLSStorageCoordinator.currentRevision(USER_DID)
+        val obsolete = revision - 1L
+
+        store.storeServerAuthGeneration(USER_DID, 10L, revision)
+        store.storeDeviceRecordPublished(USER_DID, DEVICE_ID, key, revision)
+        org.junit.Assert.assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            store.storeServerAuthGeneration(USER_DID, 20L, obsolete)
+        }
+        org.junit.Assert.assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            store.storeDeviceRecordPublished(USER_DID, OTHER_DEVICE_ID, key, obsolete)
+        }
+        store.clearDeviceRecordPublished(USER_DID, obsolete)
+        org.junit.Assert.assertThrows(MLSStorageInitializationException.UnreadableState::class.java) {
+            store.clearAll(USER_DID, obsolete)
+        }
+        assertNull(store.getServerAuthGeneration(USER_DID, obsolete))
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key, obsolete))
+        assertEquals(10L, store.getServerAuthGeneration(USER_DID, revision))
+        assertTrue(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key, revision))
+
+        store.resetCredentials(USER_DID)
+        assertNull(store.getServerAuthGeneration(USER_DID))
+        assertFalse(store.isDeviceRecordPublished(USER_DID, DEVICE_ID, key))
     }
 
     private fun testStore(): MLSCredentialStore = MLSCredentialStore(

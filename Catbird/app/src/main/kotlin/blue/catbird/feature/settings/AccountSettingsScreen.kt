@@ -43,6 +43,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.account.BirthDateDialog
@@ -56,6 +57,8 @@ import blue.catbird.feature.settings.account.DeleteAccountDialog
 import blue.catbird.feature.settings.account.ExportDataDialog
 import blue.catbird.feature.settings.account.UpdateEmailDialog
 import blue.catbird.feature.settings.account.VerifyEmailDialog
+import blue.catbird.theme.expressiveSectionHeaderStyle
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -96,7 +99,7 @@ fun AccountSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Account") },
+                title = { Text("Account", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -454,6 +457,7 @@ fun AccountSettingsScreen(
             onDismissRequest = {
                 if (!uiState.isLoggingOut) showSignOutDialog = false
             },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Sign out") },
             text = {
                 if (uiState.isLoggingOut) {
@@ -500,8 +504,8 @@ fun AccountSettingsScreen(
 private fun SectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = expressiveSectionHeaderStyle(),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }

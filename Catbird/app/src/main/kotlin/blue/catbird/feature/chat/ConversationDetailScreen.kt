@@ -22,12 +22,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.core.os.bundleOf
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.hilt.navigation.HiltViewModelFactory
+import androidx.lifecycle.SavedStateViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -43,6 +49,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -53,6 +60,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,9 +70,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -98,6 +108,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -124,6 +135,8 @@ import androidx.compose.material.icons.filled.Warning
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.MLSImageEmbedData
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.graphics.painter.ColorPainter
 import timber.log.Timber
 import kotlin.math.roundToInt
 
@@ -148,6 +161,14 @@ fun ConversationDetailScreen(
     onGroupDetailClick: (String) -> Unit = {},
     viewModel: ConversationDetailViewModel = run {
         val owner = checkNotNull(LocalViewModelStoreOwner.current)
+        val context = LocalContext.current
+        val factory = remember(owner) {
+            HiltViewModelFactory(
+                context = context,
+                delegateFactory = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
+                    ?: SavedStateViewModelFactory(),
+            )
+        }
         val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
         val extras = remember(conversationId) {
             MutableCreationExtras(defaultExtras).apply {
@@ -159,6 +180,7 @@ fun ConversationDetailScreen(
         viewModel(
             viewModelStoreOwner = owner,
             key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
+            factory = factory,
             extras = extras,
         )
     },
@@ -223,19 +245,27 @@ fun ConversationDetailScreen(
         }
     }
 
+    LaunchedEffect(uiState.draftRestored) {
+        uiState.draftRestored?.let { restored ->
+            inputText = restored
+            viewModel.clearDraftRestored()
+        }
+    }
+
+    val currentInputText by rememberUpdatedState(inputText)
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.resume()
             } else if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.background(inputText)
+                viewModel.background(currentInputText)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.background(inputText)
+            viewModel.background(currentInputText)
         }
     }
 
@@ -268,7 +298,7 @@ fun ConversationDetailScreen(
                         ) {
                             Text(
                                 text = uiState.conversationName,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
                             )
                             if (uiState.isGroup && uiState.memberCount > 0) {
                                 Text(
@@ -294,6 +324,8 @@ fun ConversationDetailScreen(
                             DropdownMenu(
                                 expanded = showOverflow,
                                 onDismissRequest = { showOverflow = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 if (uiState.isGroup) {
                                     DropdownMenuItem(
@@ -375,21 +407,22 @@ fun ConversationDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .background(androidx.compose.ui.graphics.Color(0xFF34C759).copy(alpha = 0.12f))
+                        .padding(horizontal = 16.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         Icons.Default.Lock,
                         contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(13.dp),
+                        tint = androidx.compose.ui.graphics.Color(0xFF34C759),
                     )
                     Text(
                         text = " End-to-end encrypted",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = androidx.compose.ui.graphics.Color(0xFF28A745),
                     )
                 }
 
@@ -406,38 +439,54 @@ fun ConversationDetailScreen(
                         onLearnMore = { showLearnMoreDialog = true },
                     )
                 }
+
+                if (uiState.isPendingInvitation) {
+                    InvitationBanner(
+                        isAccepting = uiState.isAcceptingInvitation,
+                        onAccept = { viewModel.acceptInvitation() },
+                        onDecline = { viewModel.declineInvitation() },
+                    )
+                }
             }
         },
         bottomBar = {
             Column(
                 modifier = Modifier.navigationBarsPadding()
             ) {
-                uiState.replyTarget?.let { target ->
-                    ReplyPreviewBar(
-                        senderName = target.senderName,
-                        preview = target.textPreview,
-                        onCancel = { viewModel.clearReplyTarget() },
+                if (uiState.isPendingInvitation) {
+                    InvitationActionBar(
+                        isAccepting = uiState.isAcceptingInvitation,
+                        onAccept = { viewModel.acceptInvitation() },
+                        onDecline = { viewModel.declineInvitation() },
+                    )
+                } else {
+                    uiState.replyTarget?.let { target ->
+                        ReplyPreviewBar(
+                            senderName = target.senderName,
+                            preview = target.textPreview,
+                            onCancel = { viewModel.clearReplyTarget() },
+                        )
+                    }
+                    TypingIndicatorBubble(typingState = uiState.typingState)
+                    MessageInputBar(
+                        text = inputText,
+                        onTextChange = {
+                            inputText = it
+                            viewModel.onComposerTextChanged(it)
+                        },
+                        onSend = {
+                            viewModel.sendMessage(inputText)
+                            inputText = ""
+                        },
+                        onAttachClick = {
+                            singlePhotoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        isSending = uiState.isSending,
+                        isQuarantined = uiState.quarantine != null,
                     )
                 }
-                TypingIndicatorBubble(typingState = uiState.typingState)
-                MessageInputBar(
-                    text = inputText,
-                    onTextChange = {
-                        inputText = it
-                        viewModel.onComposerTextChanged(it)
-                    },
-                    onSend = {
-                        viewModel.sendMessage(inputText)
-                        inputText = ""
-                    },
-                    onAttachClick = {
-                        singlePhotoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    isSending = uiState.isSending,
-                    isQuarantined = uiState.quarantine != null,
-                )
             }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -469,11 +518,15 @@ fun ConversationDetailScreen(
             // Load older messages when the user scrolls near the start of
             // history. `reverseLayout = true` puts the oldest message at the
             // largest index, so the tail of visibleItemsInfo is the oldest.
-            LaunchedEffect(listState, messages.size) {
-                snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    val total = listState.layoutInfo.totalItemsCount
+                    val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    total > 0 && lastIndex >= total - 5
+                }
                     .distinctUntilChanged()
-                    .collect { lastVisibleIndex ->
-                        if (messages.isNotEmpty() && lastVisibleIndex >= messages.size - 5) {
+                    .collect { isNearOldest ->
+                        if (isNearOldest) {
                             viewModel.loadOlderMessages()
                         }
                     }
@@ -660,9 +713,16 @@ fun ConversationDetailScreen(
     if (showBlockConfirmDialog && uiState.peerDid != null) {
         AlertDialog(
             onDismissRequest = { showBlockConfirmDialog = false },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Block sender?") },
             text = {
-                Text("They will not be able to message you, and you will leave all shared conversations.")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text("They will not be able to message you, and you will leave all shared conversations.")
+                }
             },
             confirmButton = {
                 TextButton(
@@ -846,8 +906,13 @@ private fun MessageBubble(
                             )
                         }
                         is ParsedMlsMessage.PlainText -> {
+                            val displayText = if (isOwn) {
+                                androidx.compose.ui.text.AnnotatedString(parsed.text)
+                            } else {
+                                blue.catbird.ui.components.rememberHighlightedPostText(parsed.text)
+                            }
                             Text(
-                                text = parsed.text,
+                                text = displayText,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = when {
                                     isFailed -> MaterialTheme.colorScheme.onErrorContainer
@@ -1141,14 +1206,17 @@ private fun MessageInputBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         IconButton(
             onClick = onAttachClick,
             enabled = !isQuarantined,
+            modifier = Modifier
+                .size(48.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
         ) {
             Icon(
                 Icons.Default.AttachFile,
@@ -1172,8 +1240,12 @@ private fun MessageInputBar(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                disabledBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             ),
             singleLine = false,
             maxLines = 4,
@@ -1196,7 +1268,7 @@ private fun MessageInputBar(
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                 ),
             ) {
@@ -1301,6 +1373,115 @@ private fun QuarantineBanner(
 }
 
 @Composable
+private fun InvitationBanner(
+    isAccepting: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Email,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.size(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Conversation Invitation",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    text = "Accept this invitation to join the conversation and send messages.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(
+                onClick = onDecline,
+                enabled = !isAccepting,
+            ) {
+                Text("Decline", color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.size(8.dp))
+            Button(
+                onClick = onAccept,
+                enabled = !isAccepting,
+            ) {
+                if (isAccepting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text("Accept")
+            }
+        }
+    }
+}
+
+@Composable
+private fun InvitationActionBar(
+    isAccepting: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = onDecline,
+                enabled = !isAccepting,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Decline")
+            }
+            Button(
+                onClick = onAccept,
+                enabled = !isAccepting,
+                modifier = Modifier.weight(1f),
+            ) {
+                if (isAccepting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Accept")
+            }
+        }
+    }
+}
+
+@Composable
 internal fun QuarantineLearnMoreDialog(
     quarantine: QuarantineState,
     onDismiss: () -> Unit,
@@ -1394,9 +1575,17 @@ private fun DecryptedImageBubble(
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
     modifier: Modifier = Modifier
 ) {
-    var imageBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    var isError by remember { mutableStateOf(false) }
+    var imageBytes by remember(embed.blobId) { mutableStateOf<ByteArray?>(null) }
+    var isLoading by remember(embed.blobId) { mutableStateOf(true) }
+    var isError by remember(embed.blobId) { mutableStateOf(false) }
+    val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
+    val errorColor = MaterialTheme.colorScheme.errorContainer
+
+    val aspectRatio = if (embed.width > 0 && embed.height > 0) {
+        (embed.width.toFloat() / embed.height.toFloat()).coerceIn(0.5f, 2.5f)
+    } else {
+        1f
+    }
 
     LaunchedEffect(embed.blobId) {
         isLoading = true
@@ -1415,6 +1604,7 @@ private fun DecryptedImageBubble(
         Box(
             modifier = Modifier
                 .sizeIn(maxWidth = 260.dp, maxHeight = 360.dp)
+                .aspectRatio(aspectRatio)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(enabled = imageBytes != null) {
@@ -1423,12 +1613,10 @@ private fun DecryptedImageBubble(
             contentAlignment = Alignment.Center
         ) {
             if (isLoading) {
-                Box(
-                    modifier = Modifier.size(120.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                }
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = MaterialTheme.colorScheme.primary
+                )
             } else if (isError) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1449,11 +1637,25 @@ private fun DecryptedImageBubble(
                 }
             } else {
                 imageBytes?.let { bytes ->
+                    val context = LocalContext.current
+                    val request = remember(bytes, embed.blobId) {
+                        ImageRequest.Builder(context)
+                            .data(bytes)
+                            .memoryCacheKey("mls_blob_${embed.blobId}")
+                            .crossfade(true)
+                            .build()
+                    }
                     AsyncImage(
-                        model = bytes,
+                        model = request,
                         contentDescription = embed.altText ?: "Image attachment",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
+                        error = remember(errorColor) {
+                            ColorPainter(errorColor)
+                        },
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }

@@ -122,7 +122,7 @@ sealed class AccentChoice {
 
   companion object {
     fun fromString(str: String?): AccentChoice =
-      if (str == null || str == "dynamic") Dynamic else Brand(str)
+      if (str == "dynamic") Dynamic else Brand(str ?: "catbird")
     fun toString(choice: AccentChoice): String =
       when (choice) {
         is Dynamic -> "dynamic"
@@ -175,7 +175,7 @@ class SettingsRepository(context: Context) {
   fun observeFontFamily(): Flow<AppFontFamily> = observeKey(KEY_FONT_FAMILY) { fontFamily }
 
   var accentColor: AccentChoice
-    get() = AccentChoice.fromString(prefs.getString(KEY_ACCENT_COLOR, "dynamic"))
+    get() = AccentChoice.fromString(prefs.getString(KEY_ACCENT_COLOR, null))
     set(value) = prefs.edit().putString(KEY_ACCENT_COLOR, AccentChoice.toString(value)).apply()
 
   fun observeAccentColor(): Flow<AccentChoice> = observeKey(KEY_ACCENT_COLOR) { accentColor }

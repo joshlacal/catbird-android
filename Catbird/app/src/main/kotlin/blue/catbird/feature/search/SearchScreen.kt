@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,12 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,6 +55,7 @@ import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.search.explore.ExploreContent
 import blue.catbird.feature.search.explore.ExploreViewModel
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +67,8 @@ fun SearchScreen(
     onStarterPackClick: (String) -> Unit = {},
     onHashtagClick: (String) -> Unit = {},
     onTopicClick: (String) -> Unit = {},
+    onReplyToPost: (String) -> Unit = onPostClick,
+    onQuotePost: (String) -> Unit = onPostClick,
     onBack: (() -> Unit)? = null,
     viewModel: SearchViewModel = hiltViewModel(),
     exploreViewModel: ExploreViewModel = hiltViewModel(),
@@ -289,27 +289,11 @@ fun SearchScreen(
                         )
                     }
 
-                    // Tab bar
-                    ScrollableTabRow(
-                        selectedTabIndex = uiState.visibleTabs.indexOf(uiState.selectedTab).coerceAtLeast(0),
-                        edgePadding = 16.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        uiState.visibleTabs.forEach { tab ->
-                            val label = when (tab) {
-                                SearchTab.TOP -> "Top"
-                                SearchTab.LATEST -> "Latest"
-                                SearchTab.PEOPLE -> "People"
-                                SearchTab.FEEDS -> "Feeds"
-                                SearchTab.STARTER_PACKS -> "Starter packs"
-                            }
-                            Tab(
-                                selected = uiState.selectedTab == tab,
-                                onClick = { viewModel.selectTab(tab) },
-                                text = { Text(label) },
-                            )
-                        }
-                    }
+                    SearchResultTabs(uiState.visibleTabs, uiState.selectedTab, viewModel::selectTab)
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
 
                     // Tab Content
                     val hasFilters = !uiState.filters.isEmpty()
@@ -326,6 +310,11 @@ fun SearchScreen(
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
                                     isRefreshing = uiState.isRefreshing,
+                                    onLikePost = { viewModel.toggleLike(it) },
+                                    onRepostPost = { viewModel.toggleRepost(it) },
+                                    onBookmarkPost = { viewModel.toggleBookmark(it) },
+                                    onReplyToPost = onReplyToPost,
+                                    onQuotePost = onQuotePost,
                                 )
                             }
                             SearchTab.LATEST -> {
@@ -339,6 +328,11 @@ fun SearchScreen(
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
                                     isRefreshing = uiState.isRefreshing,
+                                    onLikePost = { viewModel.toggleLike(it) },
+                                    onRepostPost = { viewModel.toggleRepost(it) },
+                                    onBookmarkPost = { viewModel.toggleBookmark(it) },
+                                    onReplyToPost = onReplyToPost,
+                                    onQuotePost = onQuotePost,
                                 )
                             }
                             SearchTab.PEOPLE -> {
@@ -346,6 +340,7 @@ fun SearchScreen(
                                     page = uiState.people,
                                     query = uiState.query,
                                     onAuthorClick = onAuthorClick,
+                                    onFollowClick = { viewModel.toggleFollow(it) },
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
                                     isRefreshing = uiState.isRefreshing,
@@ -409,6 +404,24 @@ fun SearchScreen(
 }
 
 @Composable
+internal fun SearchResultTabs(tabs: List<SearchTab>, selected: SearchTab, onSelect: (SearchTab) -> Unit) {
+    SectionTabs(
+        tabs = tabs,
+        selected = selected,
+        label = { tab ->
+            when (tab) {
+                SearchTab.TOP -> "Top"
+                SearchTab.LATEST -> "Latest"
+                SearchTab.PEOPLE -> "People"
+                SearchTab.FEEDS -> "Feeds"
+                SearchTab.STARTER_PACKS -> "Starter packs"
+            }
+        },
+        onSelect = onSelect,
+    )
+}
+
+@Composable
 private fun TypeaheadProfileRow(
     profile: TypeaheadProfile,
     onClick: () -> Unit,
@@ -422,6 +435,7 @@ private fun TypeaheadProfileRow(
     ) {
         AvatarImage(
             avatarUrl = profile.avatarUrl,
+            displayName = profile.displayName ?: profile.handle,
             contentDescription = profile.displayName ?: profile.handle,
             size = 40.dp,
         )

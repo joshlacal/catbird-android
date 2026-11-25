@@ -66,7 +66,12 @@ object NotificationGrouping {
         NotificationType.POST_LIKE,
         NotificationType.REPOST,
         NotificationType.LIKE_VIA_REPOST,
-        NotificationType.REPOST_VIA_REPOST -> notif.recordSubjectUri ?: notif.reasonSubject
+        NotificationType.REPOST_VIA_REPOST -> {
+            listOfNotNull(notif.recordSubjectUri, notif.reasonSubject)
+                .firstOrNull { it.contains("app.bsky.feed.post") }
+                ?: notif.recordSubjectUri
+                ?: notif.reasonSubject
+        }
 
         NotificationType.FEEDGEN_LIKE -> notif.reasonSubject
         NotificationType.STARTERPACK_JOINED -> notif.uri

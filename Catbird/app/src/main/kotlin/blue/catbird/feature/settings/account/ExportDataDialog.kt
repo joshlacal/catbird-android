@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -15,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
 fun ExportDataDialog(
@@ -24,10 +27,20 @@ fun ExportDataDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export Your Data") },
+        modifier = Modifier.adaptiveDialogWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "Export Your Data",
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -54,6 +67,7 @@ fun ExportDataDialog(
             Button(
                 onClick = onExportRepo,
                 enabled = !isExporting,
+                shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Text("Download Profile Data")
             }
@@ -62,6 +76,7 @@ fun ExportDataDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isExporting,
+                shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Text("Close")
             }

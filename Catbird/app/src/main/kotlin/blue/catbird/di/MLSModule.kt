@@ -12,6 +12,8 @@ import blue.catbird.mls.MLSClient
 import blue.catbird.mls.CanonicalBlobReader
 import blue.catbird.mls.CanonicalBlobUploader
 import blue.catbird.mls.CanonicalSubscriptionClient
+import blue.catbird.mls.DefaultSubscriptionSocketFactory
+import blue.catbird.mls.SubscriptionSocketFactory
 import blue.catbird.mls.MLSCredentialStore
 import blue.catbird.mls.PetrelCanonicalBlobReader
 import blue.catbird.mls.PetrelCanonicalBlobUploader
@@ -36,6 +38,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -137,14 +140,20 @@ object MLSModule {
                         it.toRequestBody(mediaType),
                     )
                 } ?: builder.method(request.method, null)
-                httpClient.newCall(builder.build()).execute().use { response ->
+                val okHttpRequest = builder.build()
+                val sentAuth = okHttpRequest.header("Authorization")
+                httpClient.newCall(okHttpRequest).execute().use { response ->
                     val responseBody = response.body?.string().orEmpty()
                     if (response.code == 401) {
-                        runCatching {
+                        try {
                             network.unauthorizedHandler?.invoke(
-                                network.getBaseUrl().toHttpUrl().host,
+                                url.host,
+                                sentAuth,
                                 responseBody.toByteArray(),
                             )
+                        } catch (t: Throwable) {
+                            if (t is CancellationException) throw t
+                            // handler throws typed GatewayException by design
                         }
                     }
                     ChatGatewayResponse(
@@ -183,7 +192,7 @@ object MLSModule {
         gateway = gateway,
         gate = gate,
         serverEnrollmentEvidence = { did -> credentialStore.getDeviceAuthBinding(did) },
-        authGenerationFor = { did -> credentialStore.deviceAuthGeneration(did) },
+        authGenerationFor = { did -> credentialStore.getServerAuthGeneration(did) },
         sessionRevisionFor = { did ->
             sessionManager.getSession()
                 ?.takeIf { it.did == did }
@@ -193,11 +202,22 @@ object MLSModule {
 
     @Provides
     @Singleton
+    fun provideSubscriptionSocketFactory(
+        okHttpClient: OkHttpClient,
+    ): SubscriptionSocketFactory = DefaultSubscriptionSocketFactory(
+        okHttpClient.newBuilder()
+            .pingInterval(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    )
+
+    @Provides
+    @Singleton
     fun provideCanonicalSubscriptionClient(
         canonicalClient: CanonicalChatClient,
         sessionManager: SessionManager,
         chatDeviceSession: ChatDeviceSession,
         credentialStore: MLSCredentialStore,
+        socketFactory: SubscriptionSocketFactory,
     ): CanonicalSubscriptionClient = CanonicalSubscriptionClient(
         canonicalClient = canonicalClient,
         didProvider = { sessionManager.getSession()?.did },
@@ -206,6 +226,7 @@ object MLSModule {
                 ?: credentialStore.getServerDeviceId(did)
                 ?: credentialStore.getDeviceUuid(did)
         },
+        socketFactory = socketFactory,
     )
 
     @Provides

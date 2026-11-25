@@ -146,10 +146,15 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideNetworkService(): NetworkService {
+    fun provideNetworkService(
+        httpClient: HttpClient,
+        json: Json,
+    ): NetworkService {
         return NetworkService(
             baseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
-            logLevel = if (blue.catbird.BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE
+            logLevel = if (blue.catbird.BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE,
+            client = httpClient,
+            json = json,
         )
     }
 
@@ -172,6 +177,7 @@ object NetworkModule {
             callbackUrl = GATEWAY_OAUTH_CALLBACK_URL,
             storage = gatewayStore,
             currentAccount = gatewayStore,
+            httpClient = createGatewayAuthHttpClient(),
         )
         return client
     }
@@ -213,5 +219,32 @@ object NetworkModule {
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .build()
+    }
+
+    /**
+     * Dedicated client for the gateway's auth endpoints (login/exchange/session/logout), owned (and closed)
+     * by ConfidentialGatewayStrategy. Must use the Android engine: Petrel's
+     * default Ktor CIO engine calls the platform trust manager without a
+     * hostname, which Android rejects whenever network_security_config has
+     * `domain-config` entries ("Domain specific configurations require that
+     * hostname aware checkServerTrusted ... is used"). That broke session
+     * validation and the OAuth code exchange (sign-in) on devices.
+     * Deliberately no Logging plugin — these requests carry the session bearer.
+     */
+    private fun createGatewayAuthHttpClient(): HttpClient = HttpClient(Android) {
+        engine {
+            connectTimeout = 15_000
+            socketTimeout = 15_000
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 30_000
+            connectTimeoutMillis = 15_000
+            socketTimeoutMillis = 15_000
+        }
+        install(DefaultRequest) {
+            header("User-Agent", "Catbird/${blue.catbird.BuildConfig.VERSION_NAME} (Android)")
+        }
+        followRedirects = false
+        expectSuccess = false
     }
 }

@@ -71,26 +71,12 @@ fun KnownFollowersRow(
                         .background(MaterialTheme.colorScheme.surface)
                         .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
                 ) {
-                    if (profile.avatarUrl != null) {
-                        AsyncImage(
-                            model = profile.avatarUrl,
-                            contentDescription = profile.handle,
-                            modifier = Modifier.size(avatarSize),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(avatarSize)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "?",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
+                    AvatarImage(
+                        avatarUrl = profile.avatarUrl,
+                        displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
+                        contentDescription = profile.handle,
+                        size = avatarSize,
+                    )
                 }
             }
         }

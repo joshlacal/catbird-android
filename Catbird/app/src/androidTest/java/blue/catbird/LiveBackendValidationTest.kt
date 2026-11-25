@@ -1,6 +1,5 @@
 package blue.catbird
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.data.auth.AuthRepository
@@ -20,6 +19,7 @@ import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.MLSStorageCoordinator
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.gatewayRestoreSession
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -69,14 +69,11 @@ class LiveBackendValidationTest {
         searchRepository = entryPoint.searchRepository()
         blueskyRepository = entryPoint.blueskyConversationRepository()
 
-        val callbackUrl = "https://catbird.blue/oauth/callback#session_id=${session.gatewaySessionId}"
-        runCatching { authRepository.completeGatewayLogin(callbackUrl) }
         if (authRepository.authState.value !is AuthState.Authenticated) {
-            atProtoClient.restoreGatewaySession(
-                sessionId = session.gatewaySessionId,
-                did = session.did,
-                handle = session.handle
-            )
+            authRepository.restoreSession()
+        }
+        if (authRepository.authState.value !is AuthState.Authenticated) {
+            atProtoClient.gatewayRestoreSession(session.did)
         }
         mlsClient.ensureContext(userDid, MLSStorageCoordinator.currentRevision(userDid))
 

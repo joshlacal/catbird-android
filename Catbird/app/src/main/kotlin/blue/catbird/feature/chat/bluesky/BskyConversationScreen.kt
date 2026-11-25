@@ -28,6 +28,9 @@ import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.HiltViewModelFactory
+import androidx.lifecycle.SavedStateViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,14 +94,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -140,6 +145,14 @@ fun BskyConversationScreen(
     onNavigateToThread: ((String) -> Unit)? = null,
     viewModel: BskyConversationViewModel = run {
         val owner = checkNotNull(LocalViewModelStoreOwner.current)
+        val context = LocalContext.current
+        val factory = remember(owner) {
+            HiltViewModelFactory(
+                context = context,
+                delegateFactory = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
+                    ?: SavedStateViewModelFactory(),
+            )
+        }
         val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
         val extras = remember(convoId, pendingEmbedUri) {
             MutableCreationExtras(defaultExtras).apply {
@@ -157,6 +170,7 @@ fun BskyConversationScreen(
         viewModel(
             viewModelStoreOwner = owner,
             key = if (convoId.isNotBlank()) "bsky_$convoId" else null,
+            factory = factory,
             extras = extras,
         )
     },
@@ -196,19 +210,20 @@ fun BskyConversationScreen(
         }
     }
 
+    val currentInputText by rememberUpdatedState(inputText)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.resume()
             } else if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.background(inputText)
+                viewModel.background(currentInputText)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.background(inputText)
+            viewModel.background(currentInputText)
         }
     }
 
@@ -220,10 +235,14 @@ fun BskyConversationScreen(
 
     // Scroll to oldest detector for pagination
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo }
-            .collect { visibleItems ->
-                val lastVisibleItem = visibleItems.lastOrNull()
-                if (lastVisibleItem != null && lastVisibleItem.index >= listState.layoutInfo.totalItemsCount - 5) {
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && lastIndex >= total - 5
+        }
+            .distinctUntilChanged()
+            .collect { isNearOldest ->
+                if (isNearOldest) {
                     viewModel.loadMore()
                 }
             }
@@ -249,7 +268,7 @@ fun BskyConversationScreen(
                     ) {
                         Text(
                             text = uiState.conversationName,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
                         )
                         if (uiState.isGroup && uiState.memberCount > 0) {
                             Text(
@@ -275,6 +294,8 @@ fun BskyConversationScreen(
                         DropdownMenu(
                             expanded = showOverflow,
                             onDismissRequest = { showOverflow = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             if (uiState.isGroup) {
                                 DropdownMenuItem(
@@ -942,7 +963,7 @@ private fun MessageBubble(
         val normalBg = when {
             isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
             isOwn -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
         val bubbleBg by animateColorAsState(
             targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
@@ -986,13 +1007,14 @@ private fun MessageBubble(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (message.text.isNotBlank()) {
+                        val highlightedText = blue.catbird.ui.components.rememberHighlightedPostText(message.text)
                         Text(
-                            text = message.text,
+                            text = highlightedText,
                             style = MaterialTheme.typography.bodyLarge,
                             color = when {
                                 isFailed -> MaterialTheme.colorScheme.onErrorContainer
                                 isOwn -> MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.onSurface
                             },
                         )
                     }
@@ -1088,7 +1110,7 @@ fun TypingIndicatorBubble(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Row(
@@ -1146,23 +1168,31 @@ private fun MessageInputBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             OutlinedTextField(
                 value = text,
                 onValueChange = onTextChange,
                 placeholder = {
-                    Text(text = "Message")
+                    Text(
+                        text = "Message…",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
                 singleLine = false,
                 maxLines = 4,
@@ -1188,8 +1218,8 @@ private fun MessageInputBar(
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
             ),
         ) {
             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")

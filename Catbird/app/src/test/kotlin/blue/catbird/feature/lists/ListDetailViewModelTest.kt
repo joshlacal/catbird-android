@@ -15,6 +15,8 @@ import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListCreator
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.ListWithMembers
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.LabelTarget
 import blue.catbird.services.moderation.ModerationDecision
 import blue.catbird.services.moderation.ModerationEngine
@@ -46,6 +48,8 @@ class ListDetailViewModelTest {
     private val moderationEngine: ModerationEngine = mockk(relaxed = true)
     private val searchRepository: SearchRepository = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
+    private val postInteractionService: PostInteractionService = mockk(relaxed = true)
+    private val postShadowManager: PostShadowManager = mockk(relaxed = true)
 
     private val myDid = "did:plc:me"
     private val listUri = "at://did:plc:me/app.bsky.graph.list/123"
@@ -64,6 +68,8 @@ class ListDetailViewModelTest {
             handle = "me.bsky.social"
         )
         every { preferencesRepository.preferences } returns preferencesFlow
+        every { postShadowManager.revision } returns MutableStateFlow(0L)
+        every { postShadowManager.mergeInto(any()) } answers { firstArg() }
         every { moderationEngine.moderateUserList(any()) } returns ModerationDecision(
             causes = emptyList(),
             isMe = true
@@ -107,6 +113,8 @@ class ListDetailViewModelTest {
             moderationEngine = moderationEngine,
             searchRepository = searchRepository,
             sessionManager = sessionManager,
+            postInteractionService = postInteractionService,
+            postShadowManager = postShadowManager,
             savedStateHandle = SavedStateHandle(mapOf("listUri" to listUri))
         )
         advanceUntilIdle()
@@ -143,6 +151,8 @@ class ListDetailViewModelTest {
             moderationEngine = moderationEngine,
             searchRepository = searchRepository,
             sessionManager = sessionManager,
+            postInteractionService = postInteractionService,
+            postShadowManager = postShadowManager,
             savedStateHandle = SavedStateHandle(mapOf("listUri" to listUri))
         )
         advanceUntilIdle()
