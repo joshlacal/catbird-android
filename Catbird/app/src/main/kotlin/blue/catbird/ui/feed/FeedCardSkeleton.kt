@@ -14,18 +14,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import blue.catbird.ui.components.shimmerEffect
+import blue.catbird.ui.components.loadingPulse
 
 /**
- * Feed card shimmer skeleton loading placeholder.
+ * Loading rows for a timeline before the first posts arrive.
  */
 @Composable
 fun FeedCardSkeleton(
@@ -35,30 +35,33 @@ fun FeedCardSkeleton(
 ) {
     LazyColumn(
         contentPadding = contentPadding,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().progressSemantics(),
     ) {
-        items(count) {
-            SingleFeedCardSkeleton()
+        items(count) { index ->
+            SingleFeedCardSkeleton(animateAvatar = index == 0)
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
         }
     }
 }
 
 @Composable
-fun SingleFeedCardSkeleton(
-    modifier: Modifier = Modifier,
-) {
+private fun SingleFeedCardSkeleton(animateAvatar: Boolean) {
+    val fill = MaterialTheme.colorScheme.surfaceContainerHighest
+    val line = MaterialTheme.shapes.extraSmall
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Avatar circle skeleton
+        // Confine motion to one avatar. All text and action placeholders stay stationary.
+        val avatar = Modifier.size(44.dp)
         Box(
-            modifier = Modifier
-                .size(44.dp)
-                .shimmerEffect(shape = CircleShape),
+            modifier = if (animateAvatar) {
+                avatar.loadingPulse().background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+            } else {
+                avatar.background(fill, CircleShape)
+            },
         )
 
         Column(
@@ -74,13 +77,13 @@ fun SingleFeedCardSkeleton(
                     modifier = Modifier
                         .width(120.dp)
                         .height(14.dp)
-                        .shimmerEffect(shape = RoundedCornerShape(4.dp)),
+                        .background(fill, line),
                 )
                 Box(
                     modifier = Modifier
                         .width(80.dp)
                         .height(12.dp)
-                        .shimmerEffect(shape = RoundedCornerShape(4.dp)),
+                        .background(fill, line),
                 )
             }
 
@@ -89,13 +92,13 @@ fun SingleFeedCardSkeleton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(14.dp)
-                    .shimmerEffect(shape = RoundedCornerShape(4.dp)),
+                    .background(fill, line),
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.75f)
                     .height(14.dp)
-                    .shimmerEffect(shape = RoundedCornerShape(4.dp)),
+                    .background(fill, line),
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -109,7 +112,7 @@ fun SingleFeedCardSkeleton(
                     Box(
                         modifier = Modifier
                             .size(16.dp)
-                            .shimmerEffect(shape = RoundedCornerShape(4.dp)),
+                            .background(fill, line),
                     )
                 }
             }

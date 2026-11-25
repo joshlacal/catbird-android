@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
@@ -27,6 +28,7 @@ fun DetectedLanguagesBanner(
     if (languageCodes.isEmpty()) return
     if (currentLangFilter != null && languageCodes.contains(currentLangFilter)) return
 
+    val locale = LocalConfiguration.current.locales[0]
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -50,9 +52,9 @@ fun DetectedLanguagesBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 languageCodes.forEach { code ->
-                    val displayName = Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
+                    val displayName = Locale.forLanguageTag(code).getDisplayLanguage(locale)
                         .ifBlank { code }
-                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.labelLarge,

@@ -1,12 +1,11 @@
 package blue.catbird.feature.profile
 
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.adaptive.adaptiveContentWidth
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,9 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -246,36 +243,12 @@ fun ProfileScreen(
                     // Expressive tonal pill tab row
                     item(key = "tab_row") {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                items(uiState.visibleTabs, key = { it.name }) { tab ->
-                                    val isSelected = uiState.selectedTab == tab
-                                    Surface(
-                                        onClick = { viewModel.selectTab(tab) },
-                                        shape = CircleShape,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerLow
-                                        },
-                                        contentColor = if (isSelected) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    ) {
-                                        Text(
-                                            text = tab.label,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        )
-                                    }
-                                }
-                            }
+                            SectionTabs(
+                                tabs = uiState.visibleTabs,
+                                selected = uiState.selectedTab,
+                                label = { it.label },
+                                onSelect = viewModel::selectTab,
+                            )
                             HorizontalDivider(
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),

@@ -6,8 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,11 +22,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
@@ -40,14 +40,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -67,16 +66,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,6 +94,57 @@ fun NotificationsScreen(
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    NotificationsContent(
+        uiState = uiState,
+        onScrolledDown = viewModel::setScrolledDown,
+        onLoadMore = viewModel::loadMore,
+        onTogglePriority = viewModel::togglePriorityFilter,
+        onSelectTab = viewModel::selectTab,
+        onLoadLatest = viewModel::onLoadLatest,
+        onRefresh = viewModel::refresh,
+        onSettingsClick = onSettingsClick,
+        onComposeClick = onComposeClick,
+    ) { item ->
+        NotificationFeedRow(
+            item = item,
+            onPostClick = onNotificationClick,
+            onAuthorClick = onAuthorClick,
+            onFeedClick = onFeedClick,
+            onActivityClick = onActivityClick,
+            onReplyClick = onReplyToPost,
+            onQuoteClick = onQuotePost,
+            onLikeToggle = { viewModel.toggleLike(it) },
+            onRepostToggle = { viewModel.toggleRepost(it) },
+            onBookmarkToggle = { viewModel.toggleBookmark(it) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NotificationsContent(
+    uiState: NotificationsUiState,
+    onScrolledDown: (Boolean) -> Unit,
+    onLoadMore: () -> Unit,
+    onTogglePriority: () -> Unit,
+    onSelectTab: (NotificationFilter) -> Unit,
+    onLoadLatest: () -> Unit,
+    onRefresh: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onComposeClick: () -> Unit,
+    renderItem: @Composable (NotificationItem) -> Unit,
+) {
+    val visibleItems = remember(uiState.items) {
+        uiState.items.filter { item ->
+            when (item.type) {
+                NotificationType.UNKNOWN -> false
+                NotificationType.REPLY,
+                NotificationType.MENTION,
+                NotificationType.QUOTE -> item.subjectPost != null
+                else -> true
+            }
+        }
+    }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val allListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val mentionsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -105,7 +157,7 @@ fun NotificationsScreen(
     }
 
     LaunchedEffect(isScrolledDown) {
-        viewModel.setScrolledDown(isScrolledDown)
+        onScrolledDown(isScrolledDown)
     }
 
     LaunchedEffect(uiState.error) {
@@ -128,7 +180,7 @@ fun NotificationsScreen(
             .distinctUntilChanged()
             .collect { isNearBottom ->
                 if (isNearBottom) {
-                    viewModel.loadMore()
+                    onLoadMore()
                 }
             }
     }
@@ -143,9 +195,11 @@ fun NotificationsScreen(
             ) {
                 TopAppBar(
                     title = {
+                        val titleStyle = expressiveTopAppBarTitleStyle()
                         Text(
                             "Notifications",
-                            style = expressiveTopAppBarTitleStyle(),
+                            style = titleStyle,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = titleStyle.fontSize),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -159,7 +213,7 @@ fun NotificationsScreen(
                                 strokeWidth = 2.dp,
                             )
                         }
-                        IconButton(onClick = { viewModel.togglePriorityFilter() }) {
+                        IconButton(onClick = onTogglePriority) {
                             Icon(
                                 imageVector = if (uiState.isPriorityOnly) Icons.Filled.Person else Icons.Filled.FilterList,
                                 contentDescription = if (uiState.isPriorityOnly) "Priority filter active (followed only)" else "Filter by followed users only",
@@ -176,119 +230,34 @@ fun NotificationsScreen(
                     scrollBehavior = scrollBehavior,
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val allSelected = uiState.filter == NotificationFilter.ALL
-                    val mentionsSelected = uiState.filter == NotificationFilter.MENTIONS
-
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (allSelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                CircleShape,
-                            )
-                            .clickable {
-                                if (allSelected) {
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(0)
-                                        viewModel.onLoadLatest()
-                                    }
-                                } else {
-                                    viewModel.selectTab(NotificationFilter.ALL)
-                                }
+                SectionTabs(
+                    tabs = NotificationFilter.entries,
+                    selected = uiState.filter,
+                    label = { if (it == NotificationFilter.ALL) "All" else "Mentions" },
+                    onSelect = { tab ->
+                        if (tab == uiState.filter) {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(0)
+                                onLoadLatest()
                             }
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "All",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (allSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            if (uiState.hasUnread && !allSelected) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                                )
-                            }
+                        } else {
+                            onSelectTab(tab)
                         }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (mentionsSelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    unreadTab = NotificationFilter.ALL.takeIf { uiState.hasUnread },
+                    trailing = if (uiState.isPriorityOnly) {
+                        {
+                            InputChip(
+                                selected = true,
+                                onClick = onTogglePriority,
+                                label = { Text("Following only") },
+                                trailingIcon = {
+                                    Icon(Icons.Default.Close, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
                                 },
-                                CircleShape,
-                            )
-                            .clickable {
-                                if (mentionsSelected) {
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(0)
-                                        viewModel.onLoadLatest()
-                                    }
-                                } else {
-                                    viewModel.selectTab(NotificationFilter.MENTIONS)
-                                }
-                            }
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Mentions",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (mentionsSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (mentionsSelected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-
-                    if (uiState.isPriorityOnly) {
-                        Spacer(modifier = Modifier.weight(1f))
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                    CircleShape,
-                                )
-                                .clickable { viewModel.togglePriorityFilter() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = "Following only",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
-                    }
-                }
+                    } else null,
+                )
                 HorizontalDivider(
                     thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
@@ -315,7 +284,7 @@ fun NotificationsScreen(
         ) {
             PullToRefreshBox(
                 isRefreshing = uiState.isLoading,
-                onRefresh = { viewModel.refresh() },
+                onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
@@ -356,7 +325,7 @@ fun NotificationsScreen(
                                     )
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Button(
-                                        onClick = { viewModel.refresh() },
+                                        onClick = onRefresh,
                                         shape = CircleShape,
                                     ) {
                                         Text("Retry")
@@ -418,16 +387,6 @@ fun NotificationsScreen(
                                 }
                             }
 
-                            val visibleItems = uiState.items.filter { item ->
-                                when (item.type) {
-                                    NotificationType.UNKNOWN -> false
-                                    NotificationType.REPLY,
-                                    NotificationType.MENTION,
-                                    NotificationType.QUOTE -> item.subjectPost != null
-                                    else -> true
-                                }
-                            }
-
                             if (visibleItems.isEmpty()) {
                                 item(key = "empty_state") {
                                     Box(
@@ -479,18 +438,7 @@ fun NotificationsScreen(
                                         }
                                     },
                                 ) { item ->
-                                    NotificationFeedRow(
-                                        item = item,
-                                        onPostClick = onNotificationClick,
-                                        onAuthorClick = onAuthorClick,
-                                        onFeedClick = onFeedClick,
-                                        onActivityClick = onActivityClick,
-                                        onReplyClick = onReplyToPost,
-                                        onQuoteClick = onQuotePost,
-                                        onLikeToggle = { viewModel.toggleLike(it) },
-                                        onRepostToggle = { viewModel.toggleRepost(it) },
-                                        onBookmarkToggle = { viewModel.toggleBookmark(it) },
-                                    )
+                                    renderItem(item)
                                     HorizontalDivider(
                                         thickness = 0.5.dp,
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
@@ -545,7 +493,7 @@ fun NotificationsScreen(
                             coroutineScope.launch {
                                 listState.animateScrollToItem(0)
                                 if (hasNewNotifications) {
-                                    viewModel.onLoadLatest()
+                                    onLoadLatest()
                                 }
                             }
                         }

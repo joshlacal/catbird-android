@@ -59,7 +59,6 @@ object NotificationHelper {
                 enableVibration(true)
             }
         }
-        socialChannels.forEach { manager.createNotificationChannel(it) }
 
         val messagesChannel = NotificationChannel(
             CHANNEL_ID_MESSAGES,
@@ -78,8 +77,7 @@ object NotificationHelper {
             description = "System notifications (key package refresh, etc.)"
         }
 
-        manager.createNotificationChannel(messagesChannel)
-        manager.createNotificationChannel(systemChannel)
+        manager.createNotificationChannels(socialChannels + listOf(messagesChannel, systemChannel))
     }
 
     fun showMessageNotification(

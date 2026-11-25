@@ -300,7 +300,7 @@ fun CatbirdNavHost(
                 onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
                 onActivityClick = { uris -> navController.navigate(Routes.notificationsActivity(uris)) },
                 onSettingsClick = { navController.navigate(Routes.SETTINGS_NOTIFICATIONS) },
-                onComposeClick = { navController.navigate(Routes.POST_COMPOSER) },
+                onComposeClick = { navController.navigate(Routes.composer()) },
                 onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                 onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
                 onLikedByClick = { uri -> navController.navigate(Routes.postLikedBy(uri)) },

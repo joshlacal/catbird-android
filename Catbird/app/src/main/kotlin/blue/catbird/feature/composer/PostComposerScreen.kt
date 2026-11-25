@@ -63,6 +63,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -92,6 +94,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -113,6 +117,7 @@ import java.util.UUID
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.services.posting.FacetDetector
 import blue.catbird.services.posting.PublishStage
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -207,20 +212,16 @@ fun PostComposerScreen(
     val requiresConfirmation = hasContent && isDirty
 
     val predictiveProgress = remember { Animatable(0f) }
-    var isPredictiveBackActive by remember { mutableStateOf(false) }
 
     PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
         try {
-            isPredictiveBackActive = true
             progress.collect { backEvent ->
                 predictiveProgress.snapTo(backEvent.progress)
             }
             predictiveProgress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f))
-            isPredictiveBackActive = false
             showCancelPrompt = true
         } catch (e: kotlinx.coroutines.CancellationException) {
             predictiveProgress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f))
-            isPredictiveBackActive = false
         }
     }
 
@@ -246,78 +247,29 @@ fun PostComposerScreen(
         BackHandler { showCancelPrompt = false }
     }
 
-    val composerScale = 1f - (predictiveProgress.value * 0.08f)
-    val composerCornerRadius = (predictiveProgress.value * 20.dp.value).dp
-
     Scaffold(
         modifier = Modifier.graphicsLayer {
-            scaleX = composerScale
-            scaleY = composerScale
-            clip = composerCornerRadius > 0.dp
-            shape = RoundedCornerShape(composerCornerRadius)
+            val progress = predictiveProgress.value
+            val scale = 1f - progress * 0.08f
+            scaleX = scale
+            scaleY = scale
+            clip = progress > 0f
+            if (clip) shape = RoundedCornerShape(20.dp * progress)
         },
         topBar = {
-            TopAppBar(
-                title = {
-                    val title = when {
-                        uiState.isReplying -> "Reply"
-                        uiState.isQuoting -> "Quote"
-                        uiState.threadState.isThread -> "Thread"
-                        else -> "New Post"
-                    }
-                    Text(
-                        text = title,
-                        style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
-                    )
+            ComposerTopBar(
+                title = when {
+                    uiState.isReplying -> "Reply"
+                    uiState.isQuoting -> "Quote"
+                    uiState.threadState.isThread -> "Thread"
+                    else -> "New Post"
                 },
-                navigationIcon = {
-                    IconButton(onClick = { handleBackPress() }) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
-                    }
-                },
-                actions = {
-                    if (!uiState.isReplying) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            IconButton(
-                                onClick = { showDraftsSheet = true },
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.FolderOpen,
-                                    contentDescription = "Drafts",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = viewModel::publish,
-                        enabled = uiState.canPost && !uiState.isPosting,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
-                        if (uiState.isPosting) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        } else {
-                            Text(
-                                text = postButtonText,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                },
-                modifier = Modifier.displayCutoutPadding(),
+                postLabel = postButtonText,
+                canPost = uiState.canPost,
+                isPosting = uiState.isPosting,
+                onClose = ::handleBackPress,
+                onDrafts = if (uiState.isReplying) null else { { showDraftsSheet = true } },
+                onPost = viewModel::publish,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -582,6 +534,73 @@ fun PostComposerScreen(
             onDismiss = { showSelfLabelSheet = false },
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ComposerTopBar(
+    title: String,
+    postLabel: String,
+    canPost: Boolean,
+    isPosting: Boolean,
+    onClose: () -> Unit,
+    onDrafts: (() -> Unit)?,
+    onPost: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    TopAppBar(
+        title = {
+            Text(
+                text = title,
+                style = expressiveTopAppBarTitleStyle(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Close")
+            }
+        },
+        actions = {
+            Row(
+                modifier = Modifier.padding(end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onDrafts != null) {
+                    FilledTonalIconButton(
+                        onClick = onDrafts,
+                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 7.dp, bottomEnd = 7.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = scheme.tertiaryContainer,
+                            contentColor = scheme.onTertiaryContainer,
+                        ),
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Drafts", modifier = Modifier.size(20.dp))
+                    }
+                }
+                Button(
+                    onClick = onPost,
+                    enabled = canPost && !isPosting,
+                    shape = if (onDrafts == null) CircleShape else
+                        RoundedCornerShape(topStart = 7.dp, bottomStart = 7.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    if (isPosting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp).semantics { contentDescription = postLabel },
+                            color = scheme.onSurfaceVariant,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(text = postLabel, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        modifier = Modifier.displayCutoutPadding(),
+    )
 }
 
 @Composable

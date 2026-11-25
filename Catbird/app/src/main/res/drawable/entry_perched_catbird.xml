@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp" android:height="108dp"
+    android:viewportWidth="360" android:viewportHeight="216">
+    <!-- A perched gray catbird, rendered as interlocking flat print shapes. -->
+    <path android:fillColor="#FFAA83" android:pathData="M0,0H360V216H0Z"/>
+    <path android:fillColor="#FFE981" android:pathData="M304,-43a66,66 0,1 0,0 132a66,66 0,1 0,0 -132"/>
+    <path android:fillColor="#E88EAA" android:pathData="M0,118C49,106 86,115 125,140C174,170 230,166 283,127C309,108 333,101 360,99V216H0Z"/>
+    <path android:fillColor="#737DD6" android:pathData="M0,147C48,112 87,147 136,169C184,191 231,184 280,153C311,134 338,129 360,130V216H0Z"/>
+    <path android:fillColor="#292B59" android:pathData="M0,188C59,142 110,173 161,191C212,209 288,161 360,161V216H0Z"/>
+    <!-- Pale contrails on the left leave the silhouette unobstructed. -->
+    <path android:strokeColor="#FFDBA9" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M-9,50H37C51,50 54,41 68,41H91M-9,57H27C44,57 48,50 59,50H74"/>
+    <!-- Branch and leaves -->
+    <path android:fillColor="#181E38" android:pathData="M47,216C112,194 207,162 288,133C308,126 332,112 360,94V103C337,121 314,134 291,144C216,175 143,192 91,216Z"/>
+    <path android:fillColor="#89C8AD" android:pathData="M290,136Q279,109 284,87Q300,102 290,136ZM300,132Q315,103 335,101Q327,124 300,132ZM316,125Q339,123 353,134Q334,140 316,125Z"/>
+    <!-- Feet, undertail, and long slate-blue tail. -->
+    <path android:strokeColor="#181E38" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M194,143L195,166L204,164M207,141L211,160L220,158"/>
+    <path android:fillColor="#242946" android:pathData="M180,119Q157,147 96,161L57,157L139,118Z"/>
+    <path android:fillColor="#4D68C9" android:pathData="M165,120Q128,146 78,148L63,145L128,118Z"/>
+    <path android:fillColor="#CA623C" android:pathData="M143,130Q165,154 203,142L181,125Z"/>
+    <!-- Body, black crown, beak, and folded wing -->
+    <path android:fillColor="#929FCE" android:pathData="M115,126Q130,117 147,94Q173,57 197,51Q208,35 226,36Q247,37 251,57L247,71Q244,77 237,81Q236,120 213,140Q182,161 141,135Z"/>
+    <path android:fillColor="#1B2139" android:pathData="M196,53Q200,36 217,32Q240,26 251,48Q235,42 222,46Q206,52 196,53Z"/>
+    <path android:fillColor="#192039" android:pathData="M242,55L273,60L244,66Z"/>
+    <path android:fillColor="#F6D6B6" android:pathData="M233,50a5,5 0,1 0,0 10a5,5 0,1 0,0 -10"/>
+    <path android:fillColor="#182039" android:pathData="M234,51a3.7,3.7 0,1 0,0 7.4a3.7,3.7 0,1 0,0 -7.4"/>
+    <path android:fillColor="#4D68C9" android:pathData="M199,75Q187,61 165,75Q147,88 129,106Q115,119 94,128Q135,137 165,123Q192,112 199,75Z"/>
+    <path android:strokeColor="#263881" android:strokeWidth="2.3" android:strokeLineCap="round" android:pathData="M178,88Q155,111 127,120M169,84Q153,101 136,109"/>
+</vector>

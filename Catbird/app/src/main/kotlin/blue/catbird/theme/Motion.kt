@@ -6,9 +6,8 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.staticCompositionLocalOf
 
 /** Native Compose bindings for the motion intents in the Catbird brand spec.
  * Compose animation specs automatically respect the system animator scale,
@@ -72,18 +71,6 @@ object CatbirdMotion {
 }
 
 /**
- * Interface contract representing Material 3 Expressive motion tokens.
- */
-interface MotionScheme {
-    fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T>
-    fun <T> fastSpatialSpec(): FiniteAnimationSpec<T>
-    fun <T> slowSpatialSpec(): FiniteAnimationSpec<T>
-    fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T>
-    fun <T> fastEffectsSpec(): FiniteAnimationSpec<T>
-    fun <T> slowEffectsSpec(): FiniteAnimationSpec<T>
-}
-
-/**
  * Concrete [MotionScheme] implementation bridging Catbird brand motion
  * into the Jetpack Compose Material 3 Expressive motion system.
  */
@@ -106,16 +93,6 @@ object CatbirdExpressiveMotionScheme : MotionScheme {
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 1.0f, stiffness = 800f)
 }
-
-val LocalMotionScheme = staticCompositionLocalOf<MotionScheme> { CatbirdExpressiveMotionScheme }
-
-/**
- * Accessor for the active [MotionScheme] from [MaterialTheme].
- */
-val MaterialTheme.motionScheme: MotionScheme
-    @Composable
-    @ReadOnlyComposable
-    get() = LocalMotionScheme.current
 
 val ChatSendSpring = CatbirdMotion.emphasis<Float>()
 val NavTransitionSpring = CatbirdMotion.enter<Float>()

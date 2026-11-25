@@ -33,6 +33,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,12 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
 class PostComposerAdversarialStressTest {
-
-    @get:Rule
-    val composeTestRule = createComposeRule()
 
     private val testDispatcher = StandardTestDispatcher()
     private val postingService = mockk<PostingService>()
@@ -80,6 +76,7 @@ class PostComposerAdversarialStressTest {
 
     @After
     fun tearDown() {
+        unmockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetPostsKt")
         Dispatchers.resetMain()
     }
 
@@ -116,97 +113,6 @@ class PostComposerAdversarialStressTest {
             ioDispatcher = testDispatcher,
             videoUploadManager = mockk(relaxed = true),
         )
-    }
-
-    // =========================================================================
-    // Challenge 1: Unsaved Alt-Text Surviving Successive 4-Step Rotations
-    // =========================================================================
-
-    @Test
-    fun altTextDialog_unsavedDraftText_survivesRapidSuccessiveRotations() {
-        val restorationTester = StateRestorationTester(composeTestRule)
-
-        val initialText = "Initial photo description"
-        val editedAltText = "A ginger tabby cat resting on a blue velvet couch in sunlight"
-        lateinit var textState: androidx.compose.runtime.MutableState<String>
-
-        restorationTester.setContent {
-            val text = rememberSaveable { mutableStateOf(initialText) }
-            textState = text
-            OutlinedTextField(
-                value = text.value,
-                onValueChange = { text.value = it },
-            )
-        }
-
-        assertEquals(initialText, textState.value)
-
-        // User edits text before rotation
-        composeTestRule.runOnIdle {
-            textState.value = editedAltText
-        }
-
-        // Rotate 1: 0° -> 90°
-        restorationTester.emulateSavedInstanceStateRestore()
-        assertEquals(editedAltText, textState.value)
-
-        // Rotate 2: 90° -> 180°
-        restorationTester.emulateSavedInstanceStateRestore()
-        assertEquals(editedAltText, textState.value)
-
-        // Rotate 3: 180° -> 270°
-        restorationTester.emulateSavedInstanceStateRestore()
-        assertEquals(editedAltText, textState.value)
-
-        // Rotate 4: 270° -> 0°
-        restorationTester.emulateSavedInstanceStateRestore()
-        assertEquals(editedAltText, textState.value)
-    }
-
-    @Test
-    fun altTextDialog_maxLength2000Characters_survivesRotationWithoutTruncation() {
-        val restorationTester = StateRestorationTester(composeTestRule)
-        val full2000Chars = "X".repeat(2000)
-        var restoredText = ""
-
-        restorationTester.setContent {
-            var text by rememberSaveable { mutableStateOf(full2000Chars) }
-            restoredText = text
-        }
-
-        assertEquals(2000, restoredText.length)
-
-        // Emulate orientation switch
-        restorationTester.emulateSavedInstanceStateRestore()
-
-        assertEquals(2000, restoredText.length)
-        assertEquals(full2000Chars, restoredText)
-    }
-
-    // =========================================================================
-    // Challenge 2: Image Cropping State Survives Orientation Switch
-    // =========================================================================
-
-    @Test
-    fun cropImageId_survivesOrientationSwitch_preventingCropDropDefect() {
-        val restorationTester = StateRestorationTester(composeTestRule)
-        val activeCropId = "img_crop_target_42"
-        var restoredCropId: String? = null
-
-        restorationTester.setContent {
-            val croppingImageId by rememberSaveable { mutableStateOf<String?>(activeCropId) }
-            restoredCropId = croppingImageId
-        }
-
-        assertEquals(activeCropId, restoredCropId)
-
-        // Rotate 0° -> 90°
-        restorationTester.emulateSavedInstanceStateRestore()
-        assertEquals(activeCropId, restoredCropId)
-
-        // Rotate 90° -> 180°
-        restorationTester.emulateSavedInstanceStateRestore()
-        assertEquals(activeCropId, restoredCropId)
     }
 
     // =========================================================================
@@ -465,6 +371,105 @@ class PostComposerAdversarialStressTest {
         assertEquals(targetCid, captured.replyTo?.parentCid)
         assertEquals(targetUri, captured.replyTo?.rootUri)
         assertEquals(authorHandle, captured.replyTo?.parentAuthorHandle)
+    }
+
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
+class ComposerStateRestorationTest {
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    // =========================================================================
+    // Challenge 1: Unsaved Alt-Text Surviving Successive 4-Step Rotations
+    // =========================================================================
+
+    @Test
+    fun altTextDialog_unsavedDraftText_survivesRapidSuccessiveRotations() {
+        val restorationTester = StateRestorationTester(composeTestRule)
+
+        val initialText = "Initial photo description"
+        val editedAltText = "A ginger tabby cat resting on a blue velvet couch in sunlight"
+        lateinit var textState: androidx.compose.runtime.MutableState<String>
+
+        restorationTester.setContent {
+            val text = rememberSaveable { mutableStateOf(initialText) }
+            textState = text
+            OutlinedTextField(
+                value = text.value,
+                onValueChange = { text.value = it },
+            )
+        }
+
+        assertEquals(initialText, textState.value)
+
+        // User edits text before rotation
+        composeTestRule.runOnIdle {
+            textState.value = editedAltText
+        }
+
+        // Rotate 1: 0° -> 90°
+        restorationTester.emulateSavedInstanceStateRestore()
+        assertEquals(editedAltText, textState.value)
+
+        // Rotate 2: 90° -> 180°
+        restorationTester.emulateSavedInstanceStateRestore()
+        assertEquals(editedAltText, textState.value)
+
+        // Rotate 3: 180° -> 270°
+        restorationTester.emulateSavedInstanceStateRestore()
+        assertEquals(editedAltText, textState.value)
+
+        // Rotate 4: 270° -> 0°
+        restorationTester.emulateSavedInstanceStateRestore()
+        assertEquals(editedAltText, textState.value)
+    }
+
+    @Test
+    fun altTextDialog_maxLength2000Characters_survivesRotationWithoutTruncation() {
+        val restorationTester = StateRestorationTester(composeTestRule)
+        val full2000Chars = "X".repeat(2000)
+        var restoredText = ""
+
+        restorationTester.setContent {
+            var text by rememberSaveable { mutableStateOf(full2000Chars) }
+            restoredText = text
+        }
+
+        assertEquals(2000, restoredText.length)
+
+        // Emulate orientation switch
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        assertEquals(2000, restoredText.length)
+        assertEquals(full2000Chars, restoredText)
+    }
+
+    // =========================================================================
+    // Challenge 2: Image Cropping State Survives Orientation Switch
+    // =========================================================================
+
+    @Test
+    fun cropImageId_survivesOrientationSwitch_preventingCropDropDefect() {
+        val restorationTester = StateRestorationTester(composeTestRule)
+        val activeCropId = "img_crop_target_42"
+        var restoredCropId: String? = null
+
+        restorationTester.setContent {
+            val croppingImageId by rememberSaveable { mutableStateOf<String?>(activeCropId) }
+            restoredCropId = croppingImageId
+        }
+
+        assertEquals(activeCropId, restoredCropId)
+
+        // Rotate 0° -> 90°
+        restorationTester.emulateSavedInstanceStateRestore()
+        assertEquals(activeCropId, restoredCropId)
+
+        // Rotate 90° -> 180°
+        restorationTester.emulateSavedInstanceStateRestore()
+        assertEquals(activeCropId, restoredCropId)
     }
 
     // =========================================================================

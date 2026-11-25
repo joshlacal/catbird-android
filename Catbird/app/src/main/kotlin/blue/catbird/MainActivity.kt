@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
@@ -153,8 +153,6 @@ class MainActivity : AppCompatActivity() {
             ) { initialDark },
         )
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        // Notification channels and permission check
-        blue.catbird.services.notifications.NotificationHelper.createNotificationChannels(this)
         val permissionLauncher = registerForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
         ) { isGranted ->
