@@ -1,0 +1,210 @@
+package blue.catbird
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import blue.catbird.data.feed.FeedPageState
+import blue.catbird.data.feed.FeedSourceInfo
+import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.domain.feed.FeedRow
+import blue.catbird.domain.feed.FeedSlice
+import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.feature.home.FeedComposeAction
+import blue.catbird.feature.home.FeedHeader
+import blue.catbird.feature.home.NoFeedsPinnedState
+import blue.catbird.navigation.TopLevelDestination
+import blue.catbird.theme.CatbirdTheme
+import blue.catbird.ui.CatbirdDestinationScaffold
+import blue.catbird.ui.feed.FeedPageList
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@OptIn(ExperimentalMaterial3Api::class)
+@RunWith(AndroidJUnit4::class)
+class ExpressiveFeedTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test
+    fun populatedFeedExposesPostComposeDrawerAndAccountActions() {
+        val posts = listOf(
+            post("lena", "Lena Park", "Sketching the seed heads that stayed standing through the first frost."),
+            post("river", "River Journal", "A kingfisher spent the morning fishing from the same low branch."),
+            post("mika", "Mika Silva", "The tiny bookshop on the corner has a whole shelf for local field guides."),
+            post("jo", "Jo Blake", "Back from the marsh trail just before the rain arrived."),
+        )
+        val rows = posts.map { post ->
+            val slice = FeedSlice(post.uri, listOf(post), post.uri, isIncompleteThread = false)
+            FeedRow.Slice(slice, 0, showReplyTo = false, key = post.uri)
+        }
+        val feeds = sources("Following", "Discover", "Field notes")
+        val actions = mutableListOf<String>()
+        ui.setContent {
+            var selected by remember { mutableIntStateOf(0) }
+            CatbirdTheme(dynamicColor = false) {
+                CatbirdDestinationScaffold(
+                    layoutType = NavigationSuiteType.NavigationBar,
+                    currentTab = TopLevelDestination.Home.route,
+                    unreadChatCount = 0,
+                    notificationBadgeLabel = "",
+                    onSelect = {},
+                ) {
+                    Scaffold(
+                        topBar = {
+                            FeedHeader(feeds, selected, null, { actions += "drawer" }, { actions += "account" }, { selected = it })
+                        },
+                        floatingActionButton = { FeedComposeAction(true) { actions += "compose" } },
+                    ) { insets ->
+                        FeedPageList(
+                            state = FeedPageState(rows = rows, hasMore = false),
+                            descriptor = FeedDescriptor.Following,
+                            listState = rememberLazyListState(),
+                            onRefresh = {},
+                            onLoadMore = {},
+                            onRetryLoadMore = {},
+                            onPostClick = { actions += it.uri },
+                            onAuthorClick = {},
+                            onLikeClick = {},
+                            onRepostClick = {},
+                            modifier = Modifier.padding(insets),
+                        )
+                    }
+                }
+            }
+        }
+        ui.onNodeWithTag("feed_list").assertIsDisplayed()
+        ui.onAllNodesWithTag("post_card")[0].assertIsDisplayed()
+        ui.waitForIdle()
+        captureExpressiveScreen("home-populated", ui.onRoot())
+        ui.onAllNodesWithTag("post_card")[0].performClick()
+        ui.onNodeWithContentDescription("Open feeds").performClick()
+        ui.onNodeWithContentDescription("Open account menu").performClick()
+        ui.onNodeWithTag("fab_compose").performClick()
+        ui.runOnIdle { assertEquals(listOf(posts.first().uri, "drawer", "account", "compose"), actions) }
+    }
+
+    @Test
+    fun pinnedFeedsCanSelectReselectAndBringOffscreenFeedIntoView() {
+        val feeds = sources("Following", "Discover", "Field notes", "Books and reading", "Art and illustration")
+        val choices = mutableListOf<Int>()
+        ui.setContent {
+            var selected by remember { mutableIntStateOf(0) }
+            CatbirdTheme(dynamicColor = false) {
+                Box(Modifier.width(300.dp)) {
+                    FeedHeader(feeds, selected, null, {}, {}, { index ->
+                        choices += index
+                        selected = index
+                    })
+                }
+            }
+        }
+        val role = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        ui.onNode(role and hasText("Following")).assertIsSelected()
+        ui.onNode(role and hasText("Discover")).performClick().assertIsSelected().performClick()
+        ui.onNodeWithTag("feed_switcher").performScrollToIndex(feeds.lastIndex)
+        ui.onNode(role and hasText(feeds.last().displayName)).performClick().assertIsSelected().assertIsDisplayed()
+        ui.runOnIdle { assertEquals(listOf(1, 1, feeds.lastIndex), choices) }
+    }
+
+    @Test
+    fun emptyPinnedStateKeepsBothRecoveryActionsReachableAtLargeFontScale() {
+        val actions = mutableListOf<String>()
+        ui.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                CatbirdTheme(dynamicColor = false) {
+                    NoFeedsPinnedState(
+                        onAddRecommendedFeeds = { actions += "recommendations" },
+                        onManageFeeds = { actions += "manage" },
+                    )
+                }
+            }
+        }
+        ui.onNodeWithText("No feeds pinned").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Add recommended feeds").performScrollTo().assertIsDisplayed().performClick()
+        ui.onNodeWithText("Manage my feeds").performScrollTo().assertIsDisplayed().performClick()
+        ui.runOnIdle { assertEquals(listOf("recommendations", "manage"), actions) }
+    }
+
+    @Test
+    fun navigationRailPreservesSelectionBadgesAndReselection() {
+        val actions = mutableListOf<TopLevelDestination>()
+        ui.setContent {
+            var destination by remember { mutableStateOf(TopLevelDestination.Home) }
+            CatbirdTheme(dynamicColor = false) {
+                CatbirdDestinationScaffold(
+                    layoutType = NavigationSuiteType.NavigationRail,
+                    currentTab = destination.route,
+                    unreadChatCount = 101,
+                    notificationBadgeLabel = "4",
+                    onSelect = {
+                        destination = it
+                        actions += it
+                    },
+                ) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+        ui.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithText("4", useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithText("Chats").performClick().assertIsSelected().performClick()
+        ui.runOnIdle { assertEquals(listOf(TopLevelDestination.Chats, TopLevelDestination.Chats), actions) }
+    }
+
+    private fun sources(vararg labels: String) = labels.mapIndexed { index, label ->
+        val descriptor = if (index == 0) FeedDescriptor.Following else FeedDescriptor.Feedgen("feed/$index")
+        FeedSourceInfo(null, descriptor, descriptor.key, label, null, null, null, null, false, null, null)
+    }
+
+    private fun post(handle: String, name: String, text: String) = FeedPost(
+        uri = "at://did:example:$handle/app.bsky.feed.post/1",
+        cid = handle,
+        author = FeedAuthor("did:example:$handle", "$handle.example", name, null),
+        text = text,
+        indexedAt = "2026-11-24T12:00:00Z",
+        replyCount = 0,
+        repostCount = 0,
+        likeCount = 0,
+        quoteCount = 0,
+        isLiked = false,
+        isReposted = false,
+        isBookmarked = false,
+        likeUri = null,
+        repostUri = null,
+        embed = null,
+        reason = null,
+        reply = null,
+    )
+}

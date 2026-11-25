@@ -1,26 +1,20 @@
 package blue.catbird.feature.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Devices
@@ -38,8 +32,6 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,17 +50,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.navigation.Routes
-import coil.compose.AsyncImage
+import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +74,24 @@ fun SettingsHomeScreen(
     viewModel: SettingsHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    SettingsHomeContent(
+        uiState = uiState,
+        onBack = onBack,
+        onNavigate = onNavigate,
+        onSignOutAll = viewModel::signOutAll,
+        selectedRoute = selectedRoute,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsHomeContent(
+    uiState: SettingsHomeUiState,
+    onBack: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onSignOutAll: (onDone: () -> Unit) -> Unit,
+    selectedRoute: String? = null,
+) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var showAccountSwitcher by remember { mutableStateOf(false) }
@@ -115,67 +128,48 @@ fun SettingsHomeScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Profile preview header
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onNavigate(Routes.SETTINGS_ACCOUNT) },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
+            item(key = "current_account") {
+                val profile = uiState.currentProfile
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onNavigate(Routes.SETTINGS_ACCOUNT) },
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 60.dp, bottomEnd = 12.dp, bottomStart = 28.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        val avatar = uiState.currentProfile?.avatarUrl
-                        if (avatar != null) {
-                            AsyncImage(
-                                model = avatar,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape),
+                        Box(
+                            modifier = Modifier.clearAndSetSemantics {},
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AvatarImage(
+                                avatarUrl = profile?.avatarUrl,
+                                displayName = profile?.displayName ?: profile?.handle,
+                                size = 60.dp,
                             )
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(64.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = uiState.currentProfile?.displayName?.take(1) ?: "@",
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                }
-                            }
                         }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = uiState.currentProfile?.displayName?.ifBlank { null } ?: uiState.currentProfile?.handle ?: "Account",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = profile?.displayName?.takeIf { it.isNotBlank() } ?: profile?.handle ?: "Account",
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = "@${uiState.currentProfile?.handle ?: "..."}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            if (profile != null && !profile.displayName.isNullOrBlank()) {
+                                Text(
+                                    text = profile.displayHandle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-
-                        Icon(
-                            imageVector = Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                     }
                 }
             }
@@ -418,7 +412,7 @@ fun SettingsHomeScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.signOutAll {
+                        onSignOutAll {
                             showSignOutAllDialog = false
                             onNavigate(Routes.LOGIN)
                         }
@@ -449,17 +443,17 @@ private fun SettingsGroup(
     Column {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
             color = labelColor,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() },
         )
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = MaterialTheme.shapes.extraLarge,
+            color = Color.Transparent,
+            shape = MaterialTheme.shapes.large,
         ) {
             Column(
-                modifier = Modifier.padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 content()
             }
@@ -478,13 +472,9 @@ private fun SettingsRow(
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        color = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().semantics { if (isSelected) selected = true },
+        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small,
     ) {
         Row(
             modifier = Modifier
@@ -514,7 +504,7 @@ private fun SettingsRow(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

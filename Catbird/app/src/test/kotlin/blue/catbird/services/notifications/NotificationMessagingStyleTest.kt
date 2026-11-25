@@ -1,6 +1,7 @@
 package blue.catbird.services.notifications
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -42,6 +43,27 @@ class NotificationMessagingStyleTest {
         assertEquals(1, style.messages.size)
         assertEquals("Hello everyone!", style.messages[0].text)
         assertEquals(senderPerson, style.messages[0].person)
+    }
+
+    @Test
+    fun `application registration creates all channels with their original group and importance`() {
+        NotificationHelper.createNotificationChannels(context)
+
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val socialIds = setOf(
+            "like", "repost", "reply", "mention", "quote", "follow",
+            "like-via-repost", "repost-via-repost", "subscribed-post",
+        )
+        assertEquals("Bluesky activity", manager.getNotificationChannelGroup("bluesky").name)
+        val social = manager.notificationChannels.filter { it.group == "bluesky" }
+        assertEquals(socialIds, social.map { it.id }.toSet())
+        assertTrue(social.all { it.importance == NotificationManager.IMPORTANCE_HIGH && it.shouldVibrate() })
+
+        val messages = manager.getNotificationChannel(NotificationHelper.CHANNEL_ID_MESSAGES)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, messages.importance)
+        assertTrue(messages.shouldVibrate())
+        val system = manager.getNotificationChannel(NotificationHelper.CHANNEL_ID_SYSTEM)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, system.importance)
     }
 
     @Test

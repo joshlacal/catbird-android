@@ -3,12 +3,9 @@ package blue.catbird.feature.search
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,9 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -38,7 +33,6 @@ import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +55,7 @@ import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.search.explore.ExploreContent
 import blue.catbird.feature.search.explore.ExploreViewModel
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -294,44 +289,7 @@ fun SearchScreen(
                         )
                     }
 
-                    // Expressive tonal pill tab bar
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(uiState.visibleTabs, key = { it.name }) { tab ->
-                            val label = when (tab) {
-                                SearchTab.TOP -> "Top"
-                                SearchTab.LATEST -> "Latest"
-                                SearchTab.PEOPLE -> "People"
-                                SearchTab.FEEDS -> "Feeds"
-                                SearchTab.STARTER_PACKS -> "Starter packs"
-                            }
-                            val isSelected = uiState.selectedTab == tab
-                            Surface(
-                                onClick = { viewModel.selectTab(tab) },
-                                shape = CircleShape,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                contentColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                )
-                            }
-                        }
-                    }
+                    SearchResultTabs(uiState.visibleTabs, uiState.selectedTab, viewModel::selectTab)
                     HorizontalDivider(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -443,6 +401,24 @@ fun SearchScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun SearchResultTabs(tabs: List<SearchTab>, selected: SearchTab, onSelect: (SearchTab) -> Unit) {
+    SectionTabs(
+        tabs = tabs,
+        selected = selected,
+        label = { tab ->
+            when (tab) {
+                SearchTab.TOP -> "Top"
+                SearchTab.LATEST -> "Latest"
+                SearchTab.PEOPLE -> "People"
+                SearchTab.FEEDS -> "Feeds"
+                SearchTab.STARTER_PACKS -> "Starter packs"
+            }
+        },
+        onSelect = onSelect,
+    )
 }
 
 @Composable

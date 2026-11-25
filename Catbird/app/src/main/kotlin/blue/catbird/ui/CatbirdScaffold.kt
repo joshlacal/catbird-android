@@ -15,7 +15,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -29,6 +32,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -199,7 +209,9 @@ fun CatbirdScaffold(
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         FeedPickerDrawerContent(
-                            savedFeeds = (pinnedFeeds + homeUiState.savedFeeds).mapNotNull { it.savedFeed },
+                            savedFeeds = remember(pinnedFeeds, homeUiState.savedFeeds) {
+                                (pinnedFeeds + homeUiState.savedFeeds).mapNotNull { it.savedFeed }
+                            },
                             currentFeedUri = pinnedFeeds.getOrNull(homeUiState.selectedIndex)?.uri,
                             pinnedFeedInfos = pinnedFeeds,
                             unpinnedFeedInfos = homeUiState.savedFeeds,
@@ -268,75 +280,38 @@ fun CatbirdScaffold(
                 }
             },
         ) {
-            NavigationSuiteScaffold(
+            CatbirdDestinationScaffold(
                 layoutType = layoutType,
-                navigationSuiteItems = {
-                    TopLevelDestination.entries.forEach { destination ->
-                        val selected = destination.route == currentTab
-
-                        item(
-                            selected = selected,
-                            onClick = {
-                                when {
-                                    destination.route == currentTab ||
-                                        (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
-                                        val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
-                                        runCatching {
-                                            navController.getBackStackEntry(entryRoute)
-                                        }.getOrNull()?.savedStateHandle?.let { handle ->
-                                            val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                            handle[SCROLL_TO_TOP_KEY] = current + 1
-                                        } ?: runCatching {
-                                            navController.getBackStackEntry(destination.route)
-                                        }.getOrNull()?.savedStateHandle?.let { handle ->
-                                            val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                            handle[SCROLL_TO_TOP_KEY] = current + 1
-                                        }
-                                    }
-                                    currentRoute != destination.route -> {
-                                        currentTab = destination.route
-                                        navController.navigate(destination.route) {
-                                            popUpTo(navController.graph.startDestinationId) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
+                currentTab = currentTab,
+                unreadChatCount = unreadChatCount,
+                notificationBadgeLabel = notificationBadgeLabel,
+                onSelect = { destination ->
+                    when {
+                        destination.route == currentTab ||
+                            (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
+                            val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
+                            runCatching {
+                                navController.getBackStackEntry(entryRoute)
+                            }.getOrNull()?.savedStateHandle?.let { handle ->
+                                val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                handle[SCROLL_TO_TOP_KEY] = current + 1
+                            } ?: runCatching {
+                                navController.getBackStackEntry(destination.route)
+                            }.getOrNull()?.savedStateHandle?.let { handle ->
+                                val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
+                                handle[SCROLL_TO_TOP_KEY] = current + 1
+                            }
+                        }
+                        currentRoute != destination.route -> {
+                            currentTab = destination.route
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.startDestinationId) {
+                                    saveState = true
                                 }
-                            },
-                            icon = {
-                                BadgedBox(
-                                    badge = {
-                                        when (destination) {
-                                            TopLevelDestination.Chats -> {
-                                                if (unreadChatCount > 0) {
-                                                    Badge { Text(if (unreadChatCount >= 100) "99+" else "$unreadChatCount") }
-                                                }
-                                            }
-                                            TopLevelDestination.Notifications -> {
-                                                if (notificationBadgeLabel.isNotBlank()) {
-                                                    Badge { Text(notificationBadgeLabel) }
-                                                }
-                                            }
-                                            else -> {}
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = if (selected) destination.selectedIcon
-                                        else destination.unselectedIcon,
-                                        contentDescription = null,
-                                    )
-                                }
-                            },
-                            label = {
-                                Text(
-                                    text = destination.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                        )
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
                     }
                 },
             ) {
@@ -354,4 +329,88 @@ fun CatbirdScaffold(
             }
         }
     }
+}
+
+@Composable
+internal fun CatbirdDestinationScaffold(
+    layoutType: NavigationSuiteType,
+    currentTab: String,
+    unreadChatCount: Int,
+    notificationBadgeLabel: String,
+    onSelect: (TopLevelDestination) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val items = NavigationSuiteDefaults.itemColors(
+        navigationBarItemColors = NavigationBarItemDefaults.colors(
+            indicatorColor = scheme.primary,
+            selectedIconColor = scheme.onPrimary,
+            selectedTextColor = scheme.onSurface,
+        ),
+        navigationRailItemColors = NavigationRailItemDefaults.colors(
+            indicatorColor = scheme.primary,
+            selectedIconColor = scheme.onPrimary,
+            selectedTextColor = scheme.onSurface,
+        ),
+        navigationDrawerItemColors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = scheme.primary,
+            selectedIconColor = scheme.onPrimary,
+            selectedTextColor = scheme.onPrimary,
+        ),
+    )
+    NavigationSuiteScaffold(
+        layoutType = layoutType,
+        navigationSuiteColors = NavigationSuiteDefaults.colors(
+            navigationBarContainerColor = scheme.surfaceContainerLow,
+            navigationRailContainerColor = scheme.surfaceContainerLow,
+            navigationDrawerContainerColor = scheme.surfaceContainerLow,
+        ),
+        navigationSuiteItems = {
+            TopLevelDestination.entries.forEach { destination ->
+                val selected = destination.route == currentTab
+                val count = when (destination) {
+                    TopLevelDestination.Chats -> when {
+                        unreadChatCount >= 100 -> "99+"
+                        unreadChatCount > 0 -> unreadChatCount.toString()
+                        else -> ""
+                    }
+                    TopLevelDestination.Notifications -> notificationBadgeLabel
+                    else -> ""
+                }
+                item(
+                    selected = selected,
+                    onClick = { onSelect(destination) },
+                    colors = items,
+                    icon = {
+                        BadgedBox(badge = {
+                            if (count.isNotBlank()) Badge { Text(count) }
+                        }) {
+                            Icon(
+                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    label = {
+                        val compactNotifications = layoutType == NavigationSuiteType.NavigationBar &&
+                            destination == TopLevelDestination.Notifications
+                        val useShortLabel = compactNotifications &&
+                            (LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.1f)
+                        Text(
+                            text = if (useShortLabel) "Alerts" else destination.label,
+                            modifier = if (useShortLabel) Modifier.clearAndSetSemantics {
+                                text = AnnotatedString(destination.label)
+                            } else Modifier,
+                            style = if (compactNotifications && !useShortLabel) MaterialTheme.typography.labelSmall
+                                else MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+            }
+        },
+        content = content,
+    )
 }

@@ -1,0 +1,29 @@
+<resources>
+    <string name="entry_wordmark" translatable="false">catbird</string>
+    <string name="entry_sign_in_title">Sign in with Bluesky</string>
+    <string name="entry_identity">Handle or DID</string>
+    <string name="entry_identity_hint" translatable="false">name.bsky.social</string>
+    <string name="entry_sign_in">Sign in</string>
+    <string name="entry_signing_in">Signing in…</string>
+    <string name="entry_step_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_interests">What are your interests?</string>
+    <string name="onboarding_choose_interests">Select topics that interest you to personalize your feed and recommendations.</string>
+    <string name="onboarding_accounts">Find people to follow</string>
+    <string name="onboarding_packs">Starter Packs</string>
+    <string name="onboarding_finished">Welcome to Catbird!</string>
+    <string name="onboarding_finished_detail">Your feeds and following lists are ready. You can always discover more people, custom feeds, and starter packs anytime.</string>
+    <string name="onboarding_accounts_empty">No suggestions available right now. You can skip this step.</string>
+    <string name="onboarding_packs_empty">No starter packs found. You can proceed to the next step.</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_start">Get Started</string>
+    <string name="onboarding_follow">Follow</string>
+    <string name="onboarding_following">Following</string>
+    <string name="onboarding_pack_added">Added</string>
+    <string name="onboarding_follow_pack">Follow All</string>
+    <plurals name="onboarding_joined">
+        <item quantity="one">%1$d joined</item>
+        <item quantity="other">%1$d joined</item>
+    </plurals>
+</resources>
