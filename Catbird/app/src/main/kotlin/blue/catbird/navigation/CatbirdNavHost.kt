@@ -2,6 +2,12 @@ package blue.catbird.navigation
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import blue.catbird.theme.CatbirdDurations
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -95,16 +101,39 @@ import blue.catbird.util.InAppBrowser
  */
 const val SCROLL_TO_TOP_KEY = "scrollToTop"
 
+private val TopLevelTabRoutes = setOf(
+    Routes.HOME,
+    Routes.SEARCH,
+    Routes.CHATS,
+    Routes.NOTIFICATIONS,
+    Routes.MY_PROFILE,
+)
+
+private fun isTopLevelTabSwitch(initial: String?, target: String?): Boolean {
+    val initBase = initial?.substringBefore('?') ?: ""
+    val targBase = target?.substringBefore('?') ?: ""
+    return initBase in TopLevelTabRoutes && targBase in TopLevelTabRoutes
+}
+
+private fun isModalRoute(route: String?): Boolean {
+    val base = route?.substringBefore('?') ?: ""
+    return base == Routes.POST_COMPOSER.substringBefore('?') ||
+        base == Routes.STARTER_PACK_WIZARD.substringBefore('?')
+}
+
 @Composable
 fun CatbirdNavHost(
     navController: NavHostController,
     isAuthenticated: Boolean = false,
     startDestination: String = if (isAuthenticated) Routes.HOME else Routes.LOGIN,
     modifier: Modifier = Modifier,
+    lightboxController: LightboxController? = null,
 ) {
     val context = LocalContext.current
     val settings = remember(context) { SettingsRepository(context) }
-    val lightboxController = remember { LightboxController() }
+    val effectiveLightboxController = lightboxController
+        ?: runCatching { LocalLightboxController.current }.getOrNull()
+        ?: remember { LightboxController() }
     val playbackCoordinator = remember(context, settings) { FeedPlaybackCoordinator(context, settings) }
 
     DisposableEffect(navController) {
@@ -118,7 +147,7 @@ fun CatbirdNavHost(
     }
 
     CompositionLocalProvider(
-        LocalLightboxController provides lightboxController,
+        LocalLightboxController provides effectiveLightboxController,
         LocalFeedPlaybackCoordinator provides playbackCoordinator,
     ) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -126,6 +155,81 @@ fun CatbirdNavHost(
                 navController = navController,
                 startDestination = startDestination,
                 modifier = Modifier.fillMaxSize(),
+                enterTransition = {
+                    val targetRoute = targetState.destination.route
+                    val initialRoute = initialState.destination.route
+                    when {
+                        isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                            fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                        isModalRoute(targetRoute) -> {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Up,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
+                            ) + fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                        else -> {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
+                            ) + fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                    }
+                },
+                exitTransition = {
+                    val targetRoute = targetState.destination.route
+                    val initialRoute = initialState.destination.route
+                    when {
+                        isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                            fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                        isModalRoute(initialRoute) -> {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Down,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
+                            ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                        else -> {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                targetOffset = { fullWidth -> (fullWidth * 0.20f).toInt() },
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
+                            ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                    }
+                },
+                popEnterTransition = {
+                    val initialRoute = initialState.destination.route
+                    when {
+                        isModalRoute(initialRoute) -> {
+                            fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                        else -> {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                initialOffset = { fullWidth -> -(fullWidth * 0.20f).toInt() },
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
+                            ) + fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                    }
+                },
+                popExitTransition = {
+                    val initialRoute = initialState.destination.route
+                    when {
+                        isModalRoute(initialRoute) -> {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Down,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
+                            ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                        else -> {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
+                            ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                        }
+                    }
+                },
             ) {
         // Tab roots
         composable(Routes.HOME) { entry ->
@@ -173,6 +277,8 @@ fun CatbirdNavHost(
                 onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
                 onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
         composable(Routes.SEARCH) {
@@ -183,6 +289,8 @@ fun CatbirdNavHost(
                 onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
                 onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
         composable(Routes.NOTIFICATIONS) {
@@ -192,7 +300,7 @@ fun CatbirdNavHost(
                 onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
                 onActivityClick = { uris -> navController.navigate(Routes.notificationsActivity(uris)) },
                 onSettingsClick = { navController.navigate(Routes.SETTINGS_NOTIFICATIONS) },
-                onComposeClick = { navController.navigate(Routes.POST_COMPOSER) },
+                onComposeClick = { navController.navigate(Routes.composer()) },
                 onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                 onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
                 onLikedByClick = { uri -> navController.navigate(Routes.postLikedBy(uri)) },
@@ -322,6 +430,11 @@ fun CatbirdNavHost(
                 onListClick = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
                 onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
                 onStarterPackCreate = { navController.navigate(Routes.starterPackWizard()) },
+                onComposerClick = { mention ->
+                    navController.navigate(Routes.composer(mention = mention))
+                },
+                onNavigateToChat = { navController.navigate(Routes.NEW_CONVERSATION) },
+                onInviteFriends = { navController.navigate(Routes.SETTINGS) },
                 onReplyToPost = { uri ->
                     navController.navigate(Routes.composer(replyToUri = uri))
                 },
@@ -985,6 +1098,9 @@ fun CatbirdNavHost(
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToComposer = { navController.navigate(Routes.composer()) },
                 onPostClick = { post -> navController.navigate(Routes.thread(post.uri)) },
+                onPostUriClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
 
@@ -1018,6 +1134,8 @@ fun CatbirdNavHost(
                 onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
 
@@ -1032,23 +1150,8 @@ fun CatbirdNavHost(
                 onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                 onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
-            )
-        }
-
-        composable(
-            route = Routes.PROFILE_SEARCH,
-            arguments = listOf(
-                navArgument("did") { type = NavType.StringType },
-            ),
-        ) {
-            SearchScreen(
-                onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
-                onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
-                onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
-                onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
-                onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
-                onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
-                onBack = { navController.popBackStack() },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
             )
         }
 
@@ -1103,7 +1206,7 @@ fun CatbirdNavHost(
             )
         }
     }
-            LightboxHost(controller = lightboxController)
+            LightboxHost(controller = effectiveLightboxController)
         }
     }
 }

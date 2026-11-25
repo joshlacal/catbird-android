@@ -1,0 +1,166 @@
+package blue.catbird
+
+import androidx.activity.compose.setContent
+import android.graphics.Bitmap
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.data.auth.AuthState
+import blue.catbird.theme.CatbirdTheme
+import blue.catbird.ui.CatbirdScaffold
+import blue.catbird.ui.video.pip.LocalVideoPipManager
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Pass `-e expressiveScreenshots true` to save the Android-rendered Compose surface. */
+internal fun captureExpressiveScreen(name: String, surface: SemanticsNodeInteraction) {
+    val arguments = InstrumentationRegistry.getArguments()
+    if (arguments.getString("expressiveScreenshots") != "true") return
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val run = arguments.getString("screenshotRun").orEmpty()
+    require(run.all { it.isLetterOrDigit() || it == '-' })
+    val directory = File(File(instrumentation.targetContext.cacheDir, "expressive"), run)
+    assertTrue(directory.isDirectory || directory.mkdirs())
+    val output = File(directory, "$name.png")
+    val image = surface.captureToImage().asAndroidBitmap()
+    output.outputStream().use { stream ->
+        assertTrue("Could not capture $name", image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+    }
+    assertTrue("Empty screenshot for $name", output.length() > 0)
+}
+
+/**
+ * Opens the production navigation graph with its signed-in presentation state and no credentials.
+ * Real destination composables and view models run in MainActivity. This exercises navigation
+ * even when a backend returns no content, without creating sessions, chats, or posts.
+ */
+@RunWith(AndroidJUnit4::class)
+class ExpressiveNavigationJourneyTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun openShell() {
+        val activity = compose.activity
+        compose.waitUntil(10_000) { activity.authRepository.authState.value != AuthState.Loading }
+        assumeTrue(
+            "The UI fixture needs a signed-out test installation",
+            activity.authRepository.authState.value == AuthState.Unauthenticated,
+        )
+        compose.runOnUiThread {
+            activity.setContent {
+                CatbirdTheme(dynamicColor = false, useEditorialTypography = true) {
+                    CompositionLocalProvider(LocalVideoPipManager provides activity.videoPipManager) {
+                        CatbirdScaffold(isAuthenticated = true, unreadChatCount = 2)
+                    }
+                }
+            }
+        }
+        awaitNode(hasContentDescription("Open feeds")).assertIsDisplayed()
+    }
+
+    @Test
+    fun primaryDestinationsAndComposer() {
+        captureExpressiveScreen("navigation-home")
+        openTab("Search")
+        awaitNode(hasSetTextAction()).assertIsDisplayed()
+        captureExpressiveScreen("navigation-search")
+
+        openTab("Chats")
+        awaitNode(hasText("New chat") or hasContentDescription("New chat")).assertIsDisplayed()
+        captureExpressiveScreen("navigation-chats")
+
+        openTab("Profile")
+        awaitNode(hasText("Not signed in")).assertIsDisplayed()
+        captureExpressiveScreen("navigation-profile-unavailable")
+
+        openTab("Notifications")
+        awaitNode(hasText("Mentions")).performClick()
+        captureExpressiveScreen("navigation-mentions")
+        awaitNode(hasContentDescription("Compose")).performClick()
+
+        val input = awaitNode(hasTestTag("composer_input"))
+        input.assertIsDisplayed()
+        awaitNode(hasText("New Post")).assertIsDisplayed()
+        // Landscape exposes the same action in both the app bar and the keyboard toolbar.
+        val publish = compose.onAllNodes(hasText("Post"))
+        publish[0].assertIsNotEnabled()
+        captureExpressiveScreen("navigation-composer")
+        input.performTextInput("A draft for the navigation test")
+        publish[0].assertIsEnabled()
+        awaitNode(hasContentDescription("Close")).performClick()
+        awaitNode(hasText("Discard")).performClick()
+        awaitNode(hasText("Mentions")).assertIsDisplayed()
+        openTab("Home")
+        awaitNode(hasContentDescription("Open feeds")).assertIsDisplayed()
+    }
+
+    @Test
+    fun drawerOpensSettingsAndPrivacyDetail() {
+        openSettings()
+        val privacy = awaitNode(hasText("Privacy and security"))
+        privacy.assertIsDisplayed()
+        captureExpressiveScreen("navigation-settings")
+        privacy.performClick()
+        awaitNode(hasText("Email 2FA")).assertIsDisplayed()
+        captureExpressiveScreen("navigation-privacy")
+    }
+
+    @Test
+    fun settingsOpensAppearanceControls() {
+        openSettings()
+        val categoryList = awaitNode(
+            hasScrollToIndexAction() and hasAnyDescendant(hasText("Privacy and security"))
+        )
+        categoryList.performScrollToNode(hasText("Appearance"))
+        awaitNode(hasText("Appearance")).performClick()
+        awaitNode(hasText("Light")).assertIsDisplayed()
+        captureExpressiveScreen("navigation-appearance")
+    }
+
+    private fun openSettings() {
+        awaitNode(hasContentDescription("Open feeds")).performClick()
+        val settings = awaitNode(hasText("Settings"))
+        settings.assertIsDisplayed()
+        captureExpressiveScreen("navigation-feed-drawer")
+        settings.performClick()
+    }
+
+    private fun openTab(label: String) {
+        val tab = awaitNode(hasText(label) and isSelectable())
+        tab.performClick()
+        tab.assertIsSelected()
+    }
+
+    private fun captureExpressiveScreen(name: String) = captureExpressiveScreen(name, compose.onRoot())
+
+    private fun awaitNode(matcher: SemanticsMatcher) = compose.onNode(matcher).also {
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1
+        }
+    }
+}

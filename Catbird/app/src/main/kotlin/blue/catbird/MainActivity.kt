@@ -101,6 +101,11 @@ class MainActivity : AppCompatActivity() {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
 
+        if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+
         // Process lifecycle observer for app lock
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -148,8 +153,6 @@ class MainActivity : AppCompatActivity() {
             ) { initialDark },
         )
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        // Notification channels and permission check
-        blue.catbird.services.notifications.NotificationHelper.createNotificationChannels(this)
         val permissionLauncher = registerForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
         ) { isGranted ->
@@ -206,10 +209,26 @@ class MainActivity : AppCompatActivity() {
                 .collectAsStateWithLifecycle(initialValue = settingsRepository.themeMode)
             val textSize by settingsRepository.observeTextSize()
                 .collectAsStateWithLifecycle(initialValue = settingsRepository.textSize)
+            val darkThemeStyle by settingsRepository.observeDarkThemeStyle()
+                .collectAsStateWithLifecycle(initialValue = settingsRepository.darkThemeStyle)
+            val accentChoice by settingsRepository.observeAccentColor()
+                .collectAsStateWithLifecycle(initialValue = settingsRepository.accentColor)
+            val fontFamily by settingsRepository.observeFontFamily()
+                .collectAsStateWithLifecycle(initialValue = settingsRepository.fontFamily)
+
             val darkTheme = when (themeMode) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+            val darkModeVariant = when (darkThemeStyle) {
+                blue.catbird.data.settings.DarkThemeStyle.DIM -> blue.catbird.theme.DarkThemeMode.Dim
+                blue.catbird.data.settings.DarkThemeStyle.DARK -> blue.catbird.theme.DarkThemeMode.TrueBlack
+            }
+            val isDynamicColor = accentChoice is blue.catbird.data.settings.AccentChoice.Dynamic
+            val accentColor = when (val choice = accentChoice) {
+                is blue.catbird.data.settings.AccentChoice.Dynamic -> blue.catbird.theme.AccentColor.Catbird
+                is blue.catbird.data.settings.AccentChoice.Brand -> blue.catbird.theme.AccentColor.fromTokenKey(choice.tokenKey)
             }
 
             // Feature 11: Dynamically synchronize system bar styles with theme changes
@@ -229,7 +248,13 @@ class MainActivity : AppCompatActivity() {
 
             val isAppLocked by biometricAuthManager.isAppLocked.collectAsStateWithLifecycle()
 
-            CatbirdTheme(darkTheme = darkTheme) {
+            CatbirdTheme(
+                darkTheme = darkTheme,
+                darkThemeMode = darkModeVariant,
+                accentColor = accentColor,
+                dynamicColor = isDynamicColor,
+                useEditorialTypography = fontFamily == blue.catbird.data.settings.AppFontFamily.THEME,
+            ) {
                 val baseDensity = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(

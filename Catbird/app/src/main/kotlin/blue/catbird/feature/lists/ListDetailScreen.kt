@@ -12,13 +12,20 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -86,6 +93,7 @@ import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.components.rememberHighlightedPostText
 import coil.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +104,9 @@ fun ListDetailScreen(
     onNavigateToProfile: (String) -> Unit = {},
     onNavigateToComposer: () -> Unit = {},
     onPostClick: (FeedPost) -> Unit = {},
+    onPostUriClick: (String) -> Unit = {},
+    onReplyToPost: (String) -> Unit = {},
+    onQuotePost: (String) -> Unit = {},
     viewModel: ListDetailViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -124,7 +135,14 @@ fun ListDetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text((uiState as? ListDetailUiState.Success)?.list?.name ?: "List") },
+                title = {
+                    Text(
+                        text = (uiState as? ListDetailUiState.Success)?.list?.name ?: "List",
+                        style = expressiveTopAppBarTitleStyle(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -150,13 +168,16 @@ fun ListDetailScreen(
                                 Box {
                                     OutlinedButton(
                                         onClick = { showSubscribeMenu = true },
+                                        shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp)
                                     ) {
                                         Text("Subscribe")
                                     }
                                     DropdownMenu(
                                         expanded = showSubscribeMenu,
-                                        onDismissRequest = { showSubscribeMenu = false }
+                                        onDismissRequest = { showSubscribeMenu = false },
+                                        shape = RoundedCornerShape(18.dp),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         DropdownMenuItem(
                                             text = { Text("Mute accounts") },
@@ -180,6 +201,7 @@ fun ListDetailScreen(
                                 if (state.isMuted) {
                                     OutlinedButton(
                                         onClick = { viewModel.toggleMute() },
+                                        shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp)
                                     ) {
                                         Text("Unmute")
@@ -188,6 +210,7 @@ fun ListDetailScreen(
                                 if (state.blockedUri != null) {
                                     OutlinedButton(
                                         onClick = { viewModel.toggleBlock() },
+                                        shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp)
                                     ) {
                                         Text("Unblock")
@@ -203,7 +226,9 @@ fun ListDetailScreen(
                             }
                             DropdownMenu(
                                 expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false }
+                                onDismissRequest = { showOverflowMenu = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 DropdownMenuItem(
                                     text = { Text("Share via...") },
@@ -328,6 +353,12 @@ fun ListDetailScreen(
                             onRefresh = { viewModel.refresh() },
                             onSelectTab = { viewModel.selectTab(it) },
                             onPostClick = onPostClick,
+                            onPostUriClick = onPostUriClick,
+                            onLikePost = { viewModel.toggleLike(it) },
+                            onRepostPost = { viewModel.toggleRepost(it) },
+                            onBookmarkPost = { viewModel.toggleBookmark(it) },
+                            onReplyToPost = onReplyToPost,
+                            onQuotePost = onQuotePost,
                             onLoadMoreFeed = { viewModel.loadMoreFeed() },
                             onLoadMoreMembers = { viewModel.loadMoreMembers() },
                             onRemoveMember = { viewModel.removeMember(it) },
@@ -399,8 +430,17 @@ fun ListDetailScreen(
     if (showBlockConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showBlockConfirmDialog = false },
+            modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Block accounts on this list?") },
-            text = { Text("Blocking is public. Accounts on this list won't be able to view your posts or interact with you.") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text("Blocking is public. Accounts on this list won't be able to view your posts or interact with you.")
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -478,6 +518,12 @@ private fun CurateListContent(
     onRefresh: () -> Unit,
     onSelectTab: (ListDetailTab) -> Unit,
     onPostClick: (FeedPost) -> Unit,
+    onPostUriClick: (String) -> Unit,
+    onLikePost: (FeedPost) -> Unit,
+    onRepostPost: (FeedPost) -> Unit,
+    onBookmarkPost: (FeedPost) -> Unit,
+    onReplyToPost: (String) -> Unit,
+    onQuotePost: (String) -> Unit,
     onLoadMoreFeed: () -> Unit,
     onLoadMoreMembers: () -> Unit,
     onRemoveMember: (String) -> Unit,
@@ -512,17 +558,46 @@ private fun CurateListContent(
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
 
-        TabRow(selectedTabIndex = if (state.selectedTab == ListDetailTab.POSTS) 0 else 1) {
-            Tab(
-                selected = state.selectedTab == ListDetailTab.POSTS,
-                onClick = { onSelectTab(ListDetailTab.POSTS) },
-                text = { Text("Posts") }
-            )
-            Tab(
-                selected = state.selectedTab == ListDetailTab.PEOPLE,
-                onClick = { onSelectTab(ListDetailTab.PEOPLE) },
-                text = { Text("People (${state.list.memberCount})") }
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                ListDetailTab.POSTS to "Posts",
+                ListDetailTab.PEOPLE to "People (${state.list.memberCount})",
+            ).forEach { (tab, label) ->
+                val isSelected = state.selectedTab == tab
+                Surface(
+                    shape = CircleShape,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .clickable { onSelectTab(tab) },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         PullToRefreshBox(
@@ -534,28 +609,40 @@ private fun CurateListContent(
                 ListDetailTab.POSTS -> {
                     if (state.feedPosts.isEmpty() && !state.isFeedLoading) {
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(32.dp)
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = "No posts yet",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = if (state.isOwner) "Add people to your list to see posts in this feed." else "This list has no posts yet.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (state.isOwner) {
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Button(onClick = onOpenAddMember) {
-                                        Text("Add people")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(32.dp)
+                                ) {
+                                    Text(
+                                        text = "No posts yet",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (state.isOwner) "Add people to your list to see posts in this feed." else "This list has no posts yet.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (state.isOwner) {
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Button(
+                                            onClick = onOpenAddMember,
+                                            shape = CircleShape,
+                                        ) {
+                                            Text("Add people")
+                                        }
                                     }
                                 }
                             }
@@ -568,25 +655,15 @@ private fun CurateListContent(
                         ) {
                             items(state.feedPosts, key = { it.uri }) { post ->
                                 PostCard(
-                                    post = PostCardData(
-                                        authorName = post.author.displayName ?: post.author.handle,
-                                        authorHandle = post.author.handle,
-                                        authorAvatarUrl = post.author.avatarUrl,
-                                        authorDid = post.author.did,
-                                        text = post.text,
-                                        likeCount = post.likeCount,
-                                        repostCount = post.repostCount,
-                                        replyCount = post.replyCount,
-                                        timeAgo = post.indexedAt,
-                                        postUri = post.uri,
-                                        embed = post.embed,
-                                        cid = post.cid,
-                                        likeUri = post.likeUri,
-                                        repostUri = post.repostUri,
-                                        isBookmarked = post.isBookmarked,
-                                    ),
+                                    post = post,
                                     onPostClick = { onPostClick(post) },
-                                    onAuthorClick = { onNavigateToProfile(post.author.did) }
+                                    onAuthorClick = { onNavigateToProfile(post.author.did) },
+                                    onLike = { onLikePost(post) },
+                                    onRepost = { onRepostPost(post) },
+                                    onBookmark = { onBookmarkPost(post) },
+                                    onReply = { onReplyToPost(post.uri) },
+                                    onQuote = { onQuotePost(post.uri) },
+                                    onQuotePostClick = onPostUriClick,
                                 )
                             }
                         }
@@ -603,6 +680,7 @@ private fun CurateListContent(
                             item(key = "add_people_button") {
                                 OutlinedButton(
                                     onClick = onOpenAddMember,
+                                    shape = CircleShape,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.Default.PersonAdd, contentDescription = null)
@@ -669,6 +747,7 @@ private fun ModListAboutContent(
                 item(key = "add_people_button") {
                     OutlinedButton(
                         onClick = onOpenAddMember,
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.PersonAdd, contentDescription = null)
@@ -706,8 +785,11 @@ private fun ListHeader(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
@@ -721,13 +803,13 @@ private fun ListHeader(
                     contentDescription = list.name,
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(16.dp)),
                     contentScale = ContentScale.Crop
                 )
             } else {
                 Surface(
                     modifier = Modifier.size(64.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = if (list.purpose == ListPurpose.MOD_LIST) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Icon(
@@ -754,9 +836,9 @@ private fun ListHeader(
                     modifier = Modifier.clickable(onClick = onCreatorClick)
                 )
                 if (!list.description.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = list.description,
+                        text = rememberHighlightedPostText(list.description),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -777,8 +859,9 @@ private fun MemberCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onMemberClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
@@ -791,6 +874,7 @@ private fun MemberCard(
         ) {
             AvatarImage(
                 avatarUrl = member.avatarUrl,
+                displayName = member.displayName ?: member.handle,
                 contentDescription = member.displayName ?: member.handle,
                 size = 44.dp
             )
@@ -840,12 +924,14 @@ private fun ListAddRemoveMemberDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.adaptiveDialogWidth(),
         title = { Text("Add People to List") },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(360.dp)
+                    .heightIn(max = 360.dp)
+                    .imePadding()
             ) {
                 OutlinedTextField(
                     value = searchQuery,

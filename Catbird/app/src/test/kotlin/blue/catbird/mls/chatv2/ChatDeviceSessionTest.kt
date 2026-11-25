@@ -168,20 +168,11 @@ class ChatDeviceSessionTest {
     }
 
     @Test
-    fun `a rotation preflight reads newDpopJkt`() = runBlocking {
-        val gateway = FakeGateway(
-            ChatGatewayResponse(
-                200,
-                emptyMap(),
-                """{"actorDid":"$did","deviceId":"d","newDpopJkt":"staged-xyz"}""",
-            )
-        )
-        val result = session(gateway = gateway).preflight(did, ChatRoute.KeySlot.ROTATION)
-        assertEquals("staged-xyz", result.jkt)
-        assertEquals(
-            "blue.catbird.chat.rebindDeviceAuthentication",
-            gateway.calls.single().nsid,
-        )
+    fun `a rotation preflight throws because rebind was retired in ADR-001`() {
+        val thrown = runCatching {
+            runBlocking { session().preflight(did, ChatRoute.KeySlot.ROTATION) }
+        }.exceptionOrNull()
+        assertTrue(thrown is UnsupportedOperationException)
     }
 
     @Test
@@ -227,23 +218,9 @@ class ChatDeviceSessionTest {
             serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
         )
 
-        // Enrollment evidence alone is not enough: the signer thumbprint must
-        // have been observed on a real proxied response.
-        assertFalse(session.isSendAllowed(did))
-        assertFalse(gate.isCapable())
-
-        // A preflight (or any proxied call) echoes the JKT nest signs with.
-        val request = session.beginRequest(did)
-        session.observe(
-            ChatGatewayResponse(
-                status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
-                body = "{}",
-            ),
-            request,
-        )
-
+        // Under ADR-001, enrollment evidence alone authorizes sending without DPoP JKT echo.
         assertTrue(session.isSendAllowed(did))
+        assertTrue(gate.isCapable())
         assertEquals(CleanChatCapability.Capable(DEVICE_ID), gate.capability())
     }
 
@@ -273,13 +250,8 @@ class ChatDeviceSessionTest {
             gate = gate,
             serverEnrollmentEvidence = { DeviceAuthBindingStatus(DEVICE_ID, 1, "2026-08-16T00:00:00Z") },
         )
-        session.observe(
-            ChatGatewayResponse(
-                status = 200,
-                headers = mapOf(ChatWireContract.DPOP_JKT_HEADER to "thumb-abc"),
-                body = "{}",
-            )
-        )
+        // Authorize gate with the enrolled device
+        assertTrue(session.isSendAllowed(did))
 
         // The gate is bound to the enrolled device; a different device id
         // cannot re-open it.
@@ -292,4 +264,27 @@ class ChatDeviceSessionTest {
         assertFalse(other.isSendAllowed(did))
     }
 
+    @Test
+    fun `isSendAllowed with null evidence preserves terminal blocks and fails closed`() {
+        val terminalReasons = listOf(
+            BlockReason.DEVICE_REVOKED,
+            BlockReason.SERVER_NOT_CUT_OVER,
+            BlockReason.INVALID_IDENTITY,
+        )
+        for (terminal in terminalReasons) {
+            val gate = CleanChatGate()
+            gate.block(terminal)
+
+            val session = ChatDeviceSession(
+                identityStore = FakeStore(),
+                gateway = FakeGateway(ChatGatewayResponse(200, emptyMap(), "{}")),
+                gate = gate,
+                serverEnrollmentEvidence = { null },
+            )
+
+            assertFalse(session.isSendAllowed(did))
+            assertEquals("Terminal block must remain intact", CleanChatCapability.Blocked(terminal), gate.capability())
+            assertFalse("Subsequent authorizeDevice must fail closed", gate.authorizeDevice(DEVICE_ID))
+        }
+    }
 }

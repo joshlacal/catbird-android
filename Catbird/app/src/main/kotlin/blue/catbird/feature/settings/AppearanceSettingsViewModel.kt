@@ -20,7 +20,7 @@ data class AppearanceSettingsUiState(
     val textSize: TextSize = TextSize.DEFAULT,
     val darkThemeStyle: DarkThemeStyle = DarkThemeStyle.DIM,
     val fontFamily: AppFontFamily = AppFontFamily.SYSTEM,
-    val accentColor: AccentChoice = AccentChoice.Dynamic,
+    val accentColor: AccentChoice = AccentChoice.fromString(null),
 )
 
 @HiltViewModel

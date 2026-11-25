@@ -3,24 +3,27 @@ package blue.catbird.feature.search.tag
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.foundation.lazy.LazyListState
@@ -31,7 +34,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.search.PostResultsList
@@ -44,6 +49,8 @@ fun TagFeedScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit,
+    onReplyToPost: (String) -> Unit = onPostClick,
+    onQuotePost: (String) -> Unit = onPostClick,
     viewModel: TagFeedViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -63,7 +70,7 @@ fun TagFeedScreen(
                     Column {
                         Text(
                             text = uiState.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -106,21 +113,41 @@ fun TagFeedScreen(
                 .padding(padding)
                 .adaptiveContentWidth(),
         ) {
-            SecondaryTabRow(
-                selectedTabIndex = if (uiState.sort == TagSort.TOP) 0 else 1,
-                modifier = Modifier.fillMaxWidth(),
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
             ) {
-                Tab(
-                    selected = uiState.sort == TagSort.TOP,
-                    onClick = { viewModel.selectSort(TagSort.TOP) },
-                    text = { Text("Top") },
-                )
-                Tab(
-                    selected = uiState.sort == TagSort.LATEST,
-                    onClick = { viewModel.selectSort(TagSort.LATEST) },
-                    text = { Text("Latest") },
-                )
+                listOf(TagSort.TOP to "Top", TagSort.LATEST to "Latest").forEach { (sort, label) ->
+                    val isSelected = uiState.sort == sort
+                    androidx.compose.material3.Surface(
+                        onClick = { viewModel.selectSort(sort) },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        contentColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                        )
+                    }
+                }
             }
+            androidx.compose.material3.HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
 
             PostResultsList(
                 page = uiState.page,
@@ -132,6 +159,11 @@ fun TagFeedScreen(
                 onLoadMore = { viewModel.loadMore() },
                 onRefresh = { viewModel.refresh() },
                 isRefreshing = uiState.isRefreshing,
+                onLikePost = { viewModel.toggleLike(it) },
+                onRepostPost = { viewModel.toggleRepost(it) },
+                onBookmarkPost = { viewModel.toggleBookmark(it) },
+                onReplyToPost = onReplyToPost,
+                onQuotePost = onQuotePost,
                 listState = listState,
             )
         }

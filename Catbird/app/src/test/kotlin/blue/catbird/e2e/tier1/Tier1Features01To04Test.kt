@@ -159,6 +159,8 @@ class Tier1Features01To04Test {
 
     @Test
     fun test2_5_MultiTenantCrossTenantLeakagePrevention() = runTest(testContext.testDispatcher) {
+        // Inspect the per-account pending rows before the network can drain them.
+        testContext.networkMonitor.setOnline(false)
         val draftAlice = E2EMockData.createDraftPost(text = "Alice private post")
         val draftBob = E2EMockData.createDraftPost(text = "Bob private post")
 

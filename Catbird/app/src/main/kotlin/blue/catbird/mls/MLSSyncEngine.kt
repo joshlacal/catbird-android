@@ -25,6 +25,7 @@ class MLSSyncEngine @Inject constructor(
 ) {
     companion object {
         const val SYNC_INTERVAL_MS = 5_000L
+        const val SYNC_INTERVAL_ACTIVE_MS = 30_000L
         const val CIRCUIT_BREAKER_THRESHOLD = 5
         const val CIRCUIT_BREAKER_BASE_MS = 30_000L
         const val CIRCUIT_BREAKER_MAX_MS = 300_000L
@@ -34,6 +35,21 @@ class MLSSyncEngine @Inject constructor(
     private var syncJob: Job? = null
     private var consecutiveFailures = 0
     private var lastFailureTime = 0L
+
+    @Volatile
+    private var isStreamConnected = false
+
+    /** Update whether the realtime event stream is actively connected. */
+    fun setStreamConnected(connected: Boolean) {
+        if (isStreamConnected != connected) {
+            isStreamConnected = connected
+            Timber.d("MLSSyncEngine: stream connected state changed to $connected")
+        }
+    }
+
+    /** Whether the realtime event stream is actively connected. */
+    val isRealtimeStreamConnected: Boolean
+        get() = isStreamConnected
 
     /**
      * Start the periodic sync loop. Call after MLS initialization (spec §2, Phase 7).
@@ -47,7 +63,8 @@ class MLSSyncEngine @Inject constructor(
                 } catch (e: Exception) {
                     Timber.e(e, "Sync cycle failed")
                 }
-                delay(SYNC_INTERVAL_MS)
+                val interval = if (isStreamConnected) SYNC_INTERVAL_ACTIVE_MS else SYNC_INTERVAL_MS
+                delay(interval)
             }
         }
     }

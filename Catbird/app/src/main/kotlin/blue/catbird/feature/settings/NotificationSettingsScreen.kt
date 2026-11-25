@@ -72,6 +72,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.repository.PrefInclude
+import blue.catbird.theme.expressiveSectionHeaderStyle
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +109,7 @@ fun NotificationSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Notification settings") },
+                title = { Text("Notification settings", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -177,7 +179,7 @@ fun NotificationSettingsScreen(
             item {
                 Text(
                     text = "Activity",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
                 )

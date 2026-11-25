@@ -38,6 +38,9 @@ class MLSCredentialStore @Inject constructor(
         this.customContextProvider = contextProvider ?: { null }
     }
 
+    internal constructor(testPreferences: () -> SharedPreferences) :
+        this(prefsProvider = { _ -> testPreferences() })
+
     companion object {
         private const val KEY_SIGNING = "signing_key"
         private const val KEY_SIGNING_PUBLIC = "signing_public_key"
@@ -48,6 +51,9 @@ class MLSCredentialStore @Inject constructor(
         private const val KEY_DEVICE_AUTH_VERSION = "device_auth_version"
         private const val KEY_DEVICE_AUTH_BOUND_AT = "device_auth_bound_at"
         private const val KEY_DEVICE_AUTH_GENERATION = "device_auth_generation"
+        private const val KEY_SERVER_AUTH_GENERATION = "server_auth_generation"
+        private const val KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID = "device_record_published_device_id"
+        private const val KEY_DEVICE_RECORD_PUBLISHED_KEY = "device_record_published_key"
         private const val KEY_DEVICE_AUTH_JKT = "device_auth_jkt"
         private const val KEY_EVENT_STREAM_CURSOR = "event_stream_cursor"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
@@ -281,14 +287,76 @@ class MLSCredentialStore @Inject constructor(
         }
     }
 
-    /**
-     * Adapt the orchestrator callback: persist the callback value into the tuple's
-     * local UUID slot (and the server ID slot if non-blank).
-     */
+    /** Enrolled devices seed both identifiers. An existing local UUID still identifies the local tuple. */
     fun storeOrchestratorDeviceId(userDid: String, deviceId: String, sessionRevision: Long? = null) {
-        storeDeviceUuid(userDid, deviceId, sessionRevision)
-        if (deviceId.isNotBlank()) {
-            storeServerDeviceId(userDid, deviceId, sessionRevision)
+        require(deviceId.isNotBlank())
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            val p = prefs(userDid)
+            val localKey = userKey(userDid, KEY_DEVICE_UUID)
+            val local = p.getString(localKey, null)
+            val editor = p.edit().putString(userKey(userDid, KEY_SERVER_DEVICE_ID), deviceId)
+            if (local.isNullOrBlank()) {
+                editor.putString(localKey, deviceId)
+            } else if (local != deviceId) {
+                Timber.w("Retaining existing local MLS device UUID after enrollment")
+            }
+            editor.commitDeviceMetadata()
+        }
+    }
+
+    fun storeServerAuthGeneration(userDid: String, authGeneration: Long, sessionRevision: Long? = null) {
+        require(authGeneration > 0L) { "authGeneration must be positive" }
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            prefs(userDid).edit()
+                .putLong(userKey(userDid, KEY_SERVER_AUTH_GENERATION), authGeneration)
+                .commitDeviceMetadata()
+        }
+    }
+
+    fun getServerAuthGeneration(userDid: String, sessionRevision: Long? = null): Long? {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return null
+            return prefs(userDid).getLong(userKey(userDid, KEY_SERVER_AUTH_GENERATION), 0L)
+                .takeIf { it > 0L }
+        }
+    }
+
+    fun storeDeviceRecordPublished(userDid: String, deviceId: String, publicKey: ByteArray, sessionRevision: Long? = null) {
+        require(deviceId.isNotBlank()) { "deviceId must not be blank" }
+        require(publicKey.size == 32) { "publicKey must be exactly 32 bytes" }
+        synchronized(containerLock(userDid)) {
+            checkWriteAllowed(userDid, sessionRevision)
+            prefs(userDid).edit()
+                .putString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID), deviceId)
+                .putString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_KEY), publicKey.toHex())
+                .commitDeviceMetadata()
+        }
+    }
+
+    fun isDeviceRecordPublished(userDid: String, deviceId: String, publicKey: ByteArray, sessionRevision: Long? = null): Boolean {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return false
+            val p = prefs(userDid)
+            return p.getString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID), null) == deviceId &&
+                publicKey.toHex().equals(p.getString(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_KEY), null), ignoreCase = true)
+        }
+    }
+
+    fun clearDeviceRecordPublished(userDid: String, sessionRevision: Long? = null) {
+        synchronized(containerLock(userDid)) {
+            if (!hasCredentialContainer(userDid, sessionRevision)) return
+            prefs(userDid).edit()
+                .remove(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID))
+                .remove(userKey(userDid, KEY_DEVICE_RECORD_PUBLISHED_KEY))
+                .commitDeviceMetadata()
+        }
+    }
+
+    private fun SharedPreferences.Editor.commitDeviceMetadata() {
+        if (!commit()) {
+            throw MLSStorageInitializationException.UnreadableState("Failed to commit MLS device metadata")
         }
     }
 
@@ -374,10 +442,10 @@ class MLSCredentialStore @Inject constructor(
         }
     }
 
-    override fun begin(userDid: String): Long {
+    override fun begin(userDid: String, sessionRevision: Long?): Long {
         synchronized(containerLock(userDid)) {
-            checkWriteAllowed(userDid)
-            val generation = nextDeviceAuthGeneration(userDid)
+            checkWriteAllowed(userDid, sessionRevision)
+            val generation = nextDeviceAuthGeneration(userDid, sessionRevision)
             prefs(userDid).edit()
                 .putLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), generation)
                 .remove(userKey(userDid, KEY_DEVICE_AUTH_ID))
@@ -393,10 +461,11 @@ class MLSCredentialStore @Inject constructor(
         userDid: String,
         generation: Long,
         status: DeviceAuthBindingStatus,
+        sessionRevision: Long?,
     ): Boolean {
         synchronized(containerLock(userDid)) {
-            if (!hasCredentialContainer(userDid)) return false
-            if (deviceAuthGeneration(userDid) != generation) return false
+            if (!hasCredentialContainer(userDid, sessionRevision)) return false
+            if (deviceAuthGeneration(userDid, sessionRevision) != generation) return false
             prefs(userDid).edit()
                 .putString(userKey(userDid, KEY_DEVICE_AUTH_ID), status.deviceId)
                 .putInt(userKey(userDid, KEY_DEVICE_AUTH_VERSION), status.bindingVersion)
@@ -436,9 +505,9 @@ class MLSCredentialStore @Inject constructor(
         }
     }
 
-    fun deviceAuthGeneration(userDid: String): Long {
+    fun deviceAuthGeneration(userDid: String, sessionRevision: Long? = null): Long {
         synchronized(containerLock(userDid)) {
-            if (!hasCredentialContainer(userDid)) return 0L
+            if (!hasCredentialContainer(userDid, sessionRevision)) return 0L
             return prefs(userDid).getLong(userKey(userDid, KEY_DEVICE_AUTH_GENERATION), 0L)
         }
     }
@@ -498,6 +567,9 @@ class MLSCredentialStore @Inject constructor(
                 editor.remove(userKey(normalized, KEY_DEVICE_AUTH_ID))
                 editor.remove(userKey(normalized, KEY_DEVICE_AUTH_VERSION))
                 editor.remove(userKey(normalized, KEY_DEVICE_AUTH_BOUND_AT))
+                editor.remove(userKey(normalized, KEY_SERVER_AUTH_GENERATION))
+                editor.remove(userKey(normalized, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID))
+                editor.remove(userKey(normalized, KEY_DEVICE_RECORD_PUBLISHED_KEY))
                 editor.remove(userKey(normalized, KEY_DEVICE_AUTH_GENERATION))
                 editor.remove(userKey(normalized, KEY_DEVICE_AUTH_JKT))
                 editor.remove(userKey(normalized, KEY_EVENT_STREAM_CURSOR))
@@ -512,11 +584,12 @@ class MLSCredentialStore @Inject constructor(
         Timber.i("Reset all clean MLS credentials for ${userDid.take(16)}...")
     }
 
-    fun clearAll(userDid: String) {
+    fun clearAll(userDid: String, sessionRevision: Long? = null) {
         val normalized = MLSStorageGeneration.normalizeDid(userDid)
         synchronized(containerLock(normalized)) {
-            if (!hasCredentialContainer(normalized)) return
-            val nextGen = nextDeviceAuthGeneration(normalized)
+            if (sessionRevision != null) checkWriteAllowed(normalized, sessionRevision)
+            if (!hasCredentialContainer(normalized, sessionRevision)) return
+            val nextGen = nextDeviceAuthGeneration(normalized, sessionRevision)
             val editor = prefs(normalized).edit()
             editor.remove(userKey(normalized, KEY_SIGNING))
             editor.remove(userKey(normalized, KEY_SIGNING_PUBLIC))
@@ -526,6 +599,9 @@ class MLSCredentialStore @Inject constructor(
             editor.remove(userKey(normalized, KEY_DEVICE_AUTH_ID))
             editor.remove(userKey(normalized, KEY_DEVICE_AUTH_VERSION))
             editor.remove(userKey(normalized, KEY_DEVICE_AUTH_BOUND_AT))
+            editor.remove(userKey(normalized, KEY_SERVER_AUTH_GENERATION))
+            editor.remove(userKey(normalized, KEY_DEVICE_RECORD_PUBLISHED_DEVICE_ID))
+            editor.remove(userKey(normalized, KEY_DEVICE_RECORD_PUBLISHED_KEY))
             editor.remove(userKey(normalized, KEY_DEVICE_AUTH_JKT))
             editor.remove(userKey(normalized, KEY_EVENT_STREAM_CURSOR))
 
@@ -545,8 +621,8 @@ class MLSCredentialStore @Inject constructor(
     private fun userKey(userDid: String, key: String): String =
         MLSStorageGeneration.credentialsItemKey(userDid, key)
 
-    private fun nextDeviceAuthGeneration(userDid: String): Long =
-        deviceAuthGeneration(userDid).let { if (it == Long.MAX_VALUE) 1L else it + 1L }
+    private fun nextDeviceAuthGeneration(userDid: String, sessionRevision: Long? = null): Long =
+        deviceAuthGeneration(userDid, sessionRevision).let { if (it == Long.MAX_VALUE) 1L else it + 1L }
 
     private fun ByteArray.toHex(): String = MLSBlobCrypto.bytesToHex(this)
 

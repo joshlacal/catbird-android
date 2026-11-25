@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,11 +79,16 @@ fun ReportWizardSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .adaptiveSheetWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             // Header
@@ -100,6 +108,7 @@ fun ReportWizardSheet(
                 Text(
                     text = if (state.done) "Report Sent" else "Report Content",
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
@@ -132,7 +141,10 @@ fun ReportWizardSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(24.dp))
-                        Button(onClick = onDismiss) {
+                        Button(
+                            onClick = onDismiss,
+                            shape = CircleShape,
+                        ) {
                             Text("Done")
                         }
                     }
@@ -150,11 +162,11 @@ fun ReportWizardSheet(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
-                    LazyColumn(
+                    Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        items(ReportOptions.categories) { category ->
+                        ReportOptions.categories.forEach { category ->
                             CategoryCard(
                                 category = category,
                                 onClick = { viewModel.selectCategory(category.key) }
@@ -194,6 +206,7 @@ fun ReportWizardSheet(
                                         context.startActivity(intent)
                                         onDismiss()
                                     },
+                                    shape = CircleShape,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -202,6 +215,7 @@ fun ReportWizardSheet(
                                 }
                                 OutlinedButton(
                                     onClick = { viewModel.setNciiIsDepicted(false) },
+                                    shape = CircleShape,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("No")
@@ -215,11 +229,11 @@ fun ReportWizardSheet(
                                 modifier = Modifier.padding(bottom = 12.dp)
                             )
 
-                            LazyColumn(
+                            Column(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                items(category.options) { option ->
+                                category.options.forEach { option ->
                                     OptionCard(
                                         option = option,
                                         onClick = { viewModel.selectOption(option.reason) }
@@ -244,11 +258,11 @@ fun ReportWizardSheet(
                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
                     )
 
-                    LazyColumn(
+                    Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        items(state.eligibleLabelers) { labeler ->
+                        state.eligibleLabelers.forEach { labeler ->
                             LabelerChoiceCard(
                                 labeler = labeler,
                                 isSelected = state.labeler?.did == labeler.did,
@@ -291,6 +305,7 @@ fun ReportWizardSheet(
                         onValueChange = { if (it.length <= 300) viewModel.setDetails(it) },
                         label = { Text("Additional details (optional)") },
                         placeholder = { Text("Provide any extra context...") },
+                        shape = RoundedCornerShape(16.dp),
                         supportingText = { Text("${state.details.length} / 300") },
                         minLines = 3,
                         maxLines = 5,
@@ -330,6 +345,7 @@ fun ReportWizardSheet(
                     Button(
                         onClick = { viewModel.submit() },
                         enabled = !state.isSubmitting,
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (state.isSubmitting) {
@@ -358,13 +374,13 @@ private fun CategoryCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -372,6 +388,7 @@ private fun CategoryCard(
                 Text(
                     text = category.title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -383,7 +400,7 @@ private fun CategoryCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -399,13 +416,13 @@ private fun OptionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -418,7 +435,7 @@ private fun OptionCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -435,16 +452,16 @@ private fun LabelerChoiceCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

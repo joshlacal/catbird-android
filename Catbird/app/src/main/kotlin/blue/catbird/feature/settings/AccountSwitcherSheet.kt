@@ -98,87 +98,113 @@ fun AccountSwitcherSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = "Switch Account",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
 
-            LazyColumn {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(uiState.accounts, key = { it.did }) { account ->
                     val isCurrent = account.did == uiState.currentDid
 
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = account.handle?.let { "@$it" } ?: account.did,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                            )
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                        color = if (isCurrent) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                        leadingContent = {
-                            if (account.avatarUrl != null) {
-                                AsyncImage(
-                                    model = account.avatarUrl,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape),
-                                )
-                            } else {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = account.handle?.take(1)?.uppercase() ?: "@",
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                            .clickable {
+                                if (!isCurrent) {
+                                    viewModel.switchAccount(account.did) {
+                                        onDismiss()
                                     }
-                                }
-                            }
-                        },
-                        trailingContent = {
-                            if (isCurrent) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = "Current account",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
-                        modifier = Modifier.clickable {
-                            if (!isCurrent) {
-                                viewModel.switchAccount(account.did) {
+                                } else {
                                     onDismiss()
                                 }
-                            } else {
-                                onDismiss()
-                            }
-                        },
-                    )
+                            },
+                    ) {
+                        ListItem(
+                            colors = androidx.compose.material3.ListItemDefaults.colors(
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            ),
+                            headlineContent = {
+                                Text(
+                                    text = account.handle?.let { "@$it" } ?: account.did,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
+                            leadingContent = {
+                                if (account.avatarUrl != null) {
+                                    AsyncImage(
+                                        model = account.avatarUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape),
+                                    )
+                                } else {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = account.handle?.take(1)?.uppercase() ?: "@",
+                                                style = MaterialTheme.typography.titleSmall,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = "Current account",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
 
             OutlinedButton(
                 onClick = {
                     onDismiss()
                     onAddAccount()
                 },
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(vertical = 4.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

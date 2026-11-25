@@ -32,6 +32,7 @@ import blue.catbird.services.moderation.MutedWordMatcher
 import blue.catbird.services.moderation.ViewerRelation
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -161,13 +162,14 @@ class NotificationRepositoryImpl @Inject constructor(
     private fun mapNotification(
         notif: AppBskyNotificationListNotificationsNotification,
     ): AppNotification {
-        val recordObj = (notif.record as? JsonObject)
-        val recordSubjectUri = recordObj?.get("subject")?.jsonObject?.get("uri")?.jsonPrimitive?.contentOrNull
-            ?: (recordObj?.get("subject") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
-        val recordCreatedAt = recordObj?.get("createdAt")?.jsonPrimitive?.contentOrNull
+        val recordObj = notif.record as? JsonObject
+        val subjectElem = recordObj?.get("subject")
+        val recordSubjectUri = ((subjectElem as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
+            ?: (subjectElem as? JsonPrimitive)?.contentOrNull
+        val recordCreatedAt = (recordObj?.get("createdAt") as? JsonPrimitive)?.contentOrNull
 
         val starterPackObj = notif.starterPack?.record as? JsonObject
-        val starterPackName = starterPackObj?.get("name")?.jsonPrimitive?.contentOrNull
+        val starterPackName = (starterPackObj?.get("name") as? JsonPrimitive)?.contentOrNull
 
         val authorViewer = notif.author.viewer
         val isFollowed = authorViewer?.following != null
@@ -202,7 +204,7 @@ class NotificationRepositoryImpl @Inject constructor(
         if (notif.reason == NotificationReason.SUBSCRIBED_POST) {
             val mutedWords = preferencesRepository.preferences.value.moderationPrefs.mutedWords
             val recordObj = notif.record as? JsonObject
-            val text = recordObj?.get("text")?.jsonPrimitive?.contentOrNull ?: ""
+            val text = (recordObj?.get("text") as? JsonPrimitive)?.contentOrNull ?: ""
             val match = MutedWordMatcher.match(
                 postText = text,
                 tags = emptyList(),
@@ -236,16 +238,21 @@ class NotificationRepositoryImpl @Inject constructor(
         }.distinct()
 
         val postMap = mutableMapOf<String, FeedPost>()
+        val hydratedChunksSucceeded = mutableSetOf<String>()
         if (postUris.isNotEmpty()) {
             for (chunk in postUris.chunked(25)) {
                 try {
                     val response = atProtoClient.app.bsky.feed.getPosts(
                         AppBskyFeedGetPostsParameters(uris = chunk.map { ATProtocolURI(it) })
                     )
-                    response.data?.posts?.forEach { postView ->
-                        val domainPost = postView.toFeedPost()
-                        if (domainPost != null) {
-                            postMap[postView.uri.value] = domainPost
+                    val posts = response.data?.posts
+                    if (posts != null) {
+                        hydratedChunksSucceeded.addAll(chunk)
+                        posts.forEach { postView ->
+                            val domainPost = postView.toFeedPost()
+                            if (domainPost != null) {
+                                postMap[postView.uri.value] = domainPost
+                            }
                         }
                     }
                 } catch (e: Exception) {
@@ -268,7 +275,7 @@ class NotificationRepositoryImpl @Inject constructor(
                         AppBskyGraphGetStarterPacksParameters(uris = chunk.map { ATProtocolURI(it) })
                     )
                     response.data?.starterPacks?.forEach { sp ->
-                        val name = (sp.record as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
+                        val name = ((sp.record as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
                         if (name != null) {
                             starterPackMap[sp.uri.value] = name
                         }
@@ -284,8 +291,8 @@ class NotificationRepositoryImpl @Inject constructor(
             val hydratedSpName = item.subjectStarterPackName
                 ?: item.primary.reasonSubject?.let { starterPackMap[it] }
 
-            // Deleted subject check: if an item has a subjectUri (for post-dependent types)
-            // but the post failed to hydrate, drop it (except FEEDGEN_LIKE).
+            // Deleted subject check: if an item has a post subjectUri (for post-dependent types)
+            // and the chunk succeeded without returning the post, drop it (except FEEDGEN_LIKE).
             val requiresPost = when (item.type) {
                 NotificationType.POST_LIKE,
                 NotificationType.REPOST,
@@ -298,7 +305,13 @@ class NotificationRepositoryImpl @Inject constructor(
                 else -> false
             }
 
-            if (requiresPost && item.subjectUri != null && hydratedPost == null) {
+            if (
+                requiresPost &&
+                item.subjectUri != null &&
+                item.subjectUri.contains("app.bsky.feed.post") &&
+                item.subjectUri in hydratedChunksSucceeded &&
+                hydratedPost == null
+            ) {
                 // Deleted subject: skip
                 return@mapNotNull null
             }

@@ -1,23 +1,28 @@
 package blue.catbird.feature.profile
 
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,13 +33,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.IconButton
@@ -50,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -136,6 +142,9 @@ fun ProfileScreen(
         onBack = onBack,
     ) {
         Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing.only(
+                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+            ),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
                 FloatingActionButton(
@@ -146,8 +155,9 @@ fun ProfileScreen(
                         onComposerClick(mention)
                     },
                     modifier = Modifier.displayCutoutPadding(),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = MaterialTheme.shapes.large,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
@@ -206,10 +216,11 @@ fun ProfileScreen(
                             onFollowingClick = { onFollowingClick(profile.did) },
                             onKnownFollowersClick = { onKnownFollowersClick(profile.did) },
                             onToggleLabelerSubscribe = { viewModel.toggleLabelerSubscribe() },
+                            onToggleLabelerLike = { viewModel.toggleLabelerLike() },
                             onShowModerationDetails = { showModerationDetailsSheet = true },
                             onDismissSuggestedFollows = { viewModel.dismissSuggestedFollows() },
                             onSuggestedProfileClick = { onAuthorClick(it) },
-                            onSuggestedProfileToggleFollow = { viewModel.toggleFollow() },
+                            onSuggestedProfileToggleFollow = { viewModel.toggleSuggestedFollow(it) },
                             onBack = onBack,
                             menu = {
                                 ProfileMenu(
@@ -229,20 +240,19 @@ fun ProfileScreen(
                         )
                     }
 
-                    // Sticky tab row
+                    // Expressive tonal pill tab row
                     item(key = "tab_row") {
-                        PrimaryScrollableTabRow(
-                            selectedTabIndex = uiState.visibleTabs.indexOf(uiState.selectedTab).coerceAtLeast(0),
-                            edgePadding = 16.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            uiState.visibleTabs.forEach { tab ->
-                                Tab(
-                                    selected = uiState.selectedTab == tab,
-                                    onClick = { viewModel.selectTab(tab) },
-                                    text = { Text(tab.label) },
-                                )
-                            }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SectionTabs(
+                                tabs = uiState.visibleTabs,
+                                selected = uiState.selectedTab,
+                                label = { it.label },
+                                onSelect = viewModel::selectTab,
+                            )
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            )
                         }
                     }
 
@@ -250,7 +260,7 @@ fun ProfileScreen(
                     when (uiState.selectedTab) {
                         ProfileTab.POSTS, ProfileTab.REPLIES, ProfileTab.MEDIA, ProfileTab.VIDEOS, ProfileTab.LIKES -> {
                             val posts = uiState.currentPosts
-                            if (posts.isEmpty()) {
+                            if (posts.isEmpty() && !uiState.isLoadingMore) {
                                 item(key = "empty_posts") {
                                     val (msg, cta) = when (uiState.selectedTab) {
                                         ProfileTab.POSTS -> "No posts yet" to if (uiState.isOwnProfile) "Write a post" else null
@@ -267,7 +277,7 @@ fun ProfileScreen(
                                         modifier = Modifier.padding(top = 32.dp),
                                     )
                                 }
-                            } else {
+                            } else if (posts.isNotEmpty()) {
                                 items(posts, key = { it.uri }) { post ->
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         if (post.isPinned && uiState.selectedTab == ProfileTab.POSTS) {
@@ -287,7 +297,7 @@ fun ProfileScreen(
                                                 Text(
                                                     text = "Pinned",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                                    fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary,
                                                 )
                                             }
@@ -302,6 +312,7 @@ fun ProfileScreen(
                                             onBookmark = { viewModel.onBookmark(post) },
                                             onReply = { onReplyToPost(post.uri) },
                                             onQuote = { onQuotePost(post.uri) },
+                                            onQuotePostClick = onPostClick,
                                         )
                                     }
                                 }
@@ -409,6 +420,7 @@ fun ProfileScreen(
 
 @Composable
 private fun ProfileLoadingSkeleton(onBack: () -> Unit) {
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
         modifier = Modifier
             .adaptiveContentWidth()
@@ -417,12 +429,12 @@ private fun ProfileLoadingSkeleton(onBack: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(190.dp),
+                .height(190.dp + statusBarTop),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
+                    .height(150.dp + statusBarTop)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             )
             Box(
@@ -456,7 +468,13 @@ private fun ProfileErrorScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isResolveError) "Oops!" else "Not Found") },
+                title = {
+                    Text(
+                        text = if (isResolveError) "Oops!" else "Not Found",
+                        style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -465,22 +483,38 @@ private fun ProfileErrorScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onRetry) {
-                Text("Try again")
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = onRetry,
+                        shape = CircleShape,
+                    ) {
+                        Text("Try again", fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }

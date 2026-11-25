@@ -6,8 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
@@ -40,14 +40,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,19 +61,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationFilter
+import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,9 +89,62 @@ fun NotificationsScreen(
     onActivityClick: (List<String>) -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onComposeClick: () -> Unit = {},
+    onReplyToPost: (String) -> Unit = onNotificationClick,
+    onQuotePost: (String) -> Unit = onNotificationClick,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    NotificationsContent(
+        uiState = uiState,
+        onScrolledDown = viewModel::setScrolledDown,
+        onLoadMore = viewModel::loadMore,
+        onTogglePriority = viewModel::togglePriorityFilter,
+        onSelectTab = viewModel::selectTab,
+        onLoadLatest = viewModel::onLoadLatest,
+        onRefresh = viewModel::refresh,
+        onSettingsClick = onSettingsClick,
+        onComposeClick = onComposeClick,
+    ) { item ->
+        NotificationFeedRow(
+            item = item,
+            onPostClick = onNotificationClick,
+            onAuthorClick = onAuthorClick,
+            onFeedClick = onFeedClick,
+            onActivityClick = onActivityClick,
+            onReplyClick = onReplyToPost,
+            onQuoteClick = onQuotePost,
+            onLikeToggle = { viewModel.toggleLike(it) },
+            onRepostToggle = { viewModel.toggleRepost(it) },
+            onBookmarkToggle = { viewModel.toggleBookmark(it) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NotificationsContent(
+    uiState: NotificationsUiState,
+    onScrolledDown: (Boolean) -> Unit,
+    onLoadMore: () -> Unit,
+    onTogglePriority: () -> Unit,
+    onSelectTab: (NotificationFilter) -> Unit,
+    onLoadLatest: () -> Unit,
+    onRefresh: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onComposeClick: () -> Unit,
+    renderItem: @Composable (NotificationItem) -> Unit,
+) {
+    val visibleItems = remember(uiState.items) {
+        uiState.items.filter { item ->
+            when (item.type) {
+                NotificationType.UNKNOWN -> false
+                NotificationType.REPLY,
+                NotificationType.MENTION,
+                NotificationType.QUOTE -> item.subjectPost != null
+                else -> true
+            }
+        }
+    }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val allListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val mentionsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -101,7 +157,7 @@ fun NotificationsScreen(
     }
 
     LaunchedEffect(isScrolledDown) {
-        viewModel.setScrolledDown(isScrolledDown)
+        onScrolledDown(isScrolledDown)
     }
 
     LaunchedEffect(uiState.error) {
@@ -116,10 +172,15 @@ fun NotificationsScreen(
 
     // Infinite scroll
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .collect { lastIndex ->
-                if (lastIndex != null && lastIndex >= listState.layoutInfo.totalItemsCount - 4) {
-                    viewModel.loadMore()
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && last >= total - 4
+        }
+            .distinctUntilChanged()
+            .collect { isNearBottom ->
+                if (isNearBottom) {
+                    onLoadMore()
                 }
             }
     }
@@ -134,9 +195,11 @@ fun NotificationsScreen(
             ) {
                 TopAppBar(
                     title = {
+                        val titleStyle = expressiveTopAppBarTitleStyle()
                         Text(
                             "Notifications",
-                            style = expressiveTopAppBarTitleStyle(),
+                            style = titleStyle,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = titleStyle.fontSize),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -150,7 +213,7 @@ fun NotificationsScreen(
                                 strokeWidth = 2.dp,
                             )
                         }
-                        IconButton(onClick = { viewModel.togglePriorityFilter() }) {
+                        IconButton(onClick = onTogglePriority) {
                             Icon(
                                 imageVector = if (uiState.isPriorityOnly) Icons.Filled.Person else Icons.Filled.FilterList,
                                 contentDescription = if (uiState.isPriorityOnly) "Priority filter active (followed only)" else "Filter by followed users only",
@@ -167,61 +230,49 @@ fun NotificationsScreen(
                     scrollBehavior = scrollBehavior,
                 )
 
-                PrimaryTabRow(
-                    selectedTabIndex = if (uiState.filter == NotificationFilter.ALL) 0 else 1,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Tab(
-                        selected = uiState.filter == NotificationFilter.ALL,
-                        onClick = {
-                            if (uiState.filter == NotificationFilter.ALL) {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
-                                    viewModel.onLoadLatest()
-                                }
-                            } else {
-                                viewModel.selectTab(NotificationFilter.ALL)
+                SectionTabs(
+                    tabs = NotificationFilter.entries,
+                    selected = uiState.filter,
+                    label = { if (it == NotificationFilter.ALL) "All" else "Mentions" },
+                    onSelect = { tab ->
+                        if (tab == uiState.filter) {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(0)
+                                onLoadLatest()
                             }
-                        },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("All")
-                                if (uiState.hasUnread && uiState.filter != NotificationFilter.ALL) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                    Tab(
-                        selected = uiState.filter == NotificationFilter.MENTIONS,
-                        onClick = {
-                            if (uiState.filter == NotificationFilter.MENTIONS) {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
-                                    viewModel.onLoadLatest()
-                                }
-                            } else {
-                                viewModel.selectTab(NotificationFilter.MENTIONS)
-                            }
-                        },
-                        text = { Text("Mentions") },
-                    )
-                }
+                        } else {
+                            onSelectTab(tab)
+                        }
+                    },
+                    unreadTab = NotificationFilter.ALL.takeIf { uiState.hasUnread },
+                    trailing = if (uiState.isPriorityOnly) {
+                        {
+                            InputChip(
+                                selected = true,
+                                onClick = onTogglePriority,
+                                label = { Text("Following only") },
+                                trailingIcon = {
+                                    Icon(Icons.Default.Close, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
+                                },
+                            )
+                        }
+                    } else null,
+                )
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
             }
         },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onComposeClick,
                 modifier = Modifier.displayCutoutPadding(),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Compose")
+                Icon(Icons.Filled.Edit, contentDescription = "Compose")
             }
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -233,7 +284,7 @@ fun NotificationsScreen(
         ) {
             PullToRefreshBox(
                 isRefreshing = uiState.isLoading,
-                onRefresh = { viewModel.refresh() },
+                onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
@@ -251,18 +302,34 @@ fun NotificationsScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(24.dp),
+                            Card(
+                                shape = RoundedCornerShape(24.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                                modifier = Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = uiState.error ?: "Failed to load notifications",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = { viewModel.refresh() }) {
-                                    Text("Retry")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                ) {
+                                    Text(
+                                        text = uiState.error ?: "Failed to load notifications",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Button(
+                                        onClick = onRefresh,
+                                        shape = CircleShape,
+                                    ) {
+                                        Text("Retry")
+                                    }
                                 }
                             }
                         }
@@ -281,6 +348,7 @@ fun NotificationsScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(16.dp),
+                                        shape = RoundedCornerShape(20.dp),
                                         colors = CardDefaults.cardColors(
                                             containerColor = MaterialTheme.colorScheme.errorContainer,
                                         ),
@@ -319,40 +387,66 @@ fun NotificationsScreen(
                                 }
                             }
 
-                            if (uiState.items.isEmpty()) {
+                            if (visibleItems.isEmpty()) {
                                 item(key = "empty_state") {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 100.dp),
+                                            .padding(top = 64.dp, start = 24.dp, end = 24.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            text = "No notifications yet!",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Card(
+                                            shape = RoundedCornerShape(24.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            ),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(24.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                Text(
+                                                    text = "No notifications yet!",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = "Likes, reposts, replies, and mentions will appear here.",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             } else {
-                                items(uiState.items, key = { it.key }) { item ->
-                                    NotificationFeedRow(
-                                        item = item,
-                                        onPostClick = onNotificationClick,
-                                        onAuthorClick = onAuthorClick,
-                                        onFeedClick = onFeedClick,
-                                        onActivityClick = onActivityClick,
-                                        onLikeToggle = { viewModel.toggleLike(it) },
-                                        onRepostToggle = { viewModel.toggleRepost(it) },
-                                        onBookmarkToggle = { viewModel.toggleBookmark(it) },
-                                    )
+                                items(
+                                    items = visibleItems,
+                                    key = { it.key },
+                                    contentType = { item ->
+                                        when (item.type) {
+                                            NotificationType.REPLY,
+                                            NotificationType.MENTION,
+                                            NotificationType.QUOTE -> "post_notification"
+                                            NotificationType.UNKNOWN -> "unknown_notification"
+                                            else -> "aggregated_notification"
+                                        }
+                                    },
+                                ) { item ->
+                                    renderItem(item)
                                     HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                     )
                                 }
 
                                 if (uiState.isLoadingMore) {
-                                    item(key = "loading_more") {
+                                    item(key = "loading_more", contentType = "loading_more") {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -369,42 +463,55 @@ fun NotificationsScreen(
                 }
             }
 
-            // "Load new notifications" floating pill
-            val showPill = isScrolledDown || (uiState.filter == NotificationFilter.ALL && uiState.hasUnread)
+            // "New notifications" / "Back to top" floating pill
+            val hasNewNotifications = uiState.filter == NotificationFilter.ALL && uiState.hasUnread
+            val showPill = !uiState.isLoading && (isScrolledDown || hasNewNotifications)
             AnimatedVisibility(
                 visible = showPill,
-                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                enter = slideInVertically(initialOffsetY = { -it - 24 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it - 24 }) + fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp),
             ) {
+                val pillBg = if (hasNewNotifications) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                }
+                val pillFg = if (hasNewNotifications) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
                 Box(
                     modifier = Modifier
                         .shadow(elevation = 6.dp, shape = CircleShape)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .background(pillBg)
                         .clickable {
                             coroutineScope.launch {
                                 listState.animateScrollToItem(0)
-                                viewModel.onLoadLatest()
+                                if (hasNewNotifications) {
+                                    onLoadLatest()
+                                }
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Filled.ArrowUpward,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = pillFg,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (uiState.filter == NotificationFilter.ALL && uiState.hasUnread) "New notifications" else "Load latest",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = if (hasNewNotifications) "New notifications" else "Back to top",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = pillFg,
                         )
                     }
                 }

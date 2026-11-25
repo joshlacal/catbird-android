@@ -1,0 +1,479 @@
+package blue.catbird.feature.composer
+
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Gif
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.feature.composer.state.ThreadgateSetting
+import blue.catbird.services.posting.FacetDetector
+
+@Composable
+fun ComposerFooter(
+    activePost: ComposerPostDraft,
+    threadState: ComposerThreadState,
+    requireAltText: Boolean,
+    suggestedLanguage: LanguageSuggester.Suggestion?,
+    onAddPost: () -> Unit,
+    onOpenPhotos: () -> Unit,
+    onOpenVideo: () -> Unit,
+    onOpenGif: () -> Unit,
+    onOpenInteractionSettings: () -> Unit,
+    onOpenLanguages: () -> Unit,
+    onOpenLabels: () -> Unit,
+    onAcceptLanguage: (String) -> Unit,
+    onDismissLanguage: () -> Unit,
+    modifier: Modifier = Modifier,
+    isLandscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+    isImeOpen: Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0,
+    onPublish: (() -> Unit)? = null,
+    canPost: Boolean = false,
+    isPosting: Boolean = false,
+    postButtonText: String = "Post",
+) {
+    val isCompact = isLandscape
+    val charCount = FacetDetector.shortenedGraphemeLength(activePost.text)
+    val remaining = 300 - charCount
+    val isLimited = threadState.threadgate.any { it !is ThreadgateSetting.Everybody } || threadState.quotesDisabled
+
+    if (isCompact) {
+        // Landscape / Compact Height: Single-row horizontal scrollable strip in tonal surface
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val hasMedia = activePost.hasMedia
+                IconButton(
+                    onClick = onOpenPhotos,
+                    enabled = activePost.video == null && activePost.gif == null && activePost.images.size < 10,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Image,
+                        contentDescription = "Add image",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = onOpenVideo,
+                    enabled = activePost.images.isEmpty() && activePost.video == null && activePost.gif == null,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Videocam,
+                        contentDescription = "Add video",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = onOpenGif,
+                    enabled = !hasMedia,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Gif,
+                        contentDescription = "Add GIF",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                if (activePost.hasMediaOrLink) {
+                    IconButton(
+                        onClick = onOpenLabels,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = "Content warnings",
+                            tint = if (activePost.labels.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onOpenLanguages,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Language,
+                        contentDescription = "Languages",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = onOpenInteractionSettings,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        if (isLimited) Icons.Default.Lock else Icons.Default.Public,
+                        contentDescription = "Interaction settings",
+                        tint = if (isLimited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
+
+                suggestedLanguage?.let { suggestion ->
+                    val langName = java.util.Locale(suggestion.languageCode).displayLanguage.ifBlank { suggestion.languageCode }
+                    AssistChip(
+                        onClick = { onAcceptLanguage(suggestion.languageCode) },
+                        label = { Text("Write in $langName?", style = MaterialTheme.typography.labelSmall) },
+                        trailingIcon = {
+                            IconButton(onClick = onDismissLanguage, modifier = Modifier.size(16.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(12.dp))
+                            }
+                        },
+                    )
+                    VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
+                }
+
+                CharacterProgressBadge(charCount = charCount, remaining = remaining, compact = true)
+
+                if (!activePost.isEmpty) {
+                    FilledTonalButton(
+                        onClick = onAddPost,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                if (onPublish != null) {
+                    Button(
+                        onClick = onPublish,
+                        enabled = canPost && !isPosting,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Text(postButtonText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    } else {
+        // Portrait: Expressive Tonal Docked Toolbar
+        Column(modifier = modifier.fillMaxWidth()) {
+            suggestedLanguage?.let { suggestion ->
+                val langName = java.util.Locale(suggestion.languageCode).displayLanguage.ifBlank { suggestion.languageCode }
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Are you writing in $langName?",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Row {
+                            TextButton(onClick = { onAcceptLanguage(suggestion.languageCode) }) {
+                                Text("Yes", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = onDismissLanguage) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Interaction & Language pill bar above the media toolbar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isLimited) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenInteractionSettings),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isLimited) Icons.Default.Lock else Icons.Default.Public,
+                            contentDescription = "Interaction settings",
+                            tint = if (isLimited) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (isLimited) "Replies limited" else "Anybody can reply",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isLimited) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+
+                val langLabel = threadState.languages.firstOrNull()?.uppercase() ?: "EN"
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenLanguages),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = "Languages",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = langLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val hasMedia = activePost.hasMedia
+                        IconButton(
+                            onClick = onOpenPhotos,
+                            enabled = activePost.video == null && activePost.gif == null && activePost.images.size < 10,
+                        ) {
+                            Icon(
+                                Icons.Default.Image,
+                                contentDescription = "Add image",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onOpenVideo,
+                            enabled = activePost.images.isEmpty() && activePost.video == null && activePost.gif == null,
+                        ) {
+                            Icon(
+                                Icons.Default.Videocam,
+                                contentDescription = "Add video",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onOpenGif,
+                            enabled = !hasMedia,
+                        ) {
+                            Icon(
+                                Icons.Default.Gif,
+                                contentDescription = "Add GIF",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        if (activePost.hasMediaOrLink) {
+                            IconButton(onClick = onOpenLabels) {
+                                Icon(
+                                    Icons.Default.Warning,
+                                    contentDescription = "Content warnings",
+                                    tint = if (activePost.labels.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(end = 4.dp),
+                    ) {
+                        CharacterProgressBadge(charCount = charCount, remaining = remaining)
+
+                        val canAddPost = !activePost.isEmpty
+                        if (canAddPost) {
+                            FilledTonalButton(
+                                onClick = onAddPost,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Add", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterProgressBadge(
+    charCount: Int,
+    remaining: Int,
+    compact: Boolean = false,
+) {
+    val progress = (charCount.toFloat() / 300f).coerceIn(0f, 1f)
+    val ringColor = when {
+        remaining < 0 -> MaterialTheme.colorScheme.error
+        remaining <= 20 -> Color(0xFFFF9500)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val textColor = when {
+        remaining < 0 -> MaterialTheme.colorScheme.error
+        remaining <= 20 -> Color(0xFFFF9500)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+        modifier = Modifier.padding(horizontal = if (compact) 2.dp else 4.dp),
+    ) {
+        Text(
+            text = "$remaining",
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = textColor,
+        )
+        if (!compact) {
+            Box(
+                modifier = Modifier.size(22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    progress = { 1f },
+                    modifier = Modifier.size(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    strokeWidth = 2.5.dp,
+                )
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.size(22.dp),
+                    color = ringColor,
+                    strokeWidth = 2.5.dp,
+                    strokeCap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
