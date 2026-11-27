@@ -8255,6 +8255,12 @@ public object FfiConverterTypeKeyPackageResult: FfiConverterRustBuffer<KeyPackag
  */
 data class LabyrinthBackupStatus (
     var `backupEnabled`: kotlin.Boolean, 
+    /**
+     * True once this device has opened or created the account's archive on the server: a
+     * session verified the mailbox Space with its device and epoch records. Never reset.
+     * Until then `epoch_seq` and `active_device_ids` are first-open placeholders.
+     */
+    var `archiveEstablished`: kotlin.Boolean = false, 
     var `mailboxSpaceUri`: kotlin.String, 
     var `hasRecoveryCode`: kotlin.Boolean, 
     var `hasPasskeyPrf`: kotlin.Boolean, 
@@ -8306,6 +8312,7 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
     override fun read(buf: ByteBuffer): LabyrinthBackupStatus {
         return LabyrinthBackupStatus(
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
@@ -8324,6 +8331,7 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
 
     override fun allocationSize(value: LabyrinthBackupStatus) = (
             FfiConverterBoolean.allocationSize(value.`backupEnabled`) +
+            FfiConverterBoolean.allocationSize(value.`archiveEstablished`) +
             FfiConverterString.allocationSize(value.`mailboxSpaceUri`) +
             FfiConverterBoolean.allocationSize(value.`hasRecoveryCode`) +
             FfiConverterBoolean.allocationSize(value.`hasPasskeyPrf`) +
@@ -8341,6 +8349,7 @@ public object FfiConverterTypeLabyrinthBackupStatus: FfiConverterRustBuffer<Laby
 
     override fun write(value: LabyrinthBackupStatus, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`backupEnabled`, buf)
+            FfiConverterBoolean.write(value.`archiveEstablished`, buf)
             FfiConverterString.write(value.`mailboxSpaceUri`, buf)
             FfiConverterBoolean.write(value.`hasRecoveryCode`, buf)
             FfiConverterBoolean.write(value.`hasPasskeyPrf`, buf)

@@ -30,7 +30,19 @@ python3 manifest_paths.py check --verify
 
 The receipts record input locations relative to the workspace root (the directory holding `android/` and the sibling `catbird-mls/`), and NDK tools as `<android-sdk>/…`; `regenerate.sh` rewrites the generator's absolute paths that way (`manifest_paths.py relativize`). `check` fails on any absolute path, home directory or retired scratch-checkout name, and `--verify` expands the recorded inputs and runs `catbird-mls/scripts/native-artifact-manifest.py verify-android` against them for both receipts.
 
-**Status (2026-11-08):** the tracked complete four-ABI bundle is the unsealed Task 4 R4 candidate built from exact `catbird-mls@085e8a7435c2b1c61189040e626b680f7572559f` (R4 signed Space denial), `catbird-atproto@49c6fdb00671ffe96e58e3b5ebec7d5e6532f51f` and `labyrinth@f771b9c26558ce6a39ed87c657dc8bd6e331d94a`. The schema-2 build receipt records build ID `0ae8aef9-94e2-46d7-9bb6-aa728b4a8168` and input identity `a45d3818361a64a53f4899e61c39fe039b829c91db7dfa28e199f08f73a47a65`; `native-packaged-manifest.json` records the stripped outputs and verifies as a complete bundle. This candidate is neither sealed nor release-qualified.
+### Reproduce the Petrel-backed bundle
+
+Use the following sibling source revisions with the wrapper above. The build uses Android NDK `30.0.16248370`, Rust `1.99.1`, and the native SDK’s committed Cargo lockfile.
+
+| Checkout | Revision |
+| --- | --- |
+| catbird-mls | `ae1f1a1605912e0d4c8287aaac299f167ef0ee45` |
+| Petrel | `76bf7c8beb83fbb861183d04948fa5a061698772` |
+| PetrelCatbird | `7658265cdc4eebd6cbb37b30fc1f385892168b19` |
+| catbird-atproto | `aed64f2c6decd58696f482b9d024dafc407d3aa2` |
+| labyrinth | `9e457eff07373969de4240b849a900e46d42a122` |
+
+The linked receipts record the four packaged libraries, their Kotlin bindings, and the build inputs for the federated Android app. The runtime crate graph uses Petrel Rust.
 
 For a diagnostic partial ABI build, call `catbird-mls/build-android.sh --abi arm64-v8a --no-sync-android-module` directly. The packaged wrapper rejects partial builds.
 
