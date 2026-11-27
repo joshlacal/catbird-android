@@ -30,6 +30,9 @@ android {
         }
     }
 
+    // regenerate.sh already strips these libraries and records their exact shipped bytes.
+    packaging.jniLibs.keepDebugSymbols += "**/libcatbird_mls.so"
+
     sourceSets {
         getByName("main") {
             // src/generated/kotlin holds emit-contract-version.sh output. It is
