@@ -94,11 +94,11 @@ class ThreadRepositoryImpl @Inject constructor(
           is AppBskyUnspeccedGetPostThreadOtherV2ThreadItemValueUnion.ThreadItemPost ->
             ThreadItemV2(
               uri = item.uri.value,
-              depth = item.depth,
+              depth = item.depth.toThreadDepth(),
               post = v.value.post,
             )
           is AppBskyUnspeccedGetPostThreadOtherV2ThreadItemValueUnion.Unexpected ->
-            ThreadItemV2(uri = item.uri.value, depth = item.depth, post = null)
+            ThreadItemV2(uri = item.uri.value, depth = item.depth.toThreadDepth(), post = null)
         }
       }
     }.onFailure { Timber.e(it, "Failed to load V2 other thread: $anchor") }
@@ -254,16 +254,19 @@ class ThreadRepositoryImpl @Inject constructor(
 private fun AppBskyUnspeccedGetPostThreadV2ThreadItem.toThreadItemV2(): ThreadItemV2 =
   when (val v = value) {
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemPost ->
-      ThreadItemV2(uri = uri.value, depth = depth, post = v.value.post)
+      ThreadItemV2(uri = uri.value, depth = depth.toThreadDepth(), post = v.value.post)
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemBlocked ->
-      ThreadItemV2(uri = uri.value, depth = depth, post = null, isBlocked = true)
+      ThreadItemV2(uri = uri.value, depth = depth.toThreadDepth(), post = null, isBlocked = true)
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemNotFound ->
-      ThreadItemV2(uri = uri.value, depth = depth, post = null, isNotFound = true)
+      ThreadItemV2(uri = uri.value, depth = depth.toThreadDepth(), post = null, isNotFound = true)
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemNoUnauthenticated ->
-      ThreadItemV2(uri = uri.value, depth = depth, post = null, isNoUnauthenticated = true)
+      ThreadItemV2(uri = uri.value, depth = depth.toThreadDepth(), post = null, isNoUnauthenticated = true)
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.Unexpected ->
-      ThreadItemV2(uri = uri.value, depth = depth, post = null)
+      ThreadItemV2(uri = uri.value, depth = depth.toThreadDepth(), post = null)
   }
 
 class ThreadNotFoundException(uri: String) : Exception("Thread not found: $uri")
 class ThreadBlockedException(uri: String) : Exception("Thread blocked: $uri")
+
+// Thread ancestors have negative depth. Preserve its sign for tree traversal.
+private fun Long.toThreadDepth(): Int = coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()

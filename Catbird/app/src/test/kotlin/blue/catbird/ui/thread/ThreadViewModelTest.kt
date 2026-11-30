@@ -23,26 +23,26 @@ class ThreadViewModelTest {
 
   @Test
   fun `flattenThread with no parents and no replies returns only main post`() {
-    val root = makeThreadViewPost(uri = "at://did:plc:abc/post/1")
+    val root = makeThreadViewPost(uri = "at://did:plc:abc/app.bsky.feed.post/1")
 
     val tree = ThreadRepositoryImpl.flattenThread(root)
 
     assertTrue(tree.ancestors.isEmpty())
     assertTrue(tree.main.isHighlighted)
-    assertEquals("at://did:plc:abc/post/1", tree.main.post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/1", tree.main.post.uri.value)
     assertTrue(tree.replies.isEmpty())
   }
 
   @Test
   fun `flattenThread collects parent chain in root-first order`() {
     // grandparent → parent → root (main)
-    val grandparent = makeThreadViewPost(uri = "at://did:plc:abc/post/gp")
+    val grandparent = makeThreadViewPost(uri = "at://did:plc:abc/app.bsky.feed.post/gp")
     val parent = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/p",
+      uri = "at://did:plc:abc/app.bsky.feed.post/p",
       parent = wrapParent(grandparent),
     )
     val root = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/main",
+      uri = "at://did:plc:abc/app.bsky.feed.post/main",
       parent = wrapParent(parent),
     )
 
@@ -50,9 +50,9 @@ class ThreadViewModelTest {
 
     assertEquals(2, tree.ancestors.size)
     // Root-first: grandparent first, then parent
-    assertEquals("at://did:plc:abc/post/gp", tree.ancestors[0].post.uri.value)
-    assertEquals("at://did:plc:abc/post/p", tree.ancestors[1].post.uri.value)
-    assertEquals("at://did:plc:abc/post/main", tree.main.post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/gp", tree.ancestors[0].post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/p", tree.ancestors[1].post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/main", tree.main.post.uri.value)
     assertTrue(tree.main.isHighlighted)
     assertFalse(tree.ancestors[0].isHighlighted)
     assertFalse(tree.ancestors[1].isHighlighted)
@@ -62,14 +62,14 @@ class ThreadViewModelTest {
   fun `flattenThread collects replies depth-first`() {
     // root → reply1 → nested1
     //      → reply2
-    val nested1 = makeThreadViewPost(uri = "at://did:plc:abc/post/nested1")
+    val nested1 = makeThreadViewPost(uri = "at://did:plc:abc/app.bsky.feed.post/nested1")
     val reply1 = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/reply1",
+      uri = "at://did:plc:abc/app.bsky.feed.post/reply1",
       replies = listOf(wrapReply(nested1)),
     )
-    val reply2 = makeThreadViewPost(uri = "at://did:plc:abc/post/reply2")
+    val reply2 = makeThreadViewPost(uri = "at://did:plc:abc/app.bsky.feed.post/reply2")
     val root = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/main",
+      uri = "at://did:plc:abc/app.bsky.feed.post/main",
       replies = listOf(wrapReply(reply1), wrapReply(reply2)),
     )
 
@@ -77,53 +77,53 @@ class ThreadViewModelTest {
 
     assertEquals(3, tree.replies.size)
     // Depth-first: reply1, nested1, reply2
-    assertEquals("at://did:plc:abc/post/reply1", tree.replies[0].post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/reply1", tree.replies[0].post.uri.value)
     assertEquals(1, tree.replies[0].depth)
-    assertEquals("at://did:plc:abc/post/nested1", tree.replies[1].post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/nested1", tree.replies[1].post.uri.value)
     assertEquals(2, tree.replies[1].depth)
-    assertEquals("at://did:plc:abc/post/reply2", tree.replies[2].post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/reply2", tree.replies[2].post.uri.value)
     assertEquals(1, tree.replies[2].depth)
   }
 
   @Test
   fun `flattenThread skips not-found replies`() {
     val notFoundReply = wrapNotFoundReply(
-      ATProtocolURI("at://did:plc:abc/post/gone")
+      ATProtocolURI("at://did:plc:abc/app.bsky.feed.post/gone")
     )
-    val validReply = makeThreadViewPost(uri = "at://did:plc:abc/post/reply1")
+    val validReply = makeThreadViewPost(uri = "at://did:plc:abc/app.bsky.feed.post/reply1")
     val root = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/main",
+      uri = "at://did:plc:abc/app.bsky.feed.post/main",
       replies = listOf(notFoundReply, wrapReply(validReply)),
     )
 
     val tree = ThreadRepositoryImpl.flattenThread(root)
 
     assertEquals(1, tree.replies.size)
-    assertEquals("at://did:plc:abc/post/reply1", tree.replies[0].post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/reply1", tree.replies[0].post.uri.value)
   }
 
   @Test
   fun `flattenThread skips blocked parents`() {
     val blockedParent = wrapBlockedParent(
-      ATProtocolURI("at://did:plc:abc/post/blocked"),
+      ATProtocolURI("at://did:plc:abc/app.bsky.feed.post/blocked"),
       DID.parse("did:plc:blocked"),
     )
     val root = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/main",
+      uri = "at://did:plc:abc/app.bsky.feed.post/main",
       parent = blockedParent,
     )
 
     val tree = ThreadRepositoryImpl.flattenThread(root)
 
     assertTrue(tree.ancestors.isEmpty())
-    assertEquals("at://did:plc:abc/post/main", tree.main.post.uri.value)
+    assertEquals("at://did:plc:abc/app.bsky.feed.post/main", tree.main.post.uri.value)
   }
 
   @Test
   fun `ancestors have depth 0`() {
-    val parent = makeThreadViewPost(uri = "at://did:plc:abc/post/p")
+    val parent = makeThreadViewPost(uri = "at://did:plc:abc/app.bsky.feed.post/p")
     val root = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/main",
+      uri = "at://did:plc:abc/app.bsky.feed.post/main",
       parent = wrapParent(parent),
     )
 
@@ -135,17 +135,17 @@ class ThreadViewModelTest {
 
   @Test
   fun `deeply nested replies have correct depth values`() {
-    val level3 = makeThreadViewPost(uri = "at://did:plc:abc/post/l3")
+    val level3 = makeThreadViewPost(uri = "at://did:plc:abc/app.bsky.feed.post/l3")
     val level2 = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/l2",
+      uri = "at://did:plc:abc/app.bsky.feed.post/l2",
       replies = listOf(wrapReply(level3)),
     )
     val level1 = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/l1",
+      uri = "at://did:plc:abc/app.bsky.feed.post/l1",
       replies = listOf(wrapReply(level2)),
     )
     val root = makeThreadViewPost(
-      uri = "at://did:plc:abc/post/main",
+      uri = "at://did:plc:abc/app.bsky.feed.post/main",
       replies = listOf(wrapReply(level1)),
     )
 
@@ -167,7 +167,7 @@ class ThreadViewModelTest {
   @Test
   fun `extractPostText extracts text from record JSON`() {
     // Original assertions (pre-rebuild helper):
-    // val post = makePostView(uri = "at://did:plc:abc/post/1", text = "Hello world")
+    // val post = makePostView(uri = "at://did:plc:abc/app.bsky.feed.post/1", text = "Hello world")
     // assertEquals("Hello world", extractPostText(post))
   }
 
@@ -175,7 +175,7 @@ class ThreadViewModelTest {
   @Test
   fun `extractPostText returns empty string for missing text`() {
     // Original assertions (pre-rebuild helper):
-    // val post = makePostView(uri = "at://did:plc:abc/post/1", text = null)
+    // val post = makePostView(uri = "at://did:plc:abc/app.bsky.feed.post/1", text = null)
     // assertEquals("", extractPostText(post))
   }
 

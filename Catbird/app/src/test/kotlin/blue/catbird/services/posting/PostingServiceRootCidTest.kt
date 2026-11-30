@@ -1,5 +1,6 @@
 package blue.catbird.services.posting
 
+import blue.catbird.util.recordFixtureCid
 import android.content.Context
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
@@ -70,14 +71,14 @@ class PostingServiceRootCidTest {
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.post/new-reply-rkey"),
-                cid = CID("bafyreih-new-reply-cid")
+                cid = CID(recordFixtureCid("new-reply"))
             )
         )
 
         val existingRootUri = "at://did:plc:bob/app.bsky.feed.post/root-rkey"
-        val existingRootCid = "bafyreih-root-cid"
+        val existingRootCid = recordFixtureCid("root")
         val existingParentUri = "at://did:plc:charlie/app.bsky.feed.post/parent-rkey"
-        val existingParentCid = "bafyreih-parent-cid"
+        val existingParentCid = recordFixtureCid("parent")
 
         val draft = DraftPost(
             text = "This is a reply",
@@ -118,7 +119,7 @@ class PostingServiceRootCidTest {
                 responseCode = 200,
                 data = ComAtprotoRepoCreateRecordOutput(
                     uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.post/post-$callCount"),
-                    cid = CID("bafyreih-real-cid-$callCount")
+                    cid = CID(recordFixtureCid("post-$callCount"))
                 )
             )
         }
@@ -144,16 +145,16 @@ class PostingServiceRootCidTest {
         val post2 = json.decodeFromJsonElement<AppBskyFeedPost>(capturedInputs[1].record)
         assertNotNull(post2.reply)
         assertEquals("at://did:plc:alice/app.bsky.feed.post/post-1", post2.reply!!.root.uri.toString())
-        assertEquals("bafyreih-real-cid-1", post2.reply!!.root.cid.toString())
+        assertEquals(recordFixtureCid("post-1"), post2.reply!!.root.cid.toString())
         assertEquals("at://did:plc:alice/app.bsky.feed.post/post-1", post2.reply!!.parent.uri.toString())
-        assertEquals("bafyreih-real-cid-1", post2.reply!!.parent.cid.toString())
+        assertEquals(recordFixtureCid("post-1"), post2.reply!!.parent.cid.toString())
 
         // Third post replies to post 1 as root, and post 2 as parent
         val post3 = json.decodeFromJsonElement<AppBskyFeedPost>(capturedInputs[2].record)
         assertNotNull(post3.reply)
         assertEquals("at://did:plc:alice/app.bsky.feed.post/post-1", post3.reply!!.root.uri.toString())
-        assertEquals("bafyreih-real-cid-1", post3.reply!!.root.cid.toString())
+        assertEquals(recordFixtureCid("post-1"), post3.reply!!.root.cid.toString())
         assertEquals("at://did:plc:alice/app.bsky.feed.post/post-2", post3.reply!!.parent.uri.toString())
-        assertEquals("bafyreih-real-cid-2", post3.reply!!.parent.cid.toString())
+        assertEquals(recordFixtureCid("post-2"), post3.reply!!.parent.cid.toString())
     }
 }

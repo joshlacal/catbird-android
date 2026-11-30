@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
@@ -61,7 +62,7 @@ class ModerationRepositoryTest {
 
         val result = repo.createReport(
             reasonType = ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONHARASSMENTTROLL,
-            subject = ReportSubject.Post("at://did:plc:a/app.bsky.feed.post/1", "bafy123"),
+            subject = ReportSubject.Post("at://did:plc:a/app.bsky.feed.post/1", recordFixtureCid("reported post")),
             reason = null,
             labelerDid = "did:plc:labeler",
             modToolMeta = null

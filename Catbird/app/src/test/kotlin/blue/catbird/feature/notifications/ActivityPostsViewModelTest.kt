@@ -1,5 +1,6 @@
 package blue.catbird.feature.notifications
 
+import blue.catbird.util.recordFixtureCid
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.network.ATProtoResponse
@@ -59,7 +60,7 @@ class ActivityPostsViewModelTest {
     private fun samplePost(uri: String): AppBskyFeedDefsPostView =
         AppBskyFeedDefsPostView(
             uri = ATProtocolURI(uri),
-            cid = CID("cid-1"),
+            cid = CID(recordFixtureCid("post")),
             author = AppBskyActorDefsProfileViewBasic(
                 did = DID.parse("did:plc:author"),
                 handle = Handle("author.bsky.social"),
@@ -83,7 +84,7 @@ class ActivityPostsViewModelTest {
 
     @Test
     fun `loads posts in order preserving input`() = runTest {
-        val uris = listOf("at://did:plc:a/post/1", "at://did:plc:b/post/2")
+        val uris = listOf("at://did:plc:a/app.bsky.feed.post/1", "at://did:plc:b/app.bsky.feed.post/2")
         val encoded = URLEncoder.encode(uris.joinToString(","), "UTF-8")
         val handle = SavedStateHandle(mapOf("posts" to encoded))
 
@@ -108,7 +109,7 @@ class ActivityPostsViewModelTest {
 
     @Test
     fun `chunks by 25 when more than 25 uris`() = runTest {
-        val uris = (1..30).map { "at://did:plc:a/post/$it" }
+        val uris = (1..30).map { "at://did:plc:a/app.bsky.feed.post/$it" }
         val encoded = URLEncoder.encode(uris.joinToString(","), "UTF-8")
         val handle = SavedStateHandle(mapOf("posts" to encoded))
 

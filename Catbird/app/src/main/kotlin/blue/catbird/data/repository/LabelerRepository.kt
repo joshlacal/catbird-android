@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.LabelerDetails
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.DID
@@ -46,18 +47,7 @@ class LabelerRepositoryImpl @Inject constructor(
             else -> throw IllegalStateException("Expected detailed labeler view but received: ${view::class.simpleName}")
         }
 
-        val rawValues = detailedView.policies.labelValues.map {
-            when (it) {
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue._HIDE -> "!hide"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue._WARN -> "!warn"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue._NO_UNAUTHENTICATED -> "!no-unauthenticated"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.PORN -> "porn"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.SEXUAL -> "sexual"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.NUDITY -> "nudity"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.GRAPHIC_MEDIA -> "graphic-media"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.BOT -> "bot"
-            }
-        }
+        val rawValues = detailedView.policies.labelValues.map { it.value }
         val dedupedValues = rawValues.distinct().filterNot { it.startsWith("!") }
 
         val localDefs = interpretPolicies(did, detailedView.policies.labelValueDefinitions ?: emptyList())
@@ -79,7 +69,7 @@ class LabelerRepositoryImpl @Inject constructor(
 
         LabelerDetails(
             did = did,
-            likeCount = detailedView.likeCount ?: 0,
+            likeCount = detailedView.likeCount?.toDisplayCount() ?: 0,
             likedByViewer = detailedView.viewer?.like?.value,
             labelValues = labelDefs,
         )

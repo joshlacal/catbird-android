@@ -490,8 +490,8 @@ class PostingService @Inject constructor(
         val atFacets = facets.map { facet ->
             AppBskyRichtextFacet(
                 index = AppBskyRichtextFacetByteSlice(
-                    byteStart = facet.byteStart,
-                    byteEnd = facet.byteEnd,
+                    byteStart = facet.byteStart.toLong(),
+                    byteEnd = facet.byteEnd.toLong(),
                 ),
                 features = listOf(
                     when (facet.feature) {
@@ -669,7 +669,7 @@ class PostingService @Inject constructor(
                     image = blob,
                     alt = postImage.altText,
                     aspectRatio = if (ratio != null) {
-                        AppBskyEmbedDefsAspectRatio(width = ratio.width, height = ratio.height)
+                        AppBskyEmbedDefsAspectRatio(width = ratio.width.toLong(), height = ratio.height.toLong())
                     } else {
                         AppBskyEmbedDefsAspectRatio(width = 1, height = 1)
                     },
@@ -693,7 +693,7 @@ class PostingService @Inject constructor(
         captionsBlobs: List<Pair<String, Blob>> = emptyList(),
     ): AppBskyEmbedVideo {
         val aspectRatio = if (video.width > 0 && video.height > 0) {
-            AppBskyEmbedDefsAspectRatio(width = video.width, height = video.height)
+            AppBskyEmbedDefsAspectRatio(width = video.width.toLong(), height = video.height.toLong())
         } else {
             null
         }
@@ -722,7 +722,7 @@ class PostingService @Inject constructor(
                 image = blob,
                 alt = postImage.altText,
                 aspectRatio = postImage.aspectRatio?.let {
-                    AppBskyEmbedDefsAspectRatio(width = it.width, height = it.height)
+                    AppBskyEmbedDefsAspectRatio(width = it.width.toLong(), height = it.height.toLong())
                 },
             )
         }

@@ -209,21 +209,13 @@ class ModerationRepositoryImpl @Inject constructor(
         subject: ReportSubject,
         reason: String?
     ): Result<Unit> {
-        val parsedReasonType = try {
-            ComAtprotoModerationDefsReasonType.entries.firstOrNull {
-                it.name.equals(reasonType, ignoreCase = true)
-            } ?: when (reasonType) {
-                "com.atproto.moderation.defs#reasonSpam" -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONSPAM
-                "com.atproto.moderation.defs#reasonViolation" -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONVIOLATION
-                "com.atproto.moderation.defs#reasonMisleading" -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONMISLEADING
-                "com.atproto.moderation.defs#reasonSexual" -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONSEXUAL
-                "com.atproto.moderation.defs#reasonRude" -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONRUDE
-                "com.atproto.moderation.defs#reasonOther" -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONOTHER
-                "com.atproto.moderation.defs#reasonAppeal" -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONAPPEAL
-                else -> ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONOTHER
-            }
-        } catch (_: Exception) {
-            ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONOTHER
+        val parsedReasonType = if ('#' in reasonType) {
+            ComAtprotoModerationDefsReasonType.fromValue(reasonType)
+        } else {
+            // Older callers may pass the former Kotlin enum constant name.
+            ComAtprotoModerationDefsReasonType.knownValues.firstOrNull {
+                it.value.replace('.', '_').replace('#', '_').equals(reasonType, ignoreCase = true)
+            } ?: ComAtprotoModerationDefsReasonType.COM_ATPROTO_MODERATION_DEFS_REASONOTHER
         }
         return createReport(
             reasonType = parsedReasonType,

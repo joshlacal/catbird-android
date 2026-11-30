@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.util.recordFixtureCid
 import android.content.Context
 import android.os.Build
 import blue.catbird.domain.model.FeedAuthor
@@ -35,7 +36,7 @@ class BookmarkRepositoryTest {
     private lateinit var repository: BookmarkRepositoryImpl
     private lateinit var context: Context
 
-    private fun testPost(uri: String, cid: String = "cid1", isBookmarked: Boolean = false) = FeedPost(
+    private fun testPost(uri: String, cid: String = recordFixtureCid(uri), isBookmarked: Boolean = false) = FeedPost(
         uri = uri,
         cid = cid,
         author = FeedAuthor("did:plc:alice", "alice.bsky.social", "Alice", null),
@@ -73,11 +74,11 @@ class BookmarkRepositoryTest {
             data = Unit,
         )
 
-        val post = testPost("at://uri1", isBookmarked = false)
+        val post = testPost("at://did:plc:alice/app.bsky.feed.post/1", isBookmarked = false)
         val result = repository.toggle(post)
         assertTrue(result.isSuccess)
         assertEquals(BookmarkAction.CREATED, result.getOrThrow())
-        assertEquals(true, shadow.shadow("at://uri1")?.bookmarked)
+        assertEquals(true, shadow.shadow("at://did:plc:alice/app.bsky.feed.post/1")?.bookmarked)
     }
 
     @Test
@@ -87,11 +88,11 @@ class BookmarkRepositoryTest {
             data = Unit,
         )
 
-        val post = testPost("at://uri1", isBookmarked = true)
+        val post = testPost("at://did:plc:alice/app.bsky.feed.post/1", isBookmarked = true)
         val result = repository.toggle(post)
         assertTrue(result.isSuccess)
         assertEquals(BookmarkAction.DELETED, result.getOrThrow())
-        assertEquals(false, shadow.shadow("at://uri1")?.bookmarked)
+        assertEquals(false, shadow.shadow("at://did:plc:alice/app.bsky.feed.post/1")?.bookmarked)
     }
 
     @Test
