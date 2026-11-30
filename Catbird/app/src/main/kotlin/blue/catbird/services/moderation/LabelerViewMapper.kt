@@ -1,5 +1,6 @@
 package blue.catbird.services.moderation
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.petrel.generated.AppBskyLabelerDefsLabelerViewDetailed
 import blue.catbird.petrel.generated.ComAtprotoModerationDefsReasonType
 import blue.catbird.petrel.generated.ComAtprotoModerationDefsSubjectType
@@ -33,18 +34,7 @@ object LabelerViewMapper {
     ): LabelerView {
         val creator = view.creator
         val didStr = creator.did.toString()
-        val labelValues = view.policies.labelValues.map {
-            when (it) {
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue._HIDE -> "!hide"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue._WARN -> "!warn"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue._NO_UNAUTHENTICATED -> "!no-unauthenticated"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.PORN -> "porn"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.SEXUAL -> "sexual"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.NUDITY -> "nudity"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.GRAPHIC_MEDIA -> "graphic-media"
-                blue.catbird.petrel.generated.ComAtprotoLabelDefsLabelValue.BOT -> "bot"
-            }
-        }.distinct()
+        val labelValues = view.policies.labelValues.map { it.value }.distinct()
         val definitionsList = labelValues.mapNotNull { defs[it] ?: GlobalLabels.DEFS[it] }
 
         return LabelerView(
@@ -54,7 +44,7 @@ object LabelerViewMapper {
             displayName = creator.displayName,
             description = creator.description,
             avatarUrl = creator.avatar?.toString(),
-            likeCount = view.likeCount ?: 0,
+            likeCount = view.likeCount?.toDisplayCount() ?: 0,
             likeUri = view.viewer?.like?.toString(),
             labelValues = labelValues,
             definitions = definitionsList,

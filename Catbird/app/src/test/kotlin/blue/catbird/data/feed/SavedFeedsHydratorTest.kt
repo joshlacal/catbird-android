@@ -1,5 +1,6 @@
 package blue.catbird.data.feed
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
@@ -43,7 +44,7 @@ class SavedFeedsHydratorTest {
 
     private fun mockGenView(uri: String, name: String) = AppBskyFeedDefsGeneratorView(
         uri = ATProtocolURI(uri),
-        cid = CID("cid-$uri"),
+        cid = CID(recordFixtureCid(uri)),
         did = DID.parse("did:plc:creator"),
         creator = AppBskyActorDefsProfileView(
             did = DID.parse("did:plc:creator"),
@@ -57,7 +58,7 @@ class SavedFeedsHydratorTest {
 
     private fun mockListView(uri: String, name: String) = AppBskyGraphDefsListView(
         uri = ATProtocolURI(uri),
-        cid = CID("cid-$uri"),
+        cid = CID(recordFixtureCid(uri)),
         creator = AppBskyActorDefsProfileView(
             did = DID.parse("did:plc:listcreator"),
             handle = Handle("listcreator.bsky.social"),

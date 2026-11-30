@@ -1,5 +1,6 @@
 package blue.catbird.data.feed
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
@@ -189,7 +190,7 @@ class SavedFeedsHydrator @Inject constructor(
             avatarUrl = avatar?.toString(),
             creatorDid = creator.did.toString(),
             creatorHandle = creator.handle.toString(),
-            likeCount = likeCount,
+            likeCount = likeCount?.toDisplayCount(),
             acceptsInteractions = accepts,
             generatorDid = did.toString(),
             contentMode = contentMode,

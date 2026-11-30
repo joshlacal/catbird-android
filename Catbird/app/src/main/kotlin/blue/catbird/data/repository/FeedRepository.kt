@@ -1,5 +1,8 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.domain.model.pixelDimensions
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.local.dao.CachedPostDao
 import blue.catbird.data.local.dao.FeedCursorDao
 import blue.catbird.data.local.entities.FeedCursorEntity
@@ -318,7 +321,7 @@ class FeedRepositoryImpl @Inject constructor(
           postUri = uri,
           ownerDid = repo,
           isLiked = true,
-          likeCount = existing.likeCount + 1,
+          likeCount = existing.likeCount.adjustDisplayCount(1),
           likeUri = likeUri
         )
       }
@@ -359,7 +362,7 @@ class FeedRepositoryImpl @Inject constructor(
           postUri = uri,
           ownerDid = repo,
           isReposted = true,
-          repostCount = existing.repostCount + 1,
+          repostCount = existing.repostCount.adjustDisplayCount(1),
           repostUri = repostUri
         )
       }
@@ -488,10 +491,10 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
       author = pv.author.toDomainModel(),
       text = text,
       indexedAt = pv.indexedAt.value,
-      replyCount = pv.replyCount ?: 0,
-      repostCount = pv.repostCount ?: 0,
-      likeCount = pv.likeCount ?: 0,
-      quoteCount = pv.quoteCount ?: 0,
+      replyCount = pv.replyCount?.toDisplayCount() ?: 0,
+      repostCount = pv.repostCount?.toDisplayCount() ?: 0,
+      likeCount = pv.likeCount?.toDisplayCount() ?: 0,
+      quoteCount = pv.quoteCount?.toDisplayCount() ?: 0,
       isLiked = pv.viewer?.like != null,
       isReposted = pv.viewer?.repost != null,
       isBookmarked = pv.viewer?.bookmarked == true,
@@ -649,7 +652,7 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? = whe
           thumb = img.thumb.toString(),
           fullsize = img.fullsize.toString(),
           alt = img.alt,
-          aspectRatio = img.aspectRatio?.let { ar -> ar.width to ar.height },
+          aspectRatio = img.aspectRatio?.pixelDimensions(),
         )
       }
     )
@@ -689,7 +692,7 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? = whe
       thumbnail = vv.thumbnail?.toString(),
       playlist = vv.playlist.toString(),
       alt = vv.alt,
-      aspectRatio = vv.aspectRatio?.let { it.width.toInt() to it.height.toInt() },
+      aspectRatio = vv.aspectRatio?.pixelDimensions(),
       isGifPresentation = vv.presentation?.toString() == "gif",
     )
   }
@@ -759,7 +762,7 @@ private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? 
           thumb = img.thumb.toString(),
           fullsize = img.fullsize.toString(),
           alt = img.alt,
-          aspectRatio = img.aspectRatio?.let { ar -> ar.width to ar.height },
+          aspectRatio = img.aspectRatio?.pixelDimensions(),
         )
       }
     )
@@ -781,7 +784,7 @@ private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? 
       thumbnail = vv.thumbnail?.toString(),
       playlist = vv.playlist.toString(),
       alt = vv.alt,
-      aspectRatio = vv.aspectRatio?.let { it.width.toInt() to it.height.toInt() },
+      aspectRatio = vv.aspectRatio?.pixelDimensions(),
       isGifPresentation = vv.presentation?.toString() == "gif",
     )
   }
@@ -798,7 +801,7 @@ private fun AppBskyEmbedRecordWithMediaViewMediaUnion.toMediaEmbed(): FeedEmbed?
           thumb = img.thumb.toString(),
           fullsize = img.fullsize.toString(),
           alt = img.alt,
-          aspectRatio = img.aspectRatio?.let { ar -> ar.width to ar.height },
+          aspectRatio = img.aspectRatio?.pixelDimensions(),
         )
       }
     )
@@ -820,7 +823,7 @@ private fun AppBskyEmbedRecordWithMediaViewMediaUnion.toMediaEmbed(): FeedEmbed?
       thumbnail = vv.thumbnail?.toString(),
       playlist = vv.playlist.toString(),
       alt = vv.alt,
-      aspectRatio = vv.aspectRatio?.let { it.width.toInt() to it.height.toInt() },
+      aspectRatio = vv.aspectRatio?.pixelDimensions(),
       isGifPresentation = vv.presentation?.toString() == "gif",
     )
   }

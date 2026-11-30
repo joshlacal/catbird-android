@@ -54,7 +54,10 @@ class PreferencesMapperTest {
                         AppBskyActorDefsMutedWord(
                             id = "1",
                             value = "#crypto",
-                            targets = listOf(AppBskyActorDefsMutedWordTarget.CONTENT),
+                            targets = listOf(
+                                AppBskyActorDefsMutedWordTarget.CONTENT,
+                                AppBskyActorDefsMutedWordTarget.fromValue("future-target"),
+                            ),
                             actorTarget = null,
                             expiresAt = null
                         )
@@ -69,6 +72,9 @@ class PreferencesMapperTest {
         assertEquals("crypto", mw.value)
         assertTrue(mw.targets.contains(MutedWordTarget.TAG))
         assertTrue(mw.targets.contains(MutedWordTarget.CONTENT))
+        val encoded = PreferencesMapper.toUnion(domain)
+            .filterIsInstance<AppBskyActorDefsPreferencesPreferencesUnion.MutedWordsPref>().single()
+        assertTrue(encoded.value.items.single().targets.any { it.value == "future-target" })
     }
 
     @Test

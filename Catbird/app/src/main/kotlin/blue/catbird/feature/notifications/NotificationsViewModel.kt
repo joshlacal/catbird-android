@@ -1,5 +1,6 @@
 package blue.catbird.feature.notifications
 
+import blue.catbird.domain.model.adjustDisplayCount
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.notifications.UnreadNotificationsManager
@@ -350,7 +351,7 @@ class NotificationsViewModel @Inject constructor(
                 val wasLiked = p.isLiked
                 p.copy(
                     isLiked = !wasLiked,
-                    likeCount = if (wasLiked) (p.likeCount - 1).coerceAtLeast(0) else p.likeCount + 1,
+                    likeCount = if (wasLiked) (p.likeCount - 1).coerceAtLeast(0) else p.likeCount.adjustDisplayCount(1),
                     likeUri = if (wasLiked) null else "pending-like-uri",
                 )
             }
@@ -364,7 +365,7 @@ class NotificationsViewModel @Inject constructor(
                 val wasReposted = p.isReposted
                 p.copy(
                     isReposted = !wasReposted,
-                    repostCount = if (wasReposted) (p.repostCount - 1).coerceAtLeast(0) else p.repostCount + 1,
+                    repostCount = if (wasReposted) (p.repostCount - 1).coerceAtLeast(0) else p.repostCount.adjustDisplayCount(1),
                     repostUri = if (wasReposted) null else "pending-repost-uri",
                 )
             }

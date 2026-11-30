@@ -1,5 +1,6 @@
 package blue.catbird.data.feed
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.feed.AuthorFilter
@@ -49,7 +50,7 @@ class FeedSourcesTest {
 
     private fun mockPostView(uri: String) = AppBskyFeedDefsPostView(
         uri = ATProtocolURI(uri),
-        cid = CID("cid-$uri"),
+        cid = CID(recordFixtureCid(uri)),
         author = AppBskyActorDefsProfileViewBasic(
             did = DID.parse("did:plc:alice"),
             handle = Handle("alice.bsky.social"),
@@ -70,22 +71,22 @@ class FeedSourcesTest {
         val discoverSource = mockk<FeedSource>()
 
         coEvery { followingSource.fetch(cursor = null, limit = 30) } returns
-            FeedFetchResult(posts = listOf(fPost("at://p/1")), cursor = null)
+            FeedFetchResult(posts = listOf(fPost("at://did:plc:p/app.bsky.feed.post/1")), cursor = null)
         coEvery { discoverSource.fetch(cursor = null, limit = 30) } returns
-            FeedFetchResult(posts = listOf(fPost("at://d/1")), cursor = "c2")
+            FeedFetchResult(posts = listOf(fPost("at://did:plc:d/app.bsky.feed.post/1")), cursor = "c2")
 
         val homeFallback = HomeFallbackFeedSource(followingSource, discoverSource)
         val page = homeFallback.fetch(cursor = null, limit = 30)
 
-        assertEquals(listOf("at://p/1", "fallback-marker-post", "at://d/1"), page.posts.map { it.uri })
+        assertEquals(listOf("at://did:plc:p/app.bsky.feed.post/1", "fallback-marker-post", "at://did:plc:d/app.bsky.feed.post/1"), page.posts.map { it.uri })
         assertEquals("c2", page.cursor)
 
         // Second fetch delegates directly to discover
         coEvery { discoverSource.fetch(cursor = "c2", limit = 30) } returns
-            FeedFetchResult(posts = listOf(fPost("at://d/2")), cursor = "c3")
+            FeedFetchResult(posts = listOf(fPost("at://did:plc:d/app.bsky.feed.post/2")), cursor = "c3")
 
         val page2 = homeFallback.fetch(cursor = "c2", limit = 30)
-        assertEquals(listOf("at://d/2"), page2.posts.map { it.uri })
+        assertEquals(listOf("at://did:plc:d/app.bsky.feed.post/2"), page2.posts.map { it.uri })
         assertEquals("c3", page2.cursor)
     }
 
@@ -100,7 +101,7 @@ class FeedSourcesTest {
         )
 
         // Return 5 posts when limit is 3
-        val posts = (1..5).map { mockFeedViewPost("at://p/$it") }
+        val posts = (1..5).map { mockFeedViewPost("at://did:plc:p/app.bsky.feed.post/$it") }
         coEvery { client.app.bsky.feed.getFeed(any()) } returns
             ATProtoResponse(
                 responseCode = 200,
@@ -133,11 +134,11 @@ class FeedSourcesTest {
         coEvery { client.app.bsky.feed.getAuthorFeed(match { it.filter == "posts_with_video" }) } returns
             ATProtoResponse(
                 responseCode = 200,
-                data = AppBskyFeedGetAuthorFeedOutput(feed = listOf(mockFeedViewPost("at://v/1")), cursor = "c_author"),
+                data = AppBskyFeedGetAuthorFeedOutput(feed = listOf(mockFeedViewPost("at://did:plc:v/app.bsky.feed.post/1")), cursor = "c_author"),
             )
 
         val result = authorSource.fetch(cursor = null, limit = 30)
-        assertEquals(listOf("at://v/1"), result.posts.map { it.uri })
+        assertEquals(listOf("at://did:plc:v/app.bsky.feed.post/1"), result.posts.map { it.uri })
         assertEquals("c_author", result.cursor)
     }
 
@@ -151,17 +152,17 @@ class FeedSourcesTest {
         coEvery { client.app.bsky.feed.getActorLikes(any()) } returns
             ATProtoResponse(
                 responseCode = 200,
-                data = AppBskyFeedGetActorLikesOutput(feed = listOf(mockFeedViewPost("at://l/1")), cursor = "c_likes"),
+                data = AppBskyFeedGetActorLikesOutput(feed = listOf(mockFeedViewPost("at://did:plc:l/app.bsky.feed.post/1")), cursor = "c_likes"),
             )
 
         val result = likesSource.fetch(cursor = null, limit = 30)
-        assertEquals(listOf("at://l/1"), result.posts.map { it.uri })
+        assertEquals(listOf("at://did:plc:l/app.bsky.feed.post/1"), result.posts.map { it.uri })
         assertEquals("c_likes", result.cursor)
     }
 
     private fun fPost(uri: String) = FeedPost(
         uri = uri,
-        cid = "cid-$uri",
+        cid = recordFixtureCid(uri),
         author = FeedAuthor("did:alice", "alice", "Alice", null),
         text = "Post $uri",
         indexedAt = "2026-08-24T12:00:00Z",

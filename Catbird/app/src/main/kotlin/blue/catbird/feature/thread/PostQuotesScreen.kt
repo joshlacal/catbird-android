@@ -1,5 +1,7 @@
 package blue.catbird.feature.thread
 
+import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.domain.model.toDisplayCount
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,9 +147,9 @@ fun PostQuotesScreen(
                                     authorAvatarUrl = postView.author.avatar?.toString(),
                                     authorDid = postView.author.did.toString(),
                                     text = text,
-                                    likeCount = postView.likeCount ?: 0,
-                                    repostCount = (postView.repostCount ?: 0) + (postView.quoteCount ?: 0),
-                                    replyCount = postView.replyCount ?: 0,
+                                    likeCount = postView.likeCount?.toDisplayCount() ?: 0,
+                                    repostCount = (postView.repostCount?.toDisplayCount() ?: 0).adjustDisplayCount(postView.quoteCount?.toDisplayCount() ?: 0),
+                                    replyCount = postView.replyCount?.toDisplayCount() ?: 0,
                                     timeAgo = postView.indexedAt.value,
                                     postUri = postView.uri.value,
                                     embed = domainPost?.embed,

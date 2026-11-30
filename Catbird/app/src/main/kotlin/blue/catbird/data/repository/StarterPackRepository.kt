@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.domain.model.ListCreator
 import blue.catbird.domain.model.ListMember
@@ -458,7 +459,7 @@ internal fun AppBskyGraphDefsStarterPackView.toDomainStarterPack(
             displayName = f.displayName,
             avatarUrl = f.avatar?.toString(),
             creatorHandle = f.creator.handle.value,
-            likeCount = f.likeCount?.toInt() ?: 0,
+            likeCount = f.likeCount?.toDisplayCount() ?: 0,
         )
     } ?: emptyList()
 
@@ -479,9 +480,9 @@ internal fun AppBskyGraphDefsStarterPackView.toDomainStarterPack(
             avatarUrl = creator.avatar?.toString(),
         ),
         listUri = list?.uri?.value,
-        listItemCount = list?.listItemCount ?: listItemsSample?.size ?: 0,
+        listItemCount = list?.listItemCount?.toDisplayCount() ?: listItemsSample?.size ?: 0,
         feeds = mappedFeeds,
-        joinedAllTimeCount = joinedAllTimeCount?.toInt() ?: 0,
+        joinedAllTimeCount = joinedAllTimeCount?.toDisplayCount() ?: 0,
         sampleMembers = sampleMembers,
         createdAt = createdAt,
         indexedAt = indexedAt.value,
@@ -510,9 +511,9 @@ internal fun blue.catbird.petrel.generated.AppBskyGraphDefsStarterPackViewBasic.
             avatarUrl = creator.avatar?.toString(),
         ),
         listUri = null,
-        listItemCount = listItemCount ?: 0,
+        listItemCount = listItemCount?.toDisplayCount() ?: 0,
         feeds = emptyList(),
-        joinedAllTimeCount = joinedAllTimeCount ?: 0,
+        joinedAllTimeCount = joinedAllTimeCount?.toDisplayCount() ?: 0,
         sampleMembers = emptyList(),
         createdAt = createdAt,
         indexedAt = indexedAt.value,

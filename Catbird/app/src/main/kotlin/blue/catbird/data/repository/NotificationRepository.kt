@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.FeedPost
@@ -153,7 +154,7 @@ class NotificationRepositoryImpl @Inject constructor(
     override suspend fun getUnreadCount(priority: Boolean?): Result<Int> = runCatching {
         val params = AppBskyNotificationGetUnreadCountParameters(priority = priority)
         val response = atProtoClient.app.bsky.notification.getUnreadCount(params)
-        response.data?.count
+        response.data?.count?.toDisplayCount()
             ?: throw IllegalStateException("Empty unread count response (HTTP ${response.responseCode})")
     }.onFailure { Timber.e(it, "Failed to get unread count") }
 

@@ -149,10 +149,7 @@ object PreferencesMapper {
                 is AppBskyActorDefsPreferencesPreferencesUnion.MutedWordsPref -> {
                     for (mw in item.value.items) {
                         val targets = mw.targets.map { target ->
-                            when (target) {
-                                AppBskyActorDefsMutedWordTarget.CONTENT -> MutedWordTarget.CONTENT
-                                AppBskyActorDefsMutedWordTarget.TAG -> MutedWordTarget.TAG
-                            }
+                            MutedWordTarget.fromWire(target.value)
                         }.toMutableSet()
 
                         var cleanVal = mw.value
@@ -281,10 +278,7 @@ object PreferencesMapper {
                                 id = mw.id,
                                 value = mw.value,
                                 targets = mw.targets.map { target ->
-                                    when (target) {
-                                        MutedWordTarget.CONTENT -> AppBskyActorDefsMutedWordTarget.CONTENT
-                                        MutedWordTarget.TAG -> AppBskyActorDefsMutedWordTarget.TAG
-                                    }
+                                    AppBskyActorDefsMutedWordTarget.fromValue(target.wireValue)
                                 },
                                 actorTarget = mw.actorTarget,
                                 expiresAt = mw.expiresAt?.let { ATProtocolDate(DateTimeFormatter.ISO_INSTANT.format(it)) }

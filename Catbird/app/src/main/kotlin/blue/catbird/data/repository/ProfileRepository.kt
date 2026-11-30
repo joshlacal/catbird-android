@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.mapper.toProfileView
@@ -395,7 +396,7 @@ class ProfileRepositoryImpl @Inject constructor(
                 displayName = gen.displayName,
                 description = gen.description,
                 avatarUrl = gen.avatar?.toString(),
-                likeCount = gen.likeCount ?: 0,
+                likeCount = gen.likeCount?.toDisplayCount() ?: 0,
                 isOnline = gen.acceptsInteractions ?: true,
                 isValid = true,
             )
@@ -432,8 +433,8 @@ class ProfileRepositoryImpl @Inject constructor(
                 name = name,
                 creatorDid = sp.creator.did.toString(),
                 creatorHandle = sp.creator.handle.toString(),
-                listItemCount = sp.listItemCount ?: 0,
-                joinedWeekCount = sp.joinedWeekCount ?: 0,
+                listItemCount = sp.listItemCount?.toDisplayCount() ?: 0,
+                joinedWeekCount = sp.joinedWeekCount?.toDisplayCount() ?: 0,
                 avatarUrls = emptyList(),
             )
         }

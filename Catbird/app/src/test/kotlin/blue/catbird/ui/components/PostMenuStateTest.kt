@@ -1,5 +1,6 @@
 package blue.catbird.ui.components
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.repository.QuoteEmbedInfo
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -46,8 +47,8 @@ class PostMenuStateTest {
         text = "reply text",
         createdAt = ATProtocolDate("2026-01-01T00:00:00Z"),
         reply = AppBskyFeedPostReplyRef(
-            root = ComAtprotoRepoStrongRef(uri = ATProtocolURI(rootUri), cid = CID("c1")),
-            parent = ComAtprotoRepoStrongRef(uri = ATProtocolURI(parentUri), cid = CID("c1"))
+            root = ComAtprotoRepoStrongRef(uri = ATProtocolURI(rootUri), cid = CID(recordFixtureCid(rootUri))),
+            parent = ComAtprotoRepoStrongRef(uri = ATProtocolURI(parentUri), cid = CID(recordFixtureCid(parentUri)))
         )
     )
 

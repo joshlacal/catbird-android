@@ -10,7 +10,8 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceTimeBy
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,19 +65,24 @@ class FeedFeedbackManagerTest {
     fun `seen events dedupe across calls and send on flush`() = runTest {
         val manager = FeedFeedbackManager(client)
         val inputSlot = slot<AppBskyFeedSendInteractionsInput>()
-        coEvery { client.app.bsky.feed.sendInteractions(capture(inputSlot)) } returns mockk(relaxed = true)
+        val feed = client.app.bsky.feed
+        val sent = CompletableFuture<AppBskyFeedSendInteractionsInput>()
+        coEvery { feed.sendInteractions(capture(inputSlot)) } coAnswers {
+            sent.complete(inputSlot.captured)
+            mockk(relaxed = true)
+        }
 
         val session = manager.sessionFor(info(uri = FeedConstants.DISCOVER_FEED_URI))
-        session.onItemSeen("at://p/1", "ctx1", "req1")
-        session.onItemSeen("at://p/1", "ctx1", "req1") // Duplicate seen -> ignored
-        session.onItemSeen("at://p/2", "ctx2", "req2")
+        session.onItemSeen("at://did:plc:p/app.bsky.feed.post/1", "ctx1", "req1")
+        session.onItemSeen("at://did:plc:p/app.bsky.feed.post/1", "ctx1", "req1") // Duplicate seen -> ignored
+        session.onItemSeen("at://did:plc:p/app.bsky.feed.post/2", "ctx2", "req2")
 
         session.flush()
 
-        coVerify(timeout = 2000, exactly = 1) { client.app.bsky.feed.sendInteractions(any()) }
-        val captured = inputSlot.captured
+        val captured = sent.get(5, TimeUnit.SECONDS)
+        coVerify(exactly = 1) { feed.sendInteractions(any()) }
         assertEquals(2, captured.interactions.size)
-        assertEquals("at://p/1", captured.interactions[0].item?.value)
-        assertEquals("at://p/2", captured.interactions[1].item?.value)
+        assertEquals("at://did:plc:p/app.bsky.feed.post/1", captured.interactions[0].item?.value)
+        assertEquals("at://did:plc:p/app.bsky.feed.post/2", captured.interactions[1].item?.value)
     }
 }

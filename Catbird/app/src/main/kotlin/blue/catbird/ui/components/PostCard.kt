@@ -1,5 +1,6 @@
 package blue.catbird.ui.components
 
+import blue.catbird.domain.model.adjustDisplayCount
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -757,7 +758,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         authorDid = author.did,
         text = text,
         likeCount = likeCount,
-        repostCount = repostCount + quoteCount,
+        repostCount = repostCount.adjustDisplayCount(quoteCount),
         replyCount = replyCount,
         timeAgo = indexedAt,
         postUri = uri,
