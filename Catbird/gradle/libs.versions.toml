@@ -42,6 +42,7 @@ sqlcipher = "4.19.1"
 
 # JNA (Java Native Access for UniFFI)
 jna = "5.19.1"
+secp256k1Kmp = "0.24.0"
 
 # Timber (Logging)
 timber = "5.0.1"
@@ -158,6 +159,7 @@ androidx-hilt-compiler = { module = "androidx.hilt:hilt-compiler", version.ref =
 # Ktor Client
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-logging = { module = "io.ktor:ktor-client-logging", version.ref = "ktor" }
@@ -178,6 +180,7 @@ sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "s
 
 # JNA (for UniFFI Rust bindings)
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+secp256k1-kmp-jni-android = { module = "fr.acinq.secp256k1:secp256k1-kmp-jni-android", version.ref = "secp256k1Kmp" }
 
 # Timber (Logging)
 timber = { module = "com.jakewharton.timber:timber", version.ref = "timber" }
