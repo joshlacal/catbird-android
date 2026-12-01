@@ -490,6 +490,30 @@ class MlsSdkManagerAccountLifecycleTest {
     }
 
     @Test
+    fun `purgeAccountState closes an active client owned by the account even when activeDid is null`() {
+        val manager = newManager(tempFolder.newFolder())
+        val aliceClient = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(aliceClient, did = null, owner = alice)
+
+        manager.purgeAccountState(alice)
+
+        verify(exactly = 1) { aliceClient.close() }
+        assertNull(manager.clientOrNull())
+    }
+
+    @Test
+    fun `purgeAccountState leaves a client owned by another account open when activeDid is null`() {
+        val manager = newManager(tempFolder.newFolder())
+        val bobClient = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(bobClient, did = null, owner = bob)
+
+        manager.purgeAccountState(alice)
+
+        verify(exactly = 0) { bobClient.close() }
+        assertSame(bobClient, manager.clientOrNull())
+    }
+
+    @Test
     fun `DatabaseProvider deleteDatabase reports database files it could not delete`() {
         val filesDir = tempFolder.newFolder()
         val context = mockk<Context>(relaxed = true)

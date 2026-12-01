@@ -1251,6 +1251,28 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun `removing the signed-in account clears its cached gateway session`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+        assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+
+        repo.removeAccount("did:plc:alice")
+
+        assertNull(sessionManager.getGatewaySession())
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `removing another saved account keeps the signed-in account cached gateway session`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+        assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+
+        repo.removeAccount("did:plc:bob")
+
+        assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+    }
+
+    @Test
     fun `purgeLocalAccountData reports an incomplete wipe and still removes the account`() = runTest {
         val (repo, client) = createRepository()
         fakeCurrentDid = "did:plc:alice"
