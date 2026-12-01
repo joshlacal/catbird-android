@@ -35,6 +35,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -1270,6 +1273,7 @@ class AuthRepositoryTest {
      *   current account, selects the next saved one.
      * - [SessionManager] remembers the last committed gateway session until it is cleared.
      * - Push unregistration goes out with whatever session the client holds.
+     * - Clearing the client's bearer leaves it authorised as nobody.
      */
     private fun modelAccountSelection(client: ATProtoClient) {
         revokedSessions.clear()
@@ -1333,6 +1337,11 @@ class AuthRepositoryTest {
                 accountManagerCurrentDid = next
                 fakeCurrentDid = next
             }
+        }
+
+        every { client.networkService.authorizationHeader = null } answers {
+            clientBoundDid = null
+            clientBoundSession = null
         }
 
         var committed: GatewaySessionData? = null
@@ -1631,6 +1640,75 @@ class AuthRepositoryTest {
         )
         assertNull(fakeSessions["did:plc:alice"])
         assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `failed switch leaves the client authorised as the account that is still signed in`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+        // Fails after Bob's restore has selected him and authorised the client as him.
+        every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+
+        assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+
+        assertEquals("did:plc:alice", fakeCurrentDid)
+        assertEquals(
+            "Alice is still the signed-in account, so her requests must go out as her and not as Bob",
+            "did:plc:alice",
+            clientBoundDid,
+        )
+        assertEquals("alice-session", clientBoundSession)
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+    }
+
+    @Test
+    fun `cancelled switch still puts the client back`() = runTest {
+        val (repo, client) = signInAliceWithBobSaved()
+        val (switchJob, _) = parkSwitchToBobBeforeItPublishes(repo, client)
+        // The real restore suspends, so it notices a cancelled caller.
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } coAnswers {
+            currentCoroutineContext().ensureActive()
+            fakeCurrentDid = "did:plc:alice"
+            clientBoundDid = "did:plc:alice"
+            clientBoundSession = fakeSessions["did:plc:alice"]
+            fakeSessions["did:plc:alice"]
+        }
+
+        switchJob.cancelAndJoin()
+
+        assertEquals("did:plc:alice", fakeCurrentDid)
+        assertEquals("did:plc:alice", clientBoundDid)
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+    }
+
+    @Test
+    fun `failed switch with nobody signed in puts the selection back and leaves the client authorised as nobody`() = runTest {
+        val (repo, client) = createRepository()
+        fakeSessions["did:plc:alice"] = "alice-session"
+        fakeSessions["did:plc:bob"] = "bob-session"
+        fakeCurrentDid = "did:plc:alice"
+        modelAccountSelection(client)
+        every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+
+        assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+
+        assertEquals("did:plc:alice", fakeCurrentDid)
+        assertNull("Nobody is signed in, so the client may hold nobody's credentials", clientBoundDid)
+        assertEquals("Alice is selected, not signed in: she is not restored", listOf("did:plc:bob"), restoredDids)
+    }
+
+    @Test
+    fun `failed switch with nothing selected before it clears the selection again`() = runTest {
+        val (repo, client) = createRepository()
+        fakeSessions["did:plc:bob"] = "bob-session"
+        fakeCurrentDid = null
+        modelAccountSelection(client)
+        every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+
+        assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+
+        assertNull(fakeCurrentDid)
+        assertNull(clientBoundDid)
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
     }
 
     @Test

@@ -388,20 +388,46 @@ class AuthRepository(
         }
     }
 
-    private suspend fun performRollbackIfOwned(generation: Long, prevDid: String?) {
+    /**
+     * Undoes a switch that failed or was cancelled, unless another operation has superseded it
+     * (that operation then owns the selection and the client).
+     *
+     * A switch moves three things to its target before it publishes: the session store's
+     * selection, the account list's current account, and the shared client's authorisation.
+     * All three go back. The selection returns to [prevDid], or to nothing when nothing was
+     * selected. The client is authorised again as the account that is still signed in; if
+     * nobody is, or that account has no stored gateway session to restore, the client is left
+     * holding nobody's credentials. It is never left authorised as the switch's target, whose
+     * requests would then go out under the signed-in account's name on screen.
+     *
+     * Not cancellable: a switch cancelled by its caller must be undone like a failed one.
+     */
+    private suspend fun performRollbackIfOwned(generation: Long, prevDid: String?) = withContext(NonCancellable) {
         selectionMutex.withLock {
-            val shouldRollback = synchronized(stateLock) {
-                if (generation == stateGeneration.get()) {
-                    stateGeneration.incrementAndGet()
-                    true
-                } else {
-                    false
-                }
+            val signedInDid = synchronized(stateLock) {
+                if (generation != stateGeneration.get()) return@withLock
+                stateGeneration.incrementAndGet()
+                (_authState.value as? AuthState.Authenticated)?.did
             }
-            if (shouldRollback && prevDid != null) {
-                runCatching { gatewaySessionStore.setCurrentDid(prevDid) }
-                runCatching { accountManager.setCurrent(prevDid) }
-                runCatching { accountManager.refresh() }
+            runCatching { gatewaySessionStore.setCurrentDid(prevDid) }
+            runCatching { accountManager.setCurrent(prevDid) }
+            runCatching { accountManager.refresh() }
+
+            val restored = if (prevDid != null && sameAccount(signedInDid, prevDid)) {
+                runCatching {
+                    withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
+                        atProtoClient.gatewayRestoreSession(storedDidFor(prevDid))
+                    }
+                }.onFailure { Log.w(TAG, "Could not re-authorise the client as $prevDid after a failed switch: ${it.message}") }
+                    .getOrNull()
+            } else {
+                null
+            }
+            if (restored == null) {
+                synchronized(stateLock) {
+                    resetGatewayClient()
+                    clearClientAuthorization()
+                }
             }
         }
     }
