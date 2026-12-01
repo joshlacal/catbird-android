@@ -139,8 +139,15 @@ class SessionManager(context: Context) {
         )
     }
 
+    /**
+     * Forgets the signed-in session: every key in the file except the saved accounts' display
+     * metadata ([KEY_ACCOUNTS_V2]). That list describes all saved accounts, not the one being
+     * signed out; each entry leaves through [removeAccountMetadata] when its account is removed.
+     */
     fun clearSession() {
-        prefs.edit().clear().apply()
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it != KEY_ACCOUNTS_V2 }.forEach { editor.remove(it) }
+        editor.apply()
     }
 
     fun getAccessToken(): String? {
