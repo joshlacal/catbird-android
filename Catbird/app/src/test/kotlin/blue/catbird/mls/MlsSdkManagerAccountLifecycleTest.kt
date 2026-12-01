@@ -4,6 +4,7 @@ import android.content.Context
 import blue.catbird.di.DatabaseProvider
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -279,6 +280,147 @@ class MlsSdkManagerAccountLifecycleTest {
         assertTrue(manager.onAccountSessionAvailable(alice, unknownEvidence, manager.accountRevision(alice)))
         assertFalse("The leftover must be deleted before the account is opened again", stuck.exists())
         assertNotNull(manager.currentDidOrNull())
+    }
+
+    // ── Teardown hold and client ownership ──
+
+    private val bob = "did:plc:bob456"
+
+    @Test
+    fun `close requested during a teardown waits until the teardown ends`() {
+        val manager = newManager(tempFolder.newFolder())
+        val client = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, alice)
+        var hookClient: CatbirdMlsClient? = null
+        manager.retireDeviceHook = { c, _ -> hookClient = c }
+
+        manager.beginAccountTeardown(alice)
+        // What MLSInitializer does the moment the app publishes "signed out".
+        manager.closeActiveClient()
+
+        verify(exactly = 0) { client.close() }
+        assertTrue(manager.retireCurrentDeviceBounded(alice))
+        assertSame("The device must be retired through its own, still open client", client, hookClient)
+
+        manager.endAccountTeardown(alice)
+
+        verify(exactly = 1) { client.close() }
+        assertNull(manager.clientOrNull())
+    }
+
+    @Test
+    fun `the hold follows the account across DID spellings`() {
+        val manager = newManager(tempFolder.newFolder())
+        val client = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, alice)
+
+        manager.beginAccountTeardown("  $alice#device-1 ")
+        manager.closeActiveClient()
+        verify(exactly = 0) { client.close() }
+
+        manager.endAccountTeardown(alice)
+        verify(exactly = 1) { client.close() }
+    }
+
+    @Test
+    fun `teardown of another account does not hold this account's client open`() {
+        val manager = newManager(tempFolder.newFolder())
+        val client = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, alice)
+
+        manager.beginAccountTeardown(bob)
+        manager.closeActiveClient()
+
+        verify(exactly = 1) { client.close() }
+        assertNull(manager.clientOrNull())
+        manager.endAccountTeardown(bob)
+        verify(exactly = 1) { client.close() }
+    }
+
+    @Test
+    fun `ending a teardown nobody asked to close during leaves the client open`() {
+        val manager = newManager(tempFolder.newFolder())
+        val client = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, alice)
+
+        manager.beginAccountTeardown(alice)
+        manager.endAccountTeardown(alice)
+
+        verify(exactly = 0) { client.close() }
+        assertSame(client, manager.clientOrNull())
+    }
+
+    @Test
+    fun `purge during a teardown closes the client once and leaves nothing pending`() {
+        val manager = newManager(tempFolder.newFolder())
+        val client = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, alice)
+        manager.beginAccountTeardown(alice)
+        manager.closeActiveClient()
+
+        manager.purgeAccountState(alice)
+        verify(exactly = 1) { client.close() }
+
+        // A client opened after the purge is not this teardown's to close.
+        val next = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(next, bob)
+        manager.endAccountTeardown(alice)
+        verify(exactly = 0) { next.close() }
+        assertSame(next, manager.clientOrNull())
+    }
+
+    @Test
+    fun `retirement does not use a client opened for another account`() {
+        val manager = newManager(tempFolder.newFolder())
+        val client = mockk<CatbirdMlsClient>(relaxed = true)
+        // A client resumed for the stored session's account before any hand-off named one.
+        manager.setActiveClientForTesting(client, did = null, owner = bob)
+        var hookCalls = 0
+        manager.retireDeviceHook = { _, _ -> hookCalls++ }
+
+        assertFalse(manager.retireCurrentDeviceBounded(alice))
+
+        assertEquals("Another account's device must not be retired in this account's name", 0, hookCalls)
+        verify(exactly = 0) { client.retireCurrentDevice() }
+    }
+
+    @Test
+    fun `retirement uses the client opened for the account`() {
+        val manager = newManager(tempFolder.newFolder())
+        val client = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, alice)
+
+        assertTrue(manager.retireCurrentDeviceBounded(alice))
+
+        verify(exactly = 1) { client.retireCurrentDevice() }
+    }
+
+    @Test
+    fun `a session hand-off for one account does not adopt a client opened for another`() {
+        val manager = newManager(tempFolder.newFolder())
+        val bobClient = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(bobClient, did = null, owner = bob)
+
+        assertTrue(manager.onAccountSessionAvailable(alice, unknownEvidence))
+
+        verify(exactly = 1) { bobClient.close() }
+        assertNull(manager.clientOrNull())
+    }
+
+    @Test
+    fun `account data deletion does not go through a client opened for another account`() {
+        val manager = newManager(tempFolder.newFolder())
+        val bobClient = mockk<CatbirdMlsClient>(relaxed = true)
+        val aliceClient = mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(bobClient, did = null, owner = bob)
+        manager.openClientForDeleteOverride = { _, _, _, _ -> aliceClient }
+        var deletedThrough: CatbirdMlsClient? = null
+        manager.deleteAccountDataHook = { c, _ -> deletedThrough = c }
+
+        manager.deleteAccountDataForAccount(alice)
+
+        assertSame("Alice's chat data must be erased through Alice's client", aliceClient, deletedThrough)
+        verify(exactly = 1) { bobClient.close() }
     }
 
     @Test

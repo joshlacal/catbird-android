@@ -144,6 +144,15 @@ class MlsSdkManager private constructor(
 
     private val clientLock = Any()
     private var activeClient: CatbirdMlsClient? = null
+
+    /**
+     * The account [activeClient] was opened for; null when no client is open. Guarded by
+     * [clientLock]. This is not [activeDid]: a client can be opened before any session hand-off
+     * has named an account (a resume opens one for the stored session's account), and
+     * [activeDid] can move to another account while the client is still the old one's. Anything
+     * that acts on an account through the client checks this field, never [activeDid] alone.
+     */
+    private var activeClientDid: String? = null
     private var activeTransport: AndroidPlatformTransport? = null
     private var activeDid: String? = null
     private var activeGrantedScopes: List<String> = emptyList()
@@ -163,6 +172,15 @@ class MlsSdkManager private constructor(
     private val accountRevisions = mutableMapOf<String, Long>()
     private val tombstonedAccounts = mutableSetOf<String>()
     private val incompletePurges = mutableSetOf<String>()
+
+    // Accounts with a sign-out, removal or purge in progress, keyed by [normalizeAccountDid];
+    // see [beginAccountTeardown]. A concurrent set of its own rather than state under
+    // [clientLock], so that the teardown can mark its account while it holds its own state
+    // lock, without waiting behind a client open or wipe.
+    private val accountsInTeardown: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** A close was asked for while the client's account was in teardown. Guarded by [clientLock]. */
+    private var closeDeferredForTeardown: Boolean = false
 
     private val outboxDrainCoalescer = OutboxDrainCoalescer()
     private val outboxDrainExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -406,6 +424,11 @@ class MlsSdkManager private constructor(
             if (activeDid != null && activeDid != normalizedDid) {
                 closeActiveClientLocked()
             }
+            // A client opened for another account before any hand-off named one (see
+            // [activeClientDid]) must not be adopted as this account's.
+            if (activeClient != null && !canonicalDidEquals(activeClientDid, normalizedDid)) {
+                closeActiveClientLocked()
+            }
             activeDid = normalizedDid
             activeGrantedScopes = evidence.grantedOauthScopes.orEmpty().toList()
             activePdsEndpoint = evidence.authenticatedApiEndpoint.trim().trimEnd('/')
@@ -493,6 +516,7 @@ class MlsSdkManager private constructor(
                     )
                 activeTransport = transport
                 activeClient = client
+                activeClientDid = canonicalDid
                 setOutboxDrainSuspended(false)
                 client
             }.onSuccess {
@@ -536,18 +560,67 @@ class MlsSdkManager private constructor(
         }
     }
 
+    /**
+     * Marks [did] as being signed out, removed or purged. Until [endAccountTeardown], a
+     * [closeActiveClient] for this account's client is deferred instead of carried out.
+     *
+     * A teardown retires the account's device over the network through its open client, and
+     * only then wipes it. The first thing it does, though, is publish "signed out", and the
+     * app reacts to that by closing the client, on another thread. Without this hold that close
+     * usually wins, and the device is never retired. Call this before publishing.
+     *
+     * Idempotent, and safe to call while holding other locks: it takes none.
+     */
+    fun beginAccountTeardown(did: String) {
+        normalizeAccountDid(did).takeIf { it.isNotEmpty() }?.let { accountsInTeardown += it }
+    }
+
+    /**
+     * Ends the hold [beginAccountTeardown] placed on [did] and carries out a close that was
+     * deferred meanwhile. A teardown calls this in a `finally`. Without a matching begin it
+     * does nothing.
+     */
+    fun endAccountTeardown(did: String) {
+        val accountKey = normalizeAccountDid(did)
+        if (accountKey.isEmpty()) return
+        accountsInTeardown -= accountKey
+        synchronized(clientLock) {
+            if (closeDeferredForTeardown && !activeClientHeldForTeardownLocked()) {
+                closeActiveClientLocked()
+            }
+        }
+    }
+
+    private fun activeClientHeldForTeardownLocked(): Boolean {
+        if (activeClient == null) return false
+        val owner = activeClientDid?.let(::normalizeAccountDid)?.takeIf { it.isNotEmpty() } ?: return false
+        return owner in accountsInTeardown
+    }
+
+    /**
+     * Closes the open client, unless its account is in teardown ([beginAccountTeardown]): then
+     * the client is only quiesced, and it is closed when the teardown wipes the account or ends.
+     */
     fun closeActiveClient() {
         synchronized(clientLock) {
+            if (activeClientHeldForTeardownLocked()) {
+                closeDeferredForTeardown = true
+                setOutboxDrainSuspended(true)
+                runCatching { activeTransport?.disconnectRealtimeStream() }
+                return
+            }
             closeActiveClientLocked()
         }
     }
 
     private fun closeActiveClientLocked() {
+        closeDeferredForTeardown = false
         setOutboxDrainSuspended(true)
         runCatching { activeTransport?.disconnectRealtimeStream() }
         runCatching { activeClient?.prepareForBackground() }
         runCatching { activeClient?.close() }
         activeClient = null
+        activeClientDid = null
         activeTransport = null
         _labyrinthStatusFlow.value = signedOutBackupStatus()
         _pendingRecoveryNoticeFlow.value = null
@@ -616,7 +689,14 @@ class MlsSdkManager private constructor(
         if (targetDid.isBlank()) return false
         val hook = retireDeviceHook
         val client = synchronized(clientLock) {
-            if (activeDid == null || canonicalDidEquals(activeDid, targetDid)) activeClient else null
+            val open = activeClient
+            if (open != null && !canonicalDidEquals(activeClientDid, targetDid)) {
+                // The open client belongs to another account (or to none we know of). Retiring
+                // through it would retire that account's device in this account's name.
+                Timber.w("Not retiring an MLS device: the open client was not opened for this account")
+                return false
+            }
+            open
         }
         if (hook == null && client == null) return false
 
@@ -679,7 +759,7 @@ class MlsSdkManager private constructor(
         val hash = accountDidHashHex(targetDid)
         val dbFile = File(File(filesDir, "catbird-mls"), "$hash.db")
         val existingClient = synchronized(clientLock) {
-            if (activeDid == null || canonicalDidEquals(activeDid, targetDid)) activeClient else null
+            if (canonicalDidEquals(activeClientDid, targetDid)) activeClient else null
         }
         val requiresRemoteWipe = isMlsChatEnabled() || dbFile.exists() || existingClient != null
 
@@ -721,8 +801,11 @@ class MlsSdkManager private constructor(
 
     private fun openClientForAccountDeletionOrThrow(did: String): CatbirdMlsClient {
         synchronized(clientLock) {
-            if (activeClient != null && (activeDid == null || canonicalDidEquals(activeDid, did))) {
-                return activeClient!!
+            activeClient?.let { open ->
+                if (canonicalDidEquals(activeClientDid, did)) return open
+                // Opened for another account: never erase this account's data through it, and
+                // do not leave it open underneath the client opened below.
+                closeActiveClientLocked()
             }
             val canonicalDid = normalizeAccountDid(did)
             require(canonicalDid.isNotBlank()) { "Account DID is required to open MLS client for deletion" }
@@ -753,6 +836,7 @@ class MlsSdkManager private constructor(
             activeDid = canonicalDid
             activeTransport = transport
             activeClient = client
+            activeClientDid = canonicalDid
             return client
         }
     }
@@ -1160,9 +1244,11 @@ class MlsSdkManager private constructor(
         client: CatbirdMlsClient?,
         did: String?,
         eligible: Boolean = true,
+        owner: String? = did,
     ) {
         synchronized(clientLock) {
             activeClient = client
+            activeClientDid = if (client != null) owner else null
             activeDid = did
         }
         if (eligible) {

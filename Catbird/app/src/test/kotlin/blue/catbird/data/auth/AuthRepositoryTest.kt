@@ -5,6 +5,7 @@ import androidx.work.WorkManager
 import blue.catbird.mls.AccountPurgeIncompleteException
 import blue.catbird.mls.AndroidKeyStoreBridge
 import blue.catbird.mls.AndroidPlatformTransport
+import blue.catbird.mls.CatbirdMlsClient
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewaySessionResponse
@@ -50,6 +51,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -976,6 +978,46 @@ class AuthRepositoryTest {
             manager.currentDidOrNull(),
         )
         assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `sign-out retires the device before the MLS client is closed`() = runTest {
+        val manager = useRealMlsSdkManager()
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        every { client.networkService.getBaseUrl() } returns "https://gateway.example"
+        repo.restoreSession()
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val mlsClient = mockk<CatbirdMlsClient>(relaxed = true)
+        every { mlsClient.close() } answers { order += "close" }
+        manager.setActiveClientForTesting(mlsClient, "did:plc:alice")
+        // What MLSInitializer does: close the chat client the moment the app publishes "signed out".
+        val closeAttempted = CountDownLatch(1)
+        val initializer = launch(Dispatchers.Default) {
+            repo.authState.collect { state ->
+                if (state is AuthState.Unauthenticated) {
+                    manager.closeActiveClient()
+                    closeAttempted.countDown()
+                }
+            }
+        }
+        var retiredThrough: CatbirdMlsClient? = null
+        manager.retireDeviceHook = { c, _ ->
+            // Give that close every chance to get in first.
+            closeAttempted.await(5, TimeUnit.SECONDS)
+            retiredThrough = c
+            order += "retire"
+        }
+
+        repo.logout()
+        initializer.cancelAndJoin()
+
+        assertSame("The device is retired through its own client, which must still be open", mlsClient, retiredThrough)
+        assertEquals(listOf("retire", "close"), order)
     }
 
     /** Real time for a concurrent job to make progress if nothing is holding it back. */
