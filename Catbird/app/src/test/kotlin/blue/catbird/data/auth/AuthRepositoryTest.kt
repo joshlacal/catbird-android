@@ -15,6 +15,8 @@ import blue.catbird.petrel.client.gatewayLogoutViaStrategy
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
 import blue.catbird.petrel.client.onSessionInvalidated
+import blue.catbird.petrel.generated.unregisterPush
+import blue.catbird.petrel.network.ATProtoResponse
 import blue.catbird.services.notifications.FirebaseMessagingSupport
 import blue.catbird.workers.BskyPushTokenSyncWorker
 import dagger.hilt.android.EntryPointAccessors
@@ -1207,6 +1209,244 @@ class AuthRepositoryTest {
         repo.restoreSession()
         assertEquals(incomplete, repo.removeAccount("did:plc:alice"))
         coVerify { accountManager.removeAccount("did:plc:alice") }
+    }
+
+    // ── A teardown acts on the account it is tearing down, never on another saved one ──
+
+    /** Session ids the modelled gateway was asked to revoke, in order. */
+    private val revokedSessions = mutableListOf<String>()
+
+    /** The account whose session the modelled gateway client sent with each push unregistration. */
+    private val pushUnregisteredAs = mutableListOf<String?>()
+
+    /** The account, and its session id, that the modelled gateway client is authorised as. */
+    private var clientBoundDid: String? = null
+    private var clientBoundSession: String? = null
+
+    /** The account the modelled [AccountManager] believes is current. */
+    private var accountManagerCurrentDid: String? = null
+
+    /**
+     * Makes the mocks behave the way the real collaborators do where a teardown depends on it.
+     *
+     * - `gatewayRestoreSession(did)`: Petrel's `ConfidentialGatewayStrategy.restoreSession`
+     *   selects [did] in the session store and authorises the client as it, or does nothing
+     *   when [did] has no stored session.
+     * - `gatewayLogoutViaStrategy()`: `ConfidentialGatewayStrategy.logout` takes no account. It
+     *   revokes the session of whichever account the store has selected (with nothing selected,
+     *   the session the client is still authorised with), deletes that account's stored
+     *   session and clears the selection.
+     * - [AccountManager.removeAccount] deletes the account's session and, when it was the
+     *   current account, selects the next saved one.
+     * - [SessionManager] remembers the last committed gateway session until it is cleared.
+     * - Push unregistration goes out with whatever session the client holds.
+     */
+    private fun modelAccountSelection(client: ATProtoClient) {
+        revokedSessions.clear()
+        pushUnregisteredAs.clear()
+        clientBoundDid = null
+        clientBoundSession = null
+        accountManagerCurrentDid = fakeCurrentDid
+
+        coEvery { client.gatewayRestoreSession(any()) } answers {
+            val did = arg<String>(1)
+            fakeSessions[did]?.also { session ->
+                fakeCurrentDid = did
+                clientBoundDid = did
+                clientBoundSession = session
+            }
+        }
+        coEvery { client.gatewayLogoutViaStrategy() } answers {
+            val selected = fakeCurrentDid
+            val session = if (selected != null) fakeSessions[selected] else clientBoundSession
+            session?.let { revokedSessions += it }
+            selected?.let { fakeSessions.remove(it) }
+            fakeCurrentDid = null
+            clientBoundDid = null
+            clientBoundSession = null
+        }
+
+        coEvery { accountManager.setCurrent(any()) } answers {
+            accountManagerCurrentDid = firstArg()
+            fakeCurrentDid = firstArg()
+        }
+        coEvery { accountManager.removeAccount(any()) } answers {
+            val did = firstArg<String>()
+            fakeSessions.remove(did)
+            if (accountManagerCurrentDid == did) {
+                val next = fakeSessions.keys.firstOrNull()
+                accountManagerCurrentDid = next
+                fakeCurrentDid = next
+            }
+        }
+
+        var committed: GatewaySessionData? = null
+        every { sessionManager.saveGatewaySession(any(), any(), any()) } answers {
+            committed = GatewaySessionData(did = firstArg(), gatewaySessionId = secondArg(), handle = thirdArg())
+        }
+        every { sessionManager.getGatewaySession() } answers { committed }
+        every { sessionManager.clearSession() } answers { committed = null }
+
+        mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationUnregisterPushKt")
+        coEvery { client.app.bsky.notification.unregisterPush(any()) } answers {
+            pushUnregisteredAs += clientBoundDid
+            ATProtoResponse(responseCode = 200, data = Unit)
+        }
+    }
+
+    /** Alice signed in, Bob saved on the device with a live gateway session of his own. */
+    private suspend fun signInAliceWithBobSaved(): Pair<AuthRepository, ATProtoClient> {
+        val (repo, client) = createRepository()
+        fakeSessions["did:plc:alice"] = "alice-session"
+        fakeSessions["did:plc:bob"] = "bob-session"
+        fakeCurrentDid = "did:plc:alice"
+        modelAccountSelection(client)
+        repo.restoreSession()
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        return repo to client
+    }
+
+    /**
+     * Starts a switch to Bob and parks it after it has selected Bob in the session store and
+     * authorised the client as him, but before it publishes. Returns the gate that lets it go.
+     */
+    private suspend fun kotlinx.coroutines.CoroutineScope.parkSwitchToBobBeforeItPublishes(
+        repo: AuthRepository,
+        client: ATProtoClient,
+    ): Pair<kotlinx.coroutines.Job, CompletableDeferred<Unit>> {
+        val parked = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { client.gatewayRestoreSession("did:plc:bob") } coAnswers {
+            fakeCurrentDid = "did:plc:bob"
+            clientBoundDid = "did:plc:bob"
+            clientBoundSession = fakeSessions["did:plc:bob"]
+            parked.complete(Unit)
+            release.await()
+            fakeSessions["did:plc:bob"]
+        }
+        val switchJob = launch { repo.switchAccount("did:plc:bob") }
+        parked.await()
+        assertEquals("The parked switch has selected Bob", "did:plc:bob", fakeCurrentDid)
+        assertEquals("…but Alice is still the signed-in account", AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        return switchJob to release
+    }
+
+    @Test
+    fun `deleting the signed-in account revokes its gateway session and leaves the other saved account signed in`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+
+        // What DangerZoneViewModel runs once the account is deleted or deactivated.
+        repo.purgeLocalAccountData("did:plc:alice")
+        repo.logout()
+
+        assertEquals(
+            "Only the deleted account's gateway session may be revoked",
+            listOf("alice-session"),
+            revokedSessions,
+        )
+        assertEquals(
+            "The other saved account must keep its stored gateway session",
+            "bob-session",
+            fakeSessions["did:plc:bob"],
+        )
+        assertEquals(
+            "The other saved account stays selected, so the next launch restores it",
+            "did:plc:bob",
+            fakeCurrentDid,
+        )
+        assertNull(fakeSessions["did:plc:alice"])
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `deleting the only account still revokes its gateway session`() = runTest {
+        val (repo, client) = createRepository()
+        fakeSessions["did:plc:alice"] = "alice-session"
+        fakeCurrentDid = "did:plc:alice"
+        modelAccountSelection(client)
+        repo.restoreSession()
+
+        repo.purgeLocalAccountData("did:plc:alice")
+        repo.logout()
+
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertNull(fakeSessions["did:plc:alice"])
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `logout that overtakes an unfinished switch signs out the account that was signed in`() = runTest {
+        val (repo, client) = signInAliceWithBobSaved()
+        val (switchJob, release) = parkSwitchToBobBeforeItPublishes(repo, client)
+
+        repo.logout()
+        release.complete(Unit)
+        switchJob.join()
+
+        assertEquals(
+            "The sign-out must revoke the signed-in account's gateway session, not the switch target's",
+            listOf("alice-session"),
+            revokedSessions,
+        )
+        assertNull("The signed-out account's stored session must be gone", fakeSessions["did:plc:alice"])
+        assertEquals(
+            "The switch target was never signed in and must keep its stored session",
+            "bob-session",
+            fakeSessions["did:plc:bob"],
+        )
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `logoutCurrentAccount that overtakes an unfinished switch signs out and unregisters push for the signed-in account`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, client) = signInAliceWithBobSaved()
+        val (switchJob, release) = parkSwitchToBobBeforeItPublishes(repo, client)
+
+        repo.logoutCurrentAccount()
+        release.complete(Unit)
+        switchJob.join()
+
+        assertEquals(
+            "Push must be unregistered with the signed-out account's session",
+            listOf<String?>("did:plc:alice"),
+            pushUnregisteredAs,
+        )
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertNull(fakeSessions["did:plc:alice"])
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `removing a saved account that is not signed in does not unregister push for the signed-in account`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.removeAccount("did:plc:bob")
+
+        assertEquals(
+            "No push unregistration may go out with the signed-in account's session",
+            emptyList<String?>(),
+            pushUnregisteredAs,
+        )
+        assertEquals("The signed-in account stays signed in", AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        assertEquals("…and the client stays authorised as it", "did:plc:alice", clientBoundDid)
+        assertEquals("did:plc:alice", fakeCurrentDid)
+        assertNull(fakeSessions["did:plc:bob"])
+    }
+
+    @Test
+    fun `removing the signed-in account unregisters its push token and revokes its gateway session`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.removeAccount("did:plc:alice")
+
+        assertEquals(listOf<String?>("did:plc:alice"), pushUnregisteredAs)
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
     }
 }
 
