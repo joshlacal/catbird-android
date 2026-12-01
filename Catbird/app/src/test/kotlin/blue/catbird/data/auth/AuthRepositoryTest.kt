@@ -146,6 +146,7 @@ class AuthRepositoryTest {
         coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
         coEvery { client.gatewayStartOAuthFlow(any()) } returns "https://catbird.blue/oauth/authorize"
         coEvery { client.gatewayLogoutViaStrategy() } returns Unit
+        coEvery { client.gatewayLogoutViaStrategy(any()) } returns Unit
 
         val repo = AuthRepository(
             context = context,
@@ -816,7 +817,7 @@ class AuthRepositoryTest {
             callOrder += "retireDevice"
             true
         }
-        coEvery { client.gatewayLogoutViaStrategy() } coAnswers {
+        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers {
             callOrder += "gatewayLogout"
         }
         every { mlsSdkManager.purgeAccountState("did:plc:alice") } answers {
@@ -988,7 +989,7 @@ class AuthRepositoryTest {
 
         val logoutStarted = CompletableDeferred<Unit>()
         val logoutRelease = CompletableDeferred<Unit>()
-        coEvery { client.gatewayLogoutViaStrategy() } coAnswers {
+        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers {
             logoutStarted.complete(Unit)
             logoutRelease.await()
         }
@@ -1149,7 +1150,7 @@ class AuthRepositoryTest {
         val authService = mockk<AuthenticationService>(relaxed = true)
         coEvery { authService.logout() } coAnswers { never.await() }
         every { client.authService } returns authService
-        coEvery { client.gatewayLogoutViaStrategy() } coAnswers { never.await() }
+        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers { never.await() }
 
         withContext(Dispatchers.Default) {
             withTimeout(5_000) { repo.logout() }
@@ -1227,6 +1228,18 @@ class AuthRepositoryTest {
     private var accountManagerCurrentDid: String? = null
 
     /**
+     * A gateway restore that is waiting for the modelled strategy's lock, if any. Petrel's
+     * strategy serialises restores and logouts on a lock of its own, which a sign-out does not
+     * hold; a restore queued there runs before the next logout does. Set by
+     * [parkSwitchToBobInsideItsRestore].
+     */
+    private var restoreWaitingForStrategyLock: (() -> Unit)? = null
+
+    private fun runRestoreWaitingForStrategyLock() {
+        restoreWaitingForStrategyLock?.also { restoreWaitingForStrategyLock = null }?.invoke()
+    }
+
+    /**
      * Makes the mocks behave the way the real collaborators do where a teardown depends on it.
      *
      * - `gatewayRestoreSession(did)`: Petrel's `ConfidentialGatewayStrategy.restoreSession`
@@ -1236,6 +1249,12 @@ class AuthRepositoryTest {
      *   revokes the session of whichever account the store has selected (with nothing selected,
      *   the session the client is still authorised with), deletes that account's stored
      *   session and clears the selection.
+     * - `gatewayLogoutViaStrategy(did)`: `ConfidentialGatewayStrategy.logout(did)` revokes and
+     *   deletes [did]'s stored session whichever account is selected, makes no request when
+     *   [did] has none, and clears the selection and the client's authorisation only when they
+     *   are [did]'s.
+     * - Both logouts first let a restore that is queued on the strategy's lock run
+     *   ([restoreWaitingForStrategyLock]).
      * - [AccountManager.removeAccount] deletes the account's session and, when it was the
      *   current account, selects the next saved one.
      * - [SessionManager] remembers the last committed gateway session until it is cleared.
@@ -1256,7 +1275,19 @@ class AuthRepositoryTest {
                 clientBoundSession = session
             }
         }
+        restoreWaitingForStrategyLock = null
+        coEvery { client.gatewayLogoutViaStrategy(any()) } answers {
+            runRestoreWaitingForStrategyLock()
+            val did = arg<String>(1)
+            fakeSessions.remove(did)?.let { revokedSessions += it }
+            if (fakeCurrentDid == did) fakeCurrentDid = null
+            if (clientBoundDid == did) {
+                clientBoundDid = null
+                clientBoundSession = null
+            }
+        }
         coEvery { client.gatewayLogoutViaStrategy() } answers {
+            runRestoreWaitingForStrategyLock()
             val selected = fakeCurrentDid
             val session = if (selected != null) fakeSessions[selected] else clientBoundSession
             session?.let { revokedSessions += it }
@@ -1329,6 +1360,85 @@ class AuthRepositoryTest {
         assertEquals("The parked switch has selected Bob", "did:plc:bob", fakeCurrentDid)
         assertEquals("…but Alice is still the signed-in account", AuthState.Authenticated("did:plc:alice"), repo.authState.value)
         return switchJob to release
+    }
+
+    /**
+     * Starts a switch to Bob and parks it inside its gateway restore, before that restore has
+     * taken effect: the switch has selected Bob in the session store itself, but the strategy
+     * has not yet run. The restore is left queued on the modelled strategy's lock
+     * ([restoreWaitingForStrategyLock]), so it runs just ahead of the next gateway logout.
+     * Returns the gate that lets the switch carry on afterwards.
+     */
+    private suspend fun kotlinx.coroutines.CoroutineScope.parkSwitchToBobInsideItsRestore(
+        repo: AuthRepository,
+        client: ATProtoClient,
+    ): Pair<kotlinx.coroutines.Job, CompletableDeferred<Unit>> {
+        val parked = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { client.gatewayRestoreSession("did:plc:bob") } coAnswers {
+            restoreWaitingForStrategyLock = {
+                fakeCurrentDid = "did:plc:bob"
+                clientBoundDid = "did:plc:bob"
+                clientBoundSession = fakeSessions["did:plc:bob"]
+            }
+            parked.complete(Unit)
+            release.await()
+            fakeSessions["did:plc:bob"]
+        }
+        val switchJob = launch { repo.switchAccount("did:plc:bob") }
+        parked.await()
+        assertEquals("…but Alice is still the signed-in account", AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        return switchJob to release
+    }
+
+    @Test
+    fun `switch restore that lands between a sign-out choosing its account and the gateway logout does not get the switch target revoked`() = runTest {
+        val (repo, client) = signInAliceWithBobSaved()
+        val (switchJob, release) = parkSwitchToBobInsideItsRestore(repo, client)
+
+        // The sign-out supersedes the switch, but cannot stop the restore the switch has
+        // already asked the strategy for. It lands right before the strategy logs out.
+        repo.logout()
+        release.complete(Unit)
+        switchJob.join()
+
+        assertNull("The switch's restore must have run during the sign-out", restoreWaitingForStrategyLock)
+        assertEquals(
+            "Only the signed-in account's gateway session may be revoked",
+            listOf("alice-session"),
+            revokedSessions,
+        )
+        assertNull("The signed-out account's stored session must be gone", fakeSessions["did:plc:alice"])
+        assertEquals(
+            "The switch target was never signed in and must keep its stored session",
+            "bob-session",
+            fakeSessions["did:plc:bob"],
+        )
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `sign-out of a known account names it to the gateway and never logs out the selected account`() = runTest {
+        val (repo, client) = signInAliceWithBobSaved()
+
+        repo.logout()
+
+        coVerify(exactly = 1) { client.gatewayLogoutViaStrategy("did:plc:alice") }
+        coVerify(exactly = 0) { client.gatewayLogoutViaStrategy() }
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
+    }
+
+    @Test
+    fun `sign-out with no account known still clears lingering gateway credentials`() = runTest {
+        val (repo, client) = createRepository()
+        modelAccountSelection(client)
+
+        repo.logout()
+
+        coVerify(exactly = 1) { client.gatewayLogoutViaStrategy() }
+        coVerify(exactly = 0) { client.gatewayLogoutViaStrategy(any()) }
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
     }
 
     @Test
