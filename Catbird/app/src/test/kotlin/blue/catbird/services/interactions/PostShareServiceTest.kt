@@ -45,7 +45,7 @@ class PostShareServiceTest {
             createdAt = blue.catbird.petrel.core.types.ATProtocolDate("2026-01-01T00:00:00Z"),
             facets = listOf(
                 AppBskyRichtextFacet(
-                    index = AppBskyRichtextFacetByteSlice(byteStart = start, byteEnd = end),
+                    index = AppBskyRichtextFacetByteSlice(byteStart = start.toLong(), byteEnd = end.toLong()),
                     features = listOf(
                         AppBskyRichtextFacetFeaturesUnion.Link(
                             AppBskyRichtextFacetLink(uri = URI.parse("https://example.com"))
@@ -57,5 +57,21 @@ class PostShareServiceTest {
 
         val result = service.copyPostText(record)
         assertEquals("Check out this link: example (https://example.com)", result)
+    }
+
+    @Test
+    fun copyPostText_ignoresFacetOutsideTextEvenWhenItsLowBitsAreValidOffsets() {
+        val record = AppBskyFeedPost(
+            text = "example",
+            createdAt = blue.catbird.petrel.core.types.ATProtocolDate("2026-01-01T00:00:00Z"),
+            facets = listOf(AppBskyRichtextFacet(
+                index = AppBskyRichtextFacetByteSlice(byteStart = 1L shl 32, byteEnd = (1L shl 32) + 7),
+                features = listOf(AppBskyRichtextFacetFeaturesUnion.Link(
+                    AppBskyRichtextFacetLink(uri = URI.parse("https://example.com"))
+                ))
+            ))
+        )
+
+        assertEquals(record.text, service.copyPostText(record))
     }
 }

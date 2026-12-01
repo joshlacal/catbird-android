@@ -583,6 +583,17 @@ class SettingsRepository(context: Context) {
 
   fun observeSelectedFeedKey(): Flow<String?> = observeKey(KEY_SELECTED_FEED) { selectedFeedKey }
 
+  /**
+   * Clean-slate MLS/Spaces opt-in gate (`ctl #2`): OFF (`false`) by default on
+   * fresh install and sign-in so zero MLS DB opens, zero KeyPackage uploads, and
+   * zero DS/Spaces network calls happen until explicitly enabled by the user.
+   */
+  var mlsChatEnabled: Boolean
+    get() = prefs.getBoolean(KEY_MLS_CHAT_ENABLED, false)
+    set(value) = prefs.edit().putBoolean(KEY_MLS_CHAT_ENABLED, value).apply()
+
+  fun observeMlsChatEnabled(): Flow<Boolean> = observeKey(KEY_MLS_CHAT_ENABLED) { mlsChatEnabled }
+
   // -- Helpers --------------------------------------------------------------
 
   private fun <T> observeKey(key: String, reader: () -> T): Flow<T> = callbackFlow {
@@ -628,6 +639,7 @@ class SettingsRepository(context: Context) {
     private const val KEY_APP_LOCK_TIMEOUT = "app_lock_timeout"
     private const val KEY_LOCK_SCOPE = "lock_scope"
     private const val KEY_MLS_CHAT_LOCK_ENABLED = "mls_chat_lock_enabled"
+    private const val KEY_MLS_CHAT_ENABLED = "mls_chat_enabled"
     private const val KEY_LOCKED_CONVERSATIONS = "locked_conversations"
 
     private const val KEY_EXTERNAL_EMBED_PREFIX = "external_embed_"

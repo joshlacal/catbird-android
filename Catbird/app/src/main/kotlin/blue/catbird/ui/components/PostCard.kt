@@ -1,5 +1,6 @@
 package blue.catbird.ui.components
 
+import blue.catbird.domain.model.adjustDisplayCount
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -118,8 +119,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import blue.catbird.domain.model.ThreadContextPost
 import blue.catbird.domain.model.ThreadSliceKind
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.crossfade
+import coil3.request.ImageRequest
 import androidx.compose.ui.graphics.painter.ColorPainter
 import java.time.Duration
 import java.time.Instant
@@ -756,7 +758,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         authorDid = author.did,
         text = text,
         likeCount = likeCount,
-        repostCount = repostCount + quoteCount,
+        repostCount = repostCount.adjustDisplayCount(quoteCount),
         replyCount = replyCount,
         timeAgo = indexedAt,
         postUri = uri,

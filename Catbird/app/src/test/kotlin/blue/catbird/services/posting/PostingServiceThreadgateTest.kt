@@ -1,5 +1,6 @@
 package blue.catbird.services.posting
 
+import blue.catbird.util.recordFixtureCid
 import android.content.Context
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
@@ -69,7 +70,7 @@ class PostingServiceThreadgateTest {
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.post/post-rkey"),
-                cid = CID("bafyreih-post-cid")
+                cid = CID(recordFixtureCid("post"))
             )
         )
 
@@ -110,7 +111,7 @@ class PostingServiceThreadgateTest {
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.post/post-rkey"),
-                cid = CID("bafyreih-post-cid")
+                cid = CID(recordFixtureCid("post"))
             )
         )
 

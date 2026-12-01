@@ -27,8 +27,7 @@ fun DetectedLanguagesBanner(
 ) {
     if (languageCodes.isEmpty()) return
     if (currentLangFilter != null && languageCodes.contains(currentLangFilter)) return
-
-    val locale = LocalConfiguration.current.locales[0]
+    val displayLocale = LocalConfiguration.current.locales[0]
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -52,9 +51,9 @@ fun DetectedLanguagesBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 languageCodes.forEach { code ->
-                    val displayName = Locale.forLanguageTag(code).getDisplayLanguage(locale)
+                    val displayName = Locale.forLanguageTag(code).getDisplayLanguage(displayLocale)
                         .ifBlank { code }
-                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(displayLocale) else it.toString() }
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.labelLarge,

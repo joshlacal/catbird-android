@@ -1,5 +1,6 @@
 package blue.catbird.feature.feeds
 
+import blue.catbird.util.recordFixtureCid
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.BskyPreferences
@@ -43,7 +44,7 @@ class FeedDetailViewModelTest {
 
     private fun mockGen(liked: Boolean = false, count: Int = 10) = AppBskyFeedDefsGeneratorView(
         uri = ATProtocolURI(testFeedUri),
-        cid = CID("cid-test"),
+        cid = CID(recordFixtureCid("feed")),
         did = DID.parse("did:plc:creator"),
         creator = AppBskyActorDefsProfileView(
             did = DID.parse("did:plc:creator"),
@@ -52,7 +53,7 @@ class FeedDetailViewModelTest {
             avatar = null,
         ),
         displayName = "Test Feed",
-        likeCount = count,
+        likeCount = count.toLong(),
         viewer = AppBskyFeedDefsGeneratorViewerState(
             like = if (liked) ATProtocolURI("at://did:me/app.bsky.feed.like/123") else null,
         ),

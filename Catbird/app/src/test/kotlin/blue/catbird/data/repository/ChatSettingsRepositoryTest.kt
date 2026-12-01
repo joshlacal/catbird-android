@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolDate
@@ -120,7 +121,7 @@ class ChatSettingsRepositoryTest {
       responseCode = 200,
       data = ComAtprotoRepoPutRecordOutput(
         uri = ATProtocolURI("at://did:plc:me/chat.bsky.actor.declaration/self"),
-        cid = CID("cid"),
+        cid = CID(recordFixtureCid("chat declaration")),
       ),
     )
 

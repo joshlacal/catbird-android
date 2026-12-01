@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.FeedAuthor
@@ -249,10 +250,10 @@ class SearchRepositoryImpl @Inject constructor(
                 ),
                 text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: "",
                 indexedAt = indexedAt.value,
-                replyCount = replyCount ?: 0,
-                repostCount = repostCount ?: 0,
-                likeCount = likeCount ?: 0,
-                quoteCount = quoteCount ?: 0,
+                replyCount = replyCount?.toDisplayCount() ?: 0,
+                repostCount = repostCount?.toDisplayCount() ?: 0,
+                likeCount = likeCount?.toDisplayCount() ?: 0,
+                quoteCount = quoteCount?.toDisplayCount() ?: 0,
                 isLiked = viewer?.like != null,
                 isReposted = viewer?.repost != null,
                 isBookmarked = viewer?.bookmarked == true,
@@ -311,7 +312,7 @@ class SearchRepositoryImpl @Inject constructor(
         displayName = displayName,
         description = description,
         avatarUrl = avatar?.toString(),
-        likeCount = likeCount ?: 0,
+        likeCount = likeCount?.toDisplayCount() ?: 0,
         isOnline = acceptsInteractions ?: true,
         isValid = true,
     )
@@ -320,7 +321,7 @@ class SearchRepositoryImpl @Inject constructor(
         val name = record.jsonObject["name"]?.jsonPrimitive?.contentOrNull ?: ""
         val description = record.jsonObject["description"]?.jsonPrimitive?.contentOrNull
         val sampleAvatars = listItemsSample?.mapNotNull { it.subject.avatar?.toString() }.orEmpty()
-        val joinedCount = joinedAllTimeCount ?: joinedWeekCount ?: 0
+        val joinedCount = (joinedAllTimeCount ?: joinedWeekCount)?.toDisplayCount() ?: 0
         return StarterPackItem(
             uri = uri.value,
             cid = cid.value,
@@ -338,7 +339,7 @@ class SearchRepositoryImpl @Inject constructor(
         displayName = displayName,
         link = link,
         description = description,
-        postCount = postCount,
+        postCount = postCount.toDisplayCount(),
         category = category,
         status = status,
         actorAvatarUrls = actors.take(3).mapNotNull { it.avatar?.toString() },

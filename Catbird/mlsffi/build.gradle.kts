@@ -8,6 +8,7 @@ private val mlsAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 android {
     namespace = "blue.catbird.mls"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.compileSdkMinor.get().toInt()
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
@@ -29,6 +30,9 @@ android {
         }
     }
 
+    // regenerate.sh already strips these libraries and records their exact shipped bytes.
+    packaging.jniLibs.keepDebugSymbols += "**/libcatbird_mls.so"
+
     sourceSets {
         getByName("main") {
             // src/generated/kotlin holds emit-contract-version.sh output. It is
@@ -43,10 +47,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
 
 dependencies {
@@ -56,4 +56,10 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }

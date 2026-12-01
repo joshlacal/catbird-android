@@ -2,16 +2,17 @@ package blue.catbird.e2e.tier1
 
 import android.net.Uri
 import android.os.Build
-import blue.catbird.data.local.db.MLSDatabase
+import blue.catbird.data.local.db.AppDatabase
+import blue.catbird.data.local.db.entity.BlueskyConversationEntity
 import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.data.outbox.InteractionOutboxPayload
 import blue.catbird.data.outbox.MessageOutboxPayload
 import blue.catbird.data.outbox.PostOutboxPayload
-import blue.catbird.di.CurrentMlsDatabase
 import blue.catbird.e2e.infra.E2EMockData
 import blue.catbird.e2e.infra.E2ETestContext
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.navigation.DeepLinkHandler
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -38,7 +39,7 @@ import java.nio.charset.StandardCharsets
  * Tier 1: Feature Coverage Tests for Features 1 to 4.
  *
  * Feature 1: Lint Error Fixes
- * Feature 2: Multi-Tenant DAO Delegation
+ * Feature 2: Multi-Tenant DAO & Keystore Delegation
  * Feature 3: Outbox Dispatch Bug Fix
  * Feature 4: Unit Test Suite Remediation
  */
@@ -110,51 +111,87 @@ class Tier1Features01To04Test {
     }
 
     // ==========================================
-    // Feature 2: Multi-Tenant DAO Delegation (>=5 Tests)
+    // Feature 2: Multi-Tenant DAO & Keystore Delegation (>=5 Tests)
     // ==========================================
 
     @Test
     fun test2_1_CurrentMlsDatabaseDispatchesToActiveTenant() {
         testContext.switchAccount("did:plc:alice")
-        val dbAlice = testContext.currentMlsDatabase.require()
-        assertNotNull(dbAlice)
+        val hashAlice = testContext.activeTenantDidHash()
+        val keyAlice = testContext.keyStoreBridge.loadOrCreateDbKey(hashAlice)
+        val fileAlice = testContext.databaseProvider.accountDbFile("did:plc:alice")
 
         testContext.switchAccount("did:plc:bob")
-        val dbBob = testContext.currentMlsDatabase.require()
-        assertNotNull(dbBob)
-        assertNotSame("Different accounts must resolve distinct MLSDatabase instances", dbAlice, dbBob)
+        val hashBob = testContext.activeTenantDidHash()
+        val keyBob = testContext.keyStoreBridge.loadOrCreateDbKey(hashBob)
+        val fileBob = testContext.databaseProvider.accountDbFile("did:plc:bob")
+
+        assertNotEquals("Different accounts must resolve distinct DID hashes", hashAlice, hashBob)
+        assertNotEquals("Different accounts must resolve distinct sqlite3mc file paths", fileAlice, fileBob)
+        assertFalse("Different accounts must resolve distinct 32-byte wrapped keys", keyAlice.contentEquals(keyBob))
     }
 
     @Test
     fun test2_2_CurrentMlsDatabaseFallsBackToAnonymousWhenNull() {
         testContext.switchAccount(null)
-        val anonDb = testContext.currentMlsDatabase.require()
-        assertNotNull("Anonymous fallback database must be non-null", anonDb)
+        val anonHash = testContext.activeTenantDidHash()
+        assertEquals(MlsSdkManager.accountDidHashHex("anonymous"), anonHash)
     }
 
     @Test
-    fun test2_3_DynamicDaoDelegationEvaluatesPerInvocation() {
-        val provider = testContext.databaseProvider
-        val accountManager = testContext.accountManager
-        val currentDb = CurrentMlsDatabase(provider, accountManager)
+    fun test2_3_DynamicDaoDelegationEvaluatesPerInvocation() = runTest(testContext.testDispatcher) {
+        val dao = testContext.blueskyConversationDao
+        dao.upsert(
+            BlueskyConversationEntity(
+                convoId = "shared-convo-id",
+                ownerDid = "did:plc:alice",
+                title = "Alice View",
+                lastMessagePreview = "hi alice",
+                lastActivityAt = 100L,
+                unreadCount = 1,
+                avatarUrl = null,
+                isMuted = false,
+                convoJson = "{}",
+                updatedAt = 100L,
+            )
+        )
+        dao.upsert(
+            BlueskyConversationEntity(
+                convoId = "shared-convo-id",
+                ownerDid = "did:plc:charlie",
+                title = "Charlie View",
+                lastMessagePreview = "hi charlie",
+                lastActivityAt = 200L,
+                unreadCount = 0,
+                avatarUrl = null,
+                isMuted = false,
+                convoJson = "{}",
+                updatedAt = 200L,
+            )
+        )
 
         testContext.switchAccount("did:plc:alice")
-        val daoAliceDb = currentDb.require()
-
+        val aliceRow = dao.getByConvoId(testContext.currentDidFlow.value!!, "shared-convo-id")
         testContext.switchAccount("did:plc:charlie")
-        val daoCharlieDb = currentDb.require()
+        val charlieRow = dao.getByConvoId(testContext.currentDidFlow.value!!, "shared-convo-id")
 
-        assertNotSame("DAO parent DB must switch dynamically with currentDid", daoAliceDb, daoCharlieDb)
+        assertEquals("Alice View", aliceRow?.title)
+        assertEquals("Charlie View", charlieRow?.title)
     }
 
     @Test
     fun test2_4_DatabaseProviderCachesPerTenantAndClearsOnLogout() {
         val provider = testContext.databaseProvider
-        val db1 = provider.getDatabase("did:plc:alice")
-        val db2 = provider.getDatabase("did:plc:alice")
-        assertSame("Subsequent lookups for same DID should return cached DB", db1, db2)
+        val db1 = provider.accountDbFile("did:plc:alice")
+        val db2 = provider.accountDbFile("did:plc:alice")
+        assertSame("Subsequent lookups for same DID should return cached File handle", db1, db2)
 
-        provider.clearDatabase("did:plc:alice")
+        db1.parentFile?.mkdirs()
+        db1.writeBytes(byteArrayOf(1, 2, 3))
+        assertTrue(db1.exists())
+
+        provider.deleteDatabase("did:plc:alice")
+        assertFalse("deleteDatabase must purge per-account sqlite3mc file on logout/remove", db1.exists())
     }
 
     @Test
@@ -333,10 +370,10 @@ class Tier1Features01To04Test {
 
     @Test
     fun test4_2_MockTypeCastingAndNullabilitySafety() {
-        val mockDb: MLSDatabase = mockk(relaxed = true)
-        assertNotNull(mockDb.conversationDao())
-        assertNotNull(mockDb.messageDao())
-        assertNotNull(mockDb.memberDao())
+        val mockDb: AppDatabase = mockk(relaxed = true)
+        assertNotNull(mockDb.blueskyConversationDao())
+        assertNotNull(mockDb.outboxDao())
+        assertNotNull(mockDb.cachedPostDao())
     }
 
     @Test

@@ -82,7 +82,7 @@ import blue.catbird.ui.components.KnownFollowersRow
 import blue.catbird.ui.components.LiveAvatar
 import blue.catbird.ui.moderation.LabelsAppliedPill
 import blue.catbird.ui.moderation.PostAlerts
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 /** Default cover art for profiles that have not chosen a banner. */
 @Composable

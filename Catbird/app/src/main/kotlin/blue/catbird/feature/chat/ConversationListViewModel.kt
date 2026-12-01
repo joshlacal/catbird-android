@@ -5,16 +5,16 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.UnreadCountsHolder
-import blue.catbird.data.local.db.dao.ConversationDao
-import blue.catbird.data.local.db.dao.MessageDao
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.mls.MLSClient
-import blue.catbird.mls.MLSSyncEngine
 import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.SpacesEligibilityStatus
+import blue.catbird.mls.SpacesUnavailableReason
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,19 +35,24 @@ data class ConversationListUiState(
     val error: String? = null,
     val requestCount: Int = 0,
     val requestAvatars: List<String?> = emptyList(),
+    val mlsEnabled: Boolean = false,
+    val spacesStatus: SpacesEligibilityStatus = SpacesEligibilityStatus(
+        eligible = false,
+        blueskyDmsAvailable = true,
+        reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+        userMessage = "ATProto Spaces is required for encrypted MLS chat. Bluesky DMs remain active.",
+    ),
 )
 
 @HiltViewModel
 class ConversationListViewModel @Inject constructor(
     private val unifiedChatRepository: UnifiedChatRepository,
     private val blueskyConversationRepository: BlueskyConversationRepository,
-    private val conversationDao: ConversationDao,
-    private val messageDao: MessageDao,
+    private val mlsSdkManager: MlsSdkManager,
     private val sessionManager: SessionManager,
     private val unreadCountsHolder: UnreadCountsHolder,
     private val chatEventBus: ChatEventBus,
     private val mlsClient: MLSClient,
-    private val mlsSyncEngine: MLSSyncEngine,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
@@ -64,9 +69,23 @@ class ConversationListViewModel @Inject constructor(
     }
 
     init {
+        observeSpacesState()
         observeConversations()
         observeRequests()
         refresh()
+    }
+
+    private fun observeSpacesState() {
+        viewModelScope.launch {
+            mlsSdkManager.mlsEnabledFlow.collect { enabled ->
+                _uiState.update { it.copy(mlsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            mlsSdkManager.spacesStatusFlow.collect { status ->
+                _uiState.update { it.copy(spacesStatus = status) }
+            }
+        }
     }
 
     fun onResume() {
@@ -177,7 +196,7 @@ class ConversationListViewModel @Inject constructor(
         if (!mlsClient.isInitialized) return
         viewModelScope.launch(ioDispatcher) {
             try {
-                mlsSyncEngine.syncWithServer(fullSync = false)
+                mlsClient.syncNow()
             } catch (e: MlsFfiPanicException) {
                 _uiState.update { it.copy(error = "Secure messaging engine error") }
             } catch (e: Exception) {
@@ -190,9 +209,8 @@ class ConversationListViewModel @Inject constructor(
         viewModelScope.launch(ioDispatcher) {
             _uiState.value = _uiState.value.copy(error = null)
             try {
-                val bridge = mlsClient.getClientBridge()
-                guardFfi("CatbirdClientBridge.leaveConversation") {
-                    bridge.leaveConversation(conversationId)
+                guardFfi("MLSClient.leaveConversation") {
+                    mlsClient.leaveConversation(conversationId)
                 }
             } catch (e: MlsFfiPanicException) {
                 _uiState.value = _uiState.value.copy(
@@ -209,7 +227,7 @@ class ConversationListViewModel @Inject constructor(
     fun setMuted(conversationId: String, mutedUntil: Long?) {
         applicationScope.launch(ioDispatcher) {
             try {
-                conversationDao.updateMutedUntil(conversationId, mutedUntil)
+                mlsSdkManager.updateMutedUntil(conversationId, mutedUntil)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Failed to update mute state",
@@ -221,7 +239,7 @@ class ConversationListViewModel @Inject constructor(
     fun markAllRead(conversationId: String) {
         applicationScope.launch(ioDispatcher) {
             try {
-                messageDao.markAllAsRead(conversationId)
+                mlsSdkManager.markConversationRead(conversationId)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = e.message ?: "Failed to mark as read",

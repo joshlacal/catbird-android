@@ -12,7 +12,7 @@ CONVERTER_HEAD = "public object FfiConverterTypeCleanChatTransportFfiError"
 CONVERTER_TAIL = "\n\n\n\n\nenum class DecryptContentType {"
 
 
-def _class_template(field: str) -> str:
+def _class_template(field: str, label: str = "message") -> str:
     return f'''sealed class CleanChatTransportFfiException: kotlin.Exception() {{
     
     class InvalidRequest(
@@ -20,7 +20,7 @@ def _class_template(field: str) -> str:
         val `{field}`: kotlin.String
         ) : CleanChatTransportFfiException() {{
         override val message
-            get() = "message=${{ `{field}` }}"
+            get() = "{label}=${{ `{field}` }}"
     }}
     '''
 
@@ -72,15 +72,30 @@ def _one_block(text: str, head: str, tail: str, label: str) -> tuple[int, int, s
 
 
 def patch_text(text: str) -> str:
-    class_start, class_end, class_block = _one_block(text, CLASS_HEAD, CLASS_TAIL, "CleanChat exception")
-    converter_start, converter_end, converter_block = _one_block(text, CONVERTER_HEAD, CONVERTER_TAIL, "CleanChat converter")
-    raw_class, patched_class = _class_template("message"), _class_template("errorMessage")
-    raw_converter, patched_converter = _converter_template("message"), _converter_template("errorMessage")
-    if class_block == patched_class and converter_block == patched_converter:
+    if CLASS_HEAD not in text and CONVERTER_HEAD not in text:
         return text
-    if class_block != raw_class or converter_block != raw_converter:
+    class_start, class_end, class_block = _one_block(text, CLASS_HEAD, CLASS_TAIL, "CleanChat exception")
+    if text.count(CONVERTER_HEAD) != 1:
+        raise ValueError("expected exactly one CleanChat converter block")
+    converter_start = text.index(CONVERTER_HEAD)
+    close_marker = "\n\n}\n"
+    close_pos = text.find(close_marker, converter_start)
+    if close_pos == -1:
+        raise ValueError("missing closing brace for CleanChat converter")
+    converter_end = close_pos + len("\n\n}")
+    converter_block = text[converter_start:converter_end]
+    raw_class = _class_template("message")
+    safe_classes = (_class_template("errorMessage"), _class_template("detail", "detail"))
+    raw_converter = _converter_template("message")
+    safe_converters = (_converter_template("errorMessage"), _converter_template("detail"))
+    def lines(block):
+        return [line.strip() for line in block.splitlines() if line.strip()]
+    for safe_cls, safe_conv in zip(safe_classes, safe_converters):
+        if lines(class_block) == lines(safe_cls) and lines(converter_block) == lines(safe_conv):
+            return text
+    if lines(class_block) != lines(raw_class) or lines(converter_block) != lines(raw_converter):
         raise ValueError("unknown, partial, mixed, or reordered CleanChat layout")
-    return text[:class_start] + patched_class + text[class_end:converter_start] + patched_converter + text[converter_end:]
+    return text[:class_start] + class_block.replace("`message`", "`errorMessage`") + text[class_end:converter_start] + converter_block.replace("`message`", "`errorMessage`") + text[converter_end:]
 
 
 def _write_atomically(path: Path, data: bytes) -> None:

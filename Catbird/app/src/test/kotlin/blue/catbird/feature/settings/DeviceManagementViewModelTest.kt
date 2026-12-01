@@ -1,5 +1,7 @@
 package blue.catbird.feature.settings
 
+
+import blue.catbird.mls.PendingLabyrinthRecoveryNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -107,19 +109,199 @@ class DeviceManagementViewModelTest {
         assertEquals("server rejected removal", state.error)
     }
 
+    @Test
+    fun `removeDevice blocks self-removal on current device without calling gateway`() = runTest {
+        val gateway = FakeDeviceManagementGateway(
+            devices = listOf(
+                DeviceManagementDevice(
+                    deviceId = "self-device",
+                    deviceName = "Pixel 9 Pro",
+                    mlsDid = "did:plc:alice#self-device",
+                    registeredAt = "2026-11-10T12:00:00.123Z",
+                    isCurrentDevice = true,
+                ),
+            ),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.devices.single().canRevoke)
+        viewModel.removeDevice("self-device")
+        advanceUntilIdle()
+
+        assertTrue("Gateway must never be invoked for current device", gateway.removedDeviceIds.isEmpty())
+        assertTrue(viewModel.uiState.value.devices.any { it.deviceId == "self-device" })
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("Sign out"))
+    }
+
+    @Test
+    fun `approveDevice transitions pending peer device to active and blocks self-approval`() = runTest {
+        val gateway = FakeDeviceManagementGateway(
+            devices = listOf(
+                DeviceManagementDevice(
+                    deviceId = "self-device",
+                    deviceName = "Pixel 9 Pro",
+                    mlsDid = "did:plc:alice#self-device",
+                    registeredAt = "2026-11-10T12:00:00.000Z",
+                    isCurrentDevice = true,
+                    status = blue.catbird.mls.OwnDeviceLifecycleState.PENDING_APPROVAL,
+                ),
+                DeviceManagementDevice(
+                    deviceId = "pending-laptop",
+                    deviceName = "New Laptop",
+                    mlsDid = "did:plc:alice#pending-laptop",
+                    registeredAt = "2026-11-14T12:00:00.000Z",
+                    isCurrentDevice = false,
+                    status = blue.catbird.mls.OwnDeviceLifecycleState.PENDING_APPROVAL,
+                ),
+            ),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val initial = viewModel.uiState.value.devices.associateBy { it.deviceId }
+        assertFalse("Current device must never expose canApprove", initial.getValue("self-device").canApprove)
+        assertTrue("Pending peer device must expose canApprove", initial.getValue("pending-laptop").canApprove)
+
+        // Self-approval attempt is blocked client-side without invoking gateway
+        viewModel.approveDevice("self-device")
+        advanceUntilIdle()
+        assertTrue(gateway.approvedDeviceIds.isEmpty())
+
+        // Approving pending peer device invokes gateway and updates status to ACTIVE
+        viewModel.approveDevice("pending-laptop")
+        advanceUntilIdle()
+        assertEquals(listOf("pending-laptop"), gateway.approvedDeviceIds)
+        val approved = viewModel.uiState.value.devices.first { it.deviceId == "pending-laptop" }
+        assertEquals(blue.catbird.mls.OwnDeviceLifecycleState.ACTIVE, approved.status)
+        assertFalse(approved.canApprove)
+        assertNull(viewModel.uiState.value.approvingDeviceId)
+    }
+
+    @Test
+    fun `orphaned native recovery attention requires durable regeneration before acknowledgement`() = runTest {
+        val orphaned = PendingLabyrinthRecoveryNotice(
+            accountDid = "did:plc:alice",
+            replacementRecoveryCode = null,
+            rekeyedPasskeyCount = 1,
+            recoveryNeedsAttention = true,
+            replacementRecoveryCodeDurablyStored = false,
+        )
+        val repaired = orphaned.copy(
+            replacementRecoveryCode = "FRESH-RECOVERY-CODE",
+            replacementRecoveryCodeDurablyStored = true,
+            generation = 2uL,
+        )
+        val gateway = FakeDeviceManagementGateway(
+            devices = emptyList(),
+            initialRecoveryNotice = orphaned,
+            generateResult = Result.success(repaired),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+
+        viewModel.acknowledgeRecoveryNotice(orphaned)
+        advanceUntilIdle()
+        assertEquals(0, gateway.acknowledgementCount)
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("Generate"))
+
+        viewModel.generateReplacementRecoveryCode()
+        advanceUntilIdle()
+        assertEquals(repaired, viewModel.uiState.value.pendingRecoveryNotice)
+
+        viewModel.acknowledgeRecoveryNotice(repaired)
+        advanceUntilIdle()
+        assertEquals(1, gateway.acknowledgementCount)
+        assertNull(viewModel.uiState.value.pendingRecoveryNotice)
+    }
+
+    @Test
+    fun `removeRecoveryMethod retires target method ID from ui state`() = runTest {
+        val oldHex = "0102030405060708090a0b0c0d0e0f10"
+        val newHex = "f1f2f3f4f5f6f7f8f9fafbfcfdfeff00"
+        val gateway = FakeDeviceManagementGateway(
+            devices = emptyList(),
+            recoveryMethods = listOf(
+                DeviceManagementRecoveryMethod(vdeviceIdHex = oldHex, mechanism = "code", createdAtMs = 100L),
+                DeviceManagementRecoveryMethod(vdeviceIdHex = newHex, mechanism = "code", createdAtMs = 200L),
+            ),
+        )
+        val viewModel = DeviceManagementViewModel(gateway)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf(oldHex, newHex), viewModel.uiState.value.recoveryMethods.map { it.vdeviceIdHex })
+
+        viewModel.removeRecoveryMethod(oldHex.uppercase())
+        advanceUntilIdle()
+        assertEquals(listOf(oldHex), gateway.removedRecoveryMethodIds)
+        assertEquals(listOf(newHex), viewModel.uiState.value.recoveryMethods.map { it.vdeviceIdHex })
+        assertNull(viewModel.uiState.value.removingRecoveryMethodId)
+    }
+
     private class FakeDeviceManagementGateway(
         private val devices: List<DeviceManagementDevice>,
+        private val recoveryMethods: List<DeviceManagementRecoveryMethod> = emptyList(),
         private val removeResult: Result<Unit> = Result.success(Unit),
+        private val approveResult: Result<Unit> = Result.success(Unit),
+        initialRecoveryNotice: PendingLabyrinthRecoveryNotice? = null,
+        private val generateResult: Result<PendingLabyrinthRecoveryNotice> =
+            Result.failure(UnsupportedOperationException("Recovery generation not configured")),
     ) : DeviceManagementGateway {
         val removedDeviceIds = mutableListOf<String>()
-
+        val removedRecoveryMethodIds = mutableListOf<String>()
+        val approvedDeviceIds = mutableListOf<String>()
+        var acknowledgementCount = 0
+            private set
+        override val recoveryNoticeFlow = kotlinx.coroutines.flow.MutableStateFlow(initialRecoveryNotice)
         override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
-            Result.success(devices.filterNot { it.deviceId in removedDeviceIds })
+            Result.success(
+                devices
+                    .filterNot { it.deviceId in removedDeviceIds }
+                    .map { dev ->
+                        if (dev.deviceId in approvedDeviceIds) {
+                            dev.copy(
+                                status = blue.catbird.mls.OwnDeviceLifecycleState.ACTIVE,
+                                canApprove = false,
+                            )
+                        } else {
+                            dev
+                        }
+                    },
+            )
 
-        override suspend fun removeDevice(deviceId: String): Result<Unit> {
-            return removeResult.onSuccess {
-                removedDeviceIds += deviceId
+        override suspend fun approveDevice(deviceId: String): Result<Unit> {
+            return approveResult.onSuccess {
+                approvedDeviceIds += deviceId
             }
+        }
+
+        override suspend fun removeDevice(
+            deviceId: String,
+        ): Result<blue.catbird.mls.PendingLabyrinthRecoveryNotice?> =
+            removeResult.map {
+                removedDeviceIds += deviceId
+                null
+            }
+
+        override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> =
+            Result.success(recoveryMethods.filterNot { it.vdeviceIdHex in removedRecoveryMethodIds })
+
+        override suspend fun removeRecoveryMethod(
+            vdeviceIdHex: String,
+        ): Result<blue.catbird.mls.PendingLabyrinthRecoveryNotice?> =
+            removeResult.map {
+                removedRecoveryMethodIds += vdeviceIdHex
+                recoveryNoticeFlow.value
+            }
+
+        override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
+            generateResult.onSuccess { recoveryNoticeFlow.value = it }
+
+        override suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit> {
+            acknowledgementCount++
+            recoveryNoticeFlow.value = null
+            return Result.success(Unit)
         }
     }
 }

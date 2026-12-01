@@ -4,9 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import blue.catbird.petrel.bsky.RichText
 import blue.catbird.petrel.generated.AppBskyFeedPost
-import blue.catbird.petrel.generated.AppBskyRichtextFacetByteSlice
-import blue.catbird.petrel.generated.AppBskyRichtextFacetFeaturesUnion
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,40 +48,14 @@ class PostShareService @Inject constructor(
         val facets = record.facets.orEmpty()
         if (facets.isEmpty()) return text
 
-        // Walk facets and resolve link facets
-        val textBytes = text.toByteArray(Charsets.UTF_8)
-        val sb = StringBuilder()
-        var currentByteIndex = 0
-
-        val sortedFacets = facets.sortedBy { it.index.byteStart }
-
-        for (facet in sortedFacets) {
-            val start = facet.index.byteStart.toInt().coerceIn(0, textBytes.size)
-            val end = facet.index.byteEnd.toInt().coerceIn(start, textBytes.size)
-
-            if (start > currentByteIndex) {
-                sb.append(String(textBytes, currentByteIndex, start - currentByteIndex, Charsets.UTF_8))
-            }
-
-            val facetText = String(textBytes, start, end - start, Charsets.UTF_8)
-            val linkFeature = facet.features.firstOrNull { it is AppBskyRichtextFacetFeaturesUnion.Link }
-            if (linkFeature is AppBskyRichtextFacetFeaturesUnion.Link) {
-                val uri = linkFeature.value.uri.toString()
-                sb.append(facetText)
-                if (!facetText.equals(uri, ignoreCase = true)) {
-                    sb.append(" ($uri)")
+        return buildString {
+            for (segment in RichText(text, facets).segments()) {
+                append(segment.text)
+                val uri = segment.link?.uri?.value ?: continue
+                if (!segment.text.equals(uri, ignoreCase = true)) {
+                    append(" ($uri)")
                 }
-            } else {
-                sb.append(facetText)
             }
-
-            currentByteIndex = end
         }
-
-        if (currentByteIndex < textBytes.size) {
-            sb.append(String(textBytes, currentByteIndex, textBytes.size - currentByteIndex, Charsets.UTF_8))
-        }
-
-        return sb.toString()
     }
 }

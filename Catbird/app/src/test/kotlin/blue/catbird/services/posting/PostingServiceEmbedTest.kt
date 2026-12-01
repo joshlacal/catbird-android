@@ -160,7 +160,7 @@ class PostingServiceEmbedTest {
         val blob = fakeBlob("bafyvid")
         val videoEmbed = service.buildVideoEmbed(video, blob)
         assertEquals("gif", videoEmbed.presentation)
-        assertEquals(400, videoEmbed.aspectRatio?.width)
-        assertEquals(300, videoEmbed.aspectRatio?.height)
+        assertEquals(400L, videoEmbed.aspectRatio?.width)
+        assertEquals(300L, videoEmbed.aspectRatio?.height)
     }
 }

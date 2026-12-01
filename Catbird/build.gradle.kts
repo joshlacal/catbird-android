@@ -18,6 +18,8 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.allopen) apply false
     alias(libs.plugins.kotlin.parcelize) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.compose.compiler) apply false
@@ -25,6 +27,14 @@ plugins {
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.androidx.baselineprofile) apply false
+}
+
+val androidRepoRoot = rootProject.projectDir.parentFile?.canonicalFile
+subprojects {
+    val subDir = projectDir.canonicalFile
+    if (androidRepoRoot != null && !subDir.path.startsWith(androidRepoRoot.path)) {
+        layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("external/${project.name}"))
+    }
 }
 
 tasks.register("clean", Delete::class) {

@@ -1,5 +1,6 @@
 package blue.catbird.feature.profile
 
+import blue.catbird.domain.model.adjustDisplayCount
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -577,7 +578,7 @@ class ProfileViewModel @Inject constructor(
             val wasLiked = details.likedByViewer != null
             details.copy(
                 likedByViewer = if (wasLiked) null else "liked",
-                likeCount = if (wasLiked) (details.likeCount - 1).coerceAtLeast(0) else details.likeCount + 1,
+                likeCount = if (wasLiked) (details.likeCount - 1).coerceAtLeast(0) else details.likeCount.adjustDisplayCount(1),
             )
         }
     }

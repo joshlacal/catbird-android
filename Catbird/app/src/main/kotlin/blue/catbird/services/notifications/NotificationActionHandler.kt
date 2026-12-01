@@ -7,7 +7,6 @@ import androidx.core.app.RemoteInput
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.repository.BlueskyConversationRepository
-import blue.catbird.di.DatabaseProvider
 import blue.catbird.mls.MLSMessageProcessor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -24,11 +23,11 @@ import javax.inject.Singleton
 @Singleton
 class NotificationActionHandler @Inject constructor(
     private val sessionManager: SessionManager,
-    private val databaseProvider: DatabaseProvider,
     private val mlsMessageProcessor: MLSMessageProcessor,
     private val blueskyConversationRepository: BlueskyConversationRepository,
     private val currentConvoTracker: CurrentConvoTracker,
-    @blue.catbird.di.ApplicationScope private val applicationScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+    @blue.catbird.di.ApplicationScope private val applicationScope: CoroutineScope =
+        CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     var coroutineDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -38,7 +37,7 @@ class NotificationActionHandler @Inject constructor(
     fun handleAction(
         context: Context,
         intent: Intent?,
-        onFinish: (() -> Unit)? = null
+        onFinish: (() -> Unit)? = null,
     ) {
         if (intent == null) {
             onFinish?.invoke()
@@ -72,7 +71,7 @@ class NotificationActionHandler @Inject constructor(
 
                 when (action) {
                     NotificationHelper.ACTION_MARK_AS_READ -> {
-                        handleMarkAsRead(userDid, conversationId, isBsky, messageId)
+                        handleMarkAsRead(conversationId, isBsky, messageId)
                         if (notificationId != -1) {
                             NotificationManagerCompat.from(context).cancel(notificationId)
                         }
@@ -91,9 +90,7 @@ class NotificationActionHandler @Inject constructor(
                         }
                     }
 
-                    else -> {
-                        Timber.w("NotificationActionHandler: unhandled action $action")
-                    }
+                    else -> Timber.w("NotificationActionHandler: unhandled action $action")
                 }
             } catch (e: Exception) {
                 Timber.e(e, "NotificationActionHandler: failed executing action $action")
@@ -104,23 +101,21 @@ class NotificationActionHandler @Inject constructor(
     }
 
     private suspend fun handleMarkAsRead(
-        userDid: String,
         conversationId: String,
         isBsky: Boolean,
-        messageId: String?
+        messageId: String?,
     ) {
         if (isBsky) {
             blueskyConversationRepository.updateRead(conversationId, messageId)
         } else {
-            val db = databaseProvider.getDatabase(userDid)
-            db.messageDao().markAllAsRead(conversationId)
+            mlsMessageProcessor.markConversationRead(conversationId)
         }
     }
 
     private suspend fun handleDirectReply(
         conversationId: String,
         text: String,
-        isBsky: Boolean
+        isBsky: Boolean,
     ) {
         if (isBsky) {
             blueskyConversationRepository.sendMessage(convoId = conversationId, text = text)

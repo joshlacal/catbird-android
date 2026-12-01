@@ -37,7 +37,7 @@ import blue.catbird.util.embed.EmbedPlayerParams
 import blue.catbird.util.embed.EmbedPlayerParser
 import blue.catbird.util.embed.EmbedPlayerSource
 import blue.catbird.util.embed.PlayerSize
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable

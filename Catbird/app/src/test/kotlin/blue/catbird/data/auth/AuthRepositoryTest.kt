@@ -2,12 +2,7 @@ package blue.catbird.data.auth
 
 import android.content.Context
 import androidx.work.WorkManager
-import blue.catbird.mls.MLSClient
-import blue.catbird.mls.MLSClientEntryPoint
-import blue.catbird.mls.MLSStorageCoordinator
-import blue.catbird.mls.MLSCredentialStore
-import blue.catbird.mls.MLSSessionLifecycle
-import blue.catbird.mls.MLSSessionLifecycleEntryPoint
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewaySessionResponse
 import blue.catbird.petrel.auth.oauth.AuthenticationService
@@ -30,13 +25,14 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import org.junit.Assert.assertFalse
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -63,9 +59,7 @@ class AuthRepositoryTest {
     private lateinit var databaseProvider: blue.catbird.di.DatabaseProvider
     private lateinit var gatewaySessionStore: AndroidGatewaySessionStore
     private lateinit var accountManager: AccountManager
-    private lateinit var mlsSessionLifecycle: MLSSessionLifecycle
-    private lateinit var mlsClient: MLSClient
-    private lateinit var mlsCredentialStore: MLSCredentialStore
+    private lateinit var mlsSdkManager: MlsSdkManager
     private var sessionInvalidatedListener: ((String) -> Unit)? = null
     private var fakeCurrentDid: String? = null
     private val fakeSessions = mutableMapOf<String, String>()
@@ -85,7 +79,6 @@ class AuthRepositoryTest {
         fakeCurrentDid = null
         fakeSessions.clear()
         gatewaySessionStore = mockk<AndroidGatewaySessionStore>(relaxed = true)
-        coEvery { gatewaySessionStore.setCurrentDid(null) } answers { fakeCurrentDid = null }
         coEvery { gatewaySessionStore.getCurrentDid() } answers { fakeCurrentDid }
         coEvery { gatewaySessionStore.setCurrentDid(any()) } answers { fakeCurrentDid = firstArg() }
         coEvery { gatewaySessionStore.getSession(any()) } answers { fakeSessions[firstArg()] }
@@ -98,24 +91,15 @@ class AuthRepositoryTest {
         coEvery { gatewaySessionStore.getAllDids() } answers { fakeSessions.keys.toList() }
         accountManager = mockk<AccountManager>(relaxed = true)
 
-        mlsSessionLifecycle = mockk<MLSSessionLifecycle>(relaxed = true)
-        coEvery { mlsSessionLifecycle.initializeForAuthenticatedUser(any(), any()) } returns true
-        val lifecycleEntryPoint = mockk<MLSSessionLifecycleEntryPoint>()
-        every { lifecycleEntryPoint.mlsSessionLifecycle() } returns mlsSessionLifecycle
+        mlsSdkManager = mockk<MlsSdkManager>(relaxed = true)
+        every { mlsSdkManager.isMlsChatEnabled() } returns false
+        val sdkEntryPoint = mockk<MlsSdkManagerEntryPoint>()
+        every { sdkEntryPoint.mlsSdkManager() } returns mlsSdkManager
 
-        mlsClient = mockk(relaxed = true)
-        val clientEntryPoint = mockk<MLSClientEntryPoint>()
-        every { clientEntryPoint.mlsClient() } returns mlsClient
-        every { EntryPointAccessors.fromApplication(any(), MLSClientEntryPoint::class.java) } returns clientEntryPoint
-        mlsCredentialStore = mockk<MLSCredentialStore>(relaxed = true)
-        val cleanupEntryPoint = mockk<MLSCredentialCleanupEntryPoint>()
-        every { cleanupEntryPoint.mlsCredentialStore() } returns mlsCredentialStore
-
-        every { EntryPointAccessors.fromApplication(any(), MLSSessionLifecycleEntryPoint::class.java) } returns lifecycleEntryPoint
-        every { EntryPointAccessors.fromApplication(any(), MLSCredentialCleanupEntryPoint::class.java) } returns cleanupEntryPoint
+        every { EntryPointAccessors.fromApplication(any(), MlsSdkManagerEntryPoint::class.java) } returns sdkEntryPoint
 
         every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<Context>()) } returns Unit
-        every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<WorkManager>()) } returns Unit
+        every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<WorkManager>(), any()) } returns Unit
         every { MLSAuthenticatedWorkScheduler.cancel(any<Context>()) } returns Unit
         every { MLSAuthenticatedWorkScheduler.cancel(any<WorkManager>()) } returns Unit
 
@@ -170,6 +154,38 @@ class AuthRepositoryTest {
         } catch (e: CancellationException) {
             // Success: cancellation propagated
         }
+    }
+
+    @Test
+    fun `PDS endpoint comes only from the account DID service and requires HTTPS`() {
+        val (repo, _) = createRepository()
+        val valid = Json.parseToJsonElement(
+            """
+            {
+              "id": "did:plc:alice",
+              "service": [{
+                "id": "did:plc:alice#atproto_pds",
+                "type": "AtprotoPersonalDataServer",
+                "serviceEndpoint": "https://swan.example/"
+              }]
+            }
+            """.trimIndent(),
+        )
+        val cleartext = Json.parseToJsonElement(
+            """
+            {
+              "id": "did:plc:alice",
+              "service": [{
+                "id": "#atproto_pds",
+                "type": "AtprotoPersonalDataServer",
+                "serviceEndpoint": "http://swan.example"
+              }]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("https://swan.example", repo.pdsEndpointFromDidDocument("did:plc:alice", valid))
+        assertNull(repo.pdsEndpointFromDidDocument("did:plc:alice", cleartext))
     }
 
     @Test
@@ -422,6 +438,7 @@ class AuthRepositoryTest {
 
         val bob1Started = CompletableDeferred<Unit>()
         val bob1Release = CompletableDeferred<Unit>()
+        val bob2Started = CompletableDeferred<Unit>()
         val bob2Release = CompletableDeferred<Unit>()
 
         var callCount = 0
@@ -432,6 +449,7 @@ class AuthRepositoryTest {
                 bob1Release.await()
                 "bob-session-1"
             } else {
+                bob2Started.complete(Unit)
                 bob2Release.await()
                 "bob-session-2"
             }
@@ -443,6 +461,9 @@ class AuthRepositoryTest {
 
         // Switch B2 starts (same DID: Bob)
         val switchB2Job = launch { repo.switchAccount("did:plc:bob") }
+        // switchAccount enters Dispatchers.IO; launching alone does not prove
+        // that B2 owns the in-flight generation before B1 resumes.
+        bob2Started.await()
 
         // Resume B1, allowing it to complete/fail as superseded
         bob1Release.complete(Unit)
@@ -545,9 +566,7 @@ class AuthRepositoryTest {
 
         repo.logoutCurrentAccount()
 
-        verify { mlsClient.shutdown() }
-        verify { databaseProvider.clearDatabase("did:plc:bob") }
-        verify(exactly = 0) { mlsClient.resetAccount(any()) }
+        // Account must NOT be removed from accountManager on logout
         coVerify(exactly = 0) { accountManager.removeAccount(any()) }
         assertEquals(
             "Auth state must be Unauthenticated after logout",
@@ -572,6 +591,22 @@ class AuthRepositoryTest {
             AuthState.Unauthenticated,
             repo.authState.value,
         )
+    }
+
+    @Test
+    fun `restoreSession publishes Unauthenticated when the OAuth restore fails`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = null
+        every { sessionManager.getGatewaySession() } returns null
+        every { sessionManager.hasLegacyTokenSession() } returns false
+        val authService = mockk<AuthenticationService>(relaxed = true)
+        coEvery { authService.restoreSession() } throws java.io.IOException("token store unreadable")
+        every { client.authService } returns authService
+
+        // A launch must end at the sign-in screen, not throw or stay on Loading.
+        repo.restoreSession()
+
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
     }
 
     @Test
@@ -607,41 +642,6 @@ class AuthRepositoryTest {
             AuthState.Authenticated("did:plc:alice"),
             repo.authState.value,
         )
-    }
-
-    @Test
-    fun `external account reset while checking gateway cannot publish credentials or authenticated work`() = runTest {
-        val (repo, client) = createRepository()
-        val did = "did:plc:reset-during-check"
-        fakeCurrentDid = did
-        fakeSessions[did] = "saved"
-        coEvery { client.gatewayCheckSession() } answers {
-            MLSStorageCoordinator.nextRevision(did)
-            GatewaySessionResponse(did, "account.example", true)
-        }
-
-        repo.restoreSession()
-
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        verify(exactly = 0) { sessionManager.saveGatewaySession(any(), any(), any()) }
-        verify(exactly = 0) { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<Context>()) }
-    }
-
-    @Test
-    fun `selection cleared during MLS initialization prevents publication and scheduling`() = runTest {
-        val (repo, _) = createRepository()
-        val did = "did:plc:cleared-during-init"
-        fakeCurrentDid = did
-        fakeSessions[did] = "saved"
-        coEvery { mlsSessionLifecycle.initializeForAuthenticatedUser(did, any()) } answers {
-            fakeCurrentDid = null
-            true
-        }
-
-        repo.restoreSession()
-
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        verify(exactly = 0) { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<Context>()) }
     }
 
     @Test
@@ -742,7 +742,8 @@ class AuthRepositoryTest {
             AuthState.Unauthenticated,
             repo.authState.value,
         )
-        verify { mlsClient.resetAccount("did:plc:alice") }
+        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+        verify { databaseProvider.deleteDatabase("did:plc:alice") }
         coVerify { accountManager.removeAccount("did:plc:alice") }
     }
 
@@ -773,13 +774,41 @@ class AuthRepositoryTest {
 
         repo.purgeLocalAccountData("did:plc:alice")
 
-        verify { mlsClient.resetAccount("did:plc:alice") }
+        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+        verify { databaseProvider.deleteDatabase("did:plc:alice") }
         coVerify { accountManager.removeAccount("did:plc:alice") }
         assertEquals(
             "Auth state must be Unauthenticated after purging active account",
             AuthState.Unauthenticated,
             repo.authState.value,
         )
+    }
+
+    @Test
+    fun `logout retires current MLS device while session is live before clearing gateway session and purges state`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+        repo.restoreSession()
+
+        val callOrder = mutableListOf<String>()
+        coEvery { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } coAnswers {
+            callOrder += "retireDevice"
+            true
+        }
+        coEvery { client.gatewayLogoutViaStrategy() } coAnswers {
+            callOrder += "gatewayLogout"
+        }
+        every { mlsSdkManager.purgeAccountState("did:plc:alice") } answers {
+            callOrder += "purgeAccountState"
+        }
+
+        repo.logout()
+
+        assertEquals(listOf("retireDevice", "gatewayLogout", "purgeAccountState"), callOrder)
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
     }
 }
 

@@ -15,6 +15,7 @@
  */
 
 import java.util.Properties
+import java.net.URI
 
 plugins {
     alias(libs.plugins.android.application)
@@ -38,9 +39,26 @@ fun localBuildSetting(
         ?: providers.environmentVariable(name).orNull
         ?: ""
 
+// Instrumentation can select a disposable gateway and delivery home for a debug APK.
+// Both origins must belong to the local fixture namespace. Release uses its compiled defaults.
+val fixtureGateway = providers.gradleProperty("catbirdFixtureGateway").orNull
+val fixtureDelivery = providers.gradleProperty("catbirdFixtureDelivery").orNull
+val fixtureDeliveryDid = providers.gradleProperty("catbirdFixtureDeliveryDid").orNull
+val fixtureRes = providers.gradleProperty("catbirdFixtureResources").orNull
+if (listOf(fixtureGateway, fixtureDelivery, fixtureDeliveryDid, fixtureRes).any { it != null }) {
+    for (origin in listOf(fixtureGateway, fixtureDelivery)) {
+        val uri = URI(requireNotNull(origin))
+        require(uri.scheme == "https" && uri.host?.endsWith(".request-fixture.catbird.blue") == true &&
+            uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
+            uri.path.orEmpty().trim('/').isEmpty()) { "Invalid fixture origin" }
+    }
+    require(fixtureDeliveryDid?.startsWith("did:web:") == true && !fixtureRes.isNullOrBlank())
+}
+
 android {
     namespace = "blue.catbird"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.compileSdkMinor.get().toInt()
     ndkVersion = libs.versions.ndk.get()
     defaultConfig {
         applicationId = "blue.catbird"
@@ -49,6 +67,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "CATBIRD_GATEWAY_URL", "\"https://api.catbird.blue\"")
+        buildConfigField("String", "CATBIRD_HOME_DS_URL", "\"https://chat.catbird.blue\"")
+        buildConfigField("String", "CATBIRD_HOME_DS_DID", "\"did:web:chat.catbird.blue\"")
         buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", "\"https://api.catbird.blue\"")
         buildConfigField("String", "CATBIRD_OAUTH_CLIENT_ID", "\"https://catbird.blue/oauth-client-metadata.json\"")
         buildConfigField("String", "CATBIRD_OAUTH_CALLBACK_URL", "\"https://catbird.blue/oauth/callback\"")
@@ -86,12 +106,6 @@ android {
             useSupportLibrary = true
         }
 
-        // NDK configuration for native libraries (MLSFFI Rust bindings)
-        // For emulator testing on Apple Silicon, restrict to arm64-v8a to keep APK small
-        // For release, use: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
     }
 
     signingConfigs {
@@ -129,12 +143,20 @@ android {
 
     buildTypes {
         debug {
+            ndk.abiFilters += "arm64-v8a"
             isDebuggable = true
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            if (fixtureGateway != null) {
+                buildConfigField("String", "CATBIRD_GATEWAY_URL", buildConfigString(fixtureGateway))
+                buildConfigField("String", "CATBIRD_GATEWAY_URL_DEV", buildConfigString(fixtureGateway))
+                buildConfigField("String", "CATBIRD_HOME_DS_URL", buildConfigString(requireNotNull(fixtureDelivery)))
+                buildConfigField("String", "CATBIRD_HOME_DS_DID", buildConfigString(requireNotNull(fixtureDeliveryDid)))
+            }
         }
 
         release {
+            ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
@@ -152,24 +174,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-
-        // Enable explicit API mode for better code quality
-        freeCompilerArgs += listOf(
-            "-opt-in=kotlin.RequiresOptIn",
-            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
-            "-opt-in=kotlinx.coroutines.FlowPreview"
-        )
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
     }
 
     composeCompiler {
-        stabilityConfigurationFile = project.layout.projectDirectory.file("compose-stability.conf")
+        stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose-stability.conf"))
         reportsDestination = layout.buildDirectory.dir("compose_compiler")
         metricsDestination = layout.buildDirectory.dir("compose_compiler")
     }
@@ -180,9 +191,56 @@ android {
             isReturnDefaultValues = true
             all {
                 it.jvmArgs("-Xmx4096m", "-XX:+UseG1GC")
+                // Robolectric 4.17 needs these JDK internals on Java 17+.
+                // https://robolectric.org/getting-started/#running-with-java-17-and-higher
+                it.jvmArgs(
+                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                    "--add-opens=java.base/java.util=ALL-UNNAMED",
+                    "--add-opens=java.base/java.io=ALL-UNNAMED",
+                    "--add-opens=java.base/java.net=ALL-UNNAMED",
+                    "--add-opens=java.base/java.security=ALL-UNNAMED",
+                    "--add-opens=java.base/java.text=ALL-UNNAMED",
+                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                    "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+                )
+                val isMacArm64 = System.getProperty("os.name").startsWith("Mac") &&
+                    System.getProperty("os.arch") in setOf("aarch64", "arm64")
+                // Isolate instrumented Robolectric/MockK classes and avoid the
+                // observed optimizing-JIT stalls on macOS ARM64. Test-only.
+                if (isMacArm64) {
+                    it.jvmArgs("-XX:TieredStopAtLevel=1")
+                }
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-                it.forkEvery = 40
+                it.forkEvery = if (isMacArm64) 1 else 40
                 it.systemProperty("robolectric.logging.enabled", "false")
+                it.jvmArgumentProviders.add(
+                    CommandLineArgumentProvider {
+                        val explicitDylib = System.getenv("CATBIRD_MLS_HOST_DYLIB")
+                            ?.takeIf { path -> path.isNotBlank() }
+                            ?.let(::File)
+                        val hostAbiDir = when {
+                            System.getProperty("os.name").startsWith("Mac") && isMacArm64 -> "darwin-aarch64"
+                            System.getProperty("os.name").startsWith("Mac") -> "darwin-x86-64"
+                            else -> "linux-x86-64"
+                        }
+                        val libFileName = if (System.getProperty("os.name").startsWith("Mac")) {
+                            "libcatbird_mls.dylib"
+                        } else {
+                            "libcatbird_mls.so"
+                        }
+                        val candidate = explicitDylib
+                            ?: rootProject.file("mlsffi/build/host-jna/$hostAbiDir/$libFileName")
+                        if (candidate.isFile) {
+                            listOf(
+                                "-Djna.library.path=${candidate.parentFile.absolutePath}",
+                                "-Duniffi.component.catbird_mls.libraryOverride=${candidate.absolutePath}",
+                            )
+                        } else {
+                            emptyList()
+                        }
+                    }
+                )
                 it.testLogging {
                     events("started", "passed", "skipped", "failed")
                     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -199,6 +257,8 @@ android {
             excludes += "/META-INF/NOTICE*"
         }
         jniLibs {
+            // regenerate.sh already strips these binaries and records their final byte digests.
+            keepDebugSymbols += "**/libcatbird_mls.so"
             excludes += listOf(
                 "lib/armeabi/*",
                 "lib/mips/*",
@@ -211,6 +271,13 @@ android {
     // `<out>/kotlin/<package>/*.kt` + `<out>/resources/META-INF/...` (Maven
     // convention), so the output root is .../brand/main and srcDirs points
     // at .../brand/main/kotlin.
+    sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
+    sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/kotlin")
+    fixtureRes?.let { sourceSets["debug"].res.srcDir(it) }
+    providers.gradleProperty("catbirdGolden50Dir").orNull?.let { corpus ->
+        require(file(corpus).resolve("MANIFEST.sha256").isFile) { "Golden-50 manifest missing from $corpus" }
+        sourceSets["androidTest"].assets.srcDir(corpus)
+    }
     sourceSets["main"].kotlin.srcDirs(
         "build/generated/source/brand/main/kotlin"
     )
@@ -262,12 +329,17 @@ fun resolveCli(name: String): String {
 val pklCodegenKotlinBin = resolveCli("pkl-codegen-kotlin")
 val pklBin = resolveCli("pkl")
 
-val tokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens")
+val defaultTokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens").let { canonical ->
+    if (canonical.exists()) canonical else file("${rootProject.projectDir}/../../../../Catbird+Petrel/docs/brand/tokens")
+}
+val tokensDir = providers.gradleProperty("catbirdBrandTokensDir")
+    .map { file(it) }
+    .getOrElse(defaultTokensDir)
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
 val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")
 
-val generateBrandKotlin by tasks.registering(Exec::class) {
+val generateBrandKotlin = tasks.register<Exec>("generateBrandKotlin") {
     description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
     workingDir = rootProject.projectDir
     // pkl-codegen-kotlin emits <out>/kotlin/<pkg>/*.kt so we pass the
@@ -293,7 +365,7 @@ val generateBrandKotlin by tasks.registering(Exec::class) {
     outputs.dir(outputRoot)
 }
 
-val generateBrandJson by tasks.registering(Exec::class) {
+val generateBrandJson = tasks.register<Exec>("generateBrandJson") {
     description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
     workingDir = rootProject.projectDir
     val outputFile = brandAssetDir.file("tokens.json").asFile
@@ -306,7 +378,7 @@ val generateBrandJson by tasks.registering(Exec::class) {
     outputs.file(outputFile)
 }
 
-val postProcessBrandTokens by tasks.registering(Exec::class) {
+val postProcessBrandTokens = tasks.register<Exec>("postProcessBrandTokens") {
     description = "Inject @Serializable + emit BrandConstants.kt"
     dependsOn(generateBrandKotlin, generateBrandJson)
     workingDir = rootProject.projectDir
@@ -338,6 +410,9 @@ dependencies {
     implementation(project(":mlsffi"))
     implementation(project(":petrel-kotlin"))
     implementation(project(":petrel-catbird-kotlin"))
+    // Petrel K-256 signing/keygen runs in libsecp256k1 via JNI; the SDK ships no Android natives
+    // when consumed as a source subproject, so the app supplies them (missing => NativeSecp256k1UnavailableException).
+    implementation(libs.secp256k1.kmp.jni.android)
 
     // Kotlin
     implementation(libs.kotlin.stdlib)
@@ -428,6 +503,8 @@ dependencies {
     // Coil (Image Loading)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.coil.network.cache.control)
 
     // Media3 (ExoPlayer for video playback)
     implementation(libs.media3.exoplayer)
@@ -457,18 +534,21 @@ dependencies {
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
     // hCaptcha (signup) — JitPack submodule notation (not valid in version catalog)
-    implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.0.1")
+    implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.1.0")
+    // hCaptcha still requests Jackson 2.13.5. Align its JSON runtime on the
+    // maintained compatible 2.x line rather than retaining vulnerable transitives.
+    implementation(platform("com.fasterxml.jackson:jackson-bom:2.22.4"))
 
     // Security
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.biometric)
 
     // Browser (Chrome Custom Tabs for OAuth)
-    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.browser:browser:1.10.0")
 
     // Firebase Cloud Messaging (configured manually; no Google Services plugin required)
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-    implementation("com.google.firebase:firebase-messaging-ktx")
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
 
     // Google Fonts
     implementation("androidx.compose.ui:ui-text-google-fonts")
@@ -478,6 +558,11 @@ dependencies {
     baselineProfile(project(":baselineprofile"))
 
     // Testing
+    // Standard JVM JNA JAR (includes darwin-aarch64 / linux-x86-64 libjnidispatch) so host-JVM
+    // unit tests execute real UniFFI/JNA calls against host libcatbird_mls without MockK; APK
+    // builds continue to package :mlsffi's Android-only jna@aar.
+    testImplementation(libs.jna)
+    testImplementation("com.fasterxml.jackson.core:jackson-databind")
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
@@ -486,10 +571,77 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.ktor.client.okhttp)
 }
 
 // Workaround for KSP with Hilt
 // https://github.com/google/dagger/issues/3965
 ksp {
     arg("dagger.hilt.internal.useAggregatingRootProcessor", "false")
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        optIn.addAll(
+            "kotlin.RequiresOptIn",
+            "kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "kotlinx.coroutines.FlowPreview",
+        )
+    }
+}
+
+val prepareHostCatbirdMlsDylib by tasks.registering {
+    description = "Builds host libcatbird_mls for JVM JNA unit tests if absent after clean."
+    onlyIf {
+        val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")?.takeIf { it.isNotBlank() }?.let(::File)
+        if (explicit?.isFile == true) return@onlyIf false
+        val isMac = System.getProperty("os.name").startsWith("Mac")
+        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+        val abiDir = when {
+            isMac && isArm64 -> "darwin-aarch64"
+            isMac -> "darwin-x86-64"
+            else -> "linux-x86-64"
+        }
+        val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
+        !rootProject.file("mlsffi/build/host-jna/$abiDir/$libName").isFile
+    }
+    doLast {
+        val isMac = System.getProperty("os.name").startsWith("Mac")
+        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+        val abiDir = when {
+            isMac && isArm64 -> "darwin-aarch64"
+            isMac -> "darwin-x86-64"
+            else -> "linux-x86-64"
+        }
+        val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
+        val outFile = rootProject.file("mlsffi/build/host-jna/$abiDir/$libName")
+        val crateCandidates = listOfNotNull(
+            System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
+            rootProject.file("../../catbird-mls"),
+        )
+        val crateDir = crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile } ?: return@doLast
+        outFile.parentFile.mkdirs()
+        val tempTargetDir = File(System.getProperty("java.io.tmpdir"), "catbird-mls-host-jna-${ProcessHandle.current().pid()}")
+        try {
+            val pb = ProcessBuilder("cargo", "build", "--release", "--lib")
+                .directory(crateDir)
+                .inheritIO()
+            pb.environment()["CARGO_TARGET_DIR"] = tempTargetDir.absolutePath
+            pb.environment()["CMAKE_POLICY_VERSION_MINIMUM"] = "3.5"
+            val exit = pb.start().waitFor()
+            check(exit == 0) { "cargo build --release --lib failed for host JNA library (exit $exit)" }
+            File(tempTargetDir, "release/$libName").copyTo(outFile, overwrite = true)
+            if (isMac && File("/usr/bin/strip").canExecute()) {
+                ProcessBuilder("/usr/bin/strip", "-x", outFile.absolutePath).inheritIO().start().waitFor()
+            }
+        } finally {
+            tempTargetDir.deleteRecursively()
+        }
+    }
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(prepareHostCatbirdMlsDylib)
 }

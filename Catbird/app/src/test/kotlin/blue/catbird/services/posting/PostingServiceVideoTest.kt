@@ -318,8 +318,8 @@ class PostingServiceVideoTest {
         val videoEmbed = (postRecord.embed as AppBskyFeedPostEmbedUnion.Video).value
         assertEquals(targetBlob, videoEmbed.video)
         assertEquals("Video caption", videoEmbed.alt)
-        assertEquals(1920, videoEmbed.aspectRatio?.width)
-        assertEquals(1080, videoEmbed.aspectRatio?.height)
+        assertEquals(1920L, videoEmbed.aspectRatio?.width)
+        assertEquals(1080L, videoEmbed.aspectRatio?.height)
     }
 
     @Test

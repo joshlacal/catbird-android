@@ -3,6 +3,7 @@ package blue.catbird.data.chat
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
+import blue.catbird.mls.MlsSdkManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -124,24 +125,31 @@ class TypingIndicatorManager @Inject constructor(
         conversationId: String = convoId,
     ) {
         val targetConvoId = convoId.ifEmpty { conversationId }
-        if (senderDid.isBlank() || (currentViewerDid.isNotEmpty() && senderDid == currentViewerDid)) return // Ignore self or blank
+        val canonicalSender = MlsSdkManager.stripDidFragment(senderDid)
+        val canonicalViewer = MlsSdkManager.stripDidFragment(currentViewerDid)
+        if (
+            canonicalSender.isBlank() ||
+            (canonicalViewer.isNotEmpty() && MlsSdkManager.canonicalDidEquals(canonicalSender, canonicalViewer))
+        ) {
+            return // Ignore self/own-sibling or blank
+        }
 
         val convoPeers = activePeers.getOrPut(targetConvoId) { ConcurrentHashMap() }
         val typingFlow = getOrCreateStateFlow(targetConvoId)
 
         if (isTyping) {
-            convoPeers[senderDid]?.cancel()
+            convoPeers[canonicalSender]?.cancel()
             val expiryJob = scope.launch(ioDispatcher) {
                 delay(PEER_EXPIRY_MS)
-                convoPeers.remove(senderDid)
+                convoPeers.remove(canonicalSender)
                 typingFlow.update { convoPeers.keys.toSet() }
-                Timber.v("Typing indicator expired for $senderDid in $targetConvoId")
+                Timber.v("Typing indicator expired for $canonicalSender in $targetConvoId")
             }
-            convoPeers[senderDid] = expiryJob
+            convoPeers[canonicalSender] = expiryJob
             typingFlow.update { convoPeers.keys.toSet() }
         } else {
-            convoPeers[senderDid]?.cancel()
-            convoPeers.remove(senderDid)
+            convoPeers[canonicalSender]?.cancel()
+            convoPeers.remove(canonicalSender)
             typingFlow.update { convoPeers.keys.toSet() }
         }
     }

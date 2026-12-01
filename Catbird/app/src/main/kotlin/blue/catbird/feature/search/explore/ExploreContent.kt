@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +72,7 @@ import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.StarterPackCard
 import blue.catbird.ui.components.StarterPackCardSkeleton
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -284,11 +285,11 @@ private fun TrendingRow(
     topic: TrendingTopic,
     onClick: () -> Unit,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
     val isHot = topic.status?.equals("hot", ignoreCase = true) == true || rank <= 2
+    val displayLocale = LocalConfiguration.current.locales[0]
     val categoryLabel = topic.category
         ?.replace("-", " ")
-        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(displayLocale) else it.toString() }
 
     Surface(
         onClick = onClick,

@@ -68,4 +68,44 @@ class ReactionGroupingTest {
         assertEquals(1, heartDid4.count)
         assertFalse(heartDid4.hasReacted)
     }
+
+    @Test
+    fun testGroupReactionsByEmojiMatchesCanonicalDidAcrossSiblingDeviceFragments() {
+        val date = Date()
+        val msgReactions = listOf(
+            ReactionEntity(
+                id = 1,
+                messageId = "msg1",
+                conversationId = "convo1",
+                senderDid = "did:plc:alice#device-a",
+                emoji = "🔥",
+                action = "add",
+                createdAt = date,
+            ),
+            ReactionEntity(
+                id = 2,
+                messageId = "msg1",
+                conversationId = "convo1",
+                senderDid = "did:plc:alice#device-b",
+                emoji = "🔥",
+                action = "add",
+                createdAt = date,
+            ),
+            ReactionEntity(
+                id = 3,
+                messageId = "msg1",
+                conversationId = "convo1",
+                senderDid = "did:plc:bob#device-1",
+                emoji = "🔥",
+                action = "add",
+                createdAt = date,
+            ),
+        )
+
+        val groupedForAlice = groupReactionsByEmoji(msgReactions, ownDid = "did:plc:alice")
+        assertEquals(1, groupedForAlice.size)
+        val fireGroup = groupedForAlice.single()
+        assertEquals("Sibling device leaves for the same DID must deduplicate to 1 per user", 2, fireGroup.count)
+        assertTrue("Bare ownDid must match reaction authored by sibling #deviceId leaf", fireGroup.hasReacted)
+    }
 }

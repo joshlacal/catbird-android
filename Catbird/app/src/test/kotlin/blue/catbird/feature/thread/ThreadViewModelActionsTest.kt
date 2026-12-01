@@ -1,5 +1,6 @@
 package blue.catbird.feature.thread
 
+import blue.catbird.util.recordFixtureCid
 import android.os.Build
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.auth.SessionManager
@@ -138,7 +139,7 @@ class ThreadViewModelActionsTest {
 
     @Test
     fun `toggleBookmark adds then removes bookmark in thread state`() = runTest {
-        val post = createPostView(rawUri, "cid123", isBookmarked = false)
+        val post = createPostView(rawUri, recordFixtureCid("post"), isBookmarked = false)
         val thread = ThreadV2(
             items = listOf(ThreadItemV2(uri = rawUri, depth = 0, post = post)),
             hasOtherReplies = false

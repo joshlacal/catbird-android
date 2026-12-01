@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyEmbedInput
 import blue.catbird.domain.model.BlueskyMessage
@@ -226,8 +227,8 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
         val output = response.data
           ?: throw IllegalStateException("Empty response (HTTP ${response.responseCode})")
         UnreadCounts(
-          accepted = output.unreadAcceptedConvos,
-          requests = output.unreadRequestConvos,
+          accepted = output.unreadAcceptedConvos.toDisplayCount(),
+          requests = output.unreadRequestConvos.toDisplayCount(),
         )
       }
     }.onFailure { Timber.e(it, "$TAG: getUnreadCounts failed") }
@@ -581,17 +582,13 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
       rev = rev,
       members = members.map { it.toDomain() },
       lastMessage = lastMessage?.toDomainMessage(myDid),
-      unreadCount = unreadCount,
+      unreadCount = unreadCount.toDisplayCount(),
       muted = muted,
       status = status?.toDomainStatus(),
     )
   }
 
-  private fun ChatBskyConvoDefsConvoStatus.toDomainStatus(): String =
-    when (this) {
-      ChatBskyConvoDefsConvoStatus.REQUEST -> "request"
-      ChatBskyConvoDefsConvoStatus.ACCEPTED -> "accepted"
-    }
+  private fun ChatBskyConvoDefsConvoStatus.toDomainStatus(): String = value
 
   private fun ChatBskyActorDefsProfileViewBasic.toDomain(): BlueskyProfile =
     BlueskyProfile(
