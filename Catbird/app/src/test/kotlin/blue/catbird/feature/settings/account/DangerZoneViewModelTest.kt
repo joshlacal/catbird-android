@@ -8,6 +8,7 @@ import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -88,5 +89,40 @@ class DangerZoneViewModelTest {
         assertEquals(DeleteStep.VERIFY_CODE, vm.uiState.value.deleteStep)
         assertNotNull(vm.uiState.value.error)
         coVerify(exactly = 0) { authRepository.logout() }
+    }
+
+    @Test
+    fun `confirmDelete erases encrypted MLS chat data strictly before PDS deleteAccount`() = runTest {
+        coEvery { accountRepository.deleteAccount("did:plc:alice", "password123", "ABCDE") } returns
+            AccountResult.Success(Unit)
+
+        val vm = DangerZoneViewModel(accountRepository, authRepository, accountManager)
+        var done = false
+        vm.confirmDelete("ABCDE", "password123", onDone = { done = true })
+        advanceUntilIdle()
+
+        assertTrue(done)
+        coVerifyOrder {
+            authRepository.deleteEncryptedChatDataBeforeAccountDeletion("did:plc:alice")
+            accountRepository.deleteAccount("did:plc:alice", "password123", "ABCDE")
+            authRepository.purgeLocalAccountData("did:plc:alice")
+            authRepository.logout()
+        }
+    }
+
+    @Test
+    fun `confirmDelete aborts PDS deletion when encrypted chat data wipe fails`() = runTest {
+        coEvery {
+            authRepository.deleteEncryptedChatDataBeforeAccountDeletion("did:plc:alice")
+        } throws IllegalStateException("mls-ds unreachable")
+
+        val vm = DangerZoneViewModel(accountRepository, authRepository, accountManager)
+        var done = false
+        vm.confirmDelete("ABCDE", "password123", onDone = { done = true })
+        advanceUntilIdle()
+
+        assertTrue(!done)
+        assertTrue(vm.uiState.value.error.orEmpty().contains("encrypted chat data"))
+        coVerify(exactly = 0) { accountRepository.deleteAccount(any(), any(), any()) }
     }
 }

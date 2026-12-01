@@ -2,9 +2,11 @@ package blue.catbird.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.IoDispatcher
-import blue.catbird.mls.FfiDeviceInfo
-import blue.catbird.mls.MLSPlatformLayer
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.OwnDeviceLifecycleState
+import blue.catbird.mls.PendingLabyrinthRecoveryNotice
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,43 +24,154 @@ data class DeviceManagementDevice(
     val deviceName: String,
     val mlsDid: String,
     val registeredAt: String?,
+    val isCurrentDevice: Boolean = false,
+    val status: OwnDeviceLifecycleState = OwnDeviceLifecycleState.ACTIVE,
+    val lastActiveAt: String? = null,
+    val dormantAt: String? = null,
+    val availablePackageCount: Int = 0,
+    val canRevoke: Boolean = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED,
+    val canApprove: Boolean = !isCurrentDevice && status == OwnDeviceLifecycleState.PENDING_APPROVAL,
+)
+
+data class DeviceManagementRecoveryMethod(
+    val vdeviceIdHex: String,
+    val mechanism: String,
+    val createdAtMs: Long,
+    val lastUsedAtMs: Long? = null,
+    val staleNow: Boolean = false,
+    val revoked: Boolean = false,
+    val canRemove: Boolean = !revoked,
 )
 
 data class DeviceManagementUiState(
     val isLoading: Boolean = false,
     val devices: List<DeviceManagementDevice> = emptyList(),
+    val recoveryMethods: List<DeviceManagementRecoveryMethod> = emptyList(),
     val removingDeviceId: String? = null,
+    val removingRecoveryMethodId: String? = null,
+    val approvingDeviceId: String? = null,
+    val pendingRecoveryNotice: PendingLabyrinthRecoveryNotice? = null,
+    val isGeneratingRecoveryCode: Boolean = false,
+    val isAcknowledgingRecovery: Boolean = false,
     val error: String? = null,
 )
 
 interface DeviceManagementGateway {
     suspend fun listDevices(): Result<List<DeviceManagementDevice>>
-    suspend fun removeDevice(deviceId: String): Result<Unit>
+    suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> = Result.success(emptyList())
+    suspend fun approveDevice(deviceId: String): Result<Unit>
+    suspend fun removeDevice(deviceId: String): Result<PendingLabyrinthRecoveryNotice?>
+    suspend fun removeRecoveryMethod(vdeviceIdHex: String): Result<PendingLabyrinthRecoveryNotice?> =
+        Result.failure(UnsupportedOperationException("Recovery method removal not configured"))
+    val recoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?>
+    suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice>
+    suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit>
 }
 
 @Singleton
 class MlsDeviceManagementGateway @Inject constructor(
-    private val mlsPlatformLayer: MLSPlatformLayer,
-    private val mlsClient: blue.catbird.mls.MLSClient,
+    private val sdkManager: MlsSdkManager,
+    private val sessionManager: SessionManager,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : DeviceManagementGateway {
 
     override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
         withContext(ioDispatcher) {
             runCatching {
-                val actorDeviceId = mlsPlatformLayer.currentDeviceUuidOrNull() ?: ""
-                mlsPlatformLayer.listDevices(actorDeviceId).map { it.toDeviceManagementDevice() }
+                sdkManager.refreshLabyrinthStatus()
+                val did = MlsSdkManager.stripDidFragment(sessionManager.getSession()?.did.orEmpty())
+                sdkManager.fetchOwnDeviceInventory().map { summary ->
+                    DeviceManagementDevice(
+                        deviceId = summary.deviceId,
+                        deviceName = summary.deviceName?.takeIf { it.isNotBlank() }
+                            ?: "Device ${summary.deviceId.takeLast(6)}",
+                        mlsDid = if (did.isNotBlank()) "$did#${summary.deviceId}" else summary.deviceId,
+                        registeredAt = summary.createdAt,
+                        isCurrentDevice = summary.isCurrentDevice,
+                        status = summary.status,
+                        lastActiveAt = summary.lastActiveAt,
+                        dormantAt = summary.dormantAt,
+                        availablePackageCount = summary.availablePackageCount,
+                        canRevoke = !summary.isCurrentDevice && summary.status != OwnDeviceLifecycleState.REVOKED,
+                        canApprove = !summary.isCurrentDevice && summary.status == OwnDeviceLifecycleState.PENDING_APPROVAL,
+                    )
+                }
             }.onFailure {
                 Timber.e(it, "DeviceManagement: listDevices failed")
             }
         }
 
-    override suspend fun removeDevice(deviceId: String): Result<Unit> =
+    override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> =
         withContext(ioDispatcher) {
             runCatching {
-                mlsClient.getOrchestrator().removeDevice(deviceId)
+                sdkManager.listRecoveryMethods().map { method ->
+                    DeviceManagementRecoveryMethod(
+                        vdeviceIdHex = method.vdeviceId.joinToString("") { "%02x".format(it) },
+                        mechanism = method.mechanism,
+                        createdAtMs = method.createdAtMs.toLong(),
+                        lastUsedAtMs = method.lastUsedAtMs?.toLong(),
+                        staleNow = method.staleNow,
+                        revoked = method.revoked,
+                        canRemove = !method.revoked,
+                    )
+                }
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: listRecoveryMethods failed")
+            }
+        }
+
+    override suspend fun approveDevice(deviceId: String): Result<Unit> =
+        withContext(ioDispatcher) {
+            runCatching {
+                sdkManager.approveDevice(deviceId)
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: approveDevice failed")
+            }
+        }
+
+    override suspend fun removeDevice(deviceId: String): Result<PendingLabyrinthRecoveryNotice?> =
+        withContext(ioDispatcher) {
+            runCatching {
+                sdkManager.revokeDeviceUnified(deviceId)
+                sdkManager.pendingRecoveryNoticeFlow.value
             }.onFailure {
                 Timber.e(it, "DeviceManagement: removeDevice failed")
+            }
+        }
+
+    override suspend fun removeRecoveryMethod(vdeviceIdHex: String): Result<PendingLabyrinthRecoveryNotice?> =
+        withContext(ioDispatcher) {
+            runCatching {
+                sdkManager.removeRecoveryMethodHex(vdeviceIdHex)
+                sdkManager.pendingRecoveryNoticeFlow.value
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: removeRecoveryMethod failed")
+            }
+        }
+
+    override val recoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?> = sdkManager.pendingRecoveryNoticeFlow
+
+
+    override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
+        withContext(ioDispatcher) {
+            runCatching {
+                checkNotNull(sdkManager.setupRecoveryCode()) {
+                    "MLS client must be active before generating a replacement recovery code"
+                }
+                checkNotNull(sdkManager.pendingRecoveryNoticeFlow.value) {
+                    "Replacement recovery code was not retained"
+                }
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: generateReplacementRecoveryCode failed")
+            }
+        }
+    override suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit> =
+        withContext(ioDispatcher) {
+            runCatching {
+                sdkManager.acknowledgeRecoveryAttention(expected)
+                Unit
+            }.onFailure {
+                Timber.e(it, "DeviceManagement: acknowledgeRecoveryNotice failed")
             }
         }
 }
@@ -67,19 +180,32 @@ class MlsDeviceManagementGateway @Inject constructor(
 class DeviceManagementViewModel @Inject constructor(
     private val gateway: DeviceManagementGateway,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(DeviceManagementUiState())
+    private val _uiState = MutableStateFlow(
+        DeviceManagementUiState(pendingRecoveryNotice = gateway.recoveryNoticeFlow.value),
+    )
     val uiState: StateFlow<DeviceManagementUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            gateway.recoveryNoticeFlow.collect { notice ->
+                _uiState.update { it.copy(pendingRecoveryNotice = notice) }
+            }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
+            val recoveryMethods = gateway.listRecoveryMethods().getOrElse { emptyList() }
             gateway.listDevices()
                 .onSuccess { devices ->
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             devices = devices,
+                            recoveryMethods = recoveryMethods,
                             error = null,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                         )
                     }
                 }
@@ -94,7 +220,60 @@ class DeviceManagementViewModel @Inject constructor(
         }
     }
 
+    fun approveDevice(deviceId: String) {
+        val target = _uiState.value.devices.firstOrNull { it.deviceId == deviceId }
+        if (target?.isCurrentDevice == true) {
+            _uiState.update {
+                it.copy(
+                    approvingDeviceId = null,
+                    error = "Cannot approve this device from itself.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(approvingDeviceId = deviceId, error = null) }
+            gateway.approveDevice(deviceId)
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            devices = state.devices.map { dev ->
+                                if (dev.deviceId == deviceId) {
+                                    dev.copy(
+                                        status = OwnDeviceLifecycleState.ACTIVE,
+                                        canApprove = false,
+                                    )
+                                } else {
+                                    dev
+                                }
+                            },
+                            approvingDeviceId = null,
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            approvingDeviceId = null,
+                            error = error.message ?: "Unable to approve device",
+                        )
+                    }
+                }
+        }
+    }
+
     fun removeDevice(deviceId: String) {
+        val target = _uiState.value.devices.firstOrNull { it.deviceId == deviceId }
+        if (target?.isCurrentDevice == true) {
+            _uiState.update {
+                it.copy(
+                    removingDeviceId = null,
+                    error = "Cannot remove this device here. Sign out from Account Settings to retire this device.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(removingDeviceId = deviceId, error = null) }
             gateway.removeDevice(deviceId)
@@ -103,6 +282,7 @@ class DeviceManagementViewModel @Inject constructor(
                         state.copy(
                             devices = state.devices.filterNot { it.deviceId == deviceId },
                             removingDeviceId = null,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             error = null,
                         )
                     }
@@ -111,7 +291,96 @@ class DeviceManagementViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             removingDeviceId = null,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             error = error.message ?: "Unable to remove device",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun removeRecoveryMethod(vdeviceIdHex: String) {
+        val normalized = vdeviceIdHex.trim().lowercase()
+        viewModelScope.launch {
+            _uiState.update { it.copy(removingRecoveryMethodId = normalized, error = null) }
+            gateway.removeRecoveryMethod(normalized)
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            recoveryMethods = state.recoveryMethods.filterNot {
+                                it.vdeviceIdHex.equals(normalized, ignoreCase = true)
+                            },
+                            removingRecoveryMethodId = null,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            removingRecoveryMethodId = null,
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                            error = error.message ?: "Unable to remove recovery method",
+                        )
+                    }
+                }
+        }
+    }
+
+
+    fun generateReplacementRecoveryCode() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isGeneratingRecoveryCode = true, error = null) }
+            gateway.generateReplacementRecoveryCode()
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                            isGeneratingRecoveryCode = false,
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                            isGeneratingRecoveryCode = false,
+                            error = error.message
+                                ?: "Unable to generate and securely save a replacement recovery code.",
+                        )
+                    }
+                }
+        }
+    }
+    fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice) {
+        if (!expected.canAcknowledge || expected != gateway.recoveryNoticeFlow.value) {
+            _uiState.update {
+                it.copy(
+                    error = "Generate and securely save a fresh recovery code before acknowledging.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAcknowledgingRecovery = true, error = null) }
+            gateway.acknowledgeRecoveryNotice(expected)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            pendingRecoveryNotice = null,
+                            isAcknowledgingRecovery = false,
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isAcknowledgingRecovery = false,
+                            error = error.message
+                                ?: "Unable to acknowledge recovery material; it remains securely stored.",
                         )
                     }
                 }
@@ -121,18 +390,4 @@ class DeviceManagementViewModel @Inject constructor(
     fun clearError() {
         _uiState.update { it.copy(error = null) }
     }
-}
-
-private fun FfiDeviceInfo.toDeviceManagementDevice(): DeviceManagementDevice {
-    val fallbackName = when {
-        deviceUuid.isNotBlank() -> "Device ${deviceUuid.takeLast(6)}"
-        deviceId.isNotBlank() -> "Device ${deviceId.takeLast(6)}"
-        else -> "Registered device"
-    }
-    return DeviceManagementDevice(
-        deviceId = deviceId,
-        deviceName = fallbackName,
-        mlsDid = mlsDid,
-        registeredAt = createdAt,
-    )
 }

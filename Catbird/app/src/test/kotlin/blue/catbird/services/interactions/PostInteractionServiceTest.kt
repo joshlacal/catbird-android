@@ -1,5 +1,6 @@
 package blue.catbird.services.interactions
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -79,12 +80,12 @@ class PostInteractionServiceTest {
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.like/like-rkey"),
-                cid = CID("bafyreih-like-cid")
+                cid = CID(recordFixtureCid("like"))
             )
         )
 
         val postUri = "at://did:plc:bob/app.bsky.feed.post/post-rkey"
-        val postCid = "bafyreih-post-cid"
+        val postCid = recordFixtureCid("post")
 
         val result = postInteractionService.like(postUri, postCid)
 
@@ -151,12 +152,12 @@ class PostInteractionServiceTest {
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.repost/repost-rkey"),
-                cid = CID("bafyreih-repost-cid")
+                cid = CID(recordFixtureCid("repost"))
             )
         )
 
         val postUri = "at://did:plc:bob/app.bsky.feed.post/post-rkey"
-        val postCid = "bafyreih-post-cid"
+        val postCid = recordFixtureCid("post")
 
         val result = postInteractionService.repost(postUri, postCid)
 
@@ -213,7 +214,7 @@ class PostInteractionServiceTest {
             errorBody = "{\"error\":\"InvalidRequest\"}"
         )
 
-        val result = postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/x", "bafyreih-cid")
+        val result = postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/x", recordFixtureCid("post"))
 
         assertTrue(result.isFailure)
         val message = result.exceptionOrNull()?.message ?: ""
@@ -270,11 +271,11 @@ class PostInteractionServiceTest {
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.like/like-rkey"),
-                cid = CID("bafyreih-like-cid")
+                cid = CID(recordFixtureCid("like"))
             )
         )
 
-        val result = postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/post-rkey", "bafyreih-post-cid")
+        val result = postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/post-rkey", recordFixtureCid("post"))
 
         assertTrue(result.isSuccess)
         val record = capturedRecords[0].jsonObject
@@ -293,11 +294,11 @@ class PostInteractionServiceTest {
             responseCode = 200,
             data = ComAtprotoRepoCreateRecordOutput(
                 uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.like/like-rkey"),
-                cid = CID("bafyreih-like-cid")
+                cid = CID(recordFixtureCid("like"))
             )
         )
 
-        postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/post-rkey", "bafyreih-post-cid")
+        postInteractionService.like("at://did:plc:bob/app.bsky.feed.post/post-rkey", recordFixtureCid("post"))
 
         val record = capturedRecords[0].jsonObject
         assertTrue("Record contains explicit null values: $record", record.values.none { it is JsonNull })

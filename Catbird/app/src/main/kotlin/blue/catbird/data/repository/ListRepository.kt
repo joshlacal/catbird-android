@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.domain.model.AppList
@@ -411,7 +412,7 @@ internal fun AppBskyGraphDefsListView.toAppList(json: Json = Json { ignoreUnknow
         uri = uri.value,
         cid = cid.value,
         name = name,
-        purpose = ListPurpose.fromApiValue(purpose.name),
+        purpose = ListPurpose.fromApiValue(purpose.value),
         description = description,
         avatarUrl = avatar?.toString(),
         creator = ListCreator(
@@ -420,7 +421,7 @@ internal fun AppBskyGraphDefsListView.toAppList(json: Json = Json { ignoreUnknow
             displayName = creator.displayName,
             avatarUrl = creator.avatar?.toString(),
         ),
-        memberCount = listItemCount ?: 0,
+        memberCount = listItemCount?.toDisplayCount() ?: 0,
         indexedAt = indexedAt.value,
         descriptionFacets = facetsJson,
         createdAt = null,

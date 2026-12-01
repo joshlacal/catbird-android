@@ -1,21 +1,18 @@
 package blue.catbird.data.repository
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.network.ATProtoResponse
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
 import blue.catbird.petrel.generated.AppBskyGraphGetMutesOutput
+import blue.catbird.petrel.generated.ComAtprotoModerationCreateReportOutput
 import blue.catbird.petrel.generated.ComAtprotoModerationDefsReasonType
 import blue.catbird.petrel.generated.getMutes
-import blue.catbird.petrel.network.ATProtoResponse
 import blue.catbird.petrel.network.NetworkService
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.net.InetAddress
-import java.net.ServerSocket
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -47,62 +44,34 @@ class ModerationRepositoryTest {
 
     @Test
     fun `createReport to labeler sets atproto-proxy header`() = runTest {
-        var capturedProxyHeader: String? = null
-        val serverSocket = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
-        val serverThread = Thread {
-            try {
-                val socket = serverSocket.accept()
-                socket.use { s ->
-                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-                    var line: String? = reader.readLine()
-                    while (!line.isNullOrEmpty()) {
-                        val colonIdx = line.indexOf(':')
-                        if (colonIdx > 0) {
-                            val name = line.substring(0, colonIdx).trim()
-                            val value = line.substring(colonIdx + 1).trim()
-                            if (name.equals("atproto-proxy", ignoreCase = true)) {
-                                capturedProxyHeader = value
-                            }
-                        }
-                        line = reader.readLine()
-                    }
-                    val responseBody = "{}"
-                    val response = "HTTP/1.1 200 OK\r\n" +
-                        "Content-Type: application/json; charset=utf-8\r\n" +
-                        "Content-Length: ${responseBody.toByteArray(Charsets.UTF_8).size}\r\n" +
-                        "Connection: close\r\n" +
-                        "\r\n" +
-                        responseBody
-                    val writer = OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)
-                    writer.write(response)
-                    writer.flush()
-                }
-            } catch (_: Exception) {
-                // Ignore on teardown/close
-            }
-        }.apply { start() }
-
-        val testNetworkService = NetworkService(baseUrl = "http://127.0.0.1:${serverSocket.localPort}")
-        every { atProtoClient.networkService } returns testNetworkService
-
-        try {
-            val result = repo.createReport(
-                reasonType = ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONHARASSMENTTROLL,
-                subject = ReportSubject.Post("at://did:plc:a/app.bsky.feed.post/1", "bafy123"),
-                reason = null,
-                labelerDid = "did:plc:labeler",
-                modToolMeta = null
+        val capturedHeaders = io.mockk.slot<Map<String, String>>()
+        coEvery {
+            networkService.performRequestInternal<ComAtprotoModerationCreateReportOutput>(
+                typeInfo = any(),
+                method = "POST",
+                endpoint = "com.atproto.moderation.createReport",
+                queryParams = any(),
+                headers = capture(capturedHeaders),
+                body = any(),
+                queryItems = any()
             )
-            if (result.isFailure) {
-                org.junit.Assert.fail("createReport failed: ${result.exceptionOrNull()?.stackTraceToString()}")
-            }
-            assertTrue(result.isSuccess)
-            assertEquals("did:plc:labeler#atproto_labeler", capturedProxyHeader)
-        } finally {
-            runCatching { serverSocket.close() }
-            serverThread.join(2000)
-            testNetworkService.close()
+        } returns ATProtoResponse(
+            responseCode = 200,
+            data = mockk<ComAtprotoModerationCreateReportOutput>(relaxed = true)
+        )
+
+        val result = repo.createReport(
+            reasonType = ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONHARASSMENTTROLL,
+            subject = ReportSubject.Post("at://did:plc:a/app.bsky.feed.post/1", recordFixtureCid("reported post")),
+            reason = null,
+            labelerDid = "did:plc:labeler",
+            modToolMeta = null
+        )
+        if (result.isFailure) {
+            org.junit.Assert.fail("createReport failed: ${result.exceptionOrNull()?.stackTraceToString()}")
         }
+        assertTrue(result.isSuccess)
+        assertEquals("did:plc:labeler#atproto_labeler", capturedHeaders.captured["atproto-proxy"])
     }
 
     @Test

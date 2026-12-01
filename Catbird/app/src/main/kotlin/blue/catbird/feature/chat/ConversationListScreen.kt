@@ -95,6 +95,7 @@ fun ConversationListScreen(
     onBlueskyConversationClick: (String) -> Unit = {},
     onRequestsClick: () -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
+    onOpenLabyrinthSettings: () -> Unit = {},
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -137,6 +138,7 @@ fun ConversationListScreen(
                 is UnifiedConversation.Bluesky -> bskyActionTarget = conversation
             }
         },
+        onOpenLabyrinthSettings = onOpenLabyrinthSettings,
     )
 
     // MLS action sheet
@@ -270,6 +272,7 @@ internal fun ConversationInboxContent(
     onRefresh: () -> Unit,
     onOpen: (UnifiedConversation) -> Unit,
     onLongPress: (UnifiedConversation) -> Unit,
+    onOpenLabyrinthSettings: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
@@ -341,7 +344,20 @@ internal fun ConversationInboxContent(
                     )
                 }
             } else if (showEmpty) {
-                EmptyInbox(onNewConversation)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    blue.catbird.mls.SpacesRequiredBanner(
+                        status = uiState.spacesStatus,
+                        mlsEnabled = uiState.mlsEnabled,
+                        onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        EmptyInbox(onNewConversation)
+                    }
+                }
             } else {
                 LazyColumn(
                     state = listState,
@@ -351,6 +367,13 @@ internal fun ConversationInboxContent(
                         .fillMaxSize()
                         .testTag("conversation_list"),
                 ) {
+                    item(key = "spaces_required_banner") {
+                        blue.catbird.mls.SpacesRequiredBanner(
+                            status = uiState.spacesStatus,
+                            mlsEnabled = uiState.mlsEnabled,
+                            onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                        )
+                    }
                     val inlineError = uiState.error
                     if (inlineError != null) {
                         item(key = "conversation_list_error") {

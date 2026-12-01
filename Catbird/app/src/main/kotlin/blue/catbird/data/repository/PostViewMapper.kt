@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.toDomainModel
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
@@ -17,10 +18,10 @@ fun AppBskyFeedDefsPostView.toFeedPost(): FeedPost? {
             author = author.toDomainModel(),
             text = text,
             indexedAt = indexedAt.value,
-            replyCount = replyCount ?: 0,
-            repostCount = repostCount ?: 0,
-            likeCount = likeCount ?: 0,
-            quoteCount = quoteCount ?: 0,
+            replyCount = replyCount?.toDisplayCount() ?: 0,
+            repostCount = repostCount?.toDisplayCount() ?: 0,
+            likeCount = likeCount?.toDisplayCount() ?: 0,
+            quoteCount = quoteCount?.toDisplayCount() ?: 0,
             isLiked = viewer?.like != null,
             isReposted = viewer?.repost != null,
             isBookmarked = viewer?.bookmarked == true,

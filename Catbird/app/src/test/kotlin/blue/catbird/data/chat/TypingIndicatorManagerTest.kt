@@ -150,6 +150,47 @@ class TypingIndicatorManagerTest {
     }
 
     @Test
+    fun `onPeerTypingEvent ignores own sibling device leaf DID and coalesces peer multi-device leaves`() = testScope.runTest {
+        val manager = createManager()
+
+        // Own sibling leaf DID (did:plc:viewer123#dev-tablet) must NOT show as peer typing
+        manager.onPeerTypingEvent(
+            convoId = convoId,
+            senderDid = "$currentViewerDid#dev-tablet",
+            isTyping = true,
+            currentViewerDid = currentViewerDid,
+        )
+        runCurrent()
+        assertTrue(manager.observeTypingUsers(convoId).first().isEmpty())
+
+        // Peer typing from two device leaves coalesces to bare canonical DID
+        manager.onPeerTypingEvent(
+            convoId = convoId,
+            senderDid = "did:plc:alice#dev-phone",
+            isTyping = true,
+            currentViewerDid = currentViewerDid,
+        )
+        manager.onPeerTypingEvent(
+            convoId = convoId,
+            senderDid = "did:plc:alice#dev-desktop",
+            isTyping = true,
+            currentViewerDid = currentViewerDid,
+        )
+        runCurrent()
+        assertEquals(setOf("did:plc:alice"), manager.observeTypingUsers(convoId).first())
+
+        // Stopping typing from bare or leaf DID clears canonical entry
+        manager.onPeerTypingEvent(
+            convoId = convoId,
+            senderDid = "did:plc:alice#dev-desktop",
+            isTyping = false,
+            currentViewerDid = currentViewerDid,
+        )
+        runCurrent()
+        assertTrue(manager.observeTypingUsers(convoId).first().isEmpty())
+    }
+
+    @Test
     fun `formatTypingState correctly formats single and multiple users`() {
         val names = mapOf(
             "did:1" to "Alice",

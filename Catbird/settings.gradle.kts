@@ -24,7 +24,7 @@ pluginManagement {
 }
 
 plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -39,11 +39,28 @@ dependencyResolutionManagement {
         maven { url = uri("https://jitpack.io") }
     }
 }
+fun resolveSiblingKotlinSdkDir(
+    propertyName: String,
+    canonicalRelativePath: String,
+): java.io.File {
+    val explicit = providers.gradleProperty(propertyName).orNull
+    if (!explicit.isNullOrBlank()) {
+        return file(explicit)
+    }
+    return file(canonicalRelativePath)
+}
+
 rootProject.name = "Catbird"
 include(":app")
 include(":mlsffi")
 include(":baselineprofile")
 include(":petrel-kotlin")
-project(":petrel-kotlin").projectDir = file("../../Petrel/kotlin")
+project(":petrel-kotlin").projectDir = resolveSiblingKotlinSdkDir(
+    propertyName = "petrelKotlinDir",
+    canonicalRelativePath = "../../Petrel/kotlin",
+)
 include(":petrel-catbird-kotlin")
-project(":petrel-catbird-kotlin").projectDir = file("../../PetrelCatbird/kotlin")
+project(":petrel-catbird-kotlin").projectDir = resolveSiblingKotlinSdkDir(
+    propertyName = "petrelCatbirdKotlinDir",
+    canonicalRelativePath = "../../PetrelCatbird/kotlin",
+)

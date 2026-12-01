@@ -1,5 +1,7 @@
 package blue.catbird.feature.thread
 
+import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.domain.model.toDisplayCount
 import android.widget.Toast
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.foundation.Canvas
@@ -463,9 +465,9 @@ private fun RootPostItem(
 
     val authorName = post.author.displayName ?: post.author.handle.toString()
     val authorHandle = post.author.handle.toString()
-    val replyCount = post.replyCount?.toInt() ?: 0
-    val repostCount = post.repostCount?.toInt() ?: 0
-    val likeCount = post.likeCount?.toInt() ?: 0
+    val replyCount = post.replyCount?.toDisplayCount() ?: 0
+    val repostCount = post.repostCount?.toDisplayCount() ?: 0
+    val likeCount = post.likeCount?.toDisplayCount() ?: 0
     val isLiked = post.viewer?.like != null
     val isReposted = post.viewer?.repost != null
 
@@ -622,10 +624,10 @@ private fun RootPostItem(
         }
 
         // Engagement stats bar (Clickable stats)
-        val replyCount = post.replyCount?.toInt() ?: 0
-        val repostCount = post.repostCount?.toInt() ?: 0
-        val quoteCount = post.quoteCount?.toInt() ?: 0
-        val likeCount = post.likeCount?.toInt() ?: 0
+        val replyCount = post.replyCount?.toDisplayCount() ?: 0
+        val repostCount = post.repostCount?.toDisplayCount() ?: 0
+        val quoteCount = post.quoteCount?.toDisplayCount() ?: 0
+        val likeCount = post.likeCount?.toDisplayCount() ?: 0
 
         val hasStats = replyCount > 0 || repostCount > 0 || quoteCount > 0 || likeCount > 0
         if (hasStats) {
@@ -683,7 +685,7 @@ private fun RootPostItem(
             Box {
                 ActionButton(
                     icon = CatbirdIcons.repeat2,
-                    count = repostCount + quoteCount,
+                    count = repostCount.adjustDisplayCount(quoteCount),
                     contentDescription = "Repost",
                     tint = repostColor,
                     activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
@@ -804,9 +806,9 @@ private fun ThreadRowItem(
 
     val authorName = post.author.displayName ?: post.author.handle.toString()
     val authorHandle = post.author.handle.toString()
-    val replyCount = post.replyCount?.toInt() ?: 0
-    val repostCount = post.repostCount?.toInt() ?: 0
-    val likeCount = post.likeCount?.toInt() ?: 0
+    val replyCount = post.replyCount?.toDisplayCount() ?: 0
+    val repostCount = post.repostCount?.toDisplayCount() ?: 0
+    val likeCount = post.likeCount?.toDisplayCount() ?: 0
     val isLiked = post.viewer?.like != null
     val isReposted = post.viewer?.repost != null
 
@@ -969,7 +971,7 @@ private fun ThreadRowItem(
 
                     ActionButton(
                         icon = CatbirdIcons.messageSquare,
-                        count = post.replyCount?.toInt() ?: 0,
+                        count = post.replyCount?.toDisplayCount() ?: 0,
                         contentDescription = "Reply",
                         enabled = post.viewer?.replyDisabled != true,
                         onClick = onReplyClick
@@ -980,7 +982,7 @@ private fun ThreadRowItem(
                     Box {
                         ActionButton(
                             icon = CatbirdIcons.repeat2,
-                            count = (post.repostCount?.toInt() ?: 0) + (post.quoteCount?.toInt() ?: 0),
+                            count = (post.repostCount?.toDisplayCount() ?: 0).adjustDisplayCount(post.quoteCount?.toDisplayCount() ?: 0),
                             contentDescription = "Repost",
                             tint = repostColor,
                             activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
@@ -1033,7 +1035,7 @@ private fun ThreadRowItem(
                     }
                     ActionButton(
                         icon = likeIcon,
-                        count = post.likeCount?.toInt() ?: 0,
+                        count = post.likeCount?.toDisplayCount() ?: 0,
                         contentDescription = "Like",
                         tint = likeColor,
                         activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),

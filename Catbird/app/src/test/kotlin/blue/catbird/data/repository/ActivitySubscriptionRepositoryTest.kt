@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.petrel.client.ATProtoClient
@@ -74,7 +75,7 @@ class ActivitySubscriptionRepositoryTest {
             responseCode = 200,
             data = ComAtprotoRepoGetRecordOutput(
                 uri = ATProtocolURI("at://did:plc:me/app.bsky.notification.declaration/self"),
-                cid = CID("cid-1"),
+                cid = CID(recordFixtureCid("declaration")),
                 value = recordJson,
             ),
         )
@@ -93,7 +94,7 @@ class ActivitySubscriptionRepositoryTest {
             responseCode = 200,
             data = ComAtprotoRepoPutRecordOutput(
                 uri = ATProtocolURI("at://did:plc:me/app.bsky.notification.declaration/self"),
-                cid = CID("cid-1"),
+                cid = CID(recordFixtureCid("declaration")),
             ),
         )
 

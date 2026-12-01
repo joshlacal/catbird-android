@@ -45,6 +45,13 @@ class AndroidGatewaySessionStore(context: Context) :
         prefs.getString(sessionKey(did), null)
     }
 
+    fun peekSession(did: String?): String? {
+        val resolvedDid = did?.takeIf { it.isNotBlank() }
+            ?: prefs.getString(CURRENT_DID_KEY, null)
+            ?: return null
+        return prefs.getString(sessionKey(resolvedDid), null)
+    }
+
     override suspend fun deleteSession(did: String) = mutex.withLock {
         prefs.edit().remove(sessionKey(did)).apply()
     }

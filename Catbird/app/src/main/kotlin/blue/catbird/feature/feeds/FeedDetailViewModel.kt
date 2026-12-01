@@ -1,5 +1,7 @@
 package blue.catbird.feature.feeds
 
+import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.domain.model.toDisplayCount
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,7 +75,7 @@ class FeedDetailViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         generator = view,
                         likeUri = view.viewer?.like?.value,
-                        likeCount = view.likeCount ?: 0,
+                        likeCount = view.likeCount?.toDisplayCount() ?: 0,
                         isLoading = false,
                     )
                 }
@@ -125,7 +127,7 @@ class FeedDetailViewModel @Inject constructor(
             } else {
                 // Optimistic like
                 val tempLikeUri = "pending"
-                _uiState.value = _uiState.value.copy(likeUri = tempLikeUri, likeCount = currentLikeCount + 1)
+                _uiState.value = _uiState.value.copy(likeUri = tempLikeUri, likeCount = currentLikeCount.adjustDisplayCount(1))
                 try {
                     val record = buildJsonObject {
                         put("\$type", "app.bsky.feed.like")

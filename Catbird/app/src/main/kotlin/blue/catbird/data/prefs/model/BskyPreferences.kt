@@ -42,15 +42,16 @@ data class SavedFeed(
     val pinned: Boolean
 )
 
-enum class MutedWordTarget(val wireValue: String) {
-    CONTENT("content"),
-    TAG("tag");
-
+@JvmInline
+value class MutedWordTarget private constructor(val wireValue: String) {
     companion object {
+        val CONTENT = MutedWordTarget("content")
+        val TAG = MutedWordTarget("tag")
+
         fun fromWire(value: String): MutedWordTarget = when (value.lowercase()) {
-            "content" -> CONTENT
-            "tag" -> TAG
-            else -> CONTENT
+            CONTENT.wireValue -> CONTENT
+            TAG.wireValue -> TAG
+            else -> MutedWordTarget(value)
         }
     }
 }
@@ -75,7 +76,7 @@ data class ModerationPrefs(
 data class FeedViewPrefs(
     val hideReplies: Boolean = false,
     val hideRepliesByUnfollowed: Boolean = false,
-    val hideRepliesByLikeCount: Int? = null,
+    val hideRepliesByLikeCount: Long? = null,
     val hideReposts: Boolean = false,
     val hideQuotePosts: Boolean = false
 )

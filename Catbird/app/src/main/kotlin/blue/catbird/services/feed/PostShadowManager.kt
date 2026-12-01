@@ -1,5 +1,6 @@
 package blue.catbird.services.feed
 
+import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,15 +60,15 @@ class PostShadowManager @Inject constructor() {
             null -> Pair(post.likeUri, post.likeCount)
             is ShadowUri.Pending -> {
                 val delta = if (serverIsLiked) 0 else 1
-                Pair(post.likeUri ?: "optimistic:like:pending", maxOf(0, post.likeCount + delta))
+                Pair(post.likeUri ?: "optimistic:like:pending", post.likeCount.adjustDisplayCount(delta))
             }
             is ShadowUri.Set -> {
                 val delta = if (serverIsLiked) 0 else 1
-                Pair(s.likeUri.uri, maxOf(0, post.likeCount + delta))
+                Pair(s.likeUri.uri, post.likeCount.adjustDisplayCount(delta))
             }
             is ShadowUri.Cleared -> {
                 val delta = if (serverIsLiked) -1 else 0
-                Pair(null, maxOf(0, post.likeCount + delta))
+                Pair(null, post.likeCount.adjustDisplayCount(delta))
             }
         }
         val finalLikeUri = likePair.first
@@ -79,15 +80,15 @@ class PostShadowManager @Inject constructor() {
             null -> Pair(post.repostUri, post.repostCount)
             is ShadowUri.Pending -> {
                 val delta = if (serverIsReposted) 0 else 1
-                Pair(post.repostUri ?: "optimistic:repost:pending", maxOf(0, post.repostCount + delta))
+                Pair(post.repostUri ?: "optimistic:repost:pending", post.repostCount.adjustDisplayCount(delta))
             }
             is ShadowUri.Set -> {
                 val delta = if (serverIsReposted) 0 else 1
-                Pair(s.repostUri.uri, maxOf(0, post.repostCount + delta))
+                Pair(s.repostUri.uri, post.repostCount.adjustDisplayCount(delta))
             }
             is ShadowUri.Cleared -> {
                 val delta = if (serverIsReposted) -1 else 0
-                Pair(null, maxOf(0, post.repostCount + delta))
+                Pair(null, post.repostCount.adjustDisplayCount(delta))
             }
         }
         val finalRepostUri = repostPair.first

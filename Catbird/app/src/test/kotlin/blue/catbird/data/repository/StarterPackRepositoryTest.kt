@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.petrel.client.ATProtoClient
@@ -63,11 +64,11 @@ class StarterPackRepositoryTest {
         coEvery { client.com.atproto.repo.createRecord(capture(created)) } returnsMany listOf(
             ATProtoResponse(
                 responseCode = 200,
-                data = ComAtprotoRepoCreateRecordOutput(uri = ATProtocolURI(refListUri), cid = CID("bafyref"))
+                data = ComAtprotoRepoCreateRecordOutput(uri = ATProtocolURI(refListUri), cid = CID(recordFixtureCid("reference list")))
             ),
             ATProtoResponse(
                 responseCode = 200,
-                data = ComAtprotoRepoCreateRecordOutput(uri = ATProtocolURI(packUri), cid = CID("bafypack"))
+                data = ComAtprotoRepoCreateRecordOutput(uri = ATProtocolURI(packUri), cid = CID(recordFixtureCid("starter pack")))
             ),
         )
 
@@ -78,7 +79,7 @@ class StarterPackRepositoryTest {
 
         val starterPackView = AppBskyGraphDefsStarterPackView(
             uri = ATProtocolURI(packUri),
-            cid = CID("bafypack"),
+            cid = CID(recordFixtureCid("starter pack")),
             record = buildJsonObject {
                 put("name", "My Pack")
                 put("createdAt", "2026-01-01T00:00:00Z")

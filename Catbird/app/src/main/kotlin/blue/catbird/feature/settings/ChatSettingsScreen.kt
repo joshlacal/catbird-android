@@ -48,6 +48,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 @Composable
 fun ChatSettingsScreen(
     onBack: () -> Unit,
+    onOpenLabyrinthSettings: (() -> Unit)? = null,
     viewModel: ChatSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -177,6 +178,34 @@ fun ChatSettingsScreen(
                                 )
                             },
                         )
+                    }
+                }
+
+                onOpenLabyrinthSettings?.let { openLabyrinth ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Encrypted Spaces Chat & Backup",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        onClick = openLabyrinth,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Spaces & Labyrinth Backup",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Manage ATProto Spaces opt-in, 40-char recovery codes, Passkey PRF, and 6-digit PQ pairing.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

@@ -1,5 +1,7 @@
 package blue.catbird.feature.thread
 
+import blue.catbird.util.postFixtureUri
+import blue.catbird.util.recordFixtureCid
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -27,7 +29,7 @@ class ThreadTraversalStressTest {
         val post = if (!isBlocked && !isNotFound) {
             AppBskyFeedDefsPostView(
                 uri = ATProtocolURI(uriStr),
-                cid = CID("bafyrei1"),
+                cid = CID(recordFixtureCid(uriStr)),
                 author = AppBskyActorDefsProfileViewBasic(
                     did = DID.parse("did:plc:author1"),
                     handle = Handle("author.bsky.social"),
@@ -51,10 +53,10 @@ class ThreadTraversalStressTest {
     fun `stress test deep nested tree with depth 100`() {
         val depthCount = 100
         val items = mutableListOf<ThreadItemV2>()
-        items.add(mockThreadItem("at://anchor", depth = 0, isAnchor = true))
+        items.add(mockThreadItem(postFixtureUri("anchor"), depth = 0, isAnchor = true))
 
         for (d in 1..depthCount) {
-            items.add(mockThreadItem("at://post_depth_$d", depth = d))
+            items.add(mockThreadItem(postFixtureUri("post_depth_$d"), depth = d))
         }
 
         val replies = items.subList(1, items.size)
@@ -72,13 +74,13 @@ class ThreadTraversalStressTest {
         var currentNode: ThreadNode? = tree[0]
         for (d in 1..depthCount) {
             assertNotNull(currentNode)
-            assertEquals("at://post_depth_$d", currentNode!!.uri)
+            assertEquals(postFixtureUri("post_depth_$d"), currentNode!!.uri)
             assertEquals(depthCount - d, currentNode.totalDescendants())
             currentNode = currentNode.children.firstOrNull()
         }
 
         // Test collapsing node at depth 50
-        val collapsedUri = "at://post_depth_50"
+        val collapsedUri = postFixtureUri("post_depth_50")
         val displayItems = buildThreadDisplay(
             items = items,
             view = ThreadViewOption.TREE,
@@ -90,11 +92,11 @@ class ThreadTraversalStressTest {
 
         // Depth 1 to 50 should be present
         for (d in 1..50) {
-            assertTrue("Depth $d should be present", displayItems.any { it.key == "at://post_depth_$d" })
+            assertTrue("Depth $d should be present", displayItems.any { it.key == postFixtureUri("post_depth_$d") })
         }
         // Depth 51 to 100 should be pruned
         for (d in 51..depthCount) {
-            assertFalse("Depth $d should be pruned", displayItems.any { it.key == "at://post_depth_$d" })
+            assertFalse("Depth $d should be pruned", displayItems.any { it.key == postFixtureUri("post_depth_$d") })
         }
 
         // Verify badge
@@ -107,7 +109,7 @@ class ThreadTraversalStressTest {
     @Test
     fun `stress test wide branching tree with 10 branches and 210 total nodes`() {
         val items = mutableListOf<ThreadItemV2>()
-        items.add(mockThreadItem("at://anchor", depth = 0, isAnchor = true))
+        items.add(mockThreadItem(postFixtureUri("anchor"), depth = 0, isAnchor = true))
 
         // 10 top-level replies (depth 1)
         // Each has 4 sub-replies (depth 2)
@@ -119,13 +121,13 @@ class ThreadTraversalStressTest {
         val leafCount = 3
 
         for (b in 1..branchCount) {
-            val branchUri = "at://branch_$b"
+            val branchUri = postFixtureUri("branch_$b")
             items.add(mockThreadItem(branchUri, depth = 1))
             for (s in 1..subCount) {
-                val subUri = "at://branch_${b}_sub_$s"
+                val subUri = postFixtureUri("branch_${b}_sub_$s")
                 items.add(mockThreadItem(subUri, depth = 2))
                 for (l in 1..leafCount) {
-                    val leafUri = "at://branch_${b}_sub_${s}_leaf_$l"
+                    val leafUri = postFixtureUri("branch_${b}_sub_${s}_leaf_$l")
                     items.add(mockThreadItem(leafUri, depth = 3))
                 }
             }
@@ -146,7 +148,7 @@ class ThreadTraversalStressTest {
         }
 
         // Collapse branch 2 and branch 5
-        val collapsedSet = setOf("at://branch_2", "at://branch_5")
+        val collapsedSet = setOf(postFixtureUri("branch_2"), postFixtureUri("branch_5"))
         val displayItems = buildThreadDisplay(
             items = items,
             view = ThreadViewOption.TREE,
@@ -157,30 +159,30 @@ class ThreadTraversalStressTest {
         )
 
         // Branch 2 sub-items should be absent
-        assertFalse(displayItems.any { it.key.startsWith("at://branch_2_sub_") })
+        assertFalse(displayItems.any { it.key.startsWith(postFixtureUri("branch_2_sub_")) })
         // Branch 5 sub-items should be absent
-        assertFalse(displayItems.any { it.key.startsWith("at://branch_5_sub_") })
+        assertFalse(displayItems.any { it.key.startsWith(postFixtureUri("branch_5_sub_")) })
 
         // Branch 1, 3, 4, 6..10 sub-items should all be present
         for (b in listOf(1, 3, 4, 6, 7, 8, 9, 10)) {
-            assertTrue(displayItems.any { it.key == "at://branch_${b}_sub_1" })
-            assertTrue(displayItems.any { it.key == "at://branch_${b}_sub_1_leaf_1" })
+            assertTrue(displayItems.any { it.key == postFixtureUri("branch_${b}_sub_1") })
+            assertTrue(displayItems.any { it.key == postFixtureUri("branch_${b}_sub_1_leaf_1") })
         }
 
         val badges = displayItems.filterIsInstance<ThreadDisplayItem.CollapsedBranchBadge>()
         assertEquals(2, badges.size)
-        assertEquals(setOf("at://branch_2", "at://branch_5"), badges.map { it.rootUri }.toSet())
+        assertEquals(setOf(postFixtureUri("branch_2"), postFixtureUri("branch_5")), badges.map { it.rootUri }.toSet())
         badges.forEach { assertEquals(16, it.collapsedCount) }
     }
 
     @Test
     fun `nested collapse and leaf collapse edge cases`() {
         val items = listOf(
-            mockThreadItem("at://anchor", depth = 0, isAnchor = true),
-            mockThreadItem("at://r1", depth = 1),
-            mockThreadItem("at://r1_1", depth = 2),
-            mockThreadItem("at://r1_1_1", depth = 3),
-            mockThreadItem("at://r2", depth = 1),
+            mockThreadItem(postFixtureUri("anchor"), depth = 0, isAnchor = true),
+            mockThreadItem(postFixtureUri("r1"), depth = 1),
+            mockThreadItem(postFixtureUri("r1_1"), depth = 2),
+            mockThreadItem(postFixtureUri("r1_1_1"), depth = 3),
+            mockThreadItem(postFixtureUri("r2"), depth = 1),
         )
 
         // Case A: Collapsing a leaf node (at://r1_1_1) should be a NO-OP (no badge, node visible)
@@ -190,9 +192,9 @@ class ThreadTraversalStressTest {
             viewerDid = "did:plc:me",
             hiddenPostUris = emptySet(),
             threadgateHiddenReplies = emptySet(),
-            collapsedBranchUris = setOf("at://r1_1_1"),
+            collapsedBranchUris = setOf(postFixtureUri("r1_1_1")),
         )
-        assertTrue(displayLeaf.any { it.key == "at://r1_1_1" })
+        assertTrue(displayLeaf.any { it.key == postFixtureUri("r1_1_1") })
         assertFalse(displayLeaf.any { it is ThreadDisplayItem.CollapsedBranchBadge })
 
         // Case B: Ancestor (at://r1) and descendant (at://r1_1) both in collapsed set
@@ -202,26 +204,26 @@ class ThreadTraversalStressTest {
             viewerDid = "did:plc:me",
             hiddenPostUris = emptySet(),
             threadgateHiddenReplies = emptySet(),
-            collapsedBranchUris = setOf("at://r1", "at://r1_1"),
+            collapsedBranchUris = setOf(postFixtureUri("r1"), postFixtureUri("r1_1")),
         )
         // Only one badge for r1 with total count 2
         val badges = displayNested.filterIsInstance<ThreadDisplayItem.CollapsedBranchBadge>()
         assertEquals(1, badges.size)
-        assertEquals("at://r1", badges[0].rootUri)
+        assertEquals(postFixtureUri("r1"), badges[0].rootUri)
         assertEquals(2, badges[0].collapsedCount)
-        assertFalse(displayNested.any { it.key == "at://r1_1" })
-        assertFalse(displayNested.any { it.key == "at://r1_1_1" })
-        assertTrue(displayNested.any { it.key == "at://r2" })
+        assertFalse(displayNested.any { it.key == postFixtureUri("r1_1") })
+        assertFalse(displayNested.any { it.key == postFixtureUri("r1_1_1") })
+        assertTrue(displayNested.any { it.key == postFixtureUri("r2") })
     }
 
     @Test
     fun `tombstone node folding behaviour`() {
         val items = listOf(
-            mockThreadItem("at://anchor", depth = 0, isAnchor = true),
-            mockThreadItem("at://blocked_root", depth = 1, isBlocked = true),
-            mockThreadItem("at://child1", depth = 2),
-            mockThreadItem("at://child2", depth = 2),
-            mockThreadItem("at://normal_root", depth = 1),
+            mockThreadItem(postFixtureUri("anchor"), depth = 0, isAnchor = true),
+            mockThreadItem(postFixtureUri("blocked_root"), depth = 1, isBlocked = true),
+            mockThreadItem(postFixtureUri("child1"), depth = 2),
+            mockThreadItem(postFixtureUri("child2"), depth = 2),
+            mockThreadItem(postFixtureUri("normal_root"), depth = 1),
         )
 
         val display = buildThreadDisplay(
@@ -230,15 +232,15 @@ class ThreadTraversalStressTest {
             viewerDid = "did:plc:me",
             hiddenPostUris = emptySet(),
             threadgateHiddenReplies = emptySet(),
-            collapsedBranchUris = setOf("at://blocked_root"),
+            collapsedBranchUris = setOf(postFixtureUri("blocked_root")),
         )
 
         // Blocked root tombstone is emitted
-        assertTrue(display.any { it.key == "reply_blocked_at://blocked_root" })
+        assertTrue(display.any { it.key == "reply_blocked_${postFixtureUri("blocked_root")}" })
         // Children should be pruned
-        assertFalse(display.any { it.key == "at://child1" })
-        assertFalse(display.any { it.key == "at://child2" })
+        assertFalse(display.any { it.key == postFixtureUri("child1") })
+        assertFalse(display.any { it.key == postFixtureUri("child2") })
         // Normal root is still rendered
-        assertTrue(display.any { it.key == "at://normal_root" })
+        assertTrue(display.any { it.key == postFixtureUri("normal_root") })
     }
 }

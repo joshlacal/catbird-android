@@ -1,5 +1,6 @@
 package blue.catbird.data.mapper
 
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.KnownFollowersPreview
 import blue.catbird.domain.model.LiveExternal
 import blue.catbird.domain.model.LiveStatus
@@ -27,15 +28,15 @@ fun AppBskyActorDefsProfileViewDetailed.toDomain(): ProfileDetailed {
         description = description,
         avatarUrl = avatar?.toString(),
         bannerUrl = banner?.toString(),
-        followersCount = followersCount ?: 0,
-        followsCount = followsCount ?: 0,
-        postsCount = postsCount ?: 0,
+        followersCount = followersCount?.toDisplayCount() ?: 0,
+        followsCount = followsCount?.toDisplayCount() ?: 0,
+        postsCount = postsCount?.toDisplayCount() ?: 0,
         createdAt = createdAt?.toString(),
         viewer = viewer?.toDomain() ?: ProfileViewerState.EMPTY,
         associated = associated?.toDomain() ?: ProfileAssociated.EMPTY,
         knownFollowersPreview = viewer?.knownFollowers?.let { kf ->
             KnownFollowersPreview(
-                count = kf.count ?: 0,
+                count = kf.count?.toDisplayCount() ?: 0,
                 followers = kf.followers.map { it.toProfileView() }
             )
         },
@@ -80,9 +81,9 @@ fun AppBskyActorDefsViewerState.toDomain(): ProfileViewerState {
 
 fun AppBskyActorDefsProfileAssociated.toDomain(): ProfileAssociated {
     return ProfileAssociated(
-        listsCount = lists ?: 0,
-        feedgensCount = feedgens ?: 0,
-        starterPacksCount = starterPacks ?: 0,
+        listsCount = lists?.toDisplayCount() ?: 0,
+        feedgensCount = feedgens?.toDisplayCount() ?: 0,
+        starterPacksCount = starterPacks?.toDisplayCount() ?: 0,
         isLabeler = labeler == true,
         chatAllowIncoming = chat?.allowIncoming,
         allowSubscriptions = activitySubscription?.allowSubscriptions,

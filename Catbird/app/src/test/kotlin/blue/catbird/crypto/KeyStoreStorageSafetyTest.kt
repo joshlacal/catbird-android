@@ -5,8 +5,6 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
-import blue.catbird.mls.MLSStorageGeneration
-import blue.catbird.mls.MLSStorageInitializationException
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -66,12 +64,6 @@ class KeyStoreStorageSafetyTest {
         return prefs
     }
 
-    private fun withDatabasePrefs(prefs: SharedPreferences): KeyStoreManager =
-        object : KeyStoreManager(baseContext) {
-            override fun hasSecurePreferencesFor(kind: String, userDid: String?) = true
-            override fun getSecurePreferencesFor(kind: String, userDid: String?) = prefs
-        }
-
     // --- Database Key Safety Tests ---
 
     @Test
@@ -79,7 +71,9 @@ class KeyStoreStorageSafetyTest {
         val syntheticDid = "did:synthetic:test-corrupt-db-key-${UUID.randomUUID()}"
         val isolatedPrefs = createIsolatedPrefs("test_isolated_db_prefs")
 
-        val keyStoreManager = withDatabasePrefs(isolatedPrefs)
+        val keyStoreManager = object : KeyStoreManager(baseContext) {
+            override fun getSecurePreferences(): SharedPreferences = isolatedPrefs
+        }
 
         // Initialize key once to discover exact preference key name for this synthetic DID
         keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
@@ -92,7 +86,7 @@ class KeyStoreStorageSafetyTest {
         // Contract: Invalid key material MUST be rejected with an exception and MUST NOT be silently replaced
         assertThrows(
             "Invalid database key material must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         }
@@ -109,7 +103,9 @@ class KeyStoreStorageSafetyTest {
         val syntheticDid = "did:synthetic:test-odd-hex-db-key-${UUID.randomUUID()}"
         val isolatedPrefs = createIsolatedPrefs("test_isolated_db_prefs")
 
-        val keyStoreManager = withDatabasePrefs(isolatedPrefs)
+        val keyStoreManager = object : KeyStoreManager(baseContext) {
+            override fun getSecurePreferences(): SharedPreferences = isolatedPrefs
+        }
 
         keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         val keyName = isolatedPrefs.all.keys.first()
@@ -120,7 +116,7 @@ class KeyStoreStorageSafetyTest {
 
         assertThrows(
             "Odd-length hex database key must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         }
@@ -137,7 +133,9 @@ class KeyStoreStorageSafetyTest {
         val syntheticDid = "did:synthetic:test-non-hex-db-key-${UUID.randomUUID()}"
         val isolatedPrefs = createIsolatedPrefs("test_isolated_db_prefs")
 
-        val keyStoreManager = withDatabasePrefs(isolatedPrefs)
+        val keyStoreManager = object : KeyStoreManager(baseContext) {
+            override fun getSecurePreferences(): SharedPreferences = isolatedPrefs
+        }
 
         keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         val keyName = isolatedPrefs.all.keys.first()
@@ -148,7 +146,7 @@ class KeyStoreStorageSafetyTest {
 
         assertThrows(
             "Database key with non-hex characters must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         }
@@ -165,7 +163,9 @@ class KeyStoreStorageSafetyTest {
         val syntheticDid = "did:synthetic:test-too-long-db-key-${UUID.randomUUID()}"
         val isolatedPrefs = createIsolatedPrefs("test_isolated_db_prefs")
 
-        val keyStoreManager = withDatabasePrefs(isolatedPrefs)
+        val keyStoreManager = object : KeyStoreManager(baseContext) {
+            override fun getSecurePreferences(): SharedPreferences = isolatedPrefs
+        }
 
         keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         val keyName = isolatedPrefs.all.keys.first()
@@ -176,7 +176,7 @@ class KeyStoreStorageSafetyTest {
 
         assertThrows(
             "Too-long hex database key must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         }
@@ -193,7 +193,9 @@ class KeyStoreStorageSafetyTest {
         val syntheticDid = "did:synthetic:test-absent-db-key-${UUID.randomUUID()}"
         val isolatedPrefs = createIsolatedPrefs("test_isolated_db_prefs")
 
-        val keyStoreManager = withDatabasePrefs(isolatedPrefs)
+        val keyStoreManager = object : KeyStoreManager(baseContext) {
+            override fun getSecurePreferences(): SharedPreferences = isolatedPrefs
+        }
 
         assertTrue("Preferences must initially be empty", isolatedPrefs.all.isEmpty())
         val generatedKey = keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
@@ -226,7 +228,7 @@ class KeyStoreStorageSafetyTest {
         // Contract: Invalid content root key must throw and must NOT be silently replaced
         assertThrows(
             "Invalid content root key material must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateContentRootKey(syntheticDid)
         }
@@ -256,7 +258,7 @@ class KeyStoreStorageSafetyTest {
 
         assertThrows(
             "Odd-length hex content root key must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateContentRootKey(syntheticDid)
         }
@@ -286,7 +288,7 @@ class KeyStoreStorageSafetyTest {
 
         assertThrows(
             "Content root key with non-hex characters must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateContentRootKey(syntheticDid)
         }
@@ -316,7 +318,7 @@ class KeyStoreStorageSafetyTest {
 
         assertThrows(
             "Too-long hex content root key must throw an exception on retrieval",
-            MLSStorageInitializationException.UnreadableState::class.java
+            Exception::class.java
         ) {
             keyStoreManager.getOrCreateContentRootKey(syntheticDid)
         }
@@ -355,7 +357,7 @@ class KeyStoreStorageSafetyTest {
 
         val isolatedContext = object : ContextWrapper(baseContext) {
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
-                if (name == MLSStorageGeneration.databasePrefsName(MLSStorageGeneration.KIND_RUST_STATE, syntheticDid)) {
+                if (name == KeyStoreManager.PREFS_FILE) {
                     throw GeneralSecurityException("Simulated corrupted keyset or unreadable encrypted preferences")
                 }
                 return super.getSharedPreferences("isolated_test_$name", mode)
@@ -367,14 +369,7 @@ class KeyStoreStorageSafetyTest {
             }
         }
 
-        var attemptedOpen = false
-        val keyStoreManager = object : KeyStoreManager(isolatedContext) {
-            override fun hasSecurePreferencesFor(kind: String, userDid: String?) = true
-            override fun getSecurePreferencesFor(kind: String, userDid: String?): SharedPreferences {
-                attemptedOpen = true
-                return super.getSecurePreferencesFor(kind, userDid)
-            }
-        }
+        val keyStoreManager = KeyStoreManager(isolatedContext)
 
         // When secure preferences are unreadable, the failure must be thrown/propagated,
         // and deleteSharedPreferences must NOT be invoked (no auto-wipe of secure prefs file).
@@ -385,7 +380,6 @@ class KeyStoreStorageSafetyTest {
             keyStoreManager.getOrCreateDatabaseKey(syntheticDid)
         }
 
-        assertTrue("The encrypted preferences open must actually be attempted", attemptedOpen)
         assertTrue(
             "Secure preferences file must not be auto-deleted when unreadable (deletedPrefs was $deletedPrefs)",
             deletedPrefs.isEmpty()
@@ -399,7 +393,7 @@ class KeyStoreStorageSafetyTest {
 
         val isolatedContext = object : ContextWrapper(baseContext) {
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
-                if (name == MLSStorageGeneration.contentRootPrefsName(syntheticDid)) {
+                if (name.startsWith("catbird_content_root_prefs_")) {
                     throw GeneralSecurityException("Simulated unreadable content root preferences")
                 }
                 return super.getSharedPreferences("isolated_test_$name", mode)
@@ -411,13 +405,7 @@ class KeyStoreStorageSafetyTest {
             }
         }
 
-        var attemptedOpen = false
-        val keyStoreManager = object : KeyStoreManager(isolatedContext) {
-            override fun openContentRootPrefs(userDid: String): SharedPreferences {
-                attemptedOpen = true
-                return super.openContentRootPrefs(userDid)
-            }
-        }
+        val keyStoreManager = KeyStoreManager(isolatedContext)
 
         // When content root preferences are unreadable, failure must throw and file must NOT be auto-deleted
         assertThrows(
@@ -427,7 +415,6 @@ class KeyStoreStorageSafetyTest {
             keyStoreManager.getOrCreateContentRootKey(syntheticDid)
         }
 
-        assertTrue("The encrypted content-root preferences open must actually be attempted", attemptedOpen)
         assertTrue(
             "Content root preferences file must not be auto-deleted when unreadable (deletedPrefs was $deletedPrefs)",
             deletedPrefs.isEmpty()

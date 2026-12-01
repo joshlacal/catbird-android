@@ -1,0 +1,247 @@
+package blue.catbird
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.mls.AndroidKeyStoreBridge
+import blue.catbird.mls.CatbirdMlsClient
+import blue.catbird.mls.CatbirdMlsClientConfig
+import blue.catbird.mls.MlsProtocolTestTransport
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.PlatformChangeEvent
+import blue.catbird.mls.PlatformChangeObserver
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+import javax.crypto.KeyGenerator
+
+/**
+ * Clean-slate on-device Android instrumented qualification test (`Plan 08 Task 3 Step 2`,
+ * `Spec §5 I8, I9, I15, I16`).
+ *
+ * Exercises the packaged `libcatbird_mls.so` JNI library, Android Keystore AES-256-GCM
+ * key wrapping ([AndroidKeyStoreBridge]), `sqlite3mc` SQLCipher per-DID hashed database
+ * isolation (`sha256(normalized_did).db`), `I9` background close/reopen, and `I16`
+ * post-quantum CPace + ML-KEM-768 OTC pairing on a real Android runtime.
+ */
+@RunWith(AndroidJUnit4::class)
+class CleanSlateMlsAndroidInstrumentedTest {
+
+    private lateinit var storageRoot: File
+    private lateinit var keyStoreBridge: AndroidKeyStoreBridge
+    private val createdHashes = mutableListOf<String>()
+
+    private val noopObserver = object : PlatformChangeObserver {
+        override fun onChange(event: PlatformChangeEvent) = Unit
+    }
+
+    @Before
+    fun setUp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        storageRoot = File(context.cacheDir, "clean-slate-inst-${UUID.randomUUID()}").apply {
+            mkdirs()
+        }
+        keyStoreBridge = AndroidKeyStoreBridge(context)
+    }
+
+    @After
+    fun tearDown() {
+        for (hash in createdHashes) {
+            runCatching { keyStoreBridge.deleteAccountKeys(hash) }
+        }
+        createdHashes.clear()
+        runCatching { storageRoot.deleteRecursively() }
+    }
+
+    @Test
+    fun packagedNativeLibraryReopensEncryptedAccountOnDevice() {
+        val did = "did:plc:cccccccccccccccccccccccc"
+        val hash = MlsSdkManager.accountDidHashHex(did).also(createdHashes::add)
+        val config = CatbirdMlsClientConfig(
+            storageRoot = storageRoot.absolutePath,
+            accountDid = did,
+            deviceId = "8e0d642a-52ba-418d-8084-73f82ee955ba",
+            homeDsDid = "did:web:ds.example.invalid",
+            homeDsEndpoint = "https://ds.example.invalid",
+            pdsEndpoint = "https://pds.example.invalid",
+        )
+        val transport = MlsProtocolTestTransport(
+            pdsHostToDid = mapOf("pds.example.invalid" to did),
+            didToPdsEndpoint = mapOf(did to config.pdsEndpoint),
+        )
+        fun open() = CatbirdMlsClient.open(config, keyStoreBridge, transport, noopObserver)
+
+        open().use { client ->
+            assertEquals(did, client.accountDid())
+            assertEquals(hash, client.accountDidHash())
+            assertTrue(client.prepareForBackground().handleClosed)
+            val db = File(storageRoot, "catbird-mls/$hash.db")
+            assertTrue(db.isFile)
+            assertFalse(db.readBytes().toString(Charsets.ISO_8859_1).contains(did))
+            client.resumeFromBackground()
+            assertFalse(client.isHandleClosed())
+        }
+
+        open().use { client ->
+            assertTrue(client.listConversations(null, 10u).isEmpty())
+        }
+        keyStoreBridge.deleteAccountKeys(hash)
+        val error = runCatching { open().close() }.exceptionOrNull()
+        assertTrue("SQLCipher must reject a replacement key: $error", error is blue.catbird.mls.MlsException.InvalidInput && error.message.orEmpty().contains("SQLCipher"))
+    }
+
+    @Test
+    fun nativeJniSqlCipherKeystoreAndPostQuantumLabyrinthRoundTripOnDevice() {
+        val aliceDid = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa"
+        val bobDid = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb"
+        val aliceHash = MlsSdkManager.accountDidHashHex(aliceDid).also(createdHashes::add)
+        val bobHash = MlsSdkManager.accountDidHashHex(bobDid).also(createdHashes::add)
+        val aliceDeviceId = "6f1c2a4e-8b3d-4c7a-9e21-5d0b8f3a7c14"
+        val bobDeviceId = "a3e9d7b2-4f6c-4e18-b5a0-c2d1f8e6b937"
+
+        val transport = MlsProtocolTestTransport(
+            pdsHostToDid = mapOf("alice.pds.example.invalid" to aliceDid, "bob.pds.example.invalid" to bobDid),
+            didToPdsEndpoint = mapOf(
+                aliceDid to "https://alice.pds.example.invalid",
+                bobDid to "https://bob.pds.example.invalid",
+            ),
+        )
+
+        val aliceClient = CatbirdMlsClient.open(
+            config = CatbirdMlsClientConfig(
+                storageRoot = storageRoot.absolutePath,
+                accountDid = aliceDid,
+                deviceId = aliceDeviceId,
+                homeDsDid = "did:web:mlschat.catbird.blue",
+                homeDsEndpoint = "https://mlschat.catbird.blue",
+                pdsEndpoint = "https://alice.pds.example.invalid",
+            ),
+            keystore = keyStoreBridge,
+            transport = transport,
+            observer = noopObserver,
+        )
+
+        val bobClient = CatbirdMlsClient.open(
+            config = CatbirdMlsClientConfig(
+                storageRoot = storageRoot.absolutePath,
+                accountDid = bobDid,
+                deviceId = bobDeviceId,
+                homeDsDid = "did:web:mlschat.catbird.blue",
+                homeDsEndpoint = "https://mlschat.catbird.blue",
+                pdsEndpoint = "https://bob.pds.example.invalid",
+            ),
+            keystore = keyStoreBridge,
+            transport = transport,
+            observer = noopObserver,
+        )
+
+        try {
+            val mlsDir = File(storageRoot, "catbird-mls")
+            val aliceDb = File(mlsDir, "$aliceHash.db")
+            val bobDb = File(mlsDir, "$bobHash.db")
+            assertTrue("Alice hashed SQLCipher DB must exist on disk", aliceDb.exists())
+            assertTrue("Bob hashed SQLCipher DB must exist on disk", bobDb.exists())
+
+            val fileNames = storageRoot.walkTopDown().map { it.name }.toList()
+            assertFalse(
+                "Zero raw DID substrings permitted on disk (I8)",
+                fileNames.any { it.contains(aliceDid) || it.contains(bobDid) },
+            )
+
+            // Enroll Labyrinth + verify I16 hybrid CPace + ML-KEM-768 OTC over JNI.
+            val receipt = aliceClient.enrollDevice(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES)
+            assertTrue("Labyrinth backup must activate on enrollment", receipt.labyrinthBackupEnabled)
+            val status = aliceClient.labyrinthStatus()
+            assertEquals(1uL, status.epochSeq)
+
+            val offer = aliceClient.initiateOtcPairing()
+            assertEquals(6, offer.sixDigitCode.filter { it.isDigit() }.length)
+            // A second device for the same account needs its own directory and key material.
+            val companionKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+            val completion = CatbirdMlsClient.open(
+                config = CatbirdMlsClientConfig(
+                    storageRoot = File(storageRoot, "companion").absolutePath,
+                    accountDid = aliceDid,
+                    deviceId = "a11ce005-0000-4000-8000-000000000099",
+                    homeDsDid = "did:web:mlschat.catbird.blue",
+                    homeDsEndpoint = "https://mlschat.catbird.blue",
+                    pdsEndpoint = "https://alice.pds.example.invalid",
+                ),
+                keystore = AndroidKeyStoreBridge.inMemoryForTesting(companionKey),
+                transport = transport,
+                observer = noopObserver,
+            ).use { companion ->
+                assertTrue(companion.enrollDevice(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES).labyrinthBackupEnabled)
+                val session = companion.startOtcPairing(offer.sixDigitCode)
+                aliceClient.respondOtcPairing(session.sessionIdHex, null)
+                companion.completeOtcPairing(offer.sixDigitCode)
+            }
+            assertEquals(1184u, completion.initiatorMlkem768EkLen)
+            assertEquals(1088u, completion.responderMlkem768CtLen)
+            assertEquals(1uL, completion.newEpochSeq)
+            transport.assertLiveProtocolExercised()
+
+            // Verify I9 PASSIVE background checkpoint/close + foreground reopen on-device.
+            val responderEpoch = aliceClient.labyrinthStatus().epochSeq
+            val bgReport = aliceClient.prepareForBackground()
+            assertTrue("I9 prepareForBackground must close DB handle", bgReport.handleClosed)
+
+            // Verify I8 SQLCipher 4 layout on disk after checkpoint:
+            // - Bytes 0..16 are plaintext "SQLite format 3\u0000" (`cipher_plaintext_header_size = 32`),
+            // - Table names (`openmls_kv`), `owner_did` (`aliceDid`), and `device_id` (`aliceDeviceId`)
+            //   NEVER appear in plaintext in `.db` or `.db-wal`.
+            val rawDbText = aliceDb.readBytes().toString(Charsets.ISO_8859_1)
+            assertTrue(
+                "Bytes 0..16 must carry 32-byte plaintext SQLite header for WAL compatibility (I8)",
+                rawDbText.startsWith("SQLite format 3\u0000"),
+            )
+            val walFile = File(mlsDir, "$aliceHash.db-wal")
+            val rawWalText = if (walFile.exists()) walFile.readBytes().toString(Charsets.ISO_8859_1) else ""
+            for (secretSubstring in listOf(aliceDid, "openmls_kv", "labyrinth_state", aliceDeviceId)) {
+                assertFalse(
+                    "SQLCipher page encryption must hide '$secretSubstring' in .db (I8)",
+                    rawDbText.contains(secretSubstring),
+                )
+                assertFalse(
+                    "SQLCipher WAL encryption must hide '$secretSubstring' in .db-wal (I8)",
+                    rawWalText.contains(secretSubstring),
+                )
+            }
+
+            aliceClient.resumeFromBackground()
+            assertEquals(responderEpoch, aliceClient.labyrinthStatus().epochSeq)
+            aliceClient.close()
+
+            // Deleting the wrapped key in AndroidKeyStore and attempting to reopen the encrypted
+            // DB with a newly generated key MUST fail authentication (`SQLITE_NOTADB`).
+            keyStoreBridge.deleteAccountKeys(aliceHash)
+            val wrongKeyOpen = runCatching {
+                CatbirdMlsClient.open(
+                    config = CatbirdMlsClientConfig(
+                        storageRoot = storageRoot.absolutePath,
+                        accountDid = aliceDid,
+                        deviceId = aliceDeviceId,
+                        homeDsDid = "did:web:mlschat.catbird.blue",
+                        homeDsEndpoint = "https://mlschat.catbird.blue",
+                        pdsEndpoint = "https://alice.pds.example.invalid",
+                    ),
+                    keystore = keyStoreBridge,
+                    transport = transport,
+                    observer = noopObserver,
+                )
+            }
+            assertTrue(
+                "Opening SQLCipher DB after wiping AndroidKeyStore key must fail authentication (I8)",
+                wrongKeyOpen.isFailure,
+            )
+        } finally {
+            runCatching { aliceClient.close() }
+            runCatching { bobClient.close() }
+        }
+    }
+}
