@@ -37,6 +37,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
@@ -73,6 +75,11 @@ class AuthRepository(
         private const val BSKY_APPVIEW_DID = "did:web:api.bsky.app#bsky_appview"
         private const val BSKY_CHAT_DID = "did:web:api.bsky.chat#bsky_chat"
         private const val MLS_CHAT_DID = "did:web:chat.catbird.blue#atproto_mls"
+
+        const val LOCAL_WIPE_INCOMPLETE_MESSAGE =
+            "Your account was closed and you are signed out, but some encrypted chat files could not be removed from " +
+                "this device. Their keys were destroyed, so they cannot be read. Clearing the app's storage in system " +
+                "settings removes them."
     }
 
     internal fun pdsEndpointFromDidDocument(accountDid: String, didDocument: JsonElement): String? {
@@ -109,6 +116,19 @@ class AuthRepository(
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState
+
+    private val _incompleteWipeNotice = MutableStateFlow<LocalWipeOutcome.Incomplete?>(null)
+
+    /**
+     * Non-null after any sign-out, removal or purge left encrypted chat files on disk.
+     * Kept until the user dismisses it through [acknowledgeIncompleteWipe], so callers that
+     * navigate to the sign-in screen do not lose the warning when their own screen closes.
+     */
+    val incompleteWipeNotice: StateFlow<LocalWipeOutcome.Incomplete?> = _incompleteWipeNotice.asStateFlow()
+
+    fun acknowledgeIncompleteWipe() {
+        _incompleteWipeNotice.value = null
+    }
 
     private val stateLock = Any()
 
@@ -610,7 +630,15 @@ class AuthRepository(
         attempt("MLS database files") { databaseProvider.deleteDatabase(userDid) }
         if (leftovers.isEmpty()) return LocalWipeOutcome.Complete
         Log.e(TAG, "Local encrypted chat wipe incomplete: ${leftovers.joinToString(", ")}")
-        return LocalWipeOutcome.Incomplete(leftovers.toList())
+        val outcome = LocalWipeOutcome.Incomplete(leftovers.toList())
+        _incompleteWipeNotice.update { existing ->
+            if (existing == null) {
+                outcome
+            } else {
+                LocalWipeOutcome.Incomplete((existing.leftovers + outcome.leftovers).distinct())
+            }
+        }
+        return outcome
     }
 
     /**

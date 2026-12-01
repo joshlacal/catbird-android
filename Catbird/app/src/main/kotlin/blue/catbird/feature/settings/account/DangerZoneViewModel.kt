@@ -6,6 +6,7 @@ import blue.catbird.data.account.AccountError
 import blue.catbird.data.account.AccountRepository
 import blue.catbird.data.account.AccountResult
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthRepository.Companion.LOCAL_WIPE_INCOMPLETE_MESSAGE
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.auth.LocalWipeOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,11 +23,6 @@ enum class DeleteStep {
     VERIFY_CODE,
     CONFIRM,
 }
-
-internal const val LOCAL_WIPE_INCOMPLETE_MESSAGE =
-    "Your account was closed and you are signed out, but some encrypted chat files could not be removed from " +
-        "this device. Their keys were destroyed, so they cannot be read. Clearing the app's storage in system " +
-        "settings removes them."
 
 data class DangerZoneUiState(
     val deactivatePending: Boolean = false,

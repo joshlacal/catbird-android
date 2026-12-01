@@ -5,6 +5,7 @@ import blue.catbird.data.account.AccountInfo
 import blue.catbird.data.account.AccountRepository
 import blue.catbird.data.account.AccountResult
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthRepository.Companion.LOCAL_WIPE_INCOMPLETE_MESSAGE
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.auth.LocalWipeOutcome
 import io.mockk.coEvery

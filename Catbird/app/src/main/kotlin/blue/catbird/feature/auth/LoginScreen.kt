@@ -25,9 +25,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -60,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.data.auth.AuthRepository
 import blue.catbird.theme.CatbirdMotion
 
 @Composable
@@ -75,11 +79,19 @@ fun LoginScreen(
     LaunchedEffect(uiState.authUrl) {
         uiState.authUrl?.let(onOpenAuthUrl)
     }
-    LoginContent(uiState = uiState, onSubmit = viewModel::login)
+    LoginContent(
+        uiState = uiState,
+        onSubmit = viewModel::login,
+        onDismissLocalWipeNotice = viewModel::dismissLocalWipeNotice,
+    )
 }
 
 @Composable
-internal fun LoginContent(uiState: LoginUiState, onSubmit: (String) -> Unit) {
+internal fun LoginContent(
+    uiState: LoginUiState,
+    onSubmit: (String) -> Unit,
+    onDismissLocalWipeNotice: () -> Unit = {},
+) {
     var handle by rememberSaveable { mutableStateOf("") }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(
@@ -89,7 +101,7 @@ internal fun LoginContent(uiState: LoginUiState, onSubmit: (String) -> Unit) {
             val shortLandscape = maxWidth >= 480.dp && maxHeight <= 400.dp && maxWidth > maxHeight
             val wide = shortLandscape || (maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.5f)
             val form: @Composable () -> Unit = {
-                LoginForm(handle, { handle = it }, uiState, onSubmit)
+                LoginForm(handle, { handle = it }, uiState, onSubmit, onDismissLocalWipeNotice)
             }
             if (wide) {
                 Row(
@@ -154,6 +166,7 @@ private fun LoginForm(
     onHandleChange: (String) -> Unit,
     uiState: LoginUiState,
     onSubmit: (String) -> Unit,
+    onDismissLocalWipeNotice: () -> Unit,
 ) {
     val focus = LocalFocusManager.current
     val canSubmit = handle.isNotBlank() && !uiState.isLoading
@@ -170,6 +183,9 @@ private fun LoginForm(
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.semantics { heading() },
         )
+        if (uiState.localWipeIncomplete) {
+            IncompleteWipeNoticeCard(onDismiss = onDismissLocalWipeNotice)
+        }
         OutlinedTextField(
             value = handle,
             onValueChange = onHandleChange,
@@ -215,6 +231,52 @@ private fun LoginForm(
                         modifier = Modifier.offset { IntOffset(advance.roundToPx(), 0) },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IncompleteWipeNoticeCard(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        tonalElevation = 1.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(20.dp),
+            )
+            Text(
+                text = AuthRepository.LOCAL_WIPE_INCOMPLETE_MESSAGE,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.entry_dismiss_notice),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
         }
     }
