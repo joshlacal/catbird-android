@@ -10,6 +10,7 @@ import blue.catbird.data.local.dao.PreferencesCacheDao
 import blue.catbird.data.local.dao.SearchHistoryDao
 import blue.catbird.data.local.db.AppDatabase
 import blue.catbird.data.local.db.dao.BlueskyConversationDao
+import blue.catbird.mls.MlsSdkManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -90,8 +91,16 @@ class DatabaseProvider(
 
     fun storageRootDir(): File = File(context.filesDir, "catbird-mls").apply { mkdirs() }
 
+    /**
+     * The one key an account's database is filed under, whichever way its DID is spelled:
+     * surrounding space, letter case and a `#fragment` all name the same account. For a DID
+     * without a fragment this is what the key has always been, so existing files keep their names.
+     */
+    private fun accountKey(userDID: String): String =
+        MlsSdkManager.normalizeAccountDid(userDID).lowercase()
+
     fun accountDbFile(userDID: String): File {
-        val normalized = userDID.trim().lowercase()
+        val normalized = accountKey(userDID)
         val hash = MessageDigest.getInstance("SHA-256")
             .digest(normalized.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
@@ -102,7 +111,7 @@ class DatabaseProvider(
 
     fun clearDatabase(userDID: String) {
         synchronized(lock) {
-            activeHandles.remove(userDID.trim().lowercase())
+            activeHandles.remove(accountKey(userDID))
         }
     }
 
@@ -119,7 +128,7 @@ class DatabaseProvider(
      */
     fun deleteDatabase(userDID: String) {
         val leftovers = synchronized(lock) {
-            val normalized = userDID.trim().lowercase()
+            val normalized = accountKey(userDID)
             activeHandles.remove(normalized)
             val dbFile = accountDbFile(normalized)
             activeHandles.remove(normalized)
