@@ -12,6 +12,8 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
 import blue.catbird.services.notifications.BskyPushRegistrar
 import blue.catbird.services.notifications.FirebaseMessagingSupport
 import dagger.assisted.Assisted
@@ -24,9 +26,16 @@ class BskyPushTokenSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val registrar: BskyPushRegistrar,
+    private val authRepository: AuthRepository,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        val did = registrationTarget(authRepository.authState.value)
+        if (did == null) {
+            Timber.d("Skipping Bsky push sync: nobody is signed in")
+            return Result.success()
+        }
+
         val pushToken = inputData.getString(KEY_PUSH_TOKEN)?.takeIf { it.isNotBlank() }
             ?: FirebaseMessagingSupport.currentTokenOrNull(applicationContext)
 
@@ -35,7 +44,7 @@ class BskyPushTokenSyncWorker @AssistedInject constructor(
             return Result.success()
         }
 
-        val result = registrar.register(pushToken)
+        val result = registrar.register(pushToken, did)
         return if (result.isSuccess) {
             Result.success()
         } else {
@@ -48,6 +57,14 @@ class BskyPushTokenSyncWorker @AssistedInject constructor(
     }
 
     companion object {
+        /**
+         * The account to register this device's push token for: the signed-in one, and nobody
+         * when the app is signed out. A saved account can still be selected in the session
+         * store while the app shows the sign-in screen; it must not start receiving pushes.
+         */
+        internal fun registrationTarget(state: AuthState): String? =
+            (state as? AuthState.Authenticated)?.did
+
         const val KEY_PUSH_TOKEN = "push_token"
         const val UNIQUE_WORK_NAME = "bsky-push-token-sync"
         private const val MAX_RUN_ATTEMPTS = 3

@@ -11,6 +11,7 @@ import blue.catbird.petrel.auth.gateway.GatewaySessionResponse
 import blue.catbird.petrel.auth.oauth.AuthenticationService
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.gatewayCheckSession
+import blue.catbird.petrel.client.gatewayAs
 import blue.catbird.petrel.client.gatewayLogoutViaStrategy
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
@@ -147,6 +148,7 @@ class AuthRepositoryTest {
         coEvery { client.gatewayStartOAuthFlow(any()) } returns "https://catbird.blue/oauth/authorize"
         coEvery { client.gatewayLogoutViaStrategy() } returns Unit
         coEvery { client.gatewayLogoutViaStrategy(any()) } returns Unit
+        coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { arg<suspend () -> Any?>(2).invoke() }
 
         val repo = AuthRepository(
             context = context,
@@ -1227,6 +1229,12 @@ class AuthRepositoryTest {
     /** The account the modelled [AccountManager] believes is current. */
     private var accountManagerCurrentDid: String? = null
 
+    /** The account a `gatewayAs` block is sending as while it runs; null outside one. */
+    private var sendingAs: String? = null
+
+    /** Every account the modelled strategy was asked to restore, in order. */
+    private val restoredDids = mutableListOf<String>()
+
     /**
      * A gateway restore that is waiting for the modelled strategy's lock, if any. Petrel's
      * strategy serialises restores and logouts on a lock of its own, which a sign-out does not
@@ -1253,8 +1261,11 @@ class AuthRepositoryTest {
      *   deletes [did]'s stored session whichever account is selected, makes no request when
      *   [did] has none, and clears the selection and the client's authorisation only when they
      *   are [did]'s.
-     * - Both logouts first let a restore that is queued on the strategy's lock run
-     *   ([restoreWaitingForStrategyLock]).
+     * - `gatewayAs(did) { … }`: requests inside the block go out with [did]'s stored session
+     *   whichever account the client is authorised as; an account with no stored session
+     *   throws `MissingSession` and the block does not run.
+     * - Both logouts, and a push request, first let a restore that is queued on the strategy's
+     *   lock run ([restoreWaitingForStrategyLock]).
      * - [AccountManager.removeAccount] deletes the account's session and, when it was the
      *   current account, selects the next saved one.
      * - [SessionManager] remembers the last committed gateway session until it is cleared.
@@ -1267,8 +1278,21 @@ class AuthRepositoryTest {
         clientBoundSession = null
         accountManagerCurrentDid = fakeCurrentDid
 
+        sendingAs = null
+        restoredDids.clear()
+        coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers {
+            val did = arg<String>(1)
+            if (fakeSessions[did] == null) throw GatewayException.MissingSession()
+            sendingAs = did
+            try {
+                arg<suspend () -> Any?>(2).invoke()
+            } finally {
+                sendingAs = null
+            }
+        }
         coEvery { client.gatewayRestoreSession(any()) } answers {
             val did = arg<String>(1)
+            restoredDids += did
             fakeSessions[did]?.also { session ->
                 fakeCurrentDid = did
                 clientBoundDid = did
@@ -1320,7 +1344,8 @@ class AuthRepositoryTest {
 
         mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationUnregisterPushKt")
         coEvery { client.app.bsky.notification.unregisterPush(any()) } answers {
-            pushUnregisteredAs += clientBoundDid
+            runRestoreWaitingForStrategyLock()
+            pushUnregisteredAs += sendingAs ?: clientBoundDid
             ATProtoResponse(responseCode = 200, data = Unit)
         }
     }
@@ -1415,6 +1440,50 @@ class AuthRepositoryTest {
             fakeSessions["did:plc:bob"],
         )
         assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `push unregistration names the signed-out account even when a switch restore lands first`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, client) = signInAliceWithBobSaved()
+        val (switchJob, release) = parkSwitchToBobInsideItsRestore(repo, client)
+        val restoresBefore = restoredDids.size
+
+        // The switch's restore lands right before the unregistration request is sent.
+        repo.logoutCurrentAccount()
+        release.complete(Unit)
+        switchJob.join()
+
+        assertEquals(
+            "Push must be unregistered as the signed-out account, not the switch target",
+            listOf<String?>("did:plc:alice"),
+            pushUnregisteredAs,
+        )
+        assertEquals(
+            "The teardown must not re-select the signed-out account to send its requests",
+            emptyList<String>(),
+            restoredDids.drop(restoresBefore).filter { it == "did:plc:alice" },
+        )
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
+    }
+
+    @Test
+    fun `teardown finds the session of an account whose DID arrives in another spelling`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, client) = createRepository()
+        fakeSessions["did:web:Example.com"] = "web-session"
+        fakeCurrentDid = "did:web:Example.com"
+        modelAccountSelection(client)
+        coEvery { client.gatewayCheckSession() } returns
+            GatewaySessionResponse("did:web:Example.com", "example.com", true)
+        repo.restoreSession()
+        assertEquals(AuthState.Authenticated("did:web:Example.com"), repo.authState.value)
+
+        repo.removeAccount("did:web:example.com")
+
+        assertEquals(listOf<String?>("did:web:Example.com"), pushUnregisteredAs)
+        assertEquals(listOf("web-session"), revokedSessions)
     }
 
     @Test

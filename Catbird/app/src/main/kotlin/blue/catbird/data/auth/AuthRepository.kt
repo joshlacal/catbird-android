@@ -122,11 +122,10 @@ class AuthRepository(
      * fenced by it.
      *
      * A teardown's network calls (device retirement, push unregistration, OAuth and gateway
-     * logout) stay under the lock. The gateway logout names its account ([signOutOfGateway]),
-     * so it cannot act on another one. Push unregistration takes no account: it goes out as
-     * whichever account the gateway client is authorised as, which is not always the account
-     * being torn down. The teardown selects its own account first ([selectSignedOutAccount])
-     * and skips the unregistration when it cannot.
+     * logout) stay under the lock. The gateway logout and the push unregistration both name
+     * their account ([signOutOfGateway], [unregisterPushFor]) and go out with that account's
+     * own session, so neither depends on which account the session store has selected or the
+     * gateway client is authorised as.
      * Each is bounded: device retirement by [MlsSdkManager.DEFAULT_RETIRE_DEVICE_TIMEOUT_MS],
      * the rest by [teardownNetworkTimeoutMs] each. Nothing unbounded runs under the lock; the
      * FCM token lookup (up to 20 s, and independent of the selection) happens before it is taken.
@@ -272,44 +271,19 @@ class AuthRepository(
     }
 
     /**
-     * Caller holds [selectionMutex] and has just signed [did] out ([beginSignOut], or
-     * [fenceAccount] returned true), so no account is published and every operation that was
-     * in flight is superseded.
-     *
-     * Makes [did] the account the session store has selected and the gateway client is
-     * authorised as, so that a request sent through the client goes out with [did]'s session.
-     * Only push unregistration needs this ([unregisterPushFor]); the gateway logout names its
-     * account instead. The selection can be elsewhere: a switch that this teardown superseded
-     * has already selected its target and does not roll back, and
-     * [AccountManager.removeAccount] selects the next saved account.
-     *
-     * Selecting and then sending are two steps. A superseded switch whose gateway restore was
-     * already under way can still land between them and re-authorise the client as its target.
-     *
-     * @return false when another account is selected and [did] has no stored gateway session.
-     *   A call through the gateway client would then act on that other account, so the caller
-     *   must not make it. True in every other case, including when the session store cannot be
-     *   read: the teardown then proceeds as it did before this check existed.
+     * The spelling under which the session store holds [did]. The store and Petrel's gateway
+     * strategy key sessions by the exact string, while the app treats two spellings of one
+     * account as the same ([sameAccount]). A named gateway call made with the wrong spelling
+     * would find no session and silently do nothing.
      */
-    private suspend fun selectSignedOutAccount(did: String): Boolean = try {
-        val selected = gatewaySessionStore.getCurrentDid()
-        when {
-            selected == null || sameAccount(selected, did) -> true
-            gatewaySessionStore.getSession(did) == null -> false
-            else -> {
-                Log.i(TAG, "Teardown of $did found $selected selected; selecting $did for its gateway calls")
-                gatewaySessionStore.setCurrentDid(did)
-                // Swaps the client's bearer, which a superseded switch may already have
-                // replaced with its target's.
-                withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) { atProtoClient.gatewayRestoreSession(did) }
-                true
-            }
-        }
+    private suspend fun storedDidFor(did: String): String = try {
+        val stored = gatewaySessionStore.getAllDids()
+        if (did in stored) did else stored.firstOrNull { sameAccount(it, did) } ?: did
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, "Could not select $did for its teardown: ${e.message}")
-        true
+        Log.w(TAG, "Could not read the stored accounts while looking up $did: ${e.message}")
+        did
     }
 
     /**
@@ -329,7 +303,7 @@ class AuthRepository(
     private suspend fun signOutOfGateway(did: String?) {
         boundedTeardownCall("Gateway logout") {
             if (did != null) {
-                atProtoClient.gatewayLogoutViaStrategy(did)
+                atProtoClient.gatewayLogoutViaStrategy(storedDidFor(did))
             } else {
                 atProtoClient.gatewayLogoutViaStrategy()
             }
@@ -338,16 +312,12 @@ class AuthRepository(
 
     /**
      * Caller holds [selectionMutex] and has just signed [did] out. Unregisters this device's
-     * Bluesky push token for [did]. The registrar sends with the gateway client's session, so
-     * [did] is selected first.
+     * Bluesky push token for [did]. The registrar sends the request as [did], with that
+     * account's own gateway session, whichever account the gateway client is authorised as.
      */
     private suspend fun unregisterPushFor(pushToken: String, did: String) {
-        if (!selectSignedOutAccount(did)) {
-            Log.i(TAG, "No gateway session stored for $did; skipping push unregistration")
-            return
-        }
-        val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
-        boundedTeardownCall("Push unregistration") { registrar.unregister(pushToken, did) }
+        val registrar = BskyPushRegistrar(context, atProtoClient)
+        boundedTeardownCall("Push unregistration") { registrar.unregister(pushToken, storedDidFor(did)) }
     }
 
     private fun commitGatewaySession(

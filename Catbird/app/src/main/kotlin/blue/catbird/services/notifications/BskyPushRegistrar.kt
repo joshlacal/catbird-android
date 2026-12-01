@@ -1,8 +1,9 @@
 package blue.catbird.services.notifications
 
 import android.content.Context
-import blue.catbird.data.auth.AccountManager
+import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.gatewayAs
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.generated.AppBskyNotificationRegisterPushInput
 import blue.catbird.petrel.generated.AppBskyNotificationUnregisterPushInput
@@ -13,11 +14,18 @@ import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Registers and unregisters this device's push token with Bluesky for one account.
+ *
+ * Both calls name the account and are sent as that account ([sendAs]), whichever account the
+ * shared client happens to be authorised as. The app keeps several accounts signed in at the
+ * gateway and one client, so "whoever the client is right now" is not a safe choice of account
+ * for a request that changes where an account's notifications go.
+ */
 @Singleton
 class BskyPushRegistrar @Inject constructor(
     @ApplicationContext private val context: Context,
     private val atProtoClient: ATProtoClient,
-    private val accountManager: AccountManager,
 ) {
     companion object {
         const val APPVIEW_DID = "did:web:api.bsky.app"
@@ -31,61 +39,84 @@ class BskyPushRegistrar @Inject constructor(
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    suspend fun register(token: String): Result<Unit> {
-        val currentDid = accountManager.currentDid.value
-        if (currentDid == null) {
-            Timber.d("Skipping Bsky push registration: no current DID")
-            return Result.success(Unit)
+    /**
+     * Runs [send] with its requests going out as [did].
+     *
+     * A gateway account is sent with its own stored session. An account with no gateway session
+     * (one signed in through direct OAuth) can only be reached through the shared client, and
+     * only while that client is authorised as this very account; otherwise nothing is sent.
+     */
+    private suspend fun sendAs(did: String, send: suspend () -> Unit) {
+        var entered = false
+        try {
+            atProtoClient.gatewayAs(did) {
+                entered = true
+                send()
+            }
+        } catch (e: GatewayException.MissingSession) {
+            if (entered) throw e
+            if (atProtoClient.networkService.getDid() != did) {
+                throw IllegalStateException("No session to send as $did; nothing sent")
+            }
+            send()
         }
+    }
 
-        val lastRegisteredToken = prefs.getString("$KEY_LAST_TOKEN_PREFIX$currentDid", null)
+    /** Registers [token] for [did]. A token already registered for [did] is not sent again. */
+    suspend fun register(token: String, did: String): Result<Unit> {
+        val lastRegisteredToken = prefs.getString("$KEY_LAST_TOKEN_PREFIX$did", null)
         if (lastRegisteredToken == token) {
-            Timber.d("Skipping Bsky push registration: token already registered for $currentDid")
+            Timber.d("Skipping Bsky push registration: token already registered for $did")
             return Result.success(Unit)
         }
 
         return runCatching {
-            atProtoClient.networkService.setServiceDID(
-                NOTIF_PROXY,
-                "app.bsky.notification.registerPush",
-            )
+            sendAs(did) {
+                atProtoClient.networkService.setServiceDID(
+                    NOTIF_PROXY,
+                    "app.bsky.notification.registerPush",
+                )
 
-            val input = AppBskyNotificationRegisterPushInput(
-                serviceDid = DID.parse(APPVIEW_DID),
-                token = token,
-                platform = "android",
-                appId = APP_ID,
-                ageRestricted = false,
-            )
+                val input = AppBskyNotificationRegisterPushInput(
+                    serviceDid = DID.parse(APPVIEW_DID),
+                    token = token,
+                    platform = "android",
+                    appId = APP_ID,
+                    ageRestricted = false,
+                )
 
-            val response = atProtoClient.app.bsky.notification.registerPush(input)
-            if (response.responseCode !in 200..299) {
-                throw IllegalStateException("Failed to register push token (HTTP ${response.responseCode})")
+                val response = atProtoClient.app.bsky.notification.registerPush(input)
+                if (response.responseCode !in 200..299) {
+                    throw IllegalStateException("Failed to register push token (HTTP ${response.responseCode})")
+                }
             }
 
-            prefs.edit().putString("$KEY_LAST_TOKEN_PREFIX$currentDid", token).apply()
-            Timber.i("Successfully registered Bsky push token for $currentDid")
+            prefs.edit().putString("$KEY_LAST_TOKEN_PREFIX$did", token).apply()
+            Timber.i("Successfully registered Bsky push token for $did")
         }.onFailure {
             Timber.w(it, "Failed to register Bsky push token")
         }
     }
 
+    /** Unregisters [token] for [did]. */
     suspend fun unregister(token: String, did: String): Result<Unit> = runCatching {
-        atProtoClient.networkService.setServiceDID(
-            NOTIF_PROXY,
-            "app.bsky.notification.unregisterPush",
-        )
+        sendAs(did) {
+            atProtoClient.networkService.setServiceDID(
+                NOTIF_PROXY,
+                "app.bsky.notification.unregisterPush",
+            )
 
-        val input = AppBskyNotificationUnregisterPushInput(
-            serviceDid = DID.parse(APPVIEW_DID),
-            token = token,
-            platform = "android",
-            appId = APP_ID,
-        )
+            val input = AppBskyNotificationUnregisterPushInput(
+                serviceDid = DID.parse(APPVIEW_DID),
+                token = token,
+                platform = "android",
+                appId = APP_ID,
+            )
 
-        val response = atProtoClient.app.bsky.notification.unregisterPush(input)
-        if (response.responseCode !in 200..299) {
-            throw IllegalStateException("Failed to unregister push token (HTTP ${response.responseCode})")
+            val response = atProtoClient.app.bsky.notification.unregisterPush(input)
+            if (response.responseCode !in 200..299) {
+                throw IllegalStateException("Failed to unregister push token (HTTP ${response.responseCode})")
+            }
         }
 
         prefs.edit().remove("$KEY_LAST_TOKEN_PREFIX$did").apply()
