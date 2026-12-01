@@ -6,6 +6,7 @@ import blue.catbird.data.account.AccountRepository
 import blue.catbird.data.account.AccountResult
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.LocalWipeOutcome
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -46,6 +47,36 @@ class DangerZoneViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `delete with an incomplete local wipe signs out and does not report a clean wipe`() = runTest {
+        coEvery { accountRepository.deleteAccount(any(), any(), any()) } returns AccountResult.Success(Unit)
+        coEvery { authRepository.purgeLocalAccountData("did:plc:alice") } returns
+            LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db"))
+        coEvery { authRepository.logout() } returns LocalWipeOutcome.Complete
+
+        val vm = DangerZoneViewModel(accountRepository, authRepository, accountManager)
+        var done = false
+        vm.confirmDelete(code = "123456", password = "password123", onDone = { done = true })
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { authRepository.logout() }
+        assertTrue("The account is gone; the flow must still finish", done)
+        assertEquals(LOCAL_WIPE_INCOMPLETE_MESSAGE, vm.uiState.value.error)
+    }
+
+    @Test
+    fun `delete with a complete local wipe reports no warning`() = runTest {
+        coEvery { accountRepository.deleteAccount(any(), any(), any()) } returns AccountResult.Success(Unit)
+        coEvery { authRepository.purgeLocalAccountData("did:plc:alice") } returns LocalWipeOutcome.Complete
+        coEvery { authRepository.logout() } returns LocalWipeOutcome.Complete
+
+        val vm = DangerZoneViewModel(accountRepository, authRepository, accountManager)
+        vm.confirmDelete(code = "123456", password = "password123", onDone = {})
+        advanceUntilIdle()
+
+        assertEquals(null, vm.uiState.value.error)
     }
 
     @Test

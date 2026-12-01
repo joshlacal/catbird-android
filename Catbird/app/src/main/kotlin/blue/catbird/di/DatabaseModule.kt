@@ -1,5 +1,6 @@
 package blue.catbird.di
 
+import blue.catbird.mls.AccountPurgeIncompleteException
 import android.content.Context
 import blue.catbird.data.local.dao.CachedPostDao
 import blue.catbird.data.local.dao.FeedCursorDao
@@ -111,15 +112,22 @@ class DatabaseProvider(
         }
     }
 
+    /**
+     * Deletes the account's database file and sidecars.
+     *
+     * @throws AccountPurgeIncompleteException naming every file that is still on disk afterwards.
+     */
     fun deleteDatabase(userDID: String) {
-        synchronized(lock) {
+        val leftovers = synchronized(lock) {
             val normalized = userDID.trim().lowercase()
             activeHandles.remove(normalized)
             val dbFile = accountDbFile(normalized)
             activeHandles.remove(normalized)
-            for (suffix in listOf("", "-wal", "-shm")) {
-                File(dbFile.parentFile, dbFile.name + suffix).delete()
-            }
+            listOf("", "-wal", "-shm")
+                .map { suffix -> File(dbFile.parentFile, dbFile.name + suffix) }
+                .filter { file -> file.exists() && !file.delete() && file.exists() }
+                .map { it.absolutePath }
         }
+        if (leftovers.isNotEmpty()) throw AccountPurgeIncompleteException(leftovers)
     }
 }
