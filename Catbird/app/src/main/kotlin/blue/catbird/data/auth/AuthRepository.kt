@@ -122,7 +122,10 @@ class AuthRepository(
      * fenced by it.
      *
      * A teardown's network calls (device retirement, push unregistration, OAuth and gateway
-     * logout) act on whichever account is selected when they run, so they stay under the lock.
+     * logout) stay under the lock. Push unregistration and gateway logout take no account:
+     * they act on whichever account the session store has selected and the gateway client is
+     * authorised as, which is not always the account being torn down. The teardown selects its
+     * own account first ([selectSignedOutAccount]) and skips them when it cannot.
      * Each is bounded: device retirement by [MlsSdkManager.DEFAULT_RETIRE_DEVICE_TIMEOUT_MS],
      * the rest by [teardownNetworkTimeoutMs] each. Nothing unbounded runs under the lock; the
      * FCM token lookup (up to 20 s, and independent of the selection) happens before it is taken.
@@ -265,6 +268,73 @@ class AuthRepository(
             Log.w(TAG, "$label did not finish within ${teardownNetworkTimeoutMs}ms; continuing the teardown")
         }
         return finished == true
+    }
+
+    /**
+     * Caller holds [selectionMutex] and has just signed [did] out ([beginSignOut], or
+     * [fenceAccount] returned true), so no account is published and every operation that was
+     * in flight is superseded.
+     *
+     * Makes [did] the account the session store has selected and the gateway client is
+     * authorised as, so that the calls that follow go out with [did]'s session. The selection
+     * can be elsewhere: a switch that this teardown superseded has already selected its target
+     * and does not roll back, and [AccountManager.removeAccount] selects the next saved account.
+     *
+     * @return false when another account is selected and [did] has no stored gateway session.
+     *   A call through the gateway client would then act on that other account, so the caller
+     *   must not make it. True in every other case, including when the session store cannot be
+     *   read: the teardown then proceeds as it did before this check existed.
+     */
+    private suspend fun selectSignedOutAccount(did: String): Boolean = try {
+        val selected = gatewaySessionStore.getCurrentDid()
+        when {
+            selected == null || sameAccount(selected, did) -> true
+            gatewaySessionStore.getSession(did) == null -> false
+            else -> {
+                Log.i(TAG, "Teardown of $did found $selected selected; selecting $did for its gateway calls")
+                gatewaySessionStore.setCurrentDid(did)
+                // The pointer is what the gateway logout reads. This also swaps the client's
+                // bearer, which a superseded switch may already have replaced with its target's.
+                withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) { atProtoClient.gatewayRestoreSession(did) }
+                true
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not select $did for its teardown: ${e.message}")
+        true
+    }
+
+    /**
+     * Caller holds [selectionMutex] and has just signed [did] out. Revokes [did]'s gateway
+     * session and deletes its stored copy, and never another account's.
+     *
+     * Petrel's gateway strategy logs out "the selected account", so [did] is selected first.
+     * With no account known ([did] is null) it only clears whatever credentials linger.
+     */
+    private suspend fun signOutOfGateway(did: String?) {
+        if (did != null && !selectSignedOutAccount(did)) {
+            Log.i(TAG, "No gateway session stored for $did; leaving the selected account's session alone")
+            return
+        }
+        // Strategy's logout() calls /auth/logout, deletes the per-DID session from the
+        // encrypted store, and clears the current-DID pointer — all in one place.
+        boundedTeardownCall("Gateway logout") { atProtoClient.gatewayLogoutViaStrategy() }
+    }
+
+    /**
+     * Caller holds [selectionMutex] and has just signed [did] out. Unregisters this device's
+     * Bluesky push token for [did]. The registrar sends with the gateway client's session, so
+     * [did] is selected first.
+     */
+    private suspend fun unregisterPushFor(pushToken: String, did: String) {
+        if (!selectSignedOutAccount(did)) {
+            Log.i(TAG, "No gateway session stored for $did; skipping push unregistration")
+            return
+        }
+        val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
+        boundedTeardownCall("Push unregistration") { registrar.unregister(pushToken, did) }
     }
 
     private fun commitGatewaySession(
@@ -632,17 +702,14 @@ class AuthRepository(
             val wipe = currentDid?.let { did ->
                 runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
                     .onFailure { Log.w(TAG, "MLS device retirement failed: ${it.message}") }
-                if (pushToken != null) {
-                    val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
-                    boundedTeardownCall("Push unregistration") { registrar.unregister(pushToken, did) }
-                }
+                if (pushToken != null) unregisterPushFor(pushToken, did)
                 clearMLSData(did)
             } ?: LocalWipeOutcome.Complete
             synchronized(stateLock) {
                 sessionManager.clearSession()
                 resetGatewayClient()
             }
-            boundedTeardownCall("Gateway logout") { atProtoClient.gatewayLogoutViaStrategy() }
+            signOutOfGateway(currentDid)
             accountManager.refresh()
             wipe
         }
@@ -652,19 +719,25 @@ class AuthRepository(
      * Remove an account entirely: clear its MLS data and gateway session, and
      * drop it from the account list.
      *
+     * When [did] is the signed-in account, its push token is unregistered and its gateway
+     * session revoked first. For a saved account that is not signed in, neither request is
+     * made (both would go out as the signed-in account); its stored session is only deleted.
+     *
      * @return whether the local encrypted chat wipe removed everything.
      */
     suspend fun removeAccount(did: String): LocalWipeOutcome {
         Log.i(TAG, "Removing account: $did")
         val pushToken = withContext(Dispatchers.IO) { FirebaseMessagingSupport.currentTokenOrNull(context) }
         return exclusiveAccountTeardown {
-            fenceAccount(did)
-            if (pushToken != null) {
-                val registrar = BskyPushRegistrar(context, atProtoClient, accountManager)
-                boundedTeardownCall("Push unregistration") { registrar.unregister(pushToken, did) }
-            }
+            val wasSignedIn = fenceAccount(did)
+            // Only as the account being removed. While another account is signed in the
+            // gateway client is that account's, and the request would unregister its token.
+            if (pushToken != null && wasSignedIn) unregisterPushFor(pushToken, did)
             runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
                 .onFailure { Log.w(TAG, "MLS device retirement failed during removeAccount: ${it.message}") }
+            // After the retirement, which still needs the session, and before the removal
+            // below deletes the stored session id.
+            if (wasSignedIn) signOutOfGateway(did)
             val wipe = clearMLSData(did)
             accountManager.removeAccount(did)
             resetGatewayClient()
@@ -696,6 +769,7 @@ class AuthRepository(
     }
     /**
      * Purge local encrypted MLS data and session state for the given DID on account deletion.
+     * When [did] is the signed-in account, its gateway session is revoked as well.
      *
      * @return whether the local encrypted chat wipe removed everything. The account is signed
      *   out and dropped from the account list either way.
@@ -703,6 +777,9 @@ class AuthRepository(
     suspend fun purgeLocalAccountData(did: String): LocalWipeOutcome = exclusiveAccountTeardown {
         Log.i(TAG, "Purging local data for account: $did")
         val wasSignedIn = fenceAccount(did)
+        // Revoked here, while the session id is still stored: the removal below deletes it and
+        // selects the next saved account, and a sign-out that follows must not touch that one.
+        if (wasSignedIn) signOutOfGateway(did)
         val wipe = clearMLSData(did)
         accountManager.removeAccount(did)
         if (wasSignedIn) {
@@ -1109,10 +1186,7 @@ class AuthRepository(
                 boundedTeardownCall("OAuth logout") { authService.logout() }
             }
 
-            // Strategy's logout() calls /auth/logout, deletes the per-DID
-            // session from the encrypted store, and clears the current-DID
-            // pointer — all in one place.
-            boundedTeardownCall("Gateway logout") { atProtoClient.gatewayLogoutViaStrategy() }
+            signOutOfGateway(currentDid)
 
             // Clear local data (including stored device_id so re-sign-in mints a fresh UUIDv4)
             currentDid?.let {
