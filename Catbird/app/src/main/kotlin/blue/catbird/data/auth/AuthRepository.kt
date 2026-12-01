@@ -670,6 +670,34 @@ class AuthRepository(
     }
 
     /**
+     * Caller holds [selectionMutex] and has signed [did] out or fenced it ([beginSignOut],
+     * [fenceAccount]). The one ordered teardown of an account's sessions, used by every
+     * sign-out and removal so that none of them can forget a step:
+     *
+     * 1. unregister this device's Bluesky push token for [did] (when a token is known);
+     * 2. retire [did]'s encrypted chat device, while its session is still stored;
+     * 3. revoke [did]'s direct OAuth session, when the app has one configured;
+     * 4. revoke and delete [did]'s gateway session;
+     * 5. wipe [did]'s local encrypted chat data.
+     *
+     * Every network step names [did] and goes out with that account's own session, so the
+     * teardown is the same whether or not [did] is the signed-in account, and is unaffected by
+     * which account the session store has selected. Each network step is bounded.
+     *
+     * @return whether the local encrypted chat wipe removed everything.
+     */
+    private suspend fun tearDownSession(did: String, pushToken: String?): LocalWipeOutcome {
+        if (pushToken != null) unregisterPushFor(pushToken, did)
+        runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
+            .onFailure { Log.w(TAG, "MLS device retirement failed: ${it.message}") }
+        atProtoClient.authService?.let { authService ->
+            boundedTeardownCall("OAuth logout") { authService.logout(did) }
+        }
+        signOutOfGateway(did)
+        return clearMLSData(did)
+    }
+
+    /**
      * Log out only the current session (retains the account row so it can be
      * re-logged-in later). For full removal use [removeAccount].
      */
@@ -680,31 +708,52 @@ class AuthRepository(
         return exclusiveAccountTeardown {
             val currentDid = beginSignOut()
             Log.i(TAG, "Logging out current account: $currentDid")
-            // Retire the current MLS device while auth session/gateway tokens are still live,
-            // then purge local MLS state (including stored device_id so re-sign-in rotates it).
-            val wipe = currentDid?.let { did ->
-                runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
-                    .onFailure { Log.w(TAG, "MLS device retirement failed: ${it.message}") }
-                if (pushToken != null) unregisterPushFor(pushToken, did)
-                clearMLSData(did)
-            } ?: LocalWipeOutcome.Complete
+            val wipe = if (currentDid != null) {
+                tearDownSession(currentDid, pushToken)
+            } else {
+                signOutOfGateway(null)
+                LocalWipeOutcome.Complete
+            }
             synchronized(stateLock) {
                 sessionManager.clearSession()
                 resetGatewayClient()
             }
-            signOutOfGateway(currentDid)
             accountManager.refresh()
             wipe
         }
     }
 
     /**
-     * Remove an account entirely: clear its MLS data and gateway session, and
-     * drop it from the account list.
+     * Sign out the saved account [did], whether or not it is the signed-in one, and keep its
+     * account row so it can sign in again later. For full removal use [removeAccount].
      *
-     * When [did] is the signed-in account, its push token is unregistered and its gateway
-     * session revoked first. For a saved account that is not signed in, neither request is
-     * made (both would go out as the signed-in account); its stored session is only deleted.
+     * When [did] is not the signed-in account, the signed-in account is left exactly as it is:
+     * still published, still selected, the gateway client still authorised as it.
+     *
+     * @return whether the local encrypted chat wipe removed everything.
+     */
+    suspend fun logoutAccount(did: String): LocalWipeOutcome {
+        Log.i(TAG, "Logging out account: $did")
+        val pushToken = withContext(Dispatchers.IO) { FirebaseMessagingSupport.currentTokenOrNull(context) }
+        return exclusiveAccountTeardown {
+            val wasSignedIn = fenceAccount(did)
+            val wipe = tearDownSession(did, pushToken)
+            if (wasSignedIn) {
+                synchronized(stateLock) {
+                    sessionManager.clearSession()
+                    resetGatewayClient()
+                }
+            }
+            accountManager.refresh()
+            wipe
+        }
+    }
+
+    /**
+     * Remove an account entirely: unregister its push token, revoke its sessions, clear its
+     * MLS data, and drop it from the account list. The same for the signed-in account and for
+     * a saved account that is not signed in; in the second case the signed-in account is left
+     * exactly as it is.
      *
      * @return whether the local encrypted chat wipe removed everything.
      */
@@ -713,17 +762,13 @@ class AuthRepository(
         val pushToken = withContext(Dispatchers.IO) { FirebaseMessagingSupport.currentTokenOrNull(context) }
         return exclusiveAccountTeardown {
             val wasSignedIn = fenceAccount(did)
-            // Only as the account being removed. While another account is signed in the
-            // gateway client is that account's, and the request would unregister its token.
-            if (pushToken != null && wasSignedIn) unregisterPushFor(pushToken, did)
-            runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
-                .onFailure { Log.w(TAG, "MLS device retirement failed during removeAccount: ${it.message}") }
-            // After the retirement, which still needs the session, and before the removal
-            // below deletes the stored session id.
-            if (wasSignedIn) signOutOfGateway(did)
-            val wipe = clearMLSData(did)
+            // Before the removal below, which deletes the stored session id the teardown's
+            // requests are sent with.
+            val wipe = tearDownSession(did, pushToken)
             accountManager.removeAccount(did)
-            resetGatewayClient()
+            if (wasSignedIn) {
+                synchronized(stateLock) { resetGatewayClient() }
+            }
             wipe
         }
     }
@@ -1153,38 +1198,34 @@ class AuthRepository(
     /**
      * Log out the current user.
      */
-    suspend fun logout(): LocalWipeOutcome = exclusiveAccountTeardown {
-        val currentDid = beginSignOut()
-        var wipe: LocalWipeOutcome = LocalWipeOutcome.Complete
+    suspend fun logout(): LocalWipeOutcome {
+        // Looked up before the selection lock is taken: it can take up to 20 s.
+        val pushToken = withContext(Dispatchers.IO) { FirebaseMessagingSupport.currentTokenOrNull(context) }
+        return exclusiveAccountTeardown {
+            val currentDid = beginSignOut()
+            var wipe: LocalWipeOutcome = LocalWipeOutcome.Complete
 
-        try {
-            // Retire current MLS device while auth token is still live, before clearing session/gateway.
-            currentDid?.let { did ->
-                runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
-                    .onFailure { Log.w(TAG, "MLS device retirement failed during logout: ${it.message}") }
+            try {
+                if (currentDid != null) {
+                    wipe = tearDownSession(currentDid, pushToken)
+                } else {
+                    // Nobody to name: clear whatever direct OAuth and gateway credentials linger.
+                    atProtoClient.authService?.let { authService ->
+                        boundedTeardownCall("OAuth logout") { authService.logout() }
+                    }
+                    signOutOfGateway(null)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Logout error: ${e.message}")
+            } finally {
+                synchronized(stateLock) {
+                    sessionManager.clearSession()
+                    resetGatewayClient()
+                    _authState.value = AuthState.Unauthenticated
+                }
             }
-
-            // Logout from OAuth service if configured
-            atProtoClient.authService?.let { authService ->
-                boundedTeardownCall("OAuth logout") { authService.logout() }
-            }
-
-            signOutOfGateway(currentDid)
-
-            // Clear local data (including stored device_id so re-sign-in mints a fresh UUIDv4)
-            currentDid?.let {
-                wipe = clearMLSData(it)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Logout error: ${e.message}")
-        } finally {
-            synchronized(stateLock) {
-                sessionManager.clearSession()
-                resetGatewayClient()
-                _authState.value = AuthState.Unauthenticated
-            }
+            wipe
         }
-        wipe
     }
 }
 

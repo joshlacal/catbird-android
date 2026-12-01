@@ -79,9 +79,10 @@ class SettingsHomeViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val allAccounts = accountManager.accounts.value
+                // Each account is named. Moving the selection and then signing out "the
+                // current account" only ever signed out the account that was signed in.
                 for (account in allAccounts) {
-                    accountManager.setCurrent(account.did)
-                    authRepository.logoutCurrentAccount()
+                    authRepository.logoutAccount(account.did)
                 }
                 authRepository.logout()
                 _isSigningOut.value = false

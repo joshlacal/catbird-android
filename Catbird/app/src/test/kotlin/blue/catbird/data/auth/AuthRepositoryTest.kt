@@ -1150,7 +1150,7 @@ class AuthRepositoryTest {
 
         val never = CompletableDeferred<Unit>()
         val authService = mockk<AuthenticationService>(relaxed = true)
-        coEvery { authService.logout() } coAnswers { never.await() }
+        coEvery { authService.logout("did:plc:alice") } coAnswers { never.await() }
         every { client.authService } returns authService
         coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers { never.await() }
 
@@ -1598,21 +1598,100 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `removing a saved account that is not signed in does not unregister push for the signed-in account`() = runTest {
+    fun `removing a saved account that is not signed in unregisters its push token and revokes its session`() = runTest {
         coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
         val (repo, _) = signInAliceWithBobSaved()
 
         repo.removeAccount("did:plc:bob")
 
         assertEquals(
-            "No push unregistration may go out with the signed-in account's session",
-            emptyList<String?>(),
+            "The removed account's push token goes out as that account, never as the signed-in one",
+            listOf<String?>("did:plc:bob"),
             pushUnregisteredAs,
         )
+        assertEquals(listOf("bob-session"), revokedSessions)
         assertEquals("The signed-in account stays signed in", AuthState.Authenticated("did:plc:alice"), repo.authState.value)
         assertEquals("…and the client stays authorised as it", "did:plc:alice", clientBoundDid)
         assertEquals("did:plc:alice", fakeCurrentDid)
+        assertEquals("alice-session", fakeSessions["did:plc:alice"])
         assertNull(fakeSessions["did:plc:bob"])
+    }
+
+    @Test
+    fun `logout unregisters the signed-in account's push token`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.logout()
+
+        assertEquals(listOf<String?>("did:plc:alice"), pushUnregisteredAs)
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `logoutAccount signs out a saved account that is not signed in and leaves the signed-in one alone`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.logoutAccount("did:plc:bob")
+
+        assertEquals(listOf("bob-session"), revokedSessions)
+        assertEquals(listOf<String?>("did:plc:bob"), pushUnregisteredAs)
+        assertNull(fakeSessions["did:plc:bob"])
+        verify { mlsSdkManager.purgeAccountState("did:plc:bob") }
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        assertEquals("did:plc:alice", fakeCurrentDid)
+        assertEquals("did:plc:alice", clientBoundDid)
+        assertEquals("alice-session", fakeSessions["did:plc:alice"])
+        assertNotNull("The signed-in account's cached session must survive", sessionManager.getGatewaySession())
+        coVerify(exactly = 0) { accountManager.removeAccount(any()) }
+    }
+
+    @Test
+    fun `logoutAccount of the signed-in account signs it out and keeps its account row`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.logoutAccount("did:plc:alice")
+
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        assertNull(sessionManager.getGatewaySession())
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        coVerify(exactly = 0) { accountManager.removeAccount(any()) }
+    }
+
+    @Test
+    fun `sign-out with a direct OAuth service configured names the account to it`() = runTest {
+        val (repo, client) = signInAliceWithBobSaved()
+        val authService = mockk<AuthenticationService>(relaxed = true)
+        every { client.authService } returns authService
+
+        repo.logout()
+
+        coVerify(exactly = 1) { authService.logout("did:plc:alice") }
+        coVerify(exactly = 0) { authService.logout() }
+    }
+
+    @Test
+    fun `sign-out completes when every network call hangs`() = runTest {
+        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+        val (repo, client) = signInAliceWithBobSaved()
+        repo.teardownNetworkTimeoutMs = 200
+        val never = CompletableDeferred<Unit>()
+        val authService = mockk<AuthenticationService>(relaxed = true)
+        coEvery { authService.logout("did:plc:alice") } coAnswers { never.await() }
+        every { client.authService } returns authService
+        coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { never.await() }
+        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers { never.await() }
+
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { repo.logout() }
+        }
+
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+        assertNull(sessionManager.getGatewaySession())
     }
 
     @Test
