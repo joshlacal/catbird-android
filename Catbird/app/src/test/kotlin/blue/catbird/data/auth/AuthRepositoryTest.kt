@@ -1499,14 +1499,110 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `sign-out with no account known still clears lingering gateway credentials`() = runTest {
+    fun `sign-out with nobody signed in does not tear down the account the store has selected`() = runTest {
         val (repo, client) = createRepository()
+        // A saved account left selected behind the sign-in screen, for example after a restore
+        // that could not reach the gateway.
+        fakeSessions["did:plc:bob"] = "bob-session"
+        fakeCurrentDid = "did:plc:bob"
         modelAccountSelection(client)
 
         repo.logout()
 
-        coVerify(exactly = 1) { client.gatewayLogoutViaStrategy() }
+        assertEquals(emptyList<String>(), revokedSessions)
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        assertEquals("did:plc:bob", fakeCurrentDid)
+        verify(exactly = 0) { mlsSdkManager.purgeAccountState("did:plc:bob") }
+        coVerify(exactly = 0) { client.gatewayLogoutViaStrategy() }
         coVerify(exactly = 0) { client.gatewayLogoutViaStrategy(any()) }
+        // With nobody to name, the client is simply left holding nobody's credentials.
+        verify { client.networkService.authorizationHeader = null }
+        verify { client.networkService.authenticatedDID = null }
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `purging the signed-in account leaves no cached session behind and needs no sign-out after it`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.purgeLocalAccountData("did:plc:alice")
+
+        assertNull(sessionManager.getGatewaySession())
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertEquals("The other saved account stays selected and stored", "did:plc:bob", fakeCurrentDid)
+        assertEquals("bob-session", fakeSessions["did:plc:bob"])
+    }
+
+    @Test
+    fun `purging a saved account that is not signed in revokes its session and leaves the signed-in one alone`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.purgeLocalAccountData("did:plc:bob")
+
+        assertEquals(listOf("bob-session"), revokedSessions)
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        assertEquals("did:plc:alice", clientBoundDid)
+        assertEquals("did:plc:alice", fakeCurrentDid)
+        assertNotNull("The signed-in account's cached session must survive", sessionManager.getGatewaySession())
+    }
+
+    @Test
+    fun `logout during a restore signs out the account being restored`() = runTest {
+        val (repo, client) = createRepository()
+        fakeSessions["did:plc:alice"] = "alice-session"
+        fakeCurrentDid = "did:plc:alice"
+        modelAccountSelection(client)
+        val parked = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } coAnswers {
+            parked.complete(Unit)
+            release.await()
+            fakeSessions["did:plc:alice"]
+        }
+        val restoreJob = launch { repo.restoreSession() }
+        parked.await()
+        assertEquals("Nothing is published or cached yet", AuthState.Loading, repo.authState.value)
+        assertNull(sessionManager.getGatewaySession())
+
+        repo.logout()
+        release.complete(Unit)
+        restoreJob.join()
+
+        assertEquals(listOf("alice-session"), revokedSessions)
+        assertNull(fakeSessions["did:plc:alice"])
+        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `chat erasure before account deletion holds the selection lock so a sign-out cannot interleave with it`() = runTest {
+        val (repo, client) = signInAliceWithBobSaved()
+        every { client.networkService.getBaseUrl() } returns "https://gateway.example"
+        coEvery {
+            client.networkService.performRequestInternal<Any>(any(), any(), any(), any(), any(), any(), any())
+        } returns ATProtoResponse(responseCode = 401, data = null)
+        val reached = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        every { mlsSdkManager.confirmHostedAccountErasure(any(), any()) } answers {
+            reached.complete(Unit)
+            check(release.await(10, TimeUnit.SECONDS)) { "erasure gate was never released" }
+        }
+        val erasure = launch { repo.deleteEncryptedChatDataBeforeAccountDeletion("did:plc:alice") }
+        reached.await()
+
+        val signOut = launch(Dispatchers.Default) { repo.logout() }
+        letOtherThreadsRun()
+        val stateWhileErasing = repo.authState.value
+        release.countDown()
+        erasure.join()
+        signOut.join()
+
+        assertEquals(
+            "The sign-out must wait for the erasure instead of signing the account out underneath it",
+            AuthState.Authenticated("did:plc:alice"),
+            stateWhileErasing,
+        )
         assertEquals(AuthState.Unauthenticated, repo.authState.value)
     }
 

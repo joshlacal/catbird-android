@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.account.AccountError
 import blue.catbird.data.account.AccountRepository
 import blue.catbird.data.account.AccountResult
-import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
 import blue.catbird.data.auth.LocalWipeOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -41,7 +41,6 @@ data class DangerZoneUiState(
 class DangerZoneViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val authRepository: AuthRepository,
-    private val accountManager: AccountManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DangerZoneUiState())
@@ -59,24 +58,32 @@ class DangerZoneViewModel @Inject constructor(
         )
     }
 
+    /**
+     * The account this screen acts on: the one that is signed in, as published by
+     * [AuthRepository.authState]. Not the session store's selection and not the account
+     * details shown here, either of which can name another saved account.
+     */
+    private fun signedInDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
+
     fun deactivate(onDone: () -> Unit) {
         if (_uiState.value.deactivatePending) return
+        val did = signedInDid()
+        if (did == null) {
+            _uiState.value = _uiState.value.copy(error = "Account session error.")
+            return
+        }
         _uiState.value = _uiState.value.copy(deactivatePending = true, error = null)
 
         viewModelScope.launch {
-            val result = accountRepository.deactivateAccount()
+            val result = accountRepository.deactivateAccount(did)
             when (result) {
                 is AccountResult.Success -> {
-                    val did = accountManager.currentDid.value ?: accountRepository.accountInfo.value?.did
-                    val purge = if (did != null) {
-                        authRepository.purgeLocalAccountData(did)
-                    } else {
-                        LocalWipeOutcome.Complete
-                    }
-                    val signOut = authRepository.logout()
+                    // The purge signs the account out as well. Nothing may follow it: a
+                    // sign-out here would have nobody left to name.
+                    val purge = authRepository.purgeLocalAccountData(did)
                     _uiState.value = _uiState.value.copy(
                         deactivatePending = false,
-                        error = localWipeWarning(purge, signOut),
+                        error = localWipeWarning(purge),
                     )
                     onDone()
                 }
@@ -143,7 +150,7 @@ class DangerZoneViewModel @Inject constructor(
     }
 
     fun confirmDelete(code: String, password: String, onDone: () -> Unit) {
-        val did = accountManager.currentDid.value ?: accountRepository.accountInfo.value?.did
+        val did = signedInDid()
         if (did == null) {
             _uiState.value = _uiState.value.copy(error = "Account session error.")
             return
@@ -166,15 +173,24 @@ class DangerZoneViewModel @Inject constructor(
             val result = accountRepository.deleteAccount(did, password, code)
             when (result) {
                 is AccountResult.Success -> {
+                    // The purge signs the account out as well; see deactivate.
                     val purge = authRepository.purgeLocalAccountData(did)
-                    val signOut = authRepository.logout()
                     _uiState.value = _uiState.value.copy(
                         deletePending = false,
-                        error = localWipeWarning(purge, signOut),
+                        error = localWipeWarning(purge),
                     )
                     onDone()
                 }
                 is AccountResult.Failure -> {
+                    // The encrypted chat data was erased above, but the account still exists
+                    // and stays signed in: let the chat layer work out where that leaves it.
+                    try {
+                        authRepository.refreshMLSEligibility(did)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w(e, "Could not re-check encrypted chat eligibility after a failed account deletion")
+                    }
                     _uiState.value = _uiState.value.copy(
                         deletePending = false,
                         deleteStep = DeleteStep.VERIFY_CODE,

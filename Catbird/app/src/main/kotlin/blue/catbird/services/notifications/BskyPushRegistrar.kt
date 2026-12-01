@@ -1,9 +1,8 @@
 package blue.catbird.services.notifications
 
 import android.content.Context
-import blue.catbird.petrel.auth.gateway.GatewayException
+import blue.catbird.data.auth.sendAs
 import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.client.gatewayAs
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.generated.AppBskyNotificationRegisterPushInput
 import blue.catbird.petrel.generated.AppBskyNotificationUnregisterPushInput
@@ -46,21 +45,7 @@ class BskyPushRegistrar @Inject constructor(
      * (one signed in through direct OAuth) can only be reached through the shared client, and
      * only while that client is authorised as this very account; otherwise nothing is sent.
      */
-    private suspend fun sendAs(did: String, send: suspend () -> Unit) {
-        var entered = false
-        try {
-            atProtoClient.gatewayAs(did) {
-                entered = true
-                send()
-            }
-        } catch (e: GatewayException.MissingSession) {
-            if (entered) throw e
-            if (atProtoClient.networkService.getDid() != did) {
-                throw IllegalStateException("No session to send as $did; nothing sent")
-            }
-            send()
-        }
-    }
+    private suspend fun sendAs(did: String, send: suspend () -> Unit) = atProtoClient.sendAs(did, send)
 
     /** Registers [token] for [did]. A token already registered for [did] is not sent again. */
     suspend fun register(token: String, did: String): Result<Unit> {
