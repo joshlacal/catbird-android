@@ -122,10 +122,11 @@ class AuthRepository(
      * fenced by it.
      *
      * A teardown's network calls (device retirement, push unregistration, OAuth and gateway
-     * logout) stay under the lock. Push unregistration and gateway logout take no account:
-     * they act on whichever account the session store has selected and the gateway client is
-     * authorised as, which is not always the account being torn down. The teardown selects its
-     * own account first ([selectSignedOutAccount]) and skips them when it cannot.
+     * logout) stay under the lock. The gateway logout names its account ([signOutOfGateway]),
+     * so it cannot act on another one. Push unregistration takes no account: it goes out as
+     * whichever account the gateway client is authorised as, which is not always the account
+     * being torn down. The teardown selects its own account first ([selectSignedOutAccount])
+     * and skips the unregistration when it cannot.
      * Each is bounded: device retirement by [MlsSdkManager.DEFAULT_RETIRE_DEVICE_TIMEOUT_MS],
      * the rest by [teardownNetworkTimeoutMs] each. Nothing unbounded runs under the lock; the
      * FCM token lookup (up to 20 s, and independent of the selection) happens before it is taken.
@@ -276,9 +277,14 @@ class AuthRepository(
      * in flight is superseded.
      *
      * Makes [did] the account the session store has selected and the gateway client is
-     * authorised as, so that the calls that follow go out with [did]'s session. The selection
-     * can be elsewhere: a switch that this teardown superseded has already selected its target
-     * and does not roll back, and [AccountManager.removeAccount] selects the next saved account.
+     * authorised as, so that a request sent through the client goes out with [did]'s session.
+     * Only push unregistration needs this ([unregisterPushFor]); the gateway logout names its
+     * account instead. The selection can be elsewhere: a switch that this teardown superseded
+     * has already selected its target and does not roll back, and
+     * [AccountManager.removeAccount] selects the next saved account.
+     *
+     * Selecting and then sending are two steps. A superseded switch whose gateway restore was
+     * already under way can still land between them and re-authorise the client as its target.
      *
      * @return false when another account is selected and [did] has no stored gateway session.
      *   A call through the gateway client would then act on that other account, so the caller
@@ -293,8 +299,8 @@ class AuthRepository(
             else -> {
                 Log.i(TAG, "Teardown of $did found $selected selected; selecting $did for its gateway calls")
                 gatewaySessionStore.setCurrentDid(did)
-                // The pointer is what the gateway logout reads. This also swaps the client's
-                // bearer, which a superseded switch may already have replaced with its target's.
+                // Swaps the client's bearer, which a superseded switch may already have
+                // replaced with its target's.
                 withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) { atProtoClient.gatewayRestoreSession(did) }
                 true
             }
@@ -310,17 +316,24 @@ class AuthRepository(
      * Caller holds [selectionMutex] and has just signed [did] out. Revokes [did]'s gateway
      * session and deletes its stored copy, and never another account's.
      *
-     * Petrel's gateway strategy logs out "the selected account", so [did] is selected first.
-     * With no account known ([did] is null) it only clears whatever credentials linger.
+     * The strategy is told which account to log out. It reads that account's session and
+     * revokes it in one step under its own lock, so nothing can redirect the logout: not a
+     * superseded switch that is still restoring its target, and not a selection that
+     * [AccountManager.removeAccount] moved to the next saved account. The selection and the
+     * client's authorisation are cleared only when they are [did]'s. When [did] has no stored
+     * session, no request is made.
+     *
+     * With no account known ([did] is null) there is nothing to name: the strategy's plain
+     * logout clears whatever credentials linger.
      */
     private suspend fun signOutOfGateway(did: String?) {
-        if (did != null && !selectSignedOutAccount(did)) {
-            Log.i(TAG, "No gateway session stored for $did; leaving the selected account's session alone")
-            return
+        boundedTeardownCall("Gateway logout") {
+            if (did != null) {
+                atProtoClient.gatewayLogoutViaStrategy(did)
+            } else {
+                atProtoClient.gatewayLogoutViaStrategy()
+            }
         }
-        // Strategy's logout() calls /auth/logout, deletes the per-DID session from the
-        // encrypted store, and clears the current-DID pointer — all in one place.
-        boundedTeardownCall("Gateway logout") { atProtoClient.gatewayLogoutViaStrategy() }
     }
 
     /**
