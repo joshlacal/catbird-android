@@ -7,12 +7,14 @@ import blue.catbird.data.account.AccountRepository
 import blue.catbird.data.account.AccountResult
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.LocalWipeOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 enum class DeleteStep {
@@ -20,6 +22,11 @@ enum class DeleteStep {
     VERIFY_CODE,
     CONFIRM,
 }
+
+internal const val LOCAL_WIPE_INCOMPLETE_MESSAGE =
+    "Your account was closed and you are signed out, but some encrypted chat files could not be removed from " +
+        "this device. Their keys were destroyed, so they cannot be read. Clearing the app's storage in system " +
+        "settings removes them."
 
 data class DangerZoneUiState(
     val deactivatePending: Boolean = false,
@@ -60,12 +67,17 @@ class DangerZoneViewModel @Inject constructor(
             val result = accountRepository.deactivateAccount()
             when (result) {
                 is AccountResult.Success -> {
-                    _uiState.value = _uiState.value.copy(deactivatePending = false)
                     val did = accountManager.currentDid.value ?: accountRepository.accountInfo.value?.did
-                    if (did != null) {
+                    val purge = if (did != null) {
                         authRepository.purgeLocalAccountData(did)
+                    } else {
+                        LocalWipeOutcome.Complete
                     }
-                    authRepository.logout()
+                    val signOut = authRepository.logout()
+                    _uiState.value = _uiState.value.copy(
+                        deactivatePending = false,
+                        error = localWipeWarning(purge, signOut),
+                    )
                     onDone()
                 }
                 is AccountResult.Failure -> {
@@ -81,6 +93,17 @@ class DangerZoneViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * The account is already deactivated or deleted and signed out at this point, so an
+     * incomplete local wipe cannot block the flow. It must not pass as a clean one either.
+     */
+    private fun localWipeWarning(vararg outcomes: LocalWipeOutcome): String? {
+        val leftovers = outcomes.filterIsInstance<LocalWipeOutcome.Incomplete>().flatMap { it.leftovers }.distinct()
+        if (leftovers.isEmpty()) return null
+        Timber.e("Local encrypted chat wipe incomplete after account closure: %s", leftovers.joinToString(", "))
+        return LOCAL_WIPE_INCOMPLETE_MESSAGE
     }
 
     fun sendDeleteCode() {
@@ -143,9 +166,12 @@ class DangerZoneViewModel @Inject constructor(
             val result = accountRepository.deleteAccount(did, password, code)
             when (result) {
                 is AccountResult.Success -> {
-                    _uiState.value = _uiState.value.copy(deletePending = false)
-                    authRepository.purgeLocalAccountData(did)
-                    authRepository.logout()
+                    val purge = authRepository.purgeLocalAccountData(did)
+                    val signOut = authRepository.logout()
+                    _uiState.value = _uiState.value.copy(
+                        deletePending = false,
+                        error = localWipeWarning(purge, signOut),
+                    )
                     onDone()
                 }
                 is AccountResult.Failure -> {

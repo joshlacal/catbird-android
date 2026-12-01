@@ -1106,9 +1106,13 @@ class MlsSdkAndPushTest {
         assertNull("sign-out purge must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
 
         keyStore.storePushWakeKey("did:plc:alice123", pushKey)
-        manager.onAccountSessionAvailable(
-            did = "did:plc:alice123",
-            evidence = sessionEvidence(),
+        assertTrue(
+            "a sign-in after the purge presents the account's current revision and is accepted",
+            manager.onAccountSessionAvailable(
+                did = "did:plc:alice123",
+                evidence = sessionEvidence(),
+                expectedRevision = manager.accountRevision("did:plc:alice123"),
+            ),
         )
         manager.setMlsChatEnabled(false)
         assertNull("disabling chat must clear the stored pushKey", keyStore.loadPushWakeKeyForKid(kid))
@@ -1676,9 +1680,13 @@ class MlsSdkAndPushTest {
             assertNull("Purge must clear persisted device_id", manager.peekCurrentDeviceId(aliceDid))
 
             // Re-signing in on the same install must mint a fresh UUIDv4 deviceId!
-            manager.onAccountSessionAvailable(
-                did = aliceDid,
-                evidence = sessionEvidence(),
+            // A sign-in after the purge presents the account's current revision.
+            assertTrue(
+                manager.onAccountSessionAvailable(
+                    did = aliceDid,
+                    evidence = sessionEvidence(),
+                    expectedRevision = manager.accountRevision(aliceDid),
+                ),
             )
             val secondDeviceId = manager.currentActorDeviceIdOrNull()
             assertNotNull(secondDeviceId)

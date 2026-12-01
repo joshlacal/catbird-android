@@ -154,6 +154,16 @@ class MlsSdkManager private constructor(
     private var latestFcmToken: String? = null
     private var preCutoverWiped: Boolean = false
 
+    // Per-account wipe fence, guarded by [clientLock] and keyed by [normalizeAccountDid].
+    // The Rust core owns the SQLCipher database, so Kotlin cannot fence inside the database
+    // open as the pre-SDK storage coordinator did. This manager is the only place that hands
+    // Rust an account to open, so the fence sits here, under the same lock as the hand-off,
+    // the client open and the wipe. It lives for the process: a removed account is gone from
+    // every persisted store, so nothing offers it to a later process.
+    private val accountRevisions = mutableMapOf<String, Long>()
+    private val tombstonedAccounts = mutableSetOf<String>()
+    private val incompletePurges = mutableSetOf<String>()
+
     private val outboxDrainCoalescer = OutboxDrainCoalescer()
     private val outboxDrainExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "catbird-mls-outbox-drain").apply { isDaemon = true }
@@ -165,6 +175,9 @@ class MlsSdkManager private constructor(
     internal var retireDeviceHook: ((CatbirdMlsClient?, String) -> Unit)? = null
     internal var deleteAccountDataHook: ((CatbirdMlsClient?, String) -> Unit)? = null
     internal var openClientForDeleteOverride:
+        ((CatbirdMlsClientConfig, PlatformKeyStore, PlatformTransport, PlatformChangeObserver) -> CatbirdMlsClient)? =
+        null
+    internal var openClientOverride:
         ((CatbirdMlsClientConfig, PlatformKeyStore, PlatformTransport, PlatformChangeObserver) -> CatbirdMlsClient)? =
         null
     internal var restorePasskeyPrfHook: ((CatbirdMlsClient?, ByteArray, ByteArray) -> LabyrinthBackupStatus)? = null
@@ -313,18 +326,83 @@ class MlsSdkManager private constructor(
     }
 
     /**
+     * The account's wipe revision. A caller that is about to resolve session evidence reads it
+     * first and passes it to [onAccountSessionAvailable], which refuses the hand-off when the
+     * account was fenced or wiped in between.
+     */
+    fun accountRevision(did: String): Long = synchronized(clientLock) {
+        accountRevisions[normalizeAccountDid(did)] ?: 0L
+    }
+
+    /**
+     * Fences [did] ahead of a sign-out, removal or purge: every revision read before this call
+     * is now stale, and the account is tombstoned so no path opens (and so recreates) its
+     * storage. An already open client stays open so the caller can still retire the device
+     * over the network before [purgeAccountState]. Only a later [onAccountSessionAvailable]
+     * carrying the new revision lifts the tombstone.
+     */
+    fun invalidateAccount(did: String): Long = synchronized(clientLock) {
+        invalidateAccountLocked(normalizeAccountDid(did))
+    }
+
+    internal fun isAccountTombstoned(did: String): Boolean = synchronized(clientLock) {
+        normalizeAccountDid(did) in tombstonedAccounts
+    }
+
+    private fun invalidateAccountLocked(accountKey: String): Long {
+        if (accountKey.isEmpty()) return 0L
+        tombstonedAccounts += accountKey
+        val next = (accountRevisions[accountKey] ?: 0L) + 1L
+        accountRevisions[accountKey] = next
+        return next
+    }
+
+    /**
      * Applies session evidence resolved from the authenticated production session.
      * Missing endpoint, capability, or grant evidence is ineligible; no value is inferred.
      * Under `ctl #2`, callers pass unknown evidence without making MLS network calls while
      * chat is disabled.
+     *
+     * [expectedRevision] is the [accountRevision] the caller read when it bound itself to the
+     * account. The hand-off is refused, and nothing changes, when the account was fenced or
+     * wiped since, or when the account is tombstoned and the caller presents no revision.
+     *
+     * @return false when the hand-off was refused.
      */
     fun onAccountSessionAvailable(
         did: String,
         evidence: MlsSessionEvidence,
-    ) {
+        expectedRevision: Long? = null,
+    ): Boolean {
         ensurePreCutoverWipeOnce()
         val normalizedDid = stripDidFragment(did)
         synchronized(clientLock) {
+            val accountKey = normalizeAccountDid(normalizedDid)
+            if (expectedRevision != null && expectedRevision != (accountRevisions[accountKey] ?: 0L)) {
+                Timber.w("Refused a stale MLS session hand-off: the account was wiped after the caller bound to it")
+                return false
+            }
+            if (accountKey in tombstonedAccounts) {
+                if (expectedRevision == null) {
+                    Timber.w("Refused an MLS session hand-off for a wiped account without a fresh sign-in")
+                    return false
+                }
+                if (accountKey in incompletePurges) {
+                    // The earlier wipe destroyed the keys but left files. A new key cannot open
+                    // them, so finish the wipe before Rust is given the account again.
+                    if (deleteAccountStorageLocked(accountDidHashHex(normalizedDid)).isNotEmpty()) {
+                        Timber.e("Refused an MLS session hand-off: files from an earlier wipe are still on disk")
+                        _spacesStatusFlow.value = unknownEligibility(
+                            "Encrypted chat data from an earlier sign-out could not be cleared from this device, " +
+                                "so encrypted chat is unavailable for this account. Clearing the app's storage " +
+                                "removes it. Standard Bluesky DMs remain active.",
+                        )
+                        return false
+                    }
+                    incompletePurges -= accountKey
+                }
+                tombstonedAccounts -= accountKey
+            }
             if (activeDid != null && activeDid != normalizedDid) {
                 closeActiveClientLocked()
             }
@@ -367,10 +445,11 @@ class MlsSdkManager private constructor(
         _spacesStatusFlow.value = eligibility
 
         if (!isMlsChatEnabled() || !eligibility.eligible) {
-            return
+            return true
         }
 
         openClientIfEligible(normalizedDid)
+        return true
     }
 
     private fun unknownEligibility(message: String): SpacesEligibilityStatus =
@@ -388,6 +467,10 @@ class MlsSdkManager private constructor(
         synchronized(clientLock) {
             activeClient?.let { return it }
             val canonicalDid = stripDidFragment(did)
+            if (normalizeAccountDid(canonicalDid) in tombstonedAccounts) {
+                Timber.w("Not opening an MLS client for a wiped account")
+                return null
+            }
             keyStore.storeAccountDid(canonicalDid)
             val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
             val deviceId = getOrCreateDeviceId(canonicalDid)
@@ -401,12 +484,13 @@ class MlsSdkManager private constructor(
                 pdsEndpoint = activePdsEndpoint,
             )
             return runCatching {
-                val client = CatbirdMlsClient.open(
-                    config = config,
-                    keystore = keyStore,
-                    transport = transport,
-                    observer = changeObserver,
-                )
+                val client = openClientOverride?.invoke(config, keyStore, transport, changeObserver)
+                    ?: CatbirdMlsClient.open(
+                        config = config,
+                        keystore = keyStore,
+                        transport = transport,
+                        observer = changeObserver,
+                    )
                 activeTransport = transport
                 activeClient = client
                 setOutboxDrainSuspended(false)
@@ -475,24 +559,48 @@ class MlsSdkManager private constructor(
         conversationChanges.update { it + 1 }
     }
 
+    /**
+     * Wipes [did]'s local MLS state: fences the account (see [invalidateAccount]), closes its
+     * client, destroys its wrapped keys, then deletes its database files. The whole wipe runs
+     * under [clientLock], so no hand-off or client open can interleave with it, and every step
+     * runs even when an earlier one fails.
+     *
+     * @throws AccountPurgeIncompleteException when keys or files are still present afterwards.
+     *   The account stays tombstoned and the wipe is retried before it is next opened.
+     */
     fun purgeAccountState(did: String) {
         val canonicalDid = stripDidFragment(did)
         if (canonicalDid.isBlank()) return
-        synchronized(clientLock) {
+        val leftovers = synchronized(clientLock) {
+            val accountKey = normalizeAccountDid(canonicalDid)
+            invalidateAccountLocked(accountKey)
             if (canonicalDidEquals(activeDid, canonicalDid)) {
                 closeActiveClientLocked()
                 activeDid = null
                 _pendingRecoveryNoticeFlow.value = null
             }
+            val hash = accountDidHashHex(canonicalDid)
+            val failed = mutableListOf<String>()
+            // Keys first: once they are gone, a database file that survives is unreadable.
+            runCatching { keyStore.deleteAccountKeys(hash) }
+                .onFailure { failed += "wrapped keys for account hash $hash (${it.message})" }
+            failed += deleteAccountStorageLocked(hash)
+            if (failed.isEmpty()) incompletePurges -= accountKey else incompletePurges += accountKey
+            failed
         }
-        val hash = accountDidHashHex(canonicalDid)
-        keyStore.deleteAccountKeys(hash)
+        if (leftovers.isNotEmpty()) {
+            Timber.e("Local MLS wipe incomplete: %s", leftovers.joinToString(", "))
+            throw AccountPurgeIncompleteException(leftovers)
+        }
+    }
+
+    /** Deletes the account's database files and returns the paths that are still on disk. */
+    private fun deleteAccountStorageLocked(accountDidHash: String): List<String> {
         val storageDir = File(filesDir, "catbird-mls")
-        if (storageDir.exists()) {
-            for (suffix in listOf(".db", ".db-wal", ".db-shm")) {
-                File(storageDir, "$hash$suffix").delete()
-            }
-        }
+        return ACCOUNT_DATABASE_SUFFIXES
+            .map { suffix -> File(storageDir, "$accountDidHash$suffix") }
+            .filter { file -> file.exists() && !file.delete() && file.exists() }
+            .map { it.absolutePath }
     }
 
     /**
@@ -538,6 +646,8 @@ class MlsSdkManager private constructor(
      * Convenience sign-out sequence: runs bounded [retireCurrentDeviceBounded] followed
      * unconditionally by [purgeAccountState] (which wipes `$hash:device_id` so re-sign-in
      * mints a fresh UUIDv4 `deviceId`).
+     *
+     * @throws AccountPurgeIncompleteException when the local wipe left keys or files behind.
      */
     fun retireAndPurgeAccountState(
         did: String,
@@ -616,6 +726,9 @@ class MlsSdkManager private constructor(
             }
             val canonicalDid = normalizeAccountDid(did)
             require(canonicalDid.isNotBlank()) { "Account DID is required to open MLS client for deletion" }
+            check(canonicalDid !in tombstonedAccounts) {
+                "This account's encrypted chat data was already removed from this device. Sign in again to manage it."
+            }
             keyStore.storeAccountDid(canonicalDid)
             val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
             val deviceId = getOrCreateDeviceId(canonicalDid)
@@ -1910,6 +2023,7 @@ class MlsSdkManager private constructor(
         private const val DEFAULT_NEST_GATEWAY_ENDPOINT = "https://api.catbird.blue"
         private const val PUSH_GATEWAY_DOMAIN_TAG = "CATBIRD-CHAT-PUSH-GATEWAY\u0000"
         const val DEFAULT_RETIRE_DEVICE_TIMEOUT_MS = 3_000L
+        private val ACCOUNT_DATABASE_SUFFIXES = listOf(".db", ".db-wal", ".db-shm")
         const val DEVICE_DORMANCY_THRESHOLD_MS = 48L * 60L * 60L * 1_000L
 
         private val payloadJsonSerializer = Json { encodeDefaults = true; ignoreUnknownKeys = true }

@@ -2,6 +2,9 @@ package blue.catbird.data.auth
 
 import android.content.Context
 import androidx.work.WorkManager
+import blue.catbird.mls.AccountPurgeIncompleteException
+import blue.catbird.mls.AndroidKeyStoreBridge
+import blue.catbird.mls.AndroidPlatformTransport
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewaySessionResponse
@@ -25,11 +28,16 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,7 +47,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.crypto.KeyGenerator
 
 /**
  * Tests for [AuthRepository] behavior and auth contracts.
@@ -53,6 +66,9 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthRepositoryTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private lateinit var context: Context
     private lateinit var sessionManager: SessionManager
@@ -809,6 +825,388 @@ class AuthRepositoryTest {
 
         assertEquals(listOf("retireDevice", "gatewayLogout", "purgeAccountState"), callOrder)
         assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    // ── Account lifecycle fences (tombstone, selection lock, wipe result) ──
+
+    /**
+     * Swaps the mocked manager for a real one so the tests below observe what the MLS layer
+     * actually ends up holding. Chat is switched on, which makes the session hand-off resolve
+     * evidence over the network first: the widest real window between a restore's last
+     * supersession check and the hand-off.
+     */
+    private fun useRealMlsSdkManager(): MlsSdkManager {
+        val real = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder(),
+            databasesDir = tempFolder.newFolder(),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(
+                KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
+            ),
+            transport = AndroidPlatformTransport(
+                okHttpClient = OkHttpClient(),
+                authHeaderProvider = { null },
+            ),
+            mlsOptInProvider = { true },
+        )
+        val entryPoint = mockk<MlsSdkManagerEntryPoint>()
+        every { entryPoint.mlsSdkManager() } returns real
+        every { EntryPointAccessors.fromApplication(any(), MlsSdkManagerEntryPoint::class.java) } returns entryPoint
+        return real
+    }
+
+    private class HandoffGate {
+        val reached = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+    }
+
+    /**
+     * Parks the first MLS evidence resolution. By then the caller has passed every
+     * `stateGeneration` check that precedes `initializeMLSCore`, so whatever the test does
+     * while the gate is closed lands exactly in the unfenced window.
+     */
+    private fun gateMlsHandoff(client: ATProtoClient): HandoffGate {
+        val gate = HandoffGate()
+        every { client.networkService.getBaseUrl() } answers {
+            if (gate.reached.complete(Unit)) {
+                check(gate.release.await(10, TimeUnit.SECONDS)) { "hand-off gate was never released" }
+            }
+            "https://gateway.example"
+        }
+        return gate
+    }
+
+    private suspend fun runWhileRestoreIsAtMlsHandoff(
+        repo: AuthRepository,
+        gate: HandoffGate,
+        concurrent: suspend () -> Unit,
+    ) = kotlinx.coroutines.coroutineScope {
+        val restoreJob = launch { repo.restoreSession() }
+        gate.reached.await()
+        try {
+            concurrent()
+        } finally {
+            gate.release.countDown()
+        }
+        restoreJob.join()
+    }
+
+    @Test
+    fun `gateway restore parked at the MLS hand-off does not hand a removed account to the MLS manager`() = runTest {
+        val manager = useRealMlsSdkManager()
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        val gate = gateMlsHandoff(client)
+
+        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.removeAccount("did:plc:alice") }
+
+        assertNull(
+            "The MLS manager must not hold an account that was removed while its restore was in flight",
+            manager.currentDidOrNull(),
+        )
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `gateway restore parked at the MLS hand-off does not hand a purged account to the MLS manager`() = runTest {
+        val manager = useRealMlsSdkManager()
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        val gate = gateMlsHandoff(client)
+
+        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.purgeLocalAccountData("did:plc:alice") }
+
+        assertNull(
+            "The MLS manager must not hold an account whose local data was purged while its restore was in flight",
+            manager.currentDidOrNull(),
+        )
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `OAuth restore parked at the MLS hand-off does not publish or hand over a removed account`() = runTest {
+        val manager = useRealMlsSdkManager()
+        val (repo, client) = createRepository()
+        fakeCurrentDid = null
+        every { sessionManager.getGatewaySession() } returns null
+        every { sessionManager.hasLegacyTokenSession() } returns false
+        val authService = mockk<AuthenticationService>(relaxed = true)
+        coEvery { authService.restoreSession() } returns true
+        every { authService.getActiveDid() } returns "did:plc:oauth_user"
+        every { client.authService } returns authService
+        val gate = gateMlsHandoff(client)
+
+        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.removeAccount("did:plc:oauth_user") }
+
+        assertNull(
+            "The MLS manager must not hold an account that was removed while its OAuth restore was in flight",
+            manager.currentDidOrNull(),
+        )
+        assertEquals(
+            "A restore must not publish an account that was removed while it was in flight",
+            AuthState.Unauthenticated,
+            repo.authState.value,
+        )
+    }
+
+    @Test
+    fun `gateway restore parked at the MLS hand-off does not hand a signed-out account to the MLS manager`() = runTest {
+        val manager = useRealMlsSdkManager()
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        val gate = gateMlsHandoff(client)
+
+        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.logout() }
+
+        assertNull(
+            "The MLS manager must not hold an account that signed out (and was wiped) while its restore was in flight",
+            manager.currentDidOrNull(),
+        )
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    /** Real time for a concurrent job to make progress if nothing is holding it back. */
+    private suspend fun letOtherThreadsRun() = withContext(Dispatchers.Default) { Thread.sleep(300) }
+
+    @Test
+    fun `switchAccount waits for an in-flight logout instead of interleaving with it`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        fakeSessions["did:plc:bob"] = "bob-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+        repo.restoreSession()
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+        val logoutStarted = CompletableDeferred<Unit>()
+        val logoutRelease = CompletableDeferred<Unit>()
+        coEvery { client.gatewayLogoutViaStrategy() } coAnswers {
+            logoutStarted.complete(Unit)
+            logoutRelease.await()
+        }
+
+        val logoutJob = launch { repo.logout() }
+        logoutStarted.await()
+        val switchJob = async { repo.switchAccount("did:plc:bob") }
+        letOtherThreadsRun()
+
+        assertEquals(
+            "The account selection must not move while a logout's gateway call is still in flight",
+            "did:plc:alice",
+            fakeCurrentDid,
+        )
+        assertTrue("switchAccount must wait for the logout to finish", switchJob.isActive)
+
+        logoutRelease.complete(Unit)
+        logoutJob.join()
+        assertTrue(switchJob.await().isSuccess)
+        assertEquals(
+            "The logout's tail must not sign out the account that was switched to afterwards",
+            AuthState.Authenticated("did:plc:bob"),
+            repo.authState.value,
+        )
+    }
+
+    @Test
+    fun `switchAccount cannot resurrect an account while its removal is in flight`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } answers { fakeSessions["did:plc:alice"] }
+        coEvery { accountManager.removeAccount("did:plc:alice") } answers {
+            fakeSessions.remove("did:plc:alice")
+            if (fakeCurrentDid == "did:plc:alice") fakeCurrentDid = null
+        }
+        repo.restoreSession()
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+        val retireStarted = CompletableDeferred<Unit>()
+        val retireRelease = CountDownLatch(1)
+        every { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } answers {
+            retireStarted.complete(Unit)
+            check(retireRelease.await(10, TimeUnit.SECONDS)) { "retire gate was never released" }
+            true
+        }
+
+        val removeJob = launch { repo.removeAccount("did:plc:alice") }
+        retireStarted.await()
+        val switchJob = async { repo.switchAccount("did:plc:alice") }
+        letOtherThreadsRun()
+        retireRelease.countDown()
+        removeJob.join()
+        switchJob.await()
+
+        assertEquals(
+            "A switch that raced the removal must not leave the removed account signed in",
+            AuthState.Unauthenticated,
+            repo.authState.value,
+        )
+        assertNull("The removed account's gateway session must stay deleted", fakeSessions["did:plc:alice"])
+    }
+
+    @Test
+    fun `restore's legacy session migration does not put back a session that a removal deleted`() = runTest {
+        val (repo, _) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        every { sessionManager.getGatewaySession() } returns
+            GatewaySessionData(did = "did:plc:alice", gatewaySessionId = "legacy-session", handle = null)
+        coEvery { accountManager.removeAccount("did:plc:alice") } answers {
+            fakeSessions.remove("did:plc:alice")
+            if (fakeCurrentDid == "did:plc:alice") fakeCurrentDid = null
+        }
+        // Park the restore after it has bound itself to alice and before it migrates her
+        // legacy session into the encrypted store.
+        val parked = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        mockkStatic(android.util.Log::class)
+        every { android.util.Log.i(any(), match { it.startsWith("Restoring gateway session") }) } answers {
+            parked.complete(Unit)
+            check(release.await(10, TimeUnit.SECONDS)) { "restore gate was never released" }
+            0
+        }
+
+        val restoreJob = launch { repo.restoreSession() }
+        parked.await()
+        repo.removeAccount("did:plc:alice")
+        release.countDown()
+        restoreJob.join()
+
+        assertNull(
+            "A superseded restore must not write the removed account's session back into the store",
+            fakeSessions["did:plc:alice"],
+        )
+        assertNull(fakeCurrentDid)
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `sign-in after a sign-out wipe brings the account back in the MLS manager`() = runTest {
+        val manager = useRealMlsSdkManager()
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        every { client.networkService.getBaseUrl() } returns "https://gateway.example"
+        repo.restoreSession()
+        assertEquals("did:plc:alice", manager.currentDidOrNull())
+
+        repo.logout()
+        assertNull(manager.currentDidOrNull())
+        assertTrue(manager.isAccountTombstoned("did:plc:alice"))
+
+        repo.restoreSession()
+
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        assertEquals(
+            "The fence must not outlive the wipe: a later sign-in owns the account again",
+            "did:plc:alice",
+            manager.currentDidOrNull(),
+        )
+        assertFalse(manager.isAccountTombstoned("did:plc:alice"))
+    }
+
+    @Test
+    fun `eligibility refresh for an account that is not signed in never reaches the MLS manager`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        repo.restoreSession()
+        // Positive control: the restore above handed alice over once.
+        verify(exactly = 1) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
+
+        repo.refreshMLSEligibility("did:plc:alice")
+        verify(exactly = 2) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
+
+        repo.refreshMLSEligibility("did:plc:mallory")
+        repo.logout()
+        repo.refreshMLSEligibility("did:plc:alice")
+
+        verify(exactly = 0) { mlsSdkManager.onAccountSessionAvailable("did:plc:mallory", any(), any()) }
+        verify(exactly = 2) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
+    }
+
+    @Test
+    fun `logout releases the account selection when the gateway never answers`() = runTest {
+        val (repo, client) = createRepository()
+        repo.teardownNetworkTimeoutMs = 200
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        fakeSessions["did:plc:bob"] = "bob-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+        repo.restoreSession()
+
+        val never = CompletableDeferred<Unit>()
+        val authService = mockk<AuthenticationService>(relaxed = true)
+        coEvery { authService.logout() } coAnswers { never.await() }
+        every { client.authService } returns authService
+        coEvery { client.gatewayLogoutViaStrategy() } coAnswers { never.await() }
+
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { repo.logout() }
+        }
+
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+        val switched = withContext(Dispatchers.Default) {
+            withTimeout(5_000) { repo.switchAccount("did:plc:bob") }
+        }
+        assertTrue("The selection lock must be free again after a hung logout", switched.isSuccess)
+        assertEquals(AuthState.Authenticated("did:plc:bob"), repo.authState.value)
+    }
+
+    @Test
+    fun `purgeLocalAccountData reports an incomplete wipe and still removes the account`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        repo.restoreSession()
+        every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
+            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
+        every { databaseProvider.deleteDatabase("did:plc:alice") } throws
+            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db", "/data/catbird-mls/alice.db-wal"))
+
+        val outcome = repo.purgeLocalAccountData("did:plc:alice")
+
+        assertEquals(
+            LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db", "/data/catbird-mls/alice.db-wal")),
+            outcome,
+        )
+        verify { databaseProvider.deleteDatabase("did:plc:alice") }
+        coVerify { accountManager.removeAccount("did:plc:alice") }
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `logout and removeAccount report an incomplete wipe and a clean one differently`() = runTest {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        repo.restoreSession()
+
+        assertEquals("Positive control: a clean wipe", LocalWipeOutcome.Complete, repo.logout())
+
+        repo.restoreSession()
+        every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
+            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
+        val incomplete = LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db"))
+
+        assertEquals(incomplete, repo.logout())
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        repo.restoreSession()
+        assertEquals(incomplete, repo.logoutCurrentAccount())
+        repo.restoreSession()
+        assertEquals(incomplete, repo.removeAccount("did:plc:alice"))
+        coVerify { accountManager.removeAccount("did:plc:alice") }
     }
 }
 
