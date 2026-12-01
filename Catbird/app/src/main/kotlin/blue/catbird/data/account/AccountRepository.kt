@@ -1,5 +1,6 @@
 package blue.catbird.data.account
 
+import blue.catbird.data.auth.sendAs
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.core.types.Handle
@@ -148,10 +149,17 @@ class AccountRepository @Inject constructor(
         )
     }
 
-    suspend fun deactivateAccount(): AccountResult<Unit> = runAccountCall {
-        client.com.atproto.server.deactivateAccount(
-            ComAtprotoServerDeactivateAccountInput()
-        )
+    /**
+     * Deactivates [did]. The request names nobody in its body: the server deactivates whichever
+     * account the request is authorised as. It is therefore sent as [did] ([sendAs]) and never
+     * as "whoever the shared client is right now".
+     */
+    suspend fun deactivateAccount(did: String): AccountResult<Unit> = runAccountCall {
+        client.sendAs(did) {
+            client.com.atproto.server.deactivateAccount(
+                ComAtprotoServerDeactivateAccountInput()
+            )
+        }
     }
 
     suspend fun downloadRepoCar(did: String): AccountResult<ByteArray> {

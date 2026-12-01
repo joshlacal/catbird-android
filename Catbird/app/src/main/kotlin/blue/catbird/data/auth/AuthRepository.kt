@@ -224,17 +224,25 @@ class AuthRepository(
      * Caller holds [selectionMutex]. First step of a sign-out: supersedes every in-flight
      * operation, publishes [AuthState.Unauthenticated] and fences the signed-out account in the
      * MLS manager. Returns the account being signed out, if one is known.
+     *
+     * The account is, in order: the published signed-in account; the account an in-flight
+     * restore, sign-in or switch is bringing up; the account of the cached session. The session
+     * store's selection is deliberately not consulted. It can name a saved account that is not
+     * signed in (left selected behind the sign-in screen, or selected a moment ago by removing
+     * the account before it), and a sign-out must never tear that one down.
      */
-    private suspend fun beginSignOut(): String? {
+    private fun beginSignOut(): String? {
         val did = synchronized(stateLock) {
+            val inFlight = inFlightDid
             stateGeneration.incrementAndGet()
             inFlightOwner = 0L
             inFlightDid = null
             val did = (_authState.value as? AuthState.Authenticated)?.did
+                ?: inFlight
                 ?: sessionManager.getGatewaySession()?.did?.takeIf { it.isNotBlank() }
             _authState.value = AuthState.Unauthenticated
             did
-        } ?: gatewaySessionStore.getCurrentDid()
+        }
         did?.let { mlsSdkManager.invalidateAccount(it) }
         runCatching { cancelMLSWork() }
             .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
@@ -297,17 +305,25 @@ class AuthRepository(
      * client's authorisation are cleared only when they are [did]'s. When [did] has no stored
      * session, no request is made.
      *
-     * With no account known ([did] is null) there is nothing to name: the strategy's plain
-     * logout clears whatever credentials linger.
+     * There is no form of this without an account. The strategy's plain logout revokes
+     * whichever account the session store has selected, which with nobody signed in is some
+     * saved account that nobody asked to sign out; see [clearClientAuthorization] for that case.
      */
-    private suspend fun signOutOfGateway(did: String?) {
+    private suspend fun signOutOfGateway(did: String) {
         boundedTeardownCall("Gateway logout") {
-            if (did != null) {
-                atProtoClient.gatewayLogoutViaStrategy(storedDidFor(did))
-            } else {
-                atProtoClient.gatewayLogoutViaStrategy()
-            }
+            atProtoClient.gatewayLogoutViaStrategy(storedDidFor(did))
         }
+    }
+
+    /**
+     * Caller holds [selectionMutex] and has just published [AuthState.Unauthenticated] with no
+     * account known to sign out. Leaves the shared client holding nobody's credentials, without
+     * a gateway request and without touching any stored session. ([resetGatewayClient] alone
+     * does not do this: it switches the client's mode and leaves its bearer in place.)
+     */
+    private fun clearClientAuthorization() {
+        atProtoClient.networkService.authorizationHeader = null
+        atProtoClient.networkService.authenticatedDID = null
     }
 
     /**
@@ -711,7 +727,7 @@ class AuthRepository(
             val wipe = if (currentDid != null) {
                 tearDownSession(currentDid, pushToken)
             } else {
-                signOutOfGateway(null)
+                clearClientAuthorization()
                 LocalWipeOutcome.Complete
             }
             synchronized(stateLock) {
@@ -791,13 +807,24 @@ class AuthRepository(
         requireCurrentAccount()
         val gateway = atProtoClient.networkService.getBaseUrl().trim().trimEnd('/')
         val evidence = resolveMlsSessionEvidence(did, gateway)
-        requireCurrentAccount()
-        mlsSdkManager.confirmHostedAccountErasure(did, evidence)
+        // The erasure itself runs under the selection lock, like every teardown. A sign-out,
+        // switch or removal either finishes first (and the check below refuses) or waits; none
+        // can change which account the chat client belongs to while its data is being erased.
+        selectionMutex.withLock {
+            requireCurrentAccount()
+            mlsSdkManager.confirmHostedAccountErasure(did, evidence)
+        }
         requireCurrentAccount()
     }
+
     /**
-     * Purge local encrypted MLS data and session state for the given DID on account deletion.
-     * When [did] is the signed-in account, its gateway session is revoked as well.
+     * Purge local encrypted MLS data and session state for the given DID after its account was
+     * deleted or deactivated, revoke its gateway session and drop it from the account list.
+     *
+     * This finishes the sign-out of [did] by itself: when [did] was the signed-in account, the
+     * app is signed out and no cached session is left behind. Do not follow it with [logout].
+     * The removal selects the next saved account in the session store, and that account is not
+     * signed in and must not be torn down.
      *
      * @return whether the local encrypted chat wipe removed everything. The account is signed
      *   out and dropped from the account list either way.
@@ -805,13 +832,15 @@ class AuthRepository(
     suspend fun purgeLocalAccountData(did: String): LocalWipeOutcome = exclusiveAccountTeardown {
         Log.i(TAG, "Purging local data for account: $did")
         val wasSignedIn = fenceAccount(did)
-        // Revoked here, while the session id is still stored: the removal below deletes it and
-        // selects the next saved account, and a sign-out that follows must not touch that one.
-        if (wasSignedIn) signOutOfGateway(did)
+        // Revoked here, while the session id is still stored: the removal below deletes it.
+        signOutOfGateway(did)
         val wipe = clearMLSData(did)
         accountManager.removeAccount(did)
-        if (wasSignedIn) {
-            synchronized(stateLock) { resetGatewayClient() }
+        synchronized(stateLock) {
+            if (sameAccount(sessionManager.getGatewaySession()?.did, did)) {
+                sessionManager.clearSession()
+            }
+            if (wasSignedIn) resetGatewayClient()
         }
         wipe
     }
@@ -1209,11 +1238,9 @@ class AuthRepository(
                 if (currentDid != null) {
                     wipe = tearDownSession(currentDid, pushToken)
                 } else {
-                    // Nobody to name: clear whatever direct OAuth and gateway credentials linger.
-                    atProtoClient.authService?.let { authService ->
-                        boundedTeardownCall("OAuth logout") { authService.logout() }
-                    }
-                    signOutOfGateway(null)
+                    // Nobody is signed in, so there is nobody to name and no session to revoke.
+                    // No saved account is touched; the client is left with no credentials.
+                    clearClientAuthorization()
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Logout error: ${e.message}")
