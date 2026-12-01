@@ -410,6 +410,9 @@ dependencies {
     implementation(project(":mlsffi"))
     implementation(project(":petrel-kotlin"))
     implementation(project(":petrel-catbird-kotlin"))
+    // Petrel K-256 signing/keygen runs in libsecp256k1 via JNI; the SDK ships no Android natives
+    // when consumed as a source subproject, so the app supplies them (missing => NativeSecp256k1UnavailableException).
+    implementation(libs.secp256k1.kmp.jni.android)
 
     // Kotlin
     implementation(libs.kotlin.stdlib)
@@ -568,6 +571,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.ktor.client.okhttp)
 }
 
 // Workaround for KSP with Hilt
