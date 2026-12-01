@@ -649,8 +649,12 @@ class MlsSdkManager private constructor(
         val leftovers = synchronized(clientLock) {
             val accountKey = normalizeAccountDid(canonicalDid)
             invalidateAccountLocked(accountKey)
-            if (canonicalDidEquals(activeDid, canonicalDid)) {
+            if (canonicalDidEquals(activeClientDid, canonicalDid) ||
+                (activeClientDid == null && canonicalDidEquals(activeDid, canonicalDid))
+            ) {
                 closeActiveClientLocked()
+            }
+            if (canonicalDidEquals(activeDid, canonicalDid)) {
                 activeDid = null
                 _pendingRecoveryNoticeFlow.value = null
             }

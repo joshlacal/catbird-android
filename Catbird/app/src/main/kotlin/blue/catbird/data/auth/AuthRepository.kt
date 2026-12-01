@@ -854,8 +854,11 @@ class AuthRepository(
                 // requests are sent with.
                 val wipe = tearDownSession(did, pushToken)
                 accountManager.removeAccount(did)
-                if (wasSignedIn) {
-                    synchronized(stateLock) { resetGatewayClient() }
+                synchronized(stateLock) {
+                    if (sameAccount(sessionManager.getGatewaySession()?.did, did)) {
+                        sessionManager.clearSession()
+                    }
+                    if (wasSignedIn) resetGatewayClient()
                 }
                 wipe
             } finally {
