@@ -100,6 +100,7 @@ class MlsSdkManager private constructor(
     private val mlsOptInReader: () -> Boolean,
     private val mlsOptInWriter: (Boolean) -> Unit,
     private val sessionDidProvider: () -> String?,
+    private val incompleteWipeMarkers: IncompleteWipeMarkers,
 ) {
 
     @Inject
@@ -140,6 +141,7 @@ class MlsSdkManager private constructor(
             gatewaySessionStore.peekSession(null)?.let { sessionManager.getSession()?.did }
                 ?: sessionManager.getSession()?.did
         },
+        incompleteWipeMarkers = IncompleteWipeStore(context),
     )
 
     private val clientLock = Any()
@@ -163,15 +165,13 @@ class MlsSdkManager private constructor(
     private var latestFcmToken: String? = null
     private var preCutoverWiped: Boolean = false
 
-    // Per-account wipe fence, guarded by [clientLock] and keyed by [normalizeAccountDid].
-    // The Rust core owns the SQLCipher database, so Kotlin cannot fence inside the database
-    // open as the pre-SDK storage coordinator did. This manager is the only place that hands
-    // Rust an account to open, so the fence sits here, under the same lock as the hand-off,
-    // the client open and the wipe. It lives for the process: a removed account is gone from
-    // every persisted store, so nothing offers it to a later process.
+    // Per-account wipe fence, guarded by [clientLock]. [accountRevisions] and
+    // [tombstonedAccounts] are keyed by [normalizeAccountDid] and live for the process.
+    // [incompletePurges] is keyed by [accountDidHashHex] and backed by [incompleteWipeMarkers],
+    // so files left behind under a destroyed key stay fenced across restarts until deleted.
     private val accountRevisions = mutableMapOf<String, Long>()
     private val tombstonedAccounts = mutableSetOf<String>()
-    private val incompletePurges = mutableSetOf<String>()
+    private val incompletePurges = mutableSetOf<String>().apply { addAll(incompleteWipeMarkers.all()) }
 
     // Accounts with a sign-out, removal or purge in progress, keyed by [normalizeAccountDid];
     // see [beginAccountTeardown]. A concurrent set of its own rather than state under
@@ -396,31 +396,31 @@ class MlsSdkManager private constructor(
         val normalizedDid = stripDidFragment(did)
         synchronized(clientLock) {
             val accountKey = normalizeAccountDid(normalizedDid)
+            val accountHash = accountDidHashHex(normalizedDid)
             if (expectedRevision != null && expectedRevision != (accountRevisions[accountKey] ?: 0L)) {
                 Timber.w("Refused a stale MLS session hand-off: the account was wiped after the caller bound to it")
                 return false
             }
-            if (accountKey in tombstonedAccounts) {
-                if (expectedRevision == null) {
-                    Timber.w("Refused an MLS session hand-off for a wiped account without a fresh sign-in")
+            if (accountKey in tombstonedAccounts && expectedRevision == null) {
+                Timber.w("Refused an MLS session hand-off for a wiped account without a fresh sign-in")
+                return false
+            }
+            if (accountHash in incompletePurges) {
+                // The earlier wipe destroyed the keys but left files. A new key cannot open
+                // them, so finish the wipe before Rust is given the account again.
+                if (deleteAccountStorageLocked(accountHash).isNotEmpty()) {
+                    Timber.e("Refused an MLS session hand-off: files from an earlier wipe are still on disk")
+                    _spacesStatusFlow.value = unknownEligibility(
+                        "Encrypted chat data from an earlier sign-out could not be cleared from this device, " +
+                            "so encrypted chat is unavailable for this account. Clearing the app's storage " +
+                            "removes it. Standard Bluesky DMs remain active.",
+                    )
                     return false
                 }
-                if (accountKey in incompletePurges) {
-                    // The earlier wipe destroyed the keys but left files. A new key cannot open
-                    // them, so finish the wipe before Rust is given the account again.
-                    if (deleteAccountStorageLocked(accountDidHashHex(normalizedDid)).isNotEmpty()) {
-                        Timber.e("Refused an MLS session hand-off: files from an earlier wipe are still on disk")
-                        _spacesStatusFlow.value = unknownEligibility(
-                            "Encrypted chat data from an earlier sign-out could not be cleared from this device, " +
-                                "so encrypted chat is unavailable for this account. Clearing the app's storage " +
-                                "removes it. Standard Bluesky DMs remain active.",
-                        )
-                        return false
-                    }
-                    incompletePurges -= accountKey
-                }
-                tombstonedAccounts -= accountKey
+                incompletePurges -= accountHash
+                incompleteWipeMarkers.remove(accountHash)
             }
+            tombstonedAccounts -= accountKey
             if (activeDid != null && activeDid != normalizedDid) {
                 closeActiveClientLocked()
             }
@@ -490,7 +490,9 @@ class MlsSdkManager private constructor(
         synchronized(clientLock) {
             activeClient?.let { return it }
             val canonicalDid = stripDidFragment(did)
-            if (normalizeAccountDid(canonicalDid) in tombstonedAccounts) {
+            if (normalizeAccountDid(canonicalDid) in tombstonedAccounts ||
+                accountDidHashHex(canonicalDid) in incompletePurges
+            ) {
                 Timber.w("Not opening an MLS client for a wiped account")
                 return null
             }
@@ -658,7 +660,13 @@ class MlsSdkManager private constructor(
             runCatching { keyStore.deleteAccountKeys(hash) }
                 .onFailure { failed += "wrapped keys for account hash $hash (${it.message})" }
             failed += deleteAccountStorageLocked(hash)
-            if (failed.isEmpty()) incompletePurges -= accountKey else incompletePurges += accountKey
+            if (failed.isEmpty()) {
+                incompletePurges -= hash
+                incompleteWipeMarkers.remove(hash)
+            } else {
+                incompletePurges += hash
+                incompleteWipeMarkers.add(hash)
+            }
             failed
         }
         if (leftovers.isNotEmpty()) {
@@ -809,7 +817,7 @@ class MlsSdkManager private constructor(
             }
             val canonicalDid = normalizeAccountDid(did)
             require(canonicalDid.isNotBlank()) { "Account DID is required to open MLS client for deletion" }
-            check(canonicalDid !in tombstonedAccounts) {
+            check(canonicalDid !in tombstonedAccounts && accountDidHashHex(canonicalDid) !in incompletePurges) {
                 "This account's encrypted chat data was already removed from this device. Sign in again to manage it."
             }
             keyStore.storeAccountDid(canonicalDid)
@@ -2130,6 +2138,7 @@ class MlsSdkManager private constructor(
             keyStore: AndroidKeyStoreBridge,
             transport: AndroidPlatformTransport,
             mlsOptInProvider: () -> Boolean,
+            incompleteWipeMarkers: IncompleteWipeMarkers = InMemoryIncompleteWipeMarkers(),
         ): MlsSdkManager {
             var optIn = mlsOptInProvider()
             return MlsSdkManager(
@@ -2140,6 +2149,7 @@ class MlsSdkManager private constructor(
                 mlsOptInReader = { optIn },
                 mlsOptInWriter = { optIn = it },
                 sessionDidProvider = { null },
+                incompleteWipeMarkers = incompleteWipeMarkers,
             )
         }
 

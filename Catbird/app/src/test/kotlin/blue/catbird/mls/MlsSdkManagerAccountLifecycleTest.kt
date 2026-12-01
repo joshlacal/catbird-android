@@ -41,6 +41,7 @@ class MlsSdkManagerAccountLifecycleTest {
         filesDir: File,
         keyStore: AndroidKeyStoreBridge = newKeyStore(),
         mlsEnabled: Boolean = true,
+        markers: IncompleteWipeMarkers = InMemoryIncompleteWipeMarkers(),
     ): MlsSdkManager = MlsSdkManager.forTesting(
         filesDir = filesDir,
         databasesDir = tempFolder.newFolder(),
@@ -50,6 +51,7 @@ class MlsSdkManagerAccountLifecycleTest {
             authHeaderProvider = { null },
         ),
         mlsOptInProvider = { mlsEnabled },
+        incompleteWipeMarkers = markers,
     )
 
     /** A non-empty directory in the database's place: `File.delete()` returns false for it. */
@@ -280,6 +282,70 @@ class MlsSdkManagerAccountLifecycleTest {
         assertTrue(manager.onAccountSessionAvailable(alice, unknownEvidence, manager.accountRevision(alice)))
         assertFalse("The leftover must be deleted before the account is opened again", stuck.exists())
         assertNotNull(manager.currentDidOrNull())
+    }
+
+    // ── An incomplete wipe is remembered across a restart ──
+
+    @Test
+    fun `incomplete wipe is still fenced by a manager created after a restart`() {
+        val filesDir = tempFolder.newFolder()
+        val keyStore = newKeyStore()
+        val markers = InMemoryIncompleteWipeMarkers()
+        val stuck = plantUndeletableDatabase(File(filesDir, "catbird-mls"), alice)
+        val first = newManager(filesDir, keyStore, markers = markers)
+        assertTrue(runCatching { first.purgeAccountState(alice) }.exceptionOrNull() is AccountPurgeIncompleteException)
+
+        // The process restarts: a new manager over the same files and the same durable markers.
+        val second = newManager(filesDir, keyStore, markers = markers)
+        val opened = AtomicInteger()
+        second.openClientOverride = { _, _, _, _ -> opened.incrementAndGet(); mockk(relaxed = true) }
+
+        assertFalse(
+            "Encrypted chat must stay off while files from the earlier wipe are still on disk",
+            second.onAccountSessionAvailable(alice, unknownEvidence, expectedRevision = second.accountRevision(alice)),
+        )
+        // A resume names the account from the stored session, without any hand-off.
+        second.setActiveClientForTesting(null, alice)
+        second.resumeFromBackground()
+        assertEquals("The leftover files must never be opened with a new key", 0, opened.get())
+        assertNull(second.clientOrNull())
+        assertTrue(stuck.exists())
+    }
+
+    @Test
+    fun `a later successful deletion clears the remembered marker`() {
+        val filesDir = tempFolder.newFolder()
+        val keyStore = newKeyStore()
+        val markers = InMemoryIncompleteWipeMarkers()
+        val stuck = plantUndeletableDatabase(File(filesDir, "catbird-mls"), alice)
+        val first = newManager(filesDir, keyStore, markers = markers)
+        runCatching { first.purgeAccountState(alice) }
+        assertEquals(1, markers.all().size)
+
+        // Whatever pinned the file is gone by the next launch.
+        File(stuck, "pinned").delete()
+        val second = newManager(filesDir, keyStore, markers = markers)
+
+        assertTrue(second.onAccountSessionAvailable(alice, unknownEvidence, expectedRevision = second.accountRevision(alice)))
+        assertFalse(stuck.exists())
+        assertTrue(markers.all().isEmpty())
+    }
+
+    @Test
+    fun `a complete wipe leaves no marker and the marker never names the account`() {
+        val markers = InMemoryIncompleteWipeMarkers()
+        newManager(tempFolder.newFolder(), markers = markers).purgeAccountState(alice)
+        assertTrue(markers.all().isEmpty())
+
+        val filesDir = tempFolder.newFolder()
+        plantUndeletableDatabase(File(filesDir, "catbird-mls"), alice)
+        runCatching { newManager(filesDir, markers = markers).purgeAccountState(alice) }
+
+        assertEquals(
+            "The marker is the account's storage hash, the same value its leftover file is named with, not its DID",
+            setOf(MlsSdkManager.accountDidHashHex(alice)),
+            markers.all(),
+        )
     }
 
     // ── Teardown hold and client ownership ──

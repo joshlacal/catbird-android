@@ -1213,6 +1213,44 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun `incomplete wipe on sign-out raises the notice and acknowledging clears it`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+        assertNull(repo.incompleteWipeNotice.value)
+        every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
+            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
+
+        val outcome = repo.logout()
+
+        assertEquals(LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db")), outcome)
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        assertEquals(listOf("/data/catbird-mls/alice.db"), repo.incompleteWipeNotice.value?.leftovers)
+
+        repo.acknowledgeIncompleteWipe()
+
+        assertNull(repo.incompleteWipeNotice.value)
+    }
+
+    @Test
+    fun `a complete wipe raises no notice`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+
+        repo.logout()
+
+        assertNull(repo.incompleteWipeNotice.value)
+    }
+
+    @Test
+    fun `incomplete wipe when removing a saved account raises the notice too`() = runTest {
+        val (repo, _) = signInAliceWithBobSaved()
+        every { databaseProvider.deleteDatabase("did:plc:bob") } throws
+            AccountPurgeIncompleteException(listOf("/data/catbird-mls/bob.db"))
+
+        repo.removeAccount("did:plc:bob")
+
+        assertEquals(listOf("/data/catbird-mls/bob.db"), repo.incompleteWipeNotice.value?.leftovers)
+    }
+
+    @Test
     fun `purgeLocalAccountData reports an incomplete wipe and still removes the account`() = runTest {
         val (repo, client) = createRepository()
         fakeCurrentDid = "did:plc:alice"

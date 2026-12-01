@@ -5,6 +5,7 @@
     <string name="entry_identity_hint" translatable="false">name.bsky.social</string>
     <string name="entry_sign_in">Sign in</string>
     <string name="entry_signing_in">Signing in…</string>
+    <string name="entry_dismiss_notice">Dismiss</string>
     <string name="entry_step_progress">Step %1$d of %2$d</string>
     <string name="onboarding_interests">What are your interests?</string>
     <string name="onboarding_choose_interests">Select topics that interest you to personalize your feed and recommendations.</string>
