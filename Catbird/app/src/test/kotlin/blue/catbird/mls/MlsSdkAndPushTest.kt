@@ -248,12 +248,29 @@ class MlsSdkAndPushTest {
         assertTrue("Full Spaces PDS + scopes must be eligible", fullEligible.eligible)
         assertEquals(SpacesUnavailableReason.Available, fullEligible.reason)
 
-        // Verify Wave-2 scope entries (`circleOwnerState`, `readState`, `authorRedaction`, create-only `chat.device` + `chat.deviceRevocation`)
+        // Verify Wave-2 + invite-link (`3a`) scope entries (`circleOwnerState`, `inviteLinkSecret`, `readState`, `authorRedaction`, create-only `chat.device` + `chat.deviceRevocation`)
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.device?action=create"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.deviceRevocation?action=create"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.circleOwnerState"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.inviteLinkSecret"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.readState"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6].contains("collection=blue.catbird.labyrinth.authorRedaction"))
+
+        val missingInviteLinkSecret = MlsSdkManager.evaluateAccountSpacesEligibility(
+            accountDid = "did:plc:alice123",
+            pdsEndpoint = "https://swan.catbird.blue",
+            pdsSupportsSpaces = true,
+            grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.take(5) + listOf(
+                MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]
+                    .replace("&collection=blue.catbird.labyrinth.inviteLinkSecret", ""),
+                MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6],
+            ),
+        )
+        assertFalse("Missing inviteLinkSecret mailbox scope must fail closed", missingInviteLinkSecret.eligible)
+        assertEquals(
+            SpacesUnavailableReason.MissingOAuthScopes(listOf(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5])),
+            missingInviteLinkSecret.reason,
+        )
 
         val missingCreateOnlyGrant = MlsSdkManager.evaluateAccountSpacesEligibility(
             accountDid = "did:plc:alice123",
