@@ -23,9 +23,6 @@ for arg in "$@"; do
   fi
 done
 
-"$CATBIRD_MLS_DIR/build-android.sh" --android-module-dir "$SCRIPT_DIR" "$@"
-
-
 # Strip debuginfo from the packaged .so files while preserving dynamic symbol
 # tables needed by UniFFI runtime resolution. This shrinks tracked repository
 # size from ~1.8 GB to ~130 MB.
@@ -69,6 +66,20 @@ TOOLCHAIN_DIR="$(cd "$(dirname "$LLVM_STRIP")/.." && pwd)"
 ANDROID_NDK_DIR="$(cd "$TOOLCHAIN_DIR/../../../.." && pwd)"
 export CATBIRD_ANDROID_NDK_DIR="$ANDROID_NDK_DIR"
 export CATBIRD_ANDROID_TOOLCHAIN_DIR="$TOOLCHAIN_DIR"
+
+# OpenSSL 3.5 (vendored by rusqlite 0.41 / SQLCipher) references 64-bit
+# __atomic_* helpers on 32-bit x86 (i686-linux-android). Android NDK 30 moved
+# those symbols out of libatomic.a into libclang_rt.builtins-i686-android.a,
+# which rustc's -nodefaultlibs omits unless linked explicitly.
+CLANG_RT_I686_LIB="$("$TOOLCHAIN_DIR/bin/i686-linux-android21-clang" --print-file-name=libclang_rt.builtins-i686-android.a 2>/dev/null || true)"
+if [[ -f "$CLANG_RT_I686_LIB" ]]; then
+  mkdir -p "$SCRIPT_DIR/build/clang-rt"
+  ln -sf "$CLANG_RT_I686_LIB" "$SCRIPT_DIR/build/clang-rt/libclang_rt.builtins-i686-android.a"
+  export CARGO_TARGET_I686_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_I686_LINUX_ANDROID_RUSTFLAGS:--C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-L../android/Catbird/mlsffi/build/clang-rt -C link-arg=-l:libclang_rt.builtins-i686-android.a}"
+fi
+
+"$CATBIRD_MLS_DIR/build-android.sh" --android-module-dir "$SCRIPT_DIR" "$@"
+
 PIPELINE_INPUT_ARGS=(
   --extra-input "android-ndk/source-properties=$ANDROID_NDK_DIR/source.properties"
   --extra-input "android-ndk/clang=$TOOLCHAIN_DIR/bin/clang"
