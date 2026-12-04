@@ -53,3 +53,5 @@ cd ..
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :mlsffi:assembleDebug
 ```
+
+The app instrumentation suite covers encrypted account storage, signed background delivery, and a post-quantum Labyrinth pairing round trip. The fixture guide explains the second SDK checkout and how to run each test against its intended native library. [Android protocol test library](test-fixture/README.md)
