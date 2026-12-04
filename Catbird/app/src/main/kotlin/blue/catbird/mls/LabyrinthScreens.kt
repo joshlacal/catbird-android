@@ -1000,7 +1000,6 @@ fun LabyrinthBackupScreen(
                                     createdAt = null,
                                     lastActiveAt = null,
                                     dormantAt = null,
-                                    availablePackageCount = 0,
                                 )
                             }
                         }
@@ -1039,6 +1038,7 @@ fun LabyrinthBackupScreen(
                                             OwnDeviceLifecycleState.DORMANT -> "Dormant"
                                             OwnDeviceLifecycleState.PENDING_APPROVAL -> "Pending Approval"
                                             OwnDeviceLifecycleState.REVOKED -> "Revoked"
+                                            OwnDeviceLifecycleState.UNKNOWN -> "Status unavailable"
                                         }
                                         Surface(
                                             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1068,7 +1068,7 @@ fun LabyrinthBackupScreen(
                                             Text("Approve")
                                         }
                                     }
-                                    if (!device.isCurrentDevice && device.status != OwnDeviceLifecycleState.REVOKED) {
+                                    if (device.canRevoke) {
                                         OutlinedButton(
                                             onClick = { viewModel.revokeDevice(device.deviceId) },
                                             shape = CircleShape,

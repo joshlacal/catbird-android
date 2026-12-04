@@ -9,9 +9,6 @@ import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.data.settings.SettingsRepository
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsDefsDeviceStatus
-import blue.catbird.petrel.generated.BlueCatbirdChatDefsOwnDeviceView
-import blue.catbird.petrel.generated.BlueCatbirdChatGetOwnDevicesOutput
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,6 +47,7 @@ enum class OwnDeviceLifecycleState {
     DORMANT,
     PENDING_APPROVAL,
     REVOKED,
+    UNKNOWN,
 }
 
 data class OwnDeviceSummary(
@@ -59,11 +57,10 @@ data class OwnDeviceSummary(
     val createdAt: String?,
     val lastActiveAt: String?,
     val dormantAt: String?,
-    val availablePackageCount: Int,
     val isCurrentDevice: Boolean,
 ) {
     val canRevoke: Boolean
-        get() = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED
+        get() = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED && status != OwnDeviceLifecycleState.UNKNOWN
 }
 
 data class MlsSessionEvidence(
@@ -1616,49 +1613,24 @@ class MlsSdkManager private constructor(
      */
     fun fetchOwnDeviceInventory(nowMs: Long = System.currentTimeMillis()): List<OwnDeviceSummary> {
         refreshLabyrinthStatus()
-        val did = currentDidOrNull()
+        val session = recoverySession()
+        val did = session?.did ?: currentDidOrNull()
         val currentDeviceId = peekCurrentDeviceId(did) ?: did?.let {
             if (isMlsChatEnabled()) getOrCreateDeviceId(it) else null
         }
-        val transport = synchronized(clientLock) {
-            activeTransport ?: if (isMlsChatEnabled() && did != null) {
-                transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this)
-            } else {
-                null
-            }
+        val remoteSummaries = session?.client?.listDevices().orEmpty().map { device ->
+            mapRegisteredDevice(device, nowMs)
         }
-        val endpoint = synchronized(clientLock) { activeHomeDsEndpoint }.trimEnd('/')
-
-        val remoteSummaries = if (transport != null && !currentDeviceId.isNullOrBlank()) {
-            val encodedActor = java.net.URLEncoder.encode(currentDeviceId, Charsets.UTF_8.name())
-            val resp = runCatching {
-                transport.executeHttp(
-                    PlatformHttpRequest(
-                        method = "GET",
-                        url = "$endpoint/xrpc/blue.catbird.chat.getOwnDevices?actorDeviceId=$encodedActor&limit=100",
-                        headers = listOf(PlatformHttpHeader("Accept", "application/json")),
-                        body = null,
-                    )
-                )
-            }.getOrNull()
-            if (resp != null && resp.status.toInt() in 200..299) {
-                decodeOwnDevicesJson(
-                    rawJson = resp.body.toString(Charsets.UTF_8),
-                    currentDeviceId = currentDeviceId,
-                    nowMs = nowMs,
-                )
-            } else {
-                emptyList()
-            }
-        } else {
-            emptyList()
+        val localDevices = synchronized(clientLock) {
+            if ((session != null && !isCurrent(session)) || did != currentDidOrNull()) return emptyList()
+            _labyrinthStatusFlow.value.activeDeviceIds
         }
 
         val byId = LinkedHashMap<String, OwnDeviceSummary>()
         for (item in remoteSummaries) {
             byId[item.deviceId.lowercase()] = item
         }
-        for (labyrinthDeviceId in _labyrinthStatusFlow.value.activeDeviceIds) {
+        for (labyrinthDeviceId in localDevices) {
             val key = labyrinthDeviceId.trim().lowercase()
             if (key.isEmpty() || byId.containsKey(key)) continue
             val isSelf = currentDeviceId != null && currentDeviceId.equals(labyrinthDeviceId.trim(), ignoreCase = true)
@@ -1669,7 +1641,6 @@ class MlsSdkManager private constructor(
                 createdAt = null,
                 lastActiveAt = null,
                 dormantAt = null,
-                availablePackageCount = 0,
                 isCurrentDevice = isSelf,
             )
         }
@@ -1681,7 +1652,6 @@ class MlsSdkManager private constructor(
                 createdAt = null,
                 lastActiveAt = null,
                 dormantAt = null,
-                availablePackageCount = 0,
                 isCurrentDevice = true,
             )
         }
@@ -2566,51 +2536,25 @@ class MlsSdkManager private constructor(
             return false
         }
 
-        fun decodeOwnDevicesJson(
-            rawJson: String,
-            currentDeviceId: String?,
-            nowMs: Long = System.currentTimeMillis(),
-        ): List<OwnDeviceSummary> {
-            val parsed = runCatching {
-                payloadJsonSerializer.decodeFromString(BlueCatbirdChatGetOwnDevicesOutput.serializer(), rawJson)
-            }.getOrNull() ?: return emptyList()
-            return parsed.items.map { item -> mapOwnDeviceView(item, currentDeviceId, nowMs) }
-        }
-
-        fun mapOwnDeviceView(
-            item: BlueCatbirdChatDefsOwnDeviceView,
-            currentDeviceId: String?,
-            nowMs: Long = System.currentTimeMillis(),
-        ): OwnDeviceSummary {
-            val view = item.device
-            val id = view.deviceId.trim()
-            val createdAtStr = view.createdAt.toString()
-            val lastActiveStr = view.lastActiveAt?.toString()
-            val dormantAtStr = view.dormantAt?.toString()
-            val isSelf = !currentDeviceId.isNullOrBlank() && currentDeviceId.equals(id, ignoreCase = true)
-            val lifecycle = when (view.status) {
-                BlueCatbirdChatDefsDefsDeviceStatus.value_revoked -> OwnDeviceLifecycleState.REVOKED
-                BlueCatbirdChatDefsDefsDeviceStatus.value_pending_u5f_approval -> OwnDeviceLifecycleState.PENDING_APPROVAL
-                BlueCatbirdChatDefsDefsDeviceStatus.value_active -> {
-                    if (isDeviceDormant(dormantAt = dormantAtStr, lastActiveAt = lastActiveStr, nowMs = nowMs)) {
-                        OwnDeviceLifecycleState.DORMANT
-                    } else {
-                        OwnDeviceLifecycleState.ACTIVE
-                    }
+        internal fun mapRegisteredDevice(device: RegisteredDeviceInfo, nowMs: Long): OwnDeviceSummary {
+            val lifecycle = when (device.status) {
+                "revoked" -> OwnDeviceLifecycleState.REVOKED
+                "pending_approval" -> OwnDeviceLifecycleState.PENDING_APPROVAL
+                "active" -> if (isDeviceDormant(device.dormantAt, device.lastActiveAt, nowMs)) {
+                    OwnDeviceLifecycleState.DORMANT
+                } else {
+                    OwnDeviceLifecycleState.ACTIVE
                 }
-                // A status this client does not recognise must never be trusted or
-                // offered for approval: treat it like a revoked device (fail closed).
-                is BlueCatbirdChatDefsDefsDeviceStatus.Unknown -> OwnDeviceLifecycleState.REVOKED
+                else -> OwnDeviceLifecycleState.UNKNOWN
             }
             return OwnDeviceSummary(
-                deviceId = id,
-                deviceName = view.deviceName?.trim()?.takeIf { it.isNotBlank() },
+                deviceId = device.deviceId,
+                deviceName = device.deviceName?.trim()?.takeIf { it.isNotEmpty() },
                 status = lifecycle,
-                createdAt = createdAtStr,
-                lastActiveAt = lastActiveStr,
-                dormantAt = dormantAtStr,
-                availablePackageCount = view.availablePackageCount,
-                isCurrentDevice = isSelf,
+                createdAt = device.createdAt.takeIf { it.isNotEmpty() },
+                lastActiveAt = device.lastActiveAt,
+                dormantAt = device.dormantAt,
+                isCurrentDevice = device.isCurrentDevice,
             )
         }
 

@@ -304,6 +304,11 @@ private fun DeviceRow(
                         MaterialTheme.colorScheme.tertiaryContainer,
                         MaterialTheme.colorScheme.onTertiaryContainer,
                     )
+                    OwnDeviceLifecycleState.UNKNOWN -> Triple(
+                        "Status unavailable",
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OwnDeviceLifecycleState.REVOKED -> Triple(
                         "Revoked",
                         MaterialTheme.colorScheme.errorContainer,
