@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -120,8 +122,8 @@ class ForegroundPeerInstrumentedTest {
             File(dbDir, "$hash.db").writeBytes(Base64.getDecoder().decode(snapshot.getString("database")))
             val config = CatbirdMlsClientConfig(root.absolutePath, did, snapshot.getString("deviceId"),
                 snapshot.getString("dsDid"), snapshot.getString("dsUrl"), snapshot.getString("pdsUrl"))
-            val client = if (shipping) CatbirdMlsClient.open(config, keys, transport, null)
-                else uniffi.catbird_android_fixture.openFixture(config, keys, transport, null)
+            val client = if (shipping) CatbirdMlsClient.open(config, keys, transport, manager.changeObserver)
+                else uniffi.catbird_android_fixture.openFixture(config, keys, transport, manager.changeObserver)
             manager.setActiveClientForTesting(client, did)
             val chat = MLSClient(manager)
             if (shipping) {
@@ -164,7 +166,11 @@ class ForegroundPeerInstrumentedTest {
             compose.onNodeWithContentDescription("Send").performClick()
             waitForText(REPLY)
             val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            device.executeShellCommand("input keyevent 4")
+            compose.runOnUiThread {
+                val window = compose.activity.window
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+            }
             device.waitForIdle()
             device.executeShellCommand("screencap -p /sdcard/Download/catbird-foreground-chat.png")
         } finally {
@@ -174,7 +180,11 @@ class ForegroundPeerInstrumentedTest {
     }
 
     private fun waitForText(text: String) {
-        compose.waitUntil(20_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            compose.waitUntil(20_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("Missing fixture message in visible conversation: ${compose.onRoot().printToString()}", e)
+        }
     }
 
     // Image, moderation and graph workflows are outside this text-only conversation.

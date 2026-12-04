@@ -127,6 +127,7 @@ class MlsSdkManager private constructor(
                 defaultHomeDsEndpoint = homeDs,
                 accountDid = owner,
                 accountPdsEndpoint = mgr.currentAccountPdsEndpoint(),
+                cachePushReadToken = { token, expires -> if (owner != null) mgr.cachePushReadToken(owner, token, expires) },
                 pdsEndpointProvider = { pds },
                 homeDsDidProvider = { homeDid },
             )
@@ -524,7 +525,6 @@ class MlsSdkManager private constructor(
                 refreshStateFromSdk(conversationId = null)
                 refreshLabyrinthStatus()
                 scheduleBackgroundOutboxDrain()
-                latestFcmToken?.let { token -> registerFcmTokenBestEffort(token) }
             }.onFailure { err ->
                 Timber.w(err, "CatbirdMlsClient.open unavailable or failed for %s", did)
             }.getOrNull()
@@ -862,6 +862,13 @@ class MlsSdkManager private constructor(
         conversationsFlow.map { rows -> rows.firstOrNull { it.conversationID == conversationId } }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    private fun cachePushReadToken(did: String, token: String, expiresAtMs: Long) = synchronized(clientLock) {
+        if (isMlsChatEnabled() && canonicalDidEquals(activeClientDid, did) &&
+            normalizeAccountDid(did) !in tombstonedAccounts) {
+            keyStore.storeCachedChatDpopToken(accountDidHashHex(did), token, expiresAtMs)
+        }
+    }
+
     internal fun onVerifiedPushCommitted(recipientHash: String) = synchronized(clientLock) {
         if (activeClientDid?.let(::accountDidHashHex) == recipientHash) {
             conversationChanges.update { it + 1 }
@@ -1000,6 +1007,7 @@ class MlsSdkManager private constructor(
     fun sync(): UInt {
         val client = clientOrNull() ?: return 0u
         val synced = client.sync()
+        refreshPushReadToken()
         val fulfilledLeaves = runCatching { client.fulfillPendingGroupLeaves() }.getOrDefault(0u)
         refreshStateFromSdk(conversationId = null)
         if (synced > 0u || fulfilledLeaves > 0u) {
@@ -1501,6 +1509,18 @@ class MlsSdkManager private constructor(
             check(isCurrent(session)) { "The active account changed during enrollment." }
             enrolledClient = session.client
         }
+        refreshPushReadToken()
+        latestFcmToken?.let(::registerFcmTokenBestEffort)
+    }
+
+    private fun refreshPushReadToken() {
+        val (owner, transport) = synchronized(clientLock) {
+            if (activeClient == null || enrolledClient !== activeClient) return
+            (activeClientDid ?: return) to (activeTransport ?: return)
+        }
+        runCatching {
+            if (keyStore.loadCachedChatDpopToken(accountDidHashHex(owner)) == null) transport.warmPushReadToken()
+        }.onFailure { Timber.w("Could not prepare background encrypted chat fetch") }
     }
 
     fun enableLabyrinthBackup(): LabyrinthBackupStatus {
