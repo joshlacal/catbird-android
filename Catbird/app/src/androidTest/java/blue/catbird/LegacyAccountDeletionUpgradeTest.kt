@@ -98,22 +98,23 @@ class LegacyAccountDeletionUpgradeTest {
         Unit
     }
 
-    private fun openAccountDatabase(path: File, rawKey: ByteArray): SQLiteDatabase {
-        System.loadLibrary("sqlcipher")
-        val hkdf = Mac.getInstance("HmacSHA256")
-        hkdf.init(SecretKeySpec(ByteArray(32), "HmacSHA256"))
-        val prk = hkdf.doFinal(rawKey)
-        hkdf.init(SecretKeySpec(prk, "HmacSHA256"))
-        val salt = hkdf.doFinal("catbird-mls-sqlcipher-salt-v1".encodeToByteArray() + 1.toByte())
-        val keySpec = "x'" + (rawKey + salt.copyOf(16)).joinToString("") { "%02x".format(it) } + "'"
-        prk.fill(0)
-        salt.fill(0)
-        val hook = object : SQLiteDatabaseHook {
-            override fun preKey(connection: SQLiteConnection) = Unit
-            override fun postKey(connection: SQLiteConnection) {
-                connection.execute("PRAGMA cipher_plaintext_header_size=32", null, null)
-            }
+}
+
+internal fun openAccountDatabase(path: File, rawKey: ByteArray): SQLiteDatabase {
+    System.loadLibrary("sqlcipher")
+    val hkdf = Mac.getInstance("HmacSHA256")
+    hkdf.init(SecretKeySpec(ByteArray(32), "HmacSHA256"))
+    val prk = hkdf.doFinal(rawKey)
+    hkdf.init(SecretKeySpec(prk, "HmacSHA256"))
+    val salt = hkdf.doFinal("catbird-mls-sqlcipher-salt-v1".encodeToByteArray() + 1.toByte())
+    val keySpec = "x'" + (rawKey + salt.copyOf(16)).joinToString("") { "%02x".format(it) } + "'"
+    prk.fill(0)
+    salt.fill(0)
+    val hook = object : SQLiteDatabaseHook {
+        override fun preKey(connection: SQLiteConnection) = Unit
+        override fun postKey(connection: SQLiteConnection) {
+            connection.execute("PRAGMA cipher_plaintext_header_size=32", null, null)
         }
-        return SQLiteDatabase.openDatabase(path.absolutePath, keySpec, null, SQLiteDatabase.OPEN_READWRITE, hook)
     }
+    return SQLiteDatabase.openDatabase(path.absolutePath, keySpec, null, SQLiteDatabase.OPEN_READWRITE, hook)
 }
