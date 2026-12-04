@@ -1285,84 +1285,26 @@ class MlsSdkAndPushTest {
     }
 
     @Test
-    fun `decodeOwnDevicesJson parses millisecond timestamps, 48h dormancy, deviceName, pending_approval and This Device`() {
-        val activeTs = "2025-11-14T06:55:12.345Z"
+    fun `signed inventory preserves dormancy and pending approval and disables actions on unknown status`() {
         val nowMs = java.time.Instant.parse("2025-11-14T07:00:00.000Z").toEpochMilli()
-        val staleTs = "2025-11-10T01:00:00.987Z" // >48h older than nowMs
-        val wireJson = """
-            {
-              "items": [
-                {
-                  "device": {
-                    "deviceId": "11111111-1111-4111-8111-111111111111",
-                    "keyId": "kid-1",
-                    "signaturePublicKey": { "${'$'}bytes": "AQIDBA==" },
-                    "authGeneration": 1,
-                    "deviceName": "Pixel 9 Pro",
-                    "status": "active",
-                    "availablePackageCount": 25,
-                    "reservedPackageCount": 0,
-                    "createdAt": "2025-11-01T00:00:00.000Z",
-                    "updatedAt": "$activeTs",
-                    "lastActiveAt": "$activeTs"
-                  }
-                },
-                {
-                  "device": {
-                    "deviceId": "22222222-2222-4222-8222-222222222222",
-                    "keyId": "kid-2",
-                    "signaturePublicKey": { "${'$'}bytes": "AQIDBA==" },
-                    "authGeneration": 1,
-                    "deviceName": "Old Tablet",
-                    "status": "active",
-                    "availablePackageCount": 10,
-                    "reservedPackageCount": 0,
-                    "createdAt": "2025-10-01T00:00:00.000Z",
-                    "updatedAt": "$staleTs",
-                    "lastActiveAt": "$staleTs"
-                  }
-                },
-                {
-                  "device": {
-                    "deviceId": "33333333-3333-4333-8333-333333333333",
-                    "keyId": "kid-3",
-                    "signaturePublicKey": { "${'$'}bytes": "AQIDBA==" },
-                    "authGeneration": 1,
-                    "deviceName": "New Laptop",
-                    "status": "pending_approval",
-                    "availablePackageCount": 0,
-                    "reservedPackageCount": 0,
-                    "createdAt": "2025-11-14T06:58:00.500Z",
-                    "updatedAt": "2025-11-14T06:58:00.500Z"
-                  }
-                }
-              ],
-              "hasMore": false,
-              "snapshotExpiresAt": "2025-11-14T08:00:00.000Z"
-            }
-        """.trimIndent()
-
-        val parsed = MlsSdkManager.decodeOwnDevicesJson(
-            rawJson = wireJson,
-            currentDeviceId = "11111111-1111-4111-8111-111111111111",
-            nowMs = nowMs,
+        val device = RegisteredDeviceInfo(
+            deviceId = "11111111-1111-4111-8111-111111111111", deviceName = "Pixel 9 Pro",
+            signaturePublicKey = byteArrayOf(), keyId = "key", authGeneration = 1,
+            status = "active", createdAt = "2025-11-01T00:00:00.000Z",
+            lastActiveAt = "2025-11-14T06:55:12.345Z", dormantAt = null,
+            labyrinthDeviceKeyHex = null, isCurrentDevice = true, unrecognized = false,
         )
-        assertEquals(3, parsed.size)
-
-        val current = parsed[0]
+        val current = MlsSdkManager.mapRegisteredDevice(device, nowMs)
         assertTrue(current.isCurrentDevice)
         assertEquals("Pixel 9 Pro", current.deviceName)
         assertEquals(OwnDeviceLifecycleState.ACTIVE, current.status)
-
-        val dormant = parsed[1]
-        assertFalse(dormant.isCurrentDevice)
-        assertEquals("Old Tablet", dormant.deviceName)
-        assertEquals(OwnDeviceLifecycleState.DORMANT, dormant.status)
-
-        val pending = parsed[2]
-        assertFalse(pending.isCurrentDevice)
-        assertEquals("New Laptop", pending.deviceName)
+        val peer = device.copy(isCurrentDevice = false, lastActiveAt = "2025-11-10T01:00:00.987Z")
+        assertEquals(OwnDeviceLifecycleState.DORMANT, MlsSdkManager.mapRegisteredDevice(peer, nowMs).status)
+        val pending = MlsSdkManager.mapRegisteredDevice(peer.copy(status = "pending_approval"), nowMs)
         assertEquals(OwnDeviceLifecycleState.PENDING_APPROVAL, pending.status)
+        val unavailable = MlsSdkManager.mapRegisteredDevice(peer.copy(status = "ds_unavailable"), nowMs)
+        assertEquals(OwnDeviceLifecycleState.UNKNOWN, unavailable.status)
+        assertFalse(unavailable.canRevoke)
     }
 
     @Test

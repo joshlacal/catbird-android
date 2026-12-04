@@ -28,8 +28,7 @@ data class DeviceManagementDevice(
     val status: OwnDeviceLifecycleState = OwnDeviceLifecycleState.ACTIVE,
     val lastActiveAt: String? = null,
     val dormantAt: String? = null,
-    val availablePackageCount: Int = 0,
-    val canRevoke: Boolean = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED,
+    val canRevoke: Boolean = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED && status != OwnDeviceLifecycleState.UNKNOWN,
     val canApprove: Boolean = !isCurrentDevice && status == OwnDeviceLifecycleState.PENDING_APPROVAL,
 )
 
@@ -91,8 +90,7 @@ class MlsDeviceManagementGateway @Inject constructor(
                         status = summary.status,
                         lastActiveAt = summary.lastActiveAt,
                         dormantAt = summary.dormantAt,
-                        availablePackageCount = summary.availablePackageCount,
-                        canRevoke = !summary.isCurrentDevice && summary.status != OwnDeviceLifecycleState.REVOKED,
+                        canRevoke = summary.canRevoke,
                         canApprove = !summary.isCurrentDevice && summary.status == OwnDeviceLifecycleState.PENDING_APPROVAL,
                     )
                 }
