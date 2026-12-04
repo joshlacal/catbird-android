@@ -129,7 +129,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             ),
         )
 
-        val aliceClient = CatbirdMlsClient.open(
+        val aliceClient = uniffi.catbird_android_fixture.openFixture(
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = aliceDid,
@@ -143,7 +143,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             observer = noopObserver,
         )
 
-        val bobClient = CatbirdMlsClient.open(
+        val bobClient = uniffi.catbird_android_fixture.openFixture(
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = bobDid,
@@ -184,7 +184,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             assertEquals(6, offer.sixDigitCode.filter { it.isDigit() }.length)
             // A second device for the same account needs its own directory and key material.
             val companionKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-            val completion = CatbirdMlsClient.open(
+            val completion = uniffi.catbird_android_fixture.openFixture(
                 config = CatbirdMlsClientConfig(
                     storageRoot = File(storageRoot, "companion").absolutePath,
                     accountDid = aliceDid,
@@ -211,8 +211,6 @@ class CleanSlateMlsAndroidInstrumentedTest {
             val responderEpoch = aliceClient.labyrinthStatus().epochSeq
             val bgReport = aliceClient.prepareForBackground()
             assertTrue("I9 prepareForBackground must close DB handle", bgReport.handleClosed)
-
-            verifySignedBackgroundCatchUp(mlsDir, aliceHash, aliceDid, aliceDeviceId, receipt.signaturePublicKey)
 
             // Verify I8 SQLCipher 4 layout on disk after checkpoint:
             // - Bytes 0..16 are plaintext "SQLite format 3\u0000" (`cipher_plaintext_header_size = 32`),
@@ -244,7 +242,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             // DB with a newly generated key MUST fail authentication (`SQLITE_NOTADB`).
             keyStoreBridge.deleteAccountKeys(aliceHash)
             val wrongKeyOpen = runCatching {
-                CatbirdMlsClient.open(
+                uniffi.catbird_android_fixture.openFixture(
                     config = CatbirdMlsClientConfig(
                         storageRoot = storageRoot.absolutePath,
                         accountDid = aliceDid,
@@ -268,49 +266,59 @@ class CleanSlateMlsAndroidInstrumentedTest {
         }
     }
 
-    private fun verifySignedBackgroundCatchUp(
-        mlsDir: File, accountHash: String, did: String, deviceId: String, enrolledPublicKey: ByteArray,
-    ) {
-        val conversation = UUID.randomUUID().toString()
-        // Only a stored conversation cursor is required for this read. The
-        // account DB, enrollment signer, and cached token follow the app paths.
-        val key = keyStoreBridge.loadDbKey(accountHash)
-        try {
-            openAccountDatabase(File(mlsDir, "$accountHash.db"), key).use { db ->
-                db.execSQL("INSERT INTO conversations(conversation_id,group_id,last_seq) VALUES(?,?,?)",
-                    arrayOf(conversation, byteArrayOf(1), 42))
-            }
-        } finally {
-            key.fill(0)
+    @Test
+    fun signedBackgroundCatchUpVerifiesGenuineEntryAndRejectsForgedReceipt() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val fixture = JSONObject(assets.open("signed-push/wake.json").bufferedReader().use { it.readText() })
+        val hash = fixture.getString("accountHash")
+        val device = fixture.getString("deviceId")
+        val conversation = fixture.getString("conversationId")
+        val cursor = fixture.getLong("afterSeq")
+        val directory = File(storageRoot, "catbird-mls").also { it.mkdirs() }
+        assets.open("signed-push/receiver.db").use { input ->
+            File(directory, "$hash.db").outputStream().use { input.copyTo(it) }
         }
-        keyStoreBridge.storeCachedChatDpopToken(accountHash, "test-cached-token", System.currentTimeMillis() + 60_000)
-        val captured = AtomicReference<Request>()
-        val http = OkHttpClient.Builder().addInterceptor { chain ->
-            val request = chain.request()
-            captured.set(request)
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body("""{"entries":[]}""".toResponseBody()).build()
-        }.build()
-        val network = AndroidPlatformTransport(http, { error("Push must use its cached token") }, "https://push.example.invalid")
-        CatbirdFirebaseMessagingService.processWakeSafely(
-            storageRoot = mlsDir.absolutePath,
-            keystore = keyStoreBridge,
-            transport = network,
-            wake = PushWakePayload("application", conversation, 0, 43, "", accountHash, true, null, null),
-            timeoutMs = 10_000,
-        )
-        val request = checkNotNull(captured.get()) { "The background push did not reach the delivery service" }
-        val query = "actorDeviceId=$deviceId&afterSeq=42&conversationId=$conversation&limit=25"
-        assertEquals("https://push.example.invalid/xrpc/blue.catbird.chat.getEntries?$query", request.url.toString())
-        assertEquals("Bearer test-cached-token", request.header("Authorization"))
-        val claimBytes = Base64.getUrlDecoder().decode(checkNotNull(request.header("catbird-chat-read")))
-        val claim = JSONObject(claimBytes.decodeToString())
-        assertEquals(query, claim.getString("query"))
-        assertEquals("blue.catbird.chat.getEntries", claim.getString("nsid"))
-        assertEquals(did, claim.getString("did"))
-        assertEquals(deviceId, claim.getString("deviceId"))
-        val sig = Base64.getUrlDecoder().decode(checkNotNull(request.header("catbird-chat-read-signature")))
-        Ed25519Verify(enrolledPublicKey).verify(sig, "CATBIRD-CHAT-READ\u0000".encodeToByteArray() + claimBytes)
+        val keystore = object : blue.catbird.mls.PushKeystore {
+            override fun loadDbKey(accountDidHash: String): ByteArray {
+                check(accountDidHash == hash)
+                return Base64.getDecoder().decode(fixture.getString("dbKey"))
+            }
+            override fun loadSignatureKeypair(keyId: String): ByteArray? = null
+            override fun loadCachedChatDpopToken(accountDidHash: String) = "fixture-service-token".takeIf { accountDidHash == hash }
+        }
+        val wake = PushWakePayload("application", conversation, 0, cursor + 1, fixture.getString("messageId"),
+            hash, true, fixture.getString("senderDid"), null)
+        val signer = Ed25519Verify(Base64.getDecoder().decode(fixture.getString("readerKey")))
+        val query = "actorDeviceId=$device&afterSeq=$cursor&conversationId=$conversation&limit=25"
+        for (forged in listOf(true, false)) {
+            val captured = AtomicReference<Request>()
+            val entries = org.json.JSONArray(fixture.getJSONArray("entries").toString())
+            if (forged) entries.getJSONObject(0).getJSONObject("sequencerReceipt").put("signature",
+                Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(64)))
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                captured.set(request)
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(JSONObject().put("entries", entries).toString().toResponseBody()).build()
+            }.build()
+            val transport = AndroidPlatformTransport(http, { error("Push must use its cached token") }, "https://push.example.invalid")
+            val preview = CatbirdFirebaseMessagingService.processWakeSafely(
+                storageRoot = directory.absolutePath, keystore = keystore, transport = transport, wake = wake, timeoutMs = 10_000)
+            val request = checkNotNull(captured.get()) { "Background notification did not request an entry" }
+            assertEquals("https://push.example.invalid/xrpc/blue.catbird.chat.getEntries?$query", request.url.toString())
+            assertEquals("Bearer fixture-service-token", request.header("Authorization"))
+            val claimBytes = Base64.getUrlDecoder().decode(checkNotNull(request.header("catbird-chat-read")))
+            val claim = JSONObject(claimBytes.decodeToString())
+            assertEquals(query, claim.getString("query"))
+            assertEquals("blue.catbird.chat.getEntries", claim.getString("nsid"))
+            assertEquals(fixture.getString("actorDid"), claim.getString("did"))
+            assertEquals(device, claim.getString("deviceId"))
+            val sig = Base64.getUrlDecoder().decode(checkNotNull(request.header("catbird-chat-read-signature")))
+            signer.verify(sig, "CATBIRD-CHAT-READ\u0000".encodeToByteArray() + claimBytes)
+            assertEquals(!forged, preview.receiptVerified)
+            assertEquals(forged, preview.fallbackGeneric)
+            assertEquals(!forged, preview.body.contains("genuine-receipt-verified-body"))
+        }
     }
 
     private fun verifyCirclePost(

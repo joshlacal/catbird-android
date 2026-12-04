@@ -1,0 +1,23 @@
+# Android protocol test library
+
+The JVM and Android instrumentation suites simulate a personal data server, a chat delivery service and an ATProto Space. The tests need all three to return coherent records signed under the fixture accounts’ keys. The test library adds one constructor that opens the real client with the Rust SDK’s in-memory public-read adapter. The standard client constructor still uses the SDK’s independent HTTPS resolver.
+
+Gradle builds this library for the host JVM and for the ARM64 instrumentation APK. It is absent from the app APK. To run against the shipping library on an emulator, select the ordinary startup, SQLCipher and signed-push tests with the instrumentation argument `-e shippingNative true`. To run the two-device enrollment, one-time-code pairing and Circle post fixture, use the default instrumentation process.
+
+Gradle creates the signed-push assets for each instrumentation build. It invokes `export_apple_push_receipt_fixture` from catbird-mls and packages its freshly encrypted synthetic database and test key only in the test APK. If the shipping SDK pin predates that producer, set `CATBIRD_PUSH_FIXTURE_SDK` to a separate catbird-mls checkout at `ebf164ecb9899472204c03d72d97107f94d256e5` or a compatible later revision. The production client checks signer freshness on every run. The test rejects a forged server receipt and decrypts the genuine entry.
+
+To regenerate the Kotlin bindings for the test constructor, run the following after building the shipping module. Use the same Cargo target directory as the shipping SDK build to reuse its dependencies and UniFFI generator.
+
+```bash
+export CATBIRD_MLS_DIR="$(cd ../../../../catbird-mls && pwd)"
+export CARGO_TARGET_DIR="$CATBIRD_MLS_DIR/target"
+./build.sh host
+case "$(uname)" in Darwin) extension=dylib ;; *) extension=so ;; esac
+cd ../../build/mls-protocol-fixture/host
+"$CARGO_TARGET_DIR/debug/uniffi-bindgen" generate \
+  --library "lib/libcatbird_android_fixture.$extension" \
+  --crate catbird_android_fixture --language kotlin --no-format \
+  --out-dir ../../../app/src/sharedTest/kotlin
+```
+
+Set `CATBIRD_GOLDEN_50_DIR` to the producer’s `catbird-sim/fixtures/golden_50` directory when running the complete JVM suite outside the usual sibling checkout.
