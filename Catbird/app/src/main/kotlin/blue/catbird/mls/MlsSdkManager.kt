@@ -129,7 +129,6 @@ class MlsSdkManager private constructor(
                 accountPdsEndpoint = mgr.currentAccountPdsEndpoint(),
                 pdsEndpointProvider = { pds },
                 homeDsDidProvider = { homeDid },
-                actorDeviceIdProvider = { owner?.let { mgr.getOrCreateDeviceId(it) } },
             )
         },
         mlsOptInReader = { settingsRepository.mlsChatEnabled },
