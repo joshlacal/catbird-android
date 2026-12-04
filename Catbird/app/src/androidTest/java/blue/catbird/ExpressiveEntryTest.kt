@@ -61,7 +61,7 @@ class ExpressiveEntryTest {
         var state by mutableStateOf(LoginUiState())
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
-            CatbirdTheme(dynamicColor = false) { LoginContent(state) { submitted += it } }
+            CatbirdTheme(dynamicColor = false) { LoginContent(state, onSubmit = { submitted += it }) }
         }
         val field = compose.onNode(hasSetTextAction())
         val button = compose.onNodeWithText("Sign in")
@@ -96,7 +96,7 @@ class ExpressiveEntryTest {
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(Modifier.widthIn(max = 320.dp).fillMaxSize()) {
-                            LoginContent(LoginUiState()) {}
+                            LoginContent(LoginUiState(), onSubmit = {})
                         }
                     }
                 }
@@ -116,7 +116,7 @@ class ExpressiveEntryTest {
                     DeviceConfigurationOverride.FontScale(2f),
             ) {
                 CatbirdTheme(dynamicColor = false) {
-                    LoginContent(LoginUiState()) {}
+                    LoginContent(LoginUiState(), onSubmit = {})
                 }
             }
         }
