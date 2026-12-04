@@ -5,11 +5,17 @@ import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.mls.AndroidKeyStoreBridge
 import blue.catbird.mls.CatbirdMlsClient
 import blue.catbird.mls.CatbirdMlsClientConfig
+import blue.catbird.mls.CircleKeyWrapRequest
+import blue.catbird.mls.CirclePostOpenRequest
+import blue.catbird.mls.CirclePostSealRequest
+import blue.catbird.mls.PlatformHttpRequest
 import blue.catbird.mls.MlsProtocolTestTransport
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.PlatformChangeEvent
 import blue.catbird.mls.PlatformChangeObserver
+import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -159,6 +165,10 @@ class CleanSlateMlsAndroidInstrumentedTest {
             val status = aliceClient.labyrinthStatus()
             assertEquals(1uL, status.epochSeq)
 
+            assertTrue(aliceClient.listDevices().any { it.deviceId == aliceDeviceId && it.isCurrentDevice })
+            assertTrue(bobClient.enrollDevice(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES).labyrinthBackupEnabled)
+            verifyCirclePost(aliceClient, bobClient, aliceDid, bobDid, transport)
+
             val offer = aliceClient.initiateOtcPairing()
             assertEquals(6, offer.sixDigitCode.filter { it.isDigit() }.length)
             // A second device for the same account needs its own directory and key material.
@@ -244,4 +254,40 @@ class CleanSlateMlsAndroidInstrumentedTest {
             runCatching { bobClient.close() }
         }
     }
+
+    private fun verifyCirclePost(
+        owner: CatbirdMlsClient,
+        member: CatbirdMlsClient,
+        ownerDid: String,
+        memberDid: String,
+        transport: MlsProtocolTestTransport,
+    ) {
+        val circleId = "3kcircleid22a"
+        val space = "at://$ownerDid/blue.catbird.circle.encrypted/$circleId"
+        val postUri = "at://$ownerDid/blue.catbird.circle.post/3kpost0000001"
+        val created = "2026-11-07T12:00:00.000Z"
+        val key = owner.circleKeyGenerate()
+        val wrapped = owner.circleKeyWrap(CircleKeyWrapRequest(circleId, 1uL, space, "created", listOf(memberDid), created), key)
+        assertTrue(wrapped.excludedDids.isEmpty())
+        val memberKey = requireNotNull(member.circleKeyOpen(wrapped.recordJson, space, ownerDid)).circleKey
+        assertArrayEquals(key, memberKey)
+
+        val text = "Private circle post from Android"
+        val post = JSONObject().put("\$type", "app.bsky.feed.post").put("text", text).put("createdAt", created)
+        val payload = JSONObject().put("post", post).put("media", org.json.JSONArray()).put("created_at", created)
+        val encrypted = owner.circlePostSeal(
+            CirclePostSealRequest(circleId, 1uL, key, postUri, ownerDid, created, payload.toString(), null, emptyList()),
+        )
+        assertFalse(encrypted.contains(text))
+        val mailbox = transport.executeHttp(PlatformHttpRequest(
+            "GET", "https://alice.pds.example.invalid/xrpc/com.atproto.repo.getRecord?repo=$ownerDid&collection=blue.catbird.labyrinth.mailboxKeys&rkey=self",
+            emptyList(), null,
+        ))
+        assertEquals(200, mailbox.status.toInt())
+        val epoch = JSONObject(mailbox.body.decodeToString()).getJSONObject("value").toString()
+        val open = CirclePostOpenRequest(encrypted, postUri, ownerDid, memberKey, epoch)
+        assertEquals(text, JSONObject(member.circlePostOpen(open)).getJSONObject("post").getString("text"))
+        assertTrue(runCatching { member.circlePostOpen(open.copy(circleKey = member.circleKeyGenerate())) }.isFailure)
+    }
+
 }

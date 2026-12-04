@@ -141,7 +141,14 @@ internal class MlsProtocolTestTransport(
                 "com.atproto.sync.getRecord" -> syncGetRecordCar(query)
 
                 "blue.catbird.chat.enrollDevice" -> enrollDevice(request)
-                "blue.catbird.chat.getOwnDevices" -> getOwnDevices(query)
+                "blue.catbird.chat.getOwnDevices" -> {
+                    val required = listOf("catbird-chat-read", "catbird-chat-read-signature")
+                    if (required.all { name -> request.headers.any { it.name.equals(name, true) && it.value.isNotBlank() } }) {
+                        getOwnDevices(query)
+                    } else {
+                        failure(401u, "AuthRequired", "Missing device-signed read")
+                    }
+                }
                 "blue.catbird.chat.publishDirectRequestKeys" ->
                     ok(buildJsonObject { put("published", true); put("revision", 1) })
                 "blue.catbird.chat.replenishKeyPackages" ->

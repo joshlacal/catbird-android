@@ -2,7 +2,7 @@
 
 ## Project Structure & Modules
 - `app/`: Jetpack Compose Android app. Kotlin in `app/src/main/kotlin/blue/catbird` split into `data`, `domain`, `feature/*`, `mls` (the `MlsSdkManager` clean-slate MLS layer), `services`, `di`, and `util`. Resources live in `app/src/main/res`; instrumentation entry in `app/src/androidTest`.
-- `mlsffi/`: Android library wrapping the Rust `catbird-mls` UniFFI bindings and `src/main/jniLibs`, plus build receipts. The whole bundle is tracked and regenerated only by `mlsffi/regenerate.sh`; keep ABI filters aligned with `app` defaults.
+- `mlsffi/`: Android library wrapping the Rust `catbird-mls` UniFFI bindings and `src/main/jniLibs`, plus build receipts. The public repository tracks the generated Kotlin and receipts. Generate the local JNI libraries with `mlsffi/regenerate.sh`; keep ABI filters aligned with `app` defaults.
 - `petrel-kotlin/` / `petrel-catbird-kotlin/`: cross-repo includes from `../../Petrel/kotlin` and `../../PetrelCatbird/kotlin` wired in `settings.gradle.kts`; update alongside backend changes.
 
 ## Build, Test, and Development
@@ -28,5 +28,5 @@
 
 ## Security & Configuration Tips
 - Keep `local.properties`, keystores, and any credentials out of version control. Release signing is stubbed; configure your keystore before shipping.
-- Validate native artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (command in `CLAUDE.md`), and rebuild with `mlsffi/regenerate.sh` after any `catbird-mls`, `catbird-atproto` or `labyrinth` change. The tracked four-ABI bundle is the unsealed Task 4 R4 candidate from exact `catbird-mls@085e8a7435c2b1c61189040e626b680f7572559f` (R4 signed Space denial), `catbird-atproto@49c6fdb00671ffe96e58e3b5ebec7d5e6532f51f` and `labyrinth@f771b9c26558ce6a39ed87c657dc8bd6e331d94a`; it is not release-qualified.
+- Validate native artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (command in `CLAUDE.md`), and rebuild with `mlsffi/regenerate.sh` after any `catbird-mls`, `catbird-atproto` or `labyrinth` change. Use the build inputs listed in [mlsffi/README.md](mlsffi/README.md#reproduce-the-petrel-backed-bundle).
 - Spaces-backed chat requires the explicit Labyrinth Space scopes in `MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES`; sessions holding only the retired scope forms must re-authorize. Change those strings only together with `catbird_mls::REQUIRED_LABYRINTH_OAUTH_SCOPES`, nest, CatbirdMLSCore and catmos.
