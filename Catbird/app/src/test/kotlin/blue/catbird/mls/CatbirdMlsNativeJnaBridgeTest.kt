@@ -130,7 +130,7 @@ class CatbirdMlsNativeJnaBridgeTest {
         val rawAliceDid = "  did:web:Alice.Catbird.Blue#atproto  "
         val canonicalAliceDid = "did:web:alice.catbird.blue"
         val bobDid = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb"
-        val alicePds = "https://alice.pds.catbird.blue"
+        val alicePds = "https://alice.catbird.blue"
         val bobPds = "https://bob.pds.catbird.blue"
         val dsDid = "did:web:mlschat.catbird.blue"
         val dsEndpoint = "https://mlschat.catbird.blue"
@@ -143,7 +143,7 @@ class CatbirdMlsNativeJnaBridgeTest {
 
         val transport = MlsProtocolTestTransport(
             pdsHostToDid = mapOf(
-                "alice.pds.catbird.blue" to canonicalAliceDid,
+                "alice.catbird.blue" to canonicalAliceDid,
                 "bob.pds.catbird.blue" to bobDid,
             ),
             didToPdsEndpoint = mapOf(
@@ -152,7 +152,7 @@ class CatbirdMlsNativeJnaBridgeTest {
             ),
         )
 
-        val aliceClient = CatbirdMlsClient.open(
+        val aliceClient = uniffi.catbird_android_fixture.openFixture(
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = rawAliceDid,
@@ -166,7 +166,7 @@ class CatbirdMlsNativeJnaBridgeTest {
             observer = observer,
         )
 
-        val aliceCompanionClient = CatbirdMlsClient.open(
+        val aliceCompanionClient = uniffi.catbird_android_fixture.openFixture(
             config = CatbirdMlsClientConfig(
                 storageRoot = companionStorageRoot.absolutePath,
                 accountDid = canonicalAliceDid,
@@ -180,7 +180,7 @@ class CatbirdMlsNativeJnaBridgeTest {
             observer = observer,
         )
 
-        val bobClient = CatbirdMlsClient.open(
+        val bobClient = uniffi.catbird_android_fixture.openFixture(
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = bobDid,
@@ -264,7 +264,7 @@ class CatbirdMlsNativeJnaBridgeTest {
             // Opening the same encrypted SQLCipher file with a different wrapping key MUST fail auth.
             val wrongKeyStore = AndroidKeyStoreBridge.inMemoryForTesting(freshWrappingKey())
             val wrongKeyOpen = runCatching {
-                CatbirdMlsClient.open(
+                uniffi.catbird_android_fixture.openFixture(
                     config = CatbirdMlsClientConfig(
                         storageRoot = storageRoot.absolutePath,
                         accountDid = canonicalAliceDid,

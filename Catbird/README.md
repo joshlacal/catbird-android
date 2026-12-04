@@ -22,13 +22,13 @@ Gradle and Android library versions are pinned in the wrapper and
 `gradle/libs.versions.toml`.
 
 ```bash
+CMAKE_POLICY_VERSION_MINIMUM=3.5 ./mlsffi/regenerate.sh    # first build in a source checkout
 ./gradlew :app:assembleDebug                              # build APK
 ./gradlew :app:testDebugUnitTest :app:lintDebug            # tests and lint
 ./gradlew :app:installDebug                               # deploy to device/emulator
 ```
 
-Sibling workspaces can supply brand tokens with
-`-PcatbirdBrandTokensDir=/absolute/path/to/workspace/docs/brand/tokens`.
+For the Android brand palette in this checkout, use workspace brand tokens at `e81311c6a20833d08eb62e2c7313aa330d736c08`. Pass their directory with `-PcatbirdBrandTokensDir=/absolute/path/to/docs/brand/tokens`.
 
 Unit-test JVMs include Robolectric's required Java module-access flags. On macOS
 ARM64 they also use HotSpot's C1 compiler and a fresh JVM per test class: the
@@ -37,8 +37,18 @@ on Java 21.0.10 and 21.0.13, and C1 alone still stalled when classes shared a JV
 This affects only local JVM tests, keeps every test assertion enabled, and does
 not change the Android application runtime or native-library compiler settings.
 
-Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. Regenerate `:mlsffi` only with `mlsffi/regenerate.sh`, which also rewrites its schema-2 receipts and contract-version constant. The tracked complete four-ABI bundle is the unsealed Task 4 R4 candidate from exact `catbird-mls@085e8a7435c2b1c61189040e626b680f7572559f` (R4 signed Space denial), `catbird-atproto@49c6fdb00671ffe96e58e3b5ebec7d5e6532f51f`, `labyrinth@f771b9c26558ce6a39ed87c657dc8bd6e331d94a`, `Petrel@f381cb844d33d76ad7ca948698480d381712304b` and `PetrelCatbird@e782e46ca8489c881517186fe0bf1a9c35c99634`; it is not release-qualified. See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.
+Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. Regenerate `:mlsffi` only with `mlsffi/regenerate.sh`, which also rewrites its schema-2 receipts and contract-version constant. The public repository contains the bindings, contract and receipts. Generate the four native libraries locally using the [pinned sibling checkouts](mlsffi/README.md#reproduce-the-petrel-backed-bundle). See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.
 
 ## MLS `0x0010` & Invite-Link Parity
 
 `mlsffi` wraps `catbird-mls` on OpenMLS `0.10.0-rc.1` (`0x0010` `MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519`) and refreshes conversation/roster state on encrypted group invite-link and join-request transitions. Validate packaged JNI artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (`Catbird/AGENTS.md`).
+
+### Enable encrypted chat and backup
+
+Open **Spaces & Labyrinth Backup** and turn on **Encrypted Spaces Chat**. The app checks the signed-in account's OAuth grants and its personal data server's Spaces support, then registers the device and publishes its direct-request keys and MLS KeyPackages. A device awaiting approval shows a prompt to approve it from an existing device. Retry the eligibility check after approval. Standard Bluesky direct messages remain available on accounts without Spaces support.
+
+Select **Enable Labyrinth Backup** to create or open the account's encrypted history archive. An existing backup on a new device requires recovery with a code, passkey or another device. The settings screen reports an epoch after the archive has been established. The current Android app exposes encrypted chat and backup settings. Its native library also supports Circles encryption, while Circle feed and composer screens are a separate Android feature.
+
+The Android protocol and foreground chat tests exercise an independent native messaging peer on an emulator. Build and run instructions are in the [fixture guide](mlsffi/test-fixture/README.md).
+
+The app reserves a single-use credential for background message retrieval while the account is active. A notification can use that credential once to fetch and verify a missing entry. If the credential has expired or was already used, the notification shows a generic preview until the app can sync again.

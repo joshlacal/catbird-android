@@ -81,7 +81,7 @@ adb logcat -v threadtime -b main -b crash AndroidRuntime:E blue.catbird.debug:V 
 
 ## Rust JNI Bridge (`:mlsffi`)
 
-`mlsffi/` is **generated** — the Rust/UniFFI source of truth is the workspace crate `catbird-mls/`. Do **not** hand-edit `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`, the `.so` files, or `mlsffi/src/generated/kotlin/blue/catbird/mls/CatbirdMlsContractVersion.kt`. On this branch the whole bundle is tracked (force-added despite `mlsffi/.gitignore`): the four `libcatbird_mls.so`, `catbird_mls.kt`, the contract-version constant, and the receipts `native-build-manifest.json` and `native-packaged-manifest.json`.
+`mlsffi/` is **generated** — the Rust/UniFFI source of truth is the workspace crate `catbird-mls/`. Do **not** hand-edit `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`, the `.so` files, or `mlsffi/src/generated/kotlin/blue/catbird/mls/CatbirdMlsContractVersion.kt`. The public repository tracks the generated Kotlin, contract version and receipts. Fresh source checkouts generate all four JNI libraries using the pinned sibling repositories.
 
 ```
 catbird-mls/ (Rust, OpenMLS)
@@ -96,17 +96,16 @@ Regenerate after any Rust FFI change, from a checked-in (committed or checkpoint
 ```bash
 cd android/Catbird/mlsffi && CMAKE_POLICY_VERSION_MINIMUM=3.5 ./regenerate.sh   # CATBIRD_MLS_DIR selects another checkout
 
-# Verify the tracked bundle against its receipt without rebuilding
-cd android/Catbird/mlsffi && python3 ../../../catbird-mls/scripts/native-artifact-manifest.py verify-android \
-  --manifest native-packaged-manifest.json --root . --require-complete
+# Verify the generated bundle from the workspace root
+(cd android/Catbird/mlsffi && CMAKE_POLICY_VERSION_MINIMUM=3.5 python3 manifest_paths.py check --verify)
 
 # Validate
 cd android/Catbird && ./gradlew :mlsffi:assembleDebug
 ```
 
-`regenerate.sh` runs `catbird-mls/build-android.sh` for all four ABIs, verifies the build receipt, strips debug info, applies the Kotlin exception-field patch (`patch_clean_chat_bindings.py`), records the packaged receipt, and emits the contract-version constant. It rejects `--abi` and `--no-sync-android-module`; for a diagnostic single-ABI build call `catbird-mls/build-android.sh --abi arm64-v8a --no-sync-android-module` directly (that output cannot be packaged). Details: [mlsffi/README.md](mlsffi/README.md). UniFFI runtime uses JNA (`net.java.dev.jna:jna:5.14.0@aar`). If `catbird-mls` (or its `audiopus_sys` transitive dep) fails under CMake 4.x, export `CMAKE_POLICY_VERSION_MINIMUM=3.5` before building (see workspace CLAUDE.md, backlog N2).
+`regenerate.sh` runs `catbird-mls/build-android.sh` for all four ABIs, verifies the build receipt, strips debug info, applies the Kotlin exception-field patch (`patch_clean_chat_bindings.py`), records the packaged receipt, and emits the contract-version constant. Packaging requires all four ABIs. Details: [mlsffi/README.md](mlsffi/README.md). UniFFI runtime uses JNA (`net.java.dev.jna:jna:5.14.0@aar`). If `catbird-mls` (or its `audiopus_sys` transitive dep) fails under CMake 4.x, export `CMAKE_POLICY_VERSION_MINIMUM=3.5` before building (see workspace CLAUDE.md, backlog N2).
 
-**Status (2026-11-08):** the tracked four-ABI bundle is the unsealed Task 4 R4 candidate built from exact `catbird-mls@085e8a7435c2b1c61189040e626b680f7572559f` (R4 signed Space denial), `catbird-atproto@49c6fdb00671ffe96e58e3b5ebec7d5e6532f51f` and `labyrinth@f771b9c26558ce6a39ed87c657dc8bd6e331d94a`. Its schema-2 build receipt has build ID `0ae8aef9-94e2-46d7-9bb6-aa728b4a8168` and input identity `a45d3818361a64a53f4899e61c39fe039b829c91db7dfa28e199f08f73a47a65`; the build receipt verified before stripping and the complete packaged receipt verifies after stripping. This candidate is neither sealed nor release-qualified. The libraries are built without the `sim` feature, so `buggify!` is `false` and planted bugs never activate in the app.
+Use the [native bundle build inputs](mlsffi/README.md#reproduce-the-petrel-backed-bundle) and the packaged receipt to verify source and artifact identity.
 
 ## Architecture (Compose + MLS wiring)
 
@@ -120,7 +119,7 @@ cd android/Catbird && ./gradlew :mlsffi:assembleDebug
 
 ## Known Issues / Current State
 
-- **The `:mlsffi` bundle is tracked on this branch.** A fresh jj workspace builds `:app` without regenerating. If the bundle is missing or fails `verify-android`, run `mlsffi/regenerate.sh` rather than copying files from another checkout: the receipts and the contract-version constant must match the libraries.
+- A fresh source checkout requires `mlsffi/regenerate.sh` before packaging. Gradle verifies each ABI against the packaged receipt.
 - **Resolved 2026-08-14: the `blue.catbird.chat.*` Kotlin codegen outage.** For part of that day `:app` did not build at all, because the Kotlin generator emitted no declaration for `union`, `bytes`, or plain-`string` defs. Fixed in the Petrel generator; verified green (`:app:assembleDebug`, 540 unit tests). Kept as a pointer because the controls and measurement traps generalize to any future generated corpus: `docs/chat-v2/kotlin-codegen-compile-gate.md`.
 - **MLS init IS wired into auth:** `AuthRepository.initializeMLSCore()` resolves the authenticated session's authoritative `granted_scopes`, DID-document PDS endpoint, and a read-only `com.atproto.space.listSpaces` capability probe before passing `MlsSessionEvidence` to `MlsSdkManager`. Missing or unreachable evidence fails closed and the Labyrinth screen offers a retry; no endpoint, capability, or scope is inferred. Under `ctl #2`, the resolver performs no MLS network calls and creates no SQLite files until the user opts in.
 - Release signing is stubbed (`:app` reuses `~/.android/debug.keystore`). Configure a real keystore before shipping.

@@ -1,0 +1,11 @@
+[package]
+name = "catbird_android_fixture"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+catbird_mls = {path = @SDK_PATH@}
+uniffi = "=0.28.3"
+thiserror = "2"

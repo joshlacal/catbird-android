@@ -40,10 +40,10 @@ class AndroidPlatformTransport(
     private val defaultHomeDsEndpoint: String = "https://chat.catbird.blue",
     private val pdsEndpointProvider: (() -> String?)? = null,
     private val homeDsDidProvider: (() -> String)? = null,
-    private val actorDeviceIdProvider: (() -> String?)? = null,
     private val onRealtimeFrame: ((ByteArray) -> Unit)? = null,
     private val accountDid: String? = null,
     private val accountPdsEndpoint: String? = null,
+    private val cachePushReadToken: ((String, Long) -> Unit)? = null,
 ) : PlatformTransport, PushFetchTransport {
 
     private val signedReadClient = okHttpClient.newBuilder().followRedirects(false).build()
@@ -83,7 +83,8 @@ class AndroidPlatformTransport(
             }
         }
 
-        val client = if (spaceCredential) signedReadClient else okHttpClient
+        val hasChatReadProof = request.headers.any { it.name.equals("catbird-chat-read", true) }
+        val client = if (spaceCredential || hasChatReadProof) signedReadClient else okHttpClient
         return try {
             client.newCall(builder.build()).execute().use { response ->
                 val headers = List(response.headers.size) { index ->
@@ -161,22 +162,26 @@ class AndroidPlatformTransport(
     }
 
     override fun fetchMissingEntries(
-        conversationId: String,
-        afterSeq: Long,
+        canonicalQuery: String,
+        readHeaders: List<PlatformHttpHeader>,
         chatDpopToken: String,
     ): PushFetchBundle {
         val base = defaultHomeDsEndpoint.trimEnd('/')
-        val encodedConvo = URLEncoder.encode(conversationId, StandardCharsets.UTF_8.name())
-        val actorDeviceId = actorDeviceIdProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() }
-        val actorParam = actorDeviceId?.let {
-            "&actorDeviceId=${URLEncoder.encode(it, StandardCharsets.UTF_8.name())}"
-        }.orEmpty()
-        val url = "$base/xrpc/blue.catbird.chat.getEntries?conversationId=$encodedConvo&afterSeq=$afterSeq&limit=25$actorParam"
+        val url = "$base/xrpc/blue.catbird.chat.getEntries?$canonicalQuery"
+        require(url.toHttpUrlOrNull()?.encodedQuery == canonicalQuery && '#' !in canonicalQuery) {
+            "Push catch-up requires the exact signed query."
+        }
+        val proofNames = setOf("catbird-chat-read", "catbird-chat-read-signature")
+        require(readHeaders.size == proofNames.size &&
+            readHeaders.map { it.name.lowercase() }.toSet() == proofNames &&
+            readHeaders.all { it.value.isNotBlank() } && chatDpopToken.isNotBlank()) {
+            "Push catch-up requires the device read proof and cached service token."
+        }
         val resp = executeHttp(
             PlatformHttpRequest(
                 method = "GET",
                 url = url,
-                headers = listOf(PlatformHttpHeader("Authorization", formatBearerOrDpop(chatDpopToken))),
+                headers = readHeaders + PlatformHttpHeader("Authorization", formatBearerOrDpop(chatDpopToken)),
                 body = null,
             )
         )
@@ -253,6 +258,29 @@ class AndroidPlatformTransport(
         }
         return null
     }
+
+    /** Warm the method-bound getEntries credential during an authenticated foreground session. */
+    internal fun warmPushReadToken() {
+        val cache = cachePushReadToken ?: return
+        val pds = pdsEndpointProvider?.invoke()?.takeIf { it.isNotBlank() } ?: return
+        val auth = authHeaderProvider()?.takeIf { it.isNotBlank() } ?: return
+        val aud = stripDidFragment(homeDsDidProvider?.invoke() ?: DEFAULT_HOME_DS_DID)
+        val lxm = "blue.catbird.chat.getEntries"
+        // A service token can be spent once. Reserve a separate issuance for the push process.
+        val token = mintChatServiceAuthHeader(pds, auth, aud, lxm)?.removePrefix("Bearer ") ?: return
+        pushReadExpiry(token, aud, lxm)?.let { cache(token, it) }
+    }
+
+    private fun pushReadExpiry(token: String, aud: String, lxm: String): Long? = runCatching {
+        val parts = token.split('.')
+        if (parts.size != 3) return@runCatching null
+        val claims = lenientJson.parseToJsonElement(Base64.getUrlDecoder().decode(parts[1]).decodeToString()).jsonObject
+        if (claims["iss"]?.jsonPrimitive?.contentOrNull != accountDid ||
+            claims["aud"]?.jsonPrimitive?.contentOrNull != aud ||
+            claims["lxm"]?.jsonPrimitive?.contentOrNull != lxm) return@runCatching null
+        val exp = claims["exp"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
+        Math.multiplyExact(exp, 1000L).takeIf { it > System.currentTimeMillis() }
+    }.getOrNull()
 
     private fun mintChatServiceAuthHeader(
         pdsEndpoint: String,

@@ -5,11 +5,28 @@ import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.mls.AndroidKeyStoreBridge
 import blue.catbird.mls.CatbirdMlsClient
 import blue.catbird.mls.CatbirdMlsClientConfig
+import blue.catbird.mls.CircleKeyWrapRequest
+import blue.catbird.mls.CirclePostOpenRequest
+import blue.catbird.mls.CirclePostSealRequest
+import blue.catbird.mls.PlatformHttpRequest
 import blue.catbird.mls.MlsProtocolTestTransport
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.PlatformChangeEvent
 import blue.catbird.mls.PlatformChangeObserver
+import blue.catbird.mls.AndroidPlatformTransport
+import blue.catbird.mls.CatbirdFirebaseMessagingService
+import blue.catbird.mls.PushWakePayload
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import com.google.crypto.tink.subtle.Ed25519Verify
+import java.util.Base64
+import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -96,6 +113,36 @@ class CleanSlateMlsAndroidInstrumentedTest {
     }
 
     @Test
+    fun optedInSessionPublishesDeviceAndKeyPackagesAndEstablishesBackup() {
+        val did = "did:plc:dddddddddddddddddddddddd"
+        val pds = "https://opt-in.pds.example.invalid"
+        createdHashes += MlsSdkManager.accountDidHashHex(did)
+        val fixture = MlsProtocolTestTransport(mapOf("opt-in.pds.example.invalid" to did), mapOf(did to pds))
+        val manager = MlsSdkManager.forTesting(storageRoot, File(storageRoot, "databases"), keyStoreBridge,
+            AndroidPlatformTransport(OkHttpClient(), { null }), { false })
+        manager.openClientOverride = { config, keys, _, observer ->
+            uniffi.catbird_android_fixture.openFixture(config, keys, fixture, observer)
+        }
+        val evidence = blue.catbird.mls.MlsSessionEvidence(pds, pds, true, MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES)
+        try {
+            assertTrue(manager.onAccountSessionAvailable(did, evidence))
+            assertTrue(fixture.exercisedRoutes().isEmpty())
+            manager.setMlsChatEnabled(true)
+            assertTrue(manager.onAccountSessionAvailable(did, evidence))
+            manager.enrollChatDeviceIfEligible(did)
+            assertTrue(fixture.exercisedRoutes().containsAll(listOf(
+                "blue.catbird.chat.enrollDevice", "com.atproto.repo.createRecord",
+                "blue.catbird.chat.publishDirectRequestKeys", "blue.catbird.chat.replenishKeyPackages",
+            )))
+            assertTrue(manager.fetchOwnDeviceInventory().any { it.isCurrentDevice })
+            assertTrue(manager.enableLabyrinthBackup().archiveEstablished)
+            fixture.assertLiveProtocolExercised()
+        } finally {
+            manager.closeActiveClient()
+        }
+    }
+
+    @Test
     fun nativeJniSqlCipherKeystoreAndPostQuantumLabyrinthRoundTripOnDevice() {
         val aliceDid = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa"
         val bobDid = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb"
@@ -112,7 +159,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             ),
         )
 
-        val aliceClient = CatbirdMlsClient.open(
+        val aliceClient = uniffi.catbird_android_fixture.openFixture(
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = aliceDid,
@@ -126,7 +173,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             observer = noopObserver,
         )
 
-        val bobClient = CatbirdMlsClient.open(
+        val bobClient = uniffi.catbird_android_fixture.openFixture(
             config = CatbirdMlsClientConfig(
                 storageRoot = storageRoot.absolutePath,
                 accountDid = bobDid,
@@ -136,7 +183,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
                 pdsEndpoint = "https://bob.pds.example.invalid",
             ),
             keystore = keyStoreBridge,
-            transport = transport,
+            transport = transport.forAccount(bobDid),
             observer = noopObserver,
         )
 
@@ -159,11 +206,17 @@ class CleanSlateMlsAndroidInstrumentedTest {
             val status = aliceClient.labyrinthStatus()
             assertEquals(1uL, status.epochSeq)
 
+            assertTrue(aliceClient.listDevices().any { it.deviceId == aliceDeviceId && it.isCurrentDevice })
+            assertTrue(bobClient.enrollDevice(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES).labyrinthBackupEnabled)
+            assertTrue(requireNotNull(aliceClient.prepareLabyrinthArchive()).archiveEstablished)
+            assertTrue(requireNotNull(bobClient.prepareLabyrinthArchive()).archiveEstablished)
+            verifyCirclePost(aliceClient, bobClient, aliceDid, bobDid, transport)
+
             val offer = aliceClient.initiateOtcPairing()
             assertEquals(6, offer.sixDigitCode.filter { it.isDigit() }.length)
             // A second device for the same account needs its own directory and key material.
             val companionKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-            val completion = CatbirdMlsClient.open(
+            val completion = uniffi.catbird_android_fixture.openFixture(
                 config = CatbirdMlsClientConfig(
                     storageRoot = File(storageRoot, "companion").absolutePath,
                     accountDid = aliceDid,
@@ -221,7 +274,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
             // DB with a newly generated key MUST fail authentication (`SQLITE_NOTADB`).
             keyStoreBridge.deleteAccountKeys(aliceHash)
             val wrongKeyOpen = runCatching {
-                CatbirdMlsClient.open(
+                uniffi.catbird_android_fixture.openFixture(
                     config = CatbirdMlsClientConfig(
                         storageRoot = storageRoot.absolutePath,
                         accountDid = aliceDid,
@@ -244,4 +297,95 @@ class CleanSlateMlsAndroidInstrumentedTest {
             runCatching { bobClient.close() }
         }
     }
+
+    @Test
+    fun signedBackgroundCatchUpVerifiesGenuineEntryAndRejectsForgedReceipt() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val fixture = JSONObject(assets.open("signed-push/wake.json").bufferedReader().use { it.readText() })
+        val hash = fixture.getString("accountHash")
+        val device = fixture.getString("deviceId")
+        val conversation = fixture.getString("conversationId")
+        val cursor = fixture.getLong("afterSeq")
+        val directory = File(storageRoot, "catbird-mls").also { it.mkdirs() }
+        assets.open("signed-push/receiver.db").use { input ->
+            File(directory, "$hash.db").outputStream().use { input.copyTo(it) }
+        }
+        val keystore = object : blue.catbird.mls.PushKeystore {
+            override fun loadDbKey(accountDidHash: String): ByteArray {
+                check(accountDidHash == hash)
+                return Base64.getDecoder().decode(fixture.getString("dbKey"))
+            }
+            override fun loadSignatureKeypair(keyId: String): ByteArray? = null
+            override fun loadCachedChatDpopToken(accountDidHash: String) = "fixture-service-token".takeIf { accountDidHash == hash }
+        }
+        val wake = PushWakePayload("application", conversation, 0, cursor + 1, fixture.getString("messageId"),
+            hash, true, fixture.getString("senderDid"), null)
+        val signer = Ed25519Verify(Base64.getDecoder().decode(fixture.getString("readerKey")))
+        val query = "actorDeviceId=$device&afterSeq=$cursor&conversationId=$conversation&limit=25"
+        for (forged in listOf(true, false)) {
+            val captured = AtomicReference<Request>()
+            val entries = org.json.JSONArray(fixture.getJSONArray("entries").toString())
+            if (forged) entries.getJSONObject(0).getJSONObject("sequencerReceipt").put("signature",
+                Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(64)))
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                captured.set(request)
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(JSONObject().put("entries", entries).toString().toResponseBody()).build()
+            }.build()
+            val transport = AndroidPlatformTransport(http, { error("Push must use its cached token") }, "https://push.example.invalid")
+            val preview = CatbirdFirebaseMessagingService.processWakeSafely(
+                storageRoot = directory.absolutePath, keystore = keystore, transport = transport, wake = wake, timeoutMs = 10_000)
+            val request = checkNotNull(captured.get()) { "Background notification did not request an entry" }
+            assertEquals("https://push.example.invalid/xrpc/blue.catbird.chat.getEntries?$query", request.url.toString())
+            assertEquals("Bearer fixture-service-token", request.header("Authorization"))
+            val claimBytes = Base64.getUrlDecoder().decode(checkNotNull(request.header("catbird-chat-read")))
+            val claim = JSONObject(claimBytes.decodeToString())
+            assertEquals(query, claim.getString("query"))
+            assertEquals("blue.catbird.chat.getEntries", claim.getString("nsid"))
+            assertEquals(fixture.getString("actorDid"), claim.getString("did"))
+            assertEquals(device, claim.getString("deviceId"))
+            val sig = Base64.getUrlDecoder().decode(checkNotNull(request.header("catbird-chat-read-signature")))
+            signer.verify(sig, "CATBIRD-CHAT-READ\u0000".encodeToByteArray() + claimBytes)
+            assertEquals(!forged, preview.receiptVerified)
+            assertEquals(forged, preview.fallbackGeneric)
+            assertEquals(!forged, preview.body.contains("genuine-receipt-verified-body"))
+        }
+    }
+
+    private fun verifyCirclePost(
+        owner: CatbirdMlsClient,
+        member: CatbirdMlsClient,
+        ownerDid: String,
+        memberDid: String,
+        transport: MlsProtocolTestTransport,
+    ) {
+        val circleId = "3kcircleid22a"
+        val space = "at:space/$ownerDid/blue.catbird.circle.encrypted/$circleId"
+        val postUri = "at://$ownerDid/blue.catbird.circle.post/3kpost0000001"
+        val created = "2026-11-07T12:00:00.000Z"
+        val key = owner.circleKeyGenerate()
+        val wrapped = owner.circleKeyWrap(CircleKeyWrapRequest(circleId, 1uL, space, "created", listOf(memberDid), created), key)
+        assertTrue(wrapped.excludedDids.isEmpty())
+        val memberKey = requireNotNull(member.circleKeyOpen(wrapped.recordJson, space, ownerDid)).circleKey
+        assertArrayEquals(key, memberKey)
+
+        val text = "Private circle post from Android"
+        val post = JSONObject().put("\$type", "app.bsky.feed.post").put("text", text).put("createdAt", created)
+        val payload = JSONObject().put("post", post).put("media", org.json.JSONArray()).put("created_at", created)
+        val encrypted = owner.circlePostSeal(
+            CirclePostSealRequest(circleId, 1uL, key, postUri, ownerDid, created, payload.toString(), null, emptyList()),
+        )
+        assertFalse(encrypted.contains(text))
+        val mailbox = transport.executeHttp(PlatformHttpRequest(
+            "GET", "https://alice.pds.example.invalid/xrpc/com.atproto.repo.getRecord?repo=$ownerDid&collection=blue.catbird.labyrinth.mailboxKeys&rkey=self",
+            emptyList(), null,
+        ))
+        assertEquals(200, mailbox.status.toInt())
+        val epoch = JSONObject(mailbox.body.decodeToString()).getJSONObject("value").toString()
+        val open = CirclePostOpenRequest(encrypted, postUri, ownerDid, memberKey, epoch)
+        assertEquals(text, JSONObject(member.circlePostOpen(open)).getJSONObject("post").getString("text"))
+        assertTrue(runCatching { member.circlePostOpen(open.copy(circleKey = member.circleKeyGenerate())) }.isFailure)
+    }
+
 }

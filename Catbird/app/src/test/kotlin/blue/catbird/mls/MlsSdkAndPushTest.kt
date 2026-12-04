@@ -376,6 +376,34 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `push catch-up sends the signed query verbatim with cached authorization`() {
+        val query = "actorDeviceId=device&afterSeq=18&conversationId=id%2Fwith%2Bencoding&limit=25"
+        val proof = listOf(
+            PlatformHttpHeader("catbird-chat-read", "claim"),
+            PlatformHttpHeader("catbird-chat-read-signature", "proof"),
+        )
+        var calls = 0
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            calls++
+            assertEquals("/xrpc/blue.catbird.chat.getEntries", request.url.encodedPath)
+            assertEquals(query, request.url.encodedQuery)
+            assertEquals("chat.example", request.url.host)
+            assertEquals("claim", request.header("catbird-chat-read"))
+            assertEquals("proof", request.header("catbird-chat-read-signature"))
+            assertEquals(listOf("Bearer cached"), request.headers.values("Authorization"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"entries":[]}""".toResponseBody()).build()
+        }.build()
+        val transport = AndroidPlatformTransport(
+            http, authHeaderProvider = { error("Catch-up must use the cached service token") },
+            defaultHomeDsEndpoint = "https://chat.example",
+        )
+        transport.fetchMissingEntries(query, proof, "cached")
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun `signed personal Space read preserves proof at the account PDS`() {
         val account = "did:web:alice.example"
         val gateway = "https://gateway.example"
@@ -744,6 +772,45 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `push reserves a distinct getEntries token and only spends it once`() {
+        val did = "did:plc:alice"
+        val hash = MlsSdkManager.accountDidHashHex(did)
+        val keys = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        var issuer = did
+        val minted = mutableListOf<String>()
+        val spent = mutableListOf<String?>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val body = if (req.url.encodedPath.endsWith("getServiceAuth")) {
+                val exp = System.currentTimeMillis() / 1000 + 60
+                val claims = """{"iss":"$issuer","aud":"did:web:ds.test","lxm":"blue.catbird.chat.getEntries","exp":$exp,"jti":${minted.size}}"""
+                val encoded = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(claims.encodeToByteArray())
+                val jwt = "header.$encoded.signature"
+                minted += jwt
+                """{"token":"$jwt"}"""
+            } else {
+                spent += req.header("Authorization")
+                "{}"
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody()).build()
+        }.build()
+        val transport = AndroidPlatformTransport(http, { "Bearer gateway" }, "https://ds.test",
+            pdsEndpointProvider = { "https://pds.test" }, homeDsDidProvider = { "did:web:ds.test" },
+            accountDid = did, cachePushReadToken = { token, expires -> keys.storeCachedChatDpopToken(hash, token, expires) })
+        transport.warmPushReadToken()
+        transport.executeHttp(PlatformHttpRequest("GET", "https://ds.test/xrpc/blue.catbird.chat.getEntries", emptyList(), null))
+        assertEquals(listOf("Bearer ${minted[1]}"), spent)
+        assertEquals(minted[0], keys.loadCachedChatDpopToken(hash))
+        assertFalse(keys.consumePushReadToken(hash, minted[1]))
+        assertTrue(keys.consumePushReadToken(hash, minted[0]))
+        assertFalse(keys.consumePushReadToken(hash, minted[0]))
+        issuer = "did:plc:other"
+        transport.warmPushReadToken()
+        assertNull(keys.loadCachedChatDpopToken(hash))
+    }
+
+    @Test
     fun `AndroidPlatformTransport scopes bearer auth by origin mints getServiceAuth for homeDs and normalizes UUIDv4 deviceId`() {
         val observedAuthByUrl = mutableMapOf<String, String?>()
         val okHttp = OkHttpClient.Builder()
@@ -780,7 +847,6 @@ class MlsSdkAndPushTest {
             defaultHomeDsEndpoint = "https://chat.catbird.blue",
             pdsEndpointProvider = { "https://api.catbird.blue" },
             homeDsDidProvider = { "did:web:chat.catbird.blue#atproto_mls" },
-            actorDeviceIdProvider = { "550e8400-e29b-41d4-a716-446655440000" },
         )
 
         // 1. Same-origin PDS/gateway call receives nest session token.
@@ -886,7 +952,6 @@ class MlsSdkAndPushTest {
             defaultHomeDsEndpoint = "https://ds-other.example",
             pdsEndpointProvider = { "https://swan.example" },
             homeDsDidProvider = { "did:web:ds-other.example" },
-            actorDeviceIdProvider = { "550e8400-e29b-41d4-a716-446655440000" },
         )
 
         val resp = MlsSdkManager.registerPushKeyWithNestGateway(
