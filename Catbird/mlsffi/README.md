@@ -36,7 +36,7 @@ Use the following sibling source revisions with the wrapper above. The build use
 
 | Checkout | Revision |
 | --- | --- |
-| catbird-mls | `4b0bac18ca029b1965ff2f696fdb993890212156` |
+| catbird-mls | `85c194653c967a16f93fcf1c5f29cf0c41aa9e60` |
 | Petrel | `a9b6f98a3c3174e7c511e05d1354f99025e46503` |
 | PetrelCatbird | `18902305a2ea0032778b5d0021ed755785a27eaf` |
 | catbird-atproto | `a74db5ccd43ed9a0a3e6a068bbbfb4014c838b46` |
