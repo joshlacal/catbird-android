@@ -172,6 +172,9 @@ class ForegroundPeerInstrumentedTest {
                     .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
             }
             device.waitForIdle()
+            val greeting = compose.onAllNodesWithText("foreground hello from Alice").fetchSemanticsNodes().single()
+            val reply = compose.onAllNodesWithText(REPLY).fetchSemanticsNodes().single()
+            assertTrue("The reply must follow the greeting on screen", greeting.boundsInRoot.bottom <= reply.boundsInRoot.top)
             device.executeShellCommand("screencap -p /sdcard/Download/catbird-foreground-chat.png")
         } finally {
             scope.cancel()
