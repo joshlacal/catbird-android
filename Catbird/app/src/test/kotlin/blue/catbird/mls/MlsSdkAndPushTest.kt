@@ -376,6 +376,34 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `push catch-up sends the signed query verbatim with cached authorization`() {
+        val query = "actorDeviceId=device&afterSeq=18&conversationId=id%2Fwith%2Bencoding&limit=25"
+        val proof = listOf(
+            PlatformHttpHeader("catbird-chat-read", "claim"),
+            PlatformHttpHeader("catbird-chat-read-signature", "proof"),
+        )
+        var calls = 0
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            calls++
+            assertEquals("/xrpc/blue.catbird.chat.getEntries", request.url.encodedPath)
+            assertEquals(query, request.url.encodedQuery)
+            assertEquals("chat.example", request.url.host)
+            assertEquals("claim", request.header("catbird-chat-read"))
+            assertEquals("proof", request.header("catbird-chat-read-signature"))
+            assertEquals(listOf("Bearer cached"), request.headers.values("Authorization"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"entries":[]}""".toResponseBody()).build()
+        }.build()
+        val transport = AndroidPlatformTransport(
+            http, authHeaderProvider = { error("Catch-up must use the cached service token") },
+            defaultHomeDsEndpoint = "https://chat.example",
+        )
+        transport.fetchMissingEntries(query, proof, "cached")
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun `signed personal Space read preserves proof at the account PDS`() {
         val account = "did:web:alice.example"
         val gateway = "https://gateway.example"
@@ -780,7 +808,6 @@ class MlsSdkAndPushTest {
             defaultHomeDsEndpoint = "https://chat.catbird.blue",
             pdsEndpointProvider = { "https://api.catbird.blue" },
             homeDsDidProvider = { "did:web:chat.catbird.blue#atproto_mls" },
-            actorDeviceIdProvider = { "550e8400-e29b-41d4-a716-446655440000" },
         )
 
         // 1. Same-origin PDS/gateway call receives nest session token.
@@ -886,7 +913,6 @@ class MlsSdkAndPushTest {
             defaultHomeDsEndpoint = "https://ds-other.example",
             pdsEndpointProvider = { "https://swan.example" },
             homeDsDidProvider = { "did:web:ds-other.example" },
-            actorDeviceIdProvider = { "550e8400-e29b-41d4-a716-446655440000" },
         )
 
         val resp = MlsSdkManager.registerPushKeyWithNestGateway(

@@ -40,7 +40,6 @@ class AndroidPlatformTransport(
     private val defaultHomeDsEndpoint: String = "https://chat.catbird.blue",
     private val pdsEndpointProvider: (() -> String?)? = null,
     private val homeDsDidProvider: (() -> String)? = null,
-    private val actorDeviceIdProvider: (() -> String?)? = null,
     private val onRealtimeFrame: ((ByteArray) -> Unit)? = null,
     private val accountDid: String? = null,
     private val accountPdsEndpoint: String? = null,
@@ -83,7 +82,8 @@ class AndroidPlatformTransport(
             }
         }
 
-        val client = if (spaceCredential) signedReadClient else okHttpClient
+        val hasChatReadProof = request.headers.any { it.name.equals("catbird-chat-read", true) }
+        val client = if (spaceCredential || hasChatReadProof) signedReadClient else okHttpClient
         return try {
             client.newCall(builder.build()).execute().use { response ->
                 val headers = List(response.headers.size) { index ->
@@ -161,22 +161,26 @@ class AndroidPlatformTransport(
     }
 
     override fun fetchMissingEntries(
-        conversationId: String,
-        afterSeq: Long,
+        canonicalQuery: String,
+        readHeaders: List<PlatformHttpHeader>,
         chatDpopToken: String,
     ): PushFetchBundle {
         val base = defaultHomeDsEndpoint.trimEnd('/')
-        val encodedConvo = URLEncoder.encode(conversationId, StandardCharsets.UTF_8.name())
-        val actorDeviceId = actorDeviceIdProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() }
-        val actorParam = actorDeviceId?.let {
-            "&actorDeviceId=${URLEncoder.encode(it, StandardCharsets.UTF_8.name())}"
-        }.orEmpty()
-        val url = "$base/xrpc/blue.catbird.chat.getEntries?conversationId=$encodedConvo&afterSeq=$afterSeq&limit=25$actorParam"
+        val url = "$base/xrpc/blue.catbird.chat.getEntries?$canonicalQuery"
+        require(url.toHttpUrlOrNull()?.encodedQuery == canonicalQuery && '#' !in canonicalQuery) {
+            "Push catch-up requires the exact signed query."
+        }
+        val proofNames = setOf("catbird-chat-read", "catbird-chat-read-signature")
+        require(readHeaders.size == proofNames.size &&
+            readHeaders.map { it.name.lowercase() }.toSet() == proofNames &&
+            readHeaders.all { it.value.isNotBlank() } && chatDpopToken.isNotBlank()) {
+            "Push catch-up requires the device read proof and cached service token."
+        }
         val resp = executeHttp(
             PlatformHttpRequest(
                 method = "GET",
                 url = url,
-                headers = listOf(PlatformHttpHeader("Authorization", formatBearerOrDpop(chatDpopToken))),
+                headers = readHeaders + PlatformHttpHeader("Authorization", formatBearerOrDpop(chatDpopToken)),
                 body = null,
             )
         )
