@@ -44,5 +44,8 @@ esac
 destination="${2:-$work/lib}"
 mkdir -p "$destination"
 output="$destination/$(basename "$lib")"
-cp "$lib" "$output"
-if [[ "$mode" == android ]]; then "$toolchain/llvm-strip" --strip-debug "$output"; fi
+staged="$(mktemp "$destination/.catbird-fixture.XXXXXX")"
+trap 'rm -f "$staged"' EXIT
+cp "$lib" "$staged"
+if [[ "$mode" == android ]]; then "$toolchain/llvm-strip" --strip-debug "$staged"; fi
+mv -f "$staged" "$output"

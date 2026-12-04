@@ -50,3 +50,5 @@ Open **Spaces & Labyrinth Backup** and turn on **Encrypted Spaces Chat**. The ap
 Select **Enable Labyrinth Backup** to create or open the account's encrypted history archive. An existing backup on a new device requires recovery with a code, passkey or another device. The settings screen reports an epoch after the archive has been established. The current Android app exposes encrypted chat and backup settings. Its native library also supports Circles encryption, while Circle feed and composer screens are a separate Android feature.
 
 The Android protocol and foreground chat tests exercise an independent native messaging peer on an emulator. Build and run instructions are in the [fixture guide](mlsffi/test-fixture/README.md).
+
+The app reserves a single-use credential for background message retrieval while the account is active. A notification can use that credential once to fetch and verify a missing entry. If the credential has expired or was already used, the notification shows a generic preview until the app can sync again.

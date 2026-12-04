@@ -216,13 +216,26 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 return genericFallback(wake)
             }
 
+            val fetch = if (keystore is AndroidKeyStoreBridge && transport != null) {
+                object : PushFetchTransport by transport {
+                    override fun fetchMissingEntries(
+                        canonicalQuery: String, readHeaders: List<PlatformHttpHeader>, chatDpopToken: String,
+                    ): PushFetchBundle {
+                        if (!keystore.consumePushReadToken(wake.recipientAccountHash, chatDpopToken)) {
+                            return PushFetchBundle(emptyList(), null, emptyList())
+                        }
+                        return transport.fetchMissingEntries(canonicalQuery, readHeaders, chatDpopToken)
+                    }
+                }
+            } else transport
+
             val future = pushExecutor.submit(
                 Callable {
                     processPushNotification(
                         storageRoot = storageRoot,
                         accountDidHash = wake.recipientAccountHash,
                         keystore = keystore,
-                        transport = transport,
+                        transport = fetch,
                         wake = wake,
                     )
                 }

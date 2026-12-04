@@ -592,7 +592,8 @@ fun registerProtocolFixtureTask(name: String, platform: String, destination: Fil
     tasks.register<Exec>(name) {
         val sdk = file(System.getenv("CATBIRD_MLS_DIR") ?: rootProject.file("../../catbird-mls").absolutePath)
         val fixture = rootProject.file("mlsffi/test-fixture")
-        inputs.files(fileTree(fixture), sdk.resolve("Cargo.lock"), sdk.resolve("Cargo.toml"),
+        inputs.files(fixture.resolve("Cargo.toml.in"), fixture.resolve("build.sh"), fixture.resolve("src/lib.rs"),
+            sdk.resolve("Cargo.lock"), sdk.resolve("Cargo.toml"),
             rootProject.file("mlsffi/native-packaged-manifest.json"))
         inputs.dir(sdk.resolve("src"))
         outputs.file(destination.resolve(libraryName))

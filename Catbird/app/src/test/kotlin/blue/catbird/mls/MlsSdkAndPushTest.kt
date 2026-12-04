@@ -772,6 +772,45 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `push reserves a distinct getEntries token and only spends it once`() {
+        val did = "did:plc:alice"
+        val hash = MlsSdkManager.accountDidHashHex(did)
+        val keys = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        var issuer = did
+        val minted = mutableListOf<String>()
+        val spent = mutableListOf<String?>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val body = if (req.url.encodedPath.endsWith("getServiceAuth")) {
+                val exp = System.currentTimeMillis() / 1000 + 60
+                val claims = """{"iss":"$issuer","aud":"did:web:ds.test","lxm":"blue.catbird.chat.getEntries","exp":$exp,"jti":${minted.size}}"""
+                val encoded = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(claims.encodeToByteArray())
+                val jwt = "header.$encoded.signature"
+                minted += jwt
+                """{"token":"$jwt"}"""
+            } else {
+                spent += req.header("Authorization")
+                "{}"
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody()).build()
+        }.build()
+        val transport = AndroidPlatformTransport(http, { "Bearer gateway" }, "https://ds.test",
+            pdsEndpointProvider = { "https://pds.test" }, homeDsDidProvider = { "did:web:ds.test" },
+            accountDid = did, cachePushReadToken = { token, expires -> keys.storeCachedChatDpopToken(hash, token, expires) })
+        transport.warmPushReadToken()
+        transport.executeHttp(PlatformHttpRequest("GET", "https://ds.test/xrpc/blue.catbird.chat.getEntries", emptyList(), null))
+        assertEquals(listOf("Bearer ${minted[1]}"), spent)
+        assertEquals(minted[0], keys.loadCachedChatDpopToken(hash))
+        assertFalse(keys.consumePushReadToken(hash, minted[1]))
+        assertTrue(keys.consumePushReadToken(hash, minted[0]))
+        assertFalse(keys.consumePushReadToken(hash, minted[0]))
+        issuer = "did:plc:other"
+        transport.warmPushReadToken()
+        assertNull(keys.loadCachedChatDpopToken(hash))
+    }
+
+    @Test
     fun `AndroidPlatformTransport scopes bearer auth by origin mints getServiceAuth for homeDs and normalizes UUIDv4 deviceId`() {
         val observedAuthByUrl = mutableMapOf<String, String?>()
         val okHttp = OkHttpClient.Builder()

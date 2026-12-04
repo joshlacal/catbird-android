@@ -264,6 +264,15 @@ class AndroidKeyStoreBridge private constructor(
         }.getOrNull()
     }
 
+    /** Atomically reserve the single-use getEntries token before dispatching its request. */
+    internal fun consumePushReadToken(accountDidHash: String, expected: String): Boolean = synchronized(lock) {
+        if (loadCachedChatDpopToken(accountDidHash) != expected) return@synchronized false
+        val normalized = normalizeHash(accountDidHash)
+        keyValueStore.remove("$PREFIX_DPOP_TOKEN$normalized")
+        keyValueStore.remove("$PREFIX_DPOP_EXPIRES$normalized")
+        true
+    }
+
     override fun storeCachedChatDpopToken(
         accountDidHash: String,
         token: String,

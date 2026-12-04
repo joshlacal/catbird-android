@@ -43,6 +43,7 @@ class AndroidPlatformTransport(
     private val onRealtimeFrame: ((ByteArray) -> Unit)? = null,
     private val accountDid: String? = null,
     private val accountPdsEndpoint: String? = null,
+    private val cachePushReadToken: ((String, Long) -> Unit)? = null,
 ) : PlatformTransport, PushFetchTransport {
 
     private val signedReadClient = okHttpClient.newBuilder().followRedirects(false).build()
@@ -257,6 +258,29 @@ class AndroidPlatformTransport(
         }
         return null
     }
+
+    /** Warm the method-bound getEntries credential during an authenticated foreground session. */
+    internal fun warmPushReadToken() {
+        val cache = cachePushReadToken ?: return
+        val pds = pdsEndpointProvider?.invoke()?.takeIf { it.isNotBlank() } ?: return
+        val auth = authHeaderProvider()?.takeIf { it.isNotBlank() } ?: return
+        val aud = stripDidFragment(homeDsDidProvider?.invoke() ?: DEFAULT_HOME_DS_DID)
+        val lxm = "blue.catbird.chat.getEntries"
+        // A service token can be spent once. Reserve a separate issuance for the push process.
+        val token = mintChatServiceAuthHeader(pds, auth, aud, lxm)?.removePrefix("Bearer ") ?: return
+        pushReadExpiry(token, aud, lxm)?.let { cache(token, it) }
+    }
+
+    private fun pushReadExpiry(token: String, aud: String, lxm: String): Long? = runCatching {
+        val parts = token.split('.')
+        if (parts.size != 3) return@runCatching null
+        val claims = lenientJson.parseToJsonElement(Base64.getUrlDecoder().decode(parts[1]).decodeToString()).jsonObject
+        if (claims["iss"]?.jsonPrimitive?.contentOrNull != accountDid ||
+            claims["aud"]?.jsonPrimitive?.contentOrNull != aud ||
+            claims["lxm"]?.jsonPrimitive?.contentOrNull != lxm) return@runCatching null
+        val exp = claims["exp"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
+        Math.multiplyExact(exp, 1000L).takeIf { it > System.currentTimeMillis() }
+    }.getOrNull()
 
     private fun mintChatServiceAuthHeader(
         pdsEndpoint: String,
