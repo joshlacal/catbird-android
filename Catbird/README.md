@@ -22,13 +22,13 @@ Gradle and Android library versions are pinned in the wrapper and
 `gradle/libs.versions.toml`.
 
 ```bash
+CMAKE_POLICY_VERSION_MINIMUM=3.5 ./mlsffi/regenerate.sh    # first build in a source checkout
 ./gradlew :app:assembleDebug                              # build APK
 ./gradlew :app:testDebugUnitTest :app:lintDebug            # tests and lint
 ./gradlew :app:installDebug                               # deploy to device/emulator
 ```
 
-Sibling workspaces can supply brand tokens with
-`-PcatbirdBrandTokensDir=/absolute/path/to/workspace/docs/brand/tokens`.
+For the Android brand palette in this checkout, use workspace brand tokens at `e81311c6a20833d08eb62e2c7313aa330d736c08`. Pass their directory with `-PcatbirdBrandTokensDir=/absolute/path/to/docs/brand/tokens`.
 
 Unit-test JVMs include Robolectric's required Java module-access flags. On macOS
 ARM64 they also use HotSpot's C1 compiler and a fresh JVM per test class: the
@@ -37,7 +37,7 @@ on Java 21.0.10 and 21.0.13, and C1 alone still stalled when classes shared a JV
 This affects only local JVM tests, keeps every test assertion enabled, and does
 not change the Android application runtime or native-library compiler settings.
 
-Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. Regenerate `:mlsffi` only with `mlsffi/regenerate.sh`, which also rewrites its schema-2 receipts and contract-version constant. The tracked complete four-ABI bundle is the unsealed Task 4 R4 candidate from exact `catbird-mls@085e8a7435c2b1c61189040e626b680f7572559f` (R4 signed Space denial), `catbird-atproto@49c6fdb00671ffe96e58e3b5ebec7d5e6532f51f`, `labyrinth@f771b9c26558ce6a39ed87c657dc8bd6e331d94a`, `Petrel@f381cb844d33d76ad7ca948698480d381712304b` and `PetrelCatbird@e782e46ca8489c881517186fe0bf1a9c35c99634`; it is not release-qualified. See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.
+Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. Regenerate `:mlsffi` only with `mlsffi/regenerate.sh`, which also rewrites its schema-2 receipts and contract-version constant. The public repository contains the bindings, contract and receipts. Generate the four native libraries locally using the [pinned sibling checkouts](mlsffi/README.md#reproduce-the-petrel-backed-bundle). See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.
 
 ## MLS `0x0010` & Invite-Link Parity
 
