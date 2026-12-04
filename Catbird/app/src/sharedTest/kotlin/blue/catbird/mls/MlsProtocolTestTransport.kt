@@ -115,7 +115,17 @@ internal class MlsProtocolTestTransport(
         }
     }
 
+    fun forAccount(did: String): PlatformTransport {
+        require(did in didToPdsEndpoint)
+        return object : PlatformTransport by this {
+            override fun executeHttp(request: PlatformHttpRequest) = executeAs(did, request)
+        }
+    }
+
     override fun executeHttp(request: PlatformHttpRequest): PlatformHttpResponse =
+        executeAs(pdsHostToDid.values.first(), request)
+
+    private fun executeAs(authenticatedDid: String, request: PlatformHttpRequest): PlatformHttpResponse =
         synchronized(lock) {
             val uri = URI.create(request.url)
             val host = uri.host.orEmpty().lowercase()
@@ -129,7 +139,7 @@ internal class MlsProtocolTestTransport(
                 val didForHost = pdsHostToDid[host] ?: "did:web:$host"
                 return@synchronized resolveDid(mapOf("did" to didForHost), request.url)
             }
-            val callerAccount = pdsHostToDid[host] ?: pdsHostToDid.values.first()
+            val callerAccount = pdsHostToDid[host] ?: authenticatedDid
             val query = parseQuery(uri.rawQuery)
             val nsid = rawPath.substringAfterLast("/")
             exercised += nsid
@@ -1203,10 +1213,12 @@ internal class MlsProtocolTestTransport(
         } else {
             chain.firstOrNull { (it["epochNumber"]?.jsonPrimitive?.longOrNull) == requested }
         } ?: return failure(404u, "EpochNotFound", "fixture epoch not found")
+        val verifiedChain = chain.take(chain.indexOf(epoch) + 1)
         return ok(
             buildJsonObject {
                 put("epoch", epoch)
-                put("chain", JsonArray(chain))
+                put("chain", JsonArray(verifiedChain))
+                put("receivedAt", Instant.now().toString())
             }
         )
     }

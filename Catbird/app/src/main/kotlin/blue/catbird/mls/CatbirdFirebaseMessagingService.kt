@@ -37,9 +37,12 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
         sdkManager.onNewFcmToken(token)
     }
 
+    protected fun parseAccountWake(data: Map<String, String>): PushWakePayload? =
+        parsePushWakePayload(data, keyStoreBridge::loadPushWakeKeyForKid)
+
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val wake = parsePushWakePayload(message.data, keyStoreBridge::loadPushWakeKeyForKid) ?: return
+        val wake = parseAccountWake(message.data) ?: return
         handleMlsPushWake(
             context = applicationContext,
             storageRoot = sdkManager.storageRootPath(),

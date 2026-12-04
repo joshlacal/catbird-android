@@ -42,3 +42,11 @@ Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird
 ## MLS `0x0010` & Invite-Link Parity
 
 `mlsffi` wraps `catbird-mls` on OpenMLS `0.10.0-rc.1` (`0x0010` `MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519`) and refreshes conversation/roster state on encrypted group invite-link and join-request transitions. Validate packaged JNI artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (`Catbird/AGENTS.md`).
+
+### Enable encrypted chat and backup
+
+Open **Spaces & Labyrinth Backup** and turn on **Encrypted Spaces Chat**. The app checks the signed-in account's OAuth grants and its personal data server's Spaces support, then registers the device and publishes its direct-request keys and MLS KeyPackages. A device awaiting approval shows a prompt to approve it from an existing device. Retry the eligibility check after approval. Standard Bluesky direct messages remain available on accounts without Spaces support.
+
+Select **Enable Labyrinth Backup** to create or open the account's encrypted history archive. An existing backup on a new device requires recovery with a code, passkey or another device. The settings screen reports an epoch after the archive has been established. The current Android app exposes encrypted chat and backup settings. Its native library also supports Circles encryption, while Circle feed and composer screens are a separate Android feature.
+
+The Android protocol and foreground chat tests exercise an independent native messaging peer on an emulator. Build and run instructions are in the [fixture guide](mlsffi/test-fixture/README.md).

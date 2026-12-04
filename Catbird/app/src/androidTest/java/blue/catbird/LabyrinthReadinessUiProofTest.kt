@@ -149,6 +149,7 @@ class LabyrinthReadinessUiProofTest {
 
     private fun enabledBackupStatus() = LabyrinthBackupStatus(
         backupEnabled = true,
+        archiveEstablished = true,
         mailboxSpaceUri = "at://did:plc:alice/com.atproto.space.mailbox/labyrinth",
         hasRecoveryCode = true,
         hasPasskeyPrf = true,

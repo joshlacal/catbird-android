@@ -113,6 +113,36 @@ class CleanSlateMlsAndroidInstrumentedTest {
     }
 
     @Test
+    fun optedInSessionPublishesDeviceAndKeyPackagesAndEstablishesBackup() {
+        val did = "did:plc:dddddddddddddddddddddddd"
+        val pds = "https://opt-in.pds.example.invalid"
+        createdHashes += MlsSdkManager.accountDidHashHex(did)
+        val fixture = MlsProtocolTestTransport(mapOf("opt-in.pds.example.invalid" to did), mapOf(did to pds))
+        val manager = MlsSdkManager.forTesting(storageRoot, File(storageRoot, "databases"), keyStoreBridge,
+            AndroidPlatformTransport(OkHttpClient(), { null }), { false })
+        manager.openClientOverride = { config, keys, _, observer ->
+            uniffi.catbird_android_fixture.openFixture(config, keys, fixture, observer)
+        }
+        val evidence = blue.catbird.mls.MlsSessionEvidence(pds, pds, true, MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES)
+        try {
+            assertTrue(manager.onAccountSessionAvailable(did, evidence))
+            assertTrue(fixture.exercisedRoutes().isEmpty())
+            manager.setMlsChatEnabled(true)
+            assertTrue(manager.onAccountSessionAvailable(did, evidence))
+            manager.enrollChatDeviceIfEligible(did)
+            assertTrue(fixture.exercisedRoutes().containsAll(listOf(
+                "blue.catbird.chat.enrollDevice", "com.atproto.repo.createRecord",
+                "blue.catbird.chat.publishDirectRequestKeys", "blue.catbird.chat.replenishKeyPackages",
+            )))
+            assertTrue(manager.fetchOwnDeviceInventory().any { it.isCurrentDevice })
+            assertTrue(manager.enableLabyrinthBackup().archiveEstablished)
+            fixture.assertLiveProtocolExercised()
+        } finally {
+            manager.closeActiveClient()
+        }
+    }
+
+    @Test
     fun nativeJniSqlCipherKeystoreAndPostQuantumLabyrinthRoundTripOnDevice() {
         val aliceDid = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa"
         val bobDid = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb"
@@ -153,7 +183,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
                 pdsEndpoint = "https://bob.pds.example.invalid",
             ),
             keystore = keyStoreBridge,
-            transport = transport,
+            transport = transport.forAccount(bobDid),
             observer = noopObserver,
         )
 
@@ -178,6 +208,8 @@ class CleanSlateMlsAndroidInstrumentedTest {
 
             assertTrue(aliceClient.listDevices().any { it.deviceId == aliceDeviceId && it.isCurrentDevice })
             assertTrue(bobClient.enrollDevice(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES).labyrinthBackupEnabled)
+            assertTrue(requireNotNull(aliceClient.prepareLabyrinthArchive()).archiveEstablished)
+            assertTrue(requireNotNull(bobClient.prepareLabyrinthArchive()).archiveEstablished)
             verifyCirclePost(aliceClient, bobClient, aliceDid, bobDid, transport)
 
             val offer = aliceClient.initiateOtcPairing()
@@ -329,7 +361,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
         transport: MlsProtocolTestTransport,
     ) {
         val circleId = "3kcircleid22a"
-        val space = "at://$ownerDid/blue.catbird.circle.encrypted/$circleId"
+        val space = "at:space/$ownerDid/blue.catbird.circle.encrypted/$circleId"
         val postUri = "at://$ownerDid/blue.catbird.circle.post/3kpost0000001"
         val created = "2026-11-07T12:00:00.000Z"
         val key = owner.circleKeyGenerate()

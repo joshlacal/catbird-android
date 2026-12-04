@@ -876,7 +876,7 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
-    if (lib.uniffi_catbird_android_fixture_checksum_func_open_fixture() != 58265.toShort()) {
+    if (lib.uniffi_catbird_android_fixture_checksum_func_open_fixture() != 41535.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1093,6 +1093,9 @@ public object FfiConverterOptionalTypePlatformChangeObserver: FfiConverterRustBu
 
 
 
+        /**
+         * Open the synthetic protocol backend used by JVM and instrumentation tests.
+         */
     @Throws(FixtureException::class) fun `openFixture`(`config`: CatbirdMlsClientConfig, `keystore`: PlatformKeyStore, `transport`: PlatformTransport, `observer`: PlatformChangeObserver?): CatbirdMlsClient {
             return FfiConverterTypeCatbirdMlsClient.lift(
     uniffiRustCallWithError(FixtureException) { _status ->

@@ -21,3 +21,9 @@ cd ../../build/mls-protocol-fixture/host
 ```
 
 Set `CATBIRD_GOLDEN_50_DIR` to the producer’s `catbird-sim/fixtures/golden_50` directory when running the complete JVM suite outside the usual sibling checkout.
+
+## Foreground conversation
+
+Install the debug app and its instrumentation APK on an ARM64 emulator. Set `ANDROID_SERIAL` to that emulator and `CATBIRD_PUSH_FIXTURE_SDK` to the SDK checkout containing `mobile_peer::round_trip`. Run `mlsffi/test-fixture/run-foreground.sh` from the Android project root. The runner creates a new encrypted group between two synthetic accounts for each case. It forwards a random host loopback port to the device and removes that mapping when the test ends.
+
+The first case loads the installed app JNI, sends through the Android chat client, and has an independent Rust client verify and decrypt that send. The second case uses the instrumentation library's synthetic identity directory. It receives a signed message from the Rust client, opens the Android conversation and sends a reply through the composer. The peer verifies and decrypts that reply. The test saves the rendered conversation at `/sdcard/Download/catbird-foreground-chat.png`.

@@ -152,6 +152,8 @@ class MlsSdkManager private constructor(
      */
     private var activeClientDid: String? = null
     private var activeTransport: AndroidPlatformTransport? = null
+    private val enrollmentLock = Any()
+    private var enrolledClient: CatbirdMlsClient? = null
     private var activeDid: String? = null
     private var activeGrantedScopes: List<String> = emptyList()
     private var activeAccountPdsEndpoint: String? = null
@@ -291,11 +293,6 @@ class MlsSdkManager private constructor(
                 ?.takeIf { it.isNotBlank() }
                 ?.let { keyStore.deletePushWakeKey(accountDidHashHex(stripDidFragment(it))) }
             closeActiveClient()
-        } else {
-            val did = activeDid ?: sessionDidProvider()
-            if (!did.isNullOrBlank()) {
-                openClientIfEligible(stripDidFragment(did))
-            }
         }
     }
 
@@ -625,6 +622,7 @@ class MlsSdkManager private constructor(
         runCatching { activeClient?.close() }
         activeClient = null
         activeClientDid = null
+        enrolledClient = null
         activeTransport = null
         _labyrinthStatusFlow.value = signedOutBackupStatus()
         _pendingRecoveryNoticeFlow.value = null
@@ -864,6 +862,12 @@ class MlsSdkManager private constructor(
         conversationsFlow.map { rows -> rows.firstOrNull { it.conversationID == conversationId } }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun onVerifiedPushCommitted(recipientHash: String) = synchronized(clientLock) {
+        if (activeClientDid?.let(::accountDidHashHex) == recipientHash) {
+            conversationChanges.update { it + 1 }
+        }
+    }
+
     fun observeMessages(conversationId: String): Flow<List<MessageEntity>> {
         val owner = currentDidOrNull()
         return conversationChanges.flatMapLatest {
@@ -1475,16 +1479,37 @@ class MlsSdkManager private constructor(
 
     // -- Labyrinth Backup & Restore ------------------------------------------
 
-    fun enableLabyrinthBackup(): LabyrinthBackupStatus {
-        val (session, scopes) = synchronized(clientLock) {
-            checkNotNull(recoverySession()) { "Sign in and enable encrypted chat before enabling backup." } to
-                activeGrantedScopes
+    /** Called after the authenticated session has supplied current PDS capability and consent. */
+    internal fun enrollChatDeviceIfEligible(did: String) {
+        if (!isMlsChatEnabled() || !_spacesStatusFlow.value.eligible) return
+        val session = checkNotNull(recoverySession()) { "Could not open encrypted chat for this account." }
+        check(canonicalDidEquals(did, session.did)) { "The active account changed during chat setup." }
+        ensureChatEnrollment(session)
+    }
+
+    private fun ensureChatEnrollment(session: RecoverySession): Unit = synchronized(enrollmentLock) {
+        val scopes = synchronized(clientLock) {
+            check(isCurrent(session) && isMlsChatEnabled() && _spacesStatusFlow.value.eligible &&
+                normalizeAccountDid(session.did) !in tombstonedAccounts) { "This encrypted chat session is no longer active." }
+            if (enrolledClient === session.client) return
+            activeGrantedScopes
         }
         val receipt = session.client.enrollDevice(scopes)
-        check(receipt.accountDid == session.did && receipt.labyrinthBackupEnabled) {
-            "The delivery service did not confirm enrollment for this account."
+        check(receipt.accountDid == session.did) { "Device enrollment returned a different account." }
+        check(!session.client.isDevicePendingApproval()) { "Approve this device from another signed-in device, then retry." }
+        synchronized(clientLock) {
+            check(isCurrent(session)) { "The active account changed during enrollment." }
+            enrolledClient = session.client
         }
-        val status = session.client.labyrinthStatus()
+    }
+
+    fun enableLabyrinthBackup(): LabyrinthBackupStatus {
+        val session = checkNotNull(recoverySession()) { "Sign in and enable encrypted chat before enabling backup." }
+        ensureChatEnrollment(session)
+        val status = checkNotNull(session.client.prepareLabyrinthArchive()) {
+            "Restore the existing backup with your recovery code, passkey or another device."
+        }
+        check(status.archiveEstablished) { "The encrypted backup is still being prepared. Retry when connected." }
         synchronized(clientLock) {
             check(isCurrent(session)) { "The active account changed during enrollment." }
             _labyrinthStatusFlow.value = status
