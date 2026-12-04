@@ -197,7 +197,8 @@ class ConversationDetailViewModel @Inject constructor(
                 messageLimit,
                 mlsSdkManager.observeMessages(conversationId),
             ) { limit, entities ->
-                val bounded = entities.takeLast(limit)
+                // The Rust store returns the newest sequences first. The timeline consumes oldest first.
+                val bounded = entities.take(limit).asReversed()
                 lastLoadedCount = bounded.size
                 bounded.map { it.toChatItem(userDid) }
             }
@@ -301,6 +302,16 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun resume() {
         markAsRead()
+        if (!mlsClient.isInitialized) return
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                mlsClient.syncNow()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Foreground MLS sync failed")
+            }
+        }
     }
 
     fun background(currentText: String? = null) {

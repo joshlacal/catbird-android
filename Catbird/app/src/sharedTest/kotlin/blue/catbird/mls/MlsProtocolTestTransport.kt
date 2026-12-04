@@ -85,6 +85,7 @@ internal class MlsProtocolTestTransport(
     private val spaceRecords = LinkedHashMap<SpaceRecordKey, StoredRecord>()
     private val spaceRevisions = HashMap<Pair<String, String>, String>()
     private val spaceOperations = HashMap<Pair<String, String>, MutableList<SpaceOperation>>()
+    private val repoProofs = HashMap<String, Pair<String, PlatformHttpResponse>>()
     private val repoRecords = LinkedHashMap<RepoRecordKey, StoredRecord>()
     private val epochHeads = LinkedHashMap<String, MutableList<JsonObject>>()
     private val chatDeviceKeys = LinkedHashMap<String, MutableList<JsonObject>>()
@@ -114,7 +115,17 @@ internal class MlsProtocolTestTransport(
         }
     }
 
+    fun forAccount(did: String): PlatformTransport {
+        require(did in didToPdsEndpoint)
+        return object : PlatformTransport by this {
+            override fun executeHttp(request: PlatformHttpRequest) = executeAs(did, request)
+        }
+    }
+
     override fun executeHttp(request: PlatformHttpRequest): PlatformHttpResponse =
+        executeAs(pdsHostToDid.values.first(), request)
+
+    private fun executeAs(authenticatedDid: String, request: PlatformHttpRequest): PlatformHttpResponse =
         synchronized(lock) {
             val uri = URI.create(request.url)
             val host = uri.host.orEmpty().lowercase()
@@ -128,7 +139,7 @@ internal class MlsProtocolTestTransport(
                 val didForHost = pdsHostToDid[host] ?: "did:web:$host"
                 return@synchronized resolveDid(mapOf("did" to didForHost), request.url)
             }
-            val callerAccount = pdsHostToDid[host] ?: pdsHostToDid.values.first()
+            val callerAccount = pdsHostToDid[host] ?: authenticatedDid
             val query = parseQuery(uri.rawQuery)
             val nsid = rawPath.substringAfterLast("/")
             exercised += nsid
@@ -141,7 +152,14 @@ internal class MlsProtocolTestTransport(
                 "com.atproto.sync.getRecord" -> syncGetRecordCar(query)
 
                 "blue.catbird.chat.enrollDevice" -> enrollDevice(request)
-                "blue.catbird.chat.getOwnDevices" -> getOwnDevices(query)
+                "blue.catbird.chat.getOwnDevices" -> {
+                    val required = listOf("catbird-chat-read", "catbird-chat-read-signature")
+                    if (required.all { name -> request.headers.any { it.name.equals(name, true) && it.value.isNotBlank() } }) {
+                        getOwnDevices(query)
+                    } else {
+                        failure(401u, "AuthRequired", "Missing device-signed read")
+                    }
+                }
                 "blue.catbird.chat.publishDirectRequestKeys" ->
                     ok(buildJsonObject { put("published", true); put("revision", 1) })
                 "blue.catbird.chat.replenishKeyPackages" ->
@@ -346,31 +364,39 @@ internal class MlsProtocolTestTransport(
         val did = query["did"].orEmpty()
         val collection = query["collection"].orEmpty()
         val rkey = query["rkey"].orEmpty()
-        val key = RepoRecordKey(did, collection, rkey)
-        val stored = repoRecords[key]
-            ?: return failure(404u, "RecordNotFound", "repo record not found for CAR proof")
-
-        val pathBytes = "$collection/$rkey".toByteArray(Charsets.UTF_8)
+        val records = repoRecords.entries.filter { it.key.repo == did }
+            .associate { "${it.key.collection}/${it.key.rkey}" to it.value }.toSortedMap()
+        if ("$collection/$rkey" !in records) {
+            return failure(404u, "RecordNotFound", "repo record not found for CAR proof")
+        }
         val mstBytes = ByteArrayOutputStream().apply {
-            // {"e": [{"k": bytes, "p": 0, "t": null, "v": cidLink}], "l": null}
             writeCborHead(this, 5, 2)
-            writeCborBytes(this, 3, "e".toByteArray(Charsets.UTF_8))
-            writeCborHead(this, 4, 1)
-            writeCborHead(this, 5, 4)
-            writeCborBytes(this, 3, "k".toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 2, pathBytes)
-            writeCborBytes(this, 3, "p".toByteArray(Charsets.UTF_8))
-            writeCborInteger(this, 0)
-            writeCborBytes(this, 3, "t".toByteArray(Charsets.UTF_8))
-            write(0xf6)
-            writeCborBytes(this, 3, "v".toByteArray(Charsets.UTF_8))
-            writeCborCidLink(this, stored.cidBytes)
+            writeCborBytes(this, 3, "e".encodeToByteArray())
+            writeCborHead(this, 4, records.size.toLong())
+            var prev = byteArrayOf()
+            for ((path, record) in records) {
+                val current = path.encodeToByteArray()
+                var prefix = 0
+                while (prefix < minOf(prev.size, current.size) && prev[prefix] == current[prefix]) prefix++
+                writeCborHead(this, 5, 4)
+                writeCborBytes(this, 3, "k".encodeToByteArray())
+                writeCborBytes(this, 2, current.copyOfRange(prefix, current.size))
+                writeCborBytes(this, 3, "p".encodeToByteArray())
+                writeCborInteger(this, prefix.toLong())
+                writeCborBytes(this, 3, "t".encodeToByteArray())
+                write(0xf6)
+                writeCborBytes(this, 3, "v".encodeToByteArray())
+                writeCborCidLink(this, record.cidBytes)
+                prev = current
+            }
             writeCborBytes(this, 3, "l".toByteArray(Charsets.UTF_8))
             write(0xf6)
         }.toByteArray()
         val mstCidBytes = byteArrayOf(0x01, 0x71, 0x12, 0x20) +
             MessageDigest.getInstance("SHA-256").digest(mstBytes)
 
+        val head = base64Url(mstCidBytes)
+        repoProofs[did]?.takeIf { it.first == head }?.let { return it.second }
         val rev = tid(nextSeq())
         val unsignedCommit = ByteArrayOutputStream().apply {
             // Canonical key order by length then UTF-8: "did"(3), "rev"(3), "data"(4), "prev"(4), "version"(7)
@@ -421,14 +447,14 @@ internal class MlsProtocolTestTransport(
             writeVarintFrame(this, carHeader)
             writeVarintFrame(this, commitCidBytes + signedCommit)
             writeVarintFrame(this, mstCidBytes + mstBytes)
-            writeVarintFrame(this, stored.cidBytes + stored.dagCborBytes)
+            records.values.distinctBy { it.cidString }.forEach { writeVarintFrame(this, it.cidBytes + it.dagCborBytes) }
         }.toByteArray()
 
         return PlatformHttpResponse(
             status = 200u,
             headers = listOf(PlatformHttpHeader("content-type", "application/vnd.ipld.car")),
             body = carBytes,
-        )
+        ).also { repoProofs[did] = head to it }
     }
 
     private fun enrollDevice(request: PlatformHttpRequest): PlatformHttpResponse {
@@ -484,10 +510,14 @@ internal class MlsProtocolTestTransport(
         val did = deviceToDid[actorDeviceId]
         val items = buildJsonArray {
             if (did != null) {
-                ownDeviceViews[did].orEmpty().forEach { add(it) }
+                ownDeviceViews[did].orEmpty().forEach { add(buildJsonObject { put("device", it) }) }
             }
         }
-        return ok(buildJsonObject { put("devices", items) })
+        return ok(buildJsonObject {
+            put("items", items)
+            put("hasMore", false)
+            put("snapshotExpiresAt", Instant.ofEpochMilli(System.currentTimeMillis() + 60_000).toString())
+        })
     }
 
     private fun resolveDid(query: Map<String, String>, requestUrl: String): PlatformHttpResponse {
@@ -1183,10 +1213,12 @@ internal class MlsProtocolTestTransport(
         } else {
             chain.firstOrNull { (it["epochNumber"]?.jsonPrimitive?.longOrNull) == requested }
         } ?: return failure(404u, "EpochNotFound", "fixture epoch not found")
+        val verifiedChain = chain.take(chain.indexOf(epoch) + 1)
         return ok(
             buildJsonObject {
                 put("epoch", epoch)
-                put("chain", JsonArray(chain))
+                put("chain", JsonArray(verifiedChain))
+                put("receivedAt", Instant.now().toString())
             }
         )
     }

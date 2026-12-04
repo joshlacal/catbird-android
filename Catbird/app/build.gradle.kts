@@ -100,7 +100,7 @@ android {
             buildConfigString(localBuildSetting("CATBIRD_FIREBASE_STORAGE_BUCKET", providers))
         )
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "blue.catbird.ProtocolFixtureTestRunner"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -219,22 +219,14 @@ android {
                         val explicitDylib = System.getenv("CATBIRD_MLS_HOST_DYLIB")
                             ?.takeIf { path -> path.isNotBlank() }
                             ?.let(::File)
-                        val hostAbiDir = when {
-                            System.getProperty("os.name").startsWith("Mac") && isMacArm64 -> "darwin-aarch64"
-                            System.getProperty("os.name").startsWith("Mac") -> "darwin-x86-64"
-                            else -> "linux-x86-64"
-                        }
-                        val libFileName = if (System.getProperty("os.name").startsWith("Mac")) {
-                            "libcatbird_mls.dylib"
-                        } else {
-                            "libcatbird_mls.so"
-                        }
+                        val hostName = System.mapLibraryName("catbird_android_fixture")
                         val candidate = explicitDylib
-                            ?: rootProject.file("mlsffi/build/host-jna/$hostAbiDir/$libFileName")
+                            ?: rootProject.file("mlsffi/build/host-jna/$hostName")
                         if (candidate.isFile) {
                             listOf(
                                 "-Djna.library.path=${candidate.parentFile.absolutePath}",
                                 "-Duniffi.component.catbird_mls.libraryOverride=${candidate.absolutePath}",
+                                "-Duniffi.component.catbird_android_fixture.libraryOverride=${candidate.absolutePath}",
                             )
                         } else {
                             emptyList()
@@ -273,6 +265,8 @@ android {
     // at .../brand/main/kotlin.
     sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
     sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/kotlin")
+    sourceSets["androidTest"].assets.srcDir(layout.buildDirectory.dir("generated/testPushAssets").get().asFile)
+    sourceSets["androidTest"].jniLibs.srcDir(layout.buildDirectory.dir("generated/testProtocolJni").get().asFile)
     fixtureRes?.let { sourceSets["debug"].res.srcDir(it) }
     providers.gradleProperty("catbirdGolden50Dir").orNull?.let { corpus ->
         require(file(corpus).resolve("MANIFEST.sha256").isFile) { "Golden-50 manifest missing from $corpus" }
@@ -567,6 +561,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestCompileOnly("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    androidTestImplementation("com.google.crypto.tink:tink-android:1.8.0")
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.uiautomator)
@@ -592,56 +588,63 @@ kotlin {
     }
 }
 
-val prepareHostCatbirdMlsDylib by tasks.registering {
-    description = "Builds host libcatbird_mls for JVM JNA unit tests if absent after clean."
-    onlyIf {
-        val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")?.takeIf { it.isNotBlank() }?.let(::File)
-        if (explicit?.isFile == true) return@onlyIf false
-        val isMac = System.getProperty("os.name").startsWith("Mac")
-        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
-        val abiDir = when {
-            isMac && isArm64 -> "darwin-aarch64"
-            isMac -> "darwin-x86-64"
-            else -> "linux-x86-64"
-        }
-        val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
-        !rootProject.file("mlsffi/build/host-jna/$abiDir/$libName").isFile
-    }
-    doLast {
-        val isMac = System.getProperty("os.name").startsWith("Mac")
-        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
-        val abiDir = when {
-            isMac && isArm64 -> "darwin-aarch64"
-            isMac -> "darwin-x86-64"
-            else -> "linux-x86-64"
-        }
-        val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
-        val outFile = rootProject.file("mlsffi/build/host-jna/$abiDir/$libName")
-        val crateCandidates = listOfNotNull(
-            System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
-            rootProject.file("../../catbird-mls"),
-        )
-        val crateDir = crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile } ?: return@doLast
-        outFile.parentFile.mkdirs()
-        val tempTargetDir = File(System.getProperty("java.io.tmpdir"), "catbird-mls-host-jna-${ProcessHandle.current().pid()}")
-        try {
-            val pb = ProcessBuilder("cargo", "build", "--release", "--lib")
-                .directory(crateDir)
-                .inheritIO()
-            pb.environment()["CARGO_TARGET_DIR"] = tempTargetDir.absolutePath
-            pb.environment()["CMAKE_POLICY_VERSION_MINIMUM"] = "3.5"
-            val exit = pb.start().waitFor()
-            check(exit == 0) { "cargo build --release --lib failed for host JNA library (exit $exit)" }
-            File(tempTargetDir, "release/$libName").copyTo(outFile, overwrite = true)
-            if (isMac && File("/usr/bin/strip").canExecute()) {
-                ProcessBuilder("/usr/bin/strip", "-x", outFile.absolutePath).inheritIO().start().waitFor()
-            }
-        } finally {
-            tempTargetDir.deleteRecursively()
+fun registerProtocolFixtureTask(name: String, platform: String, destination: File, libraryName: String) =
+    tasks.register<Exec>(name) {
+        val sdk = file(System.getenv("CATBIRD_MLS_DIR") ?: rootProject.file("../../catbird-mls").absolutePath)
+        val fixture = rootProject.file("mlsffi/test-fixture")
+        inputs.files(fixture.resolve("Cargo.toml.in"), fixture.resolve("build.sh"), fixture.resolve("src/lib.rs"),
+            sdk.resolve("Cargo.lock"), sdk.resolve("Cargo.toml"),
+            rootProject.file("mlsffi/native-packaged-manifest.json"))
+        inputs.dir(sdk.resolve("src"))
+        outputs.file(destination.resolve(libraryName))
+        environment("CATBIRD_MLS_DIR", sdk.absolutePath)
+        commandLine("bash", fixture.resolve("build.sh").absolutePath, platform, destination.absolutePath)
+        onlyIf {
+            platform != "host" || System.getenv("CATBIRD_MLS_HOST_DYLIB")?.let { file(it).isFile } != true
         }
     }
-}
+
+val hostProtocolFixture = registerProtocolFixtureTask(
+    "prepareHostCatbirdMlsDylib", "host", rootProject.file("mlsffi/build/host-jna"),
+    System.mapLibraryName("catbird_android_fixture"),
+)
+val androidProtocolFixture = registerProtocolFixtureTask(
+    "prepareAndroidProtocolFixture", "android",
+    layout.buildDirectory.dir("generated/testProtocolJni/arm64-v8a").get().asFile, "libcatbird_android_fixture.so",
+)
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    dependsOn(prepareHostCatbirdMlsDylib)
+    dependsOn(hostProtocolFixture)
+}
+tasks.matching { it.name == "mergeDebugAndroidTestJniLibFolders" }.configureEach {
+    dependsOn(androidProtocolFixture)
+}
+
+
+// The signed receipt uses trust material with a seven-day freshness limit.
+// Export fresh synthetic enrollment state for each instrumentation build.
+val exportSignedPushFixture by tasks.registering(Exec::class) {
+    val sdk = file(System.getenv("CATBIRD_PUSH_FIXTURE_SDK")
+        ?: System.getenv("CATBIRD_MLS_DIR") ?: rootProject.file("../../catbird-mls").absolutePath)
+    val fixture = layout.buildDirectory.dir("generated/testPushAssets/signed-push").get().asFile
+    workingDir(sdk)
+    inputs.file(sdk.resolve("tests/client_live_chat_data_plane.rs"))
+    outputs.dir(fixture)
+    outputs.upToDateWhen { false }
+    environment("CATBIRD_PUSH_FIXTURE_DIR", fixture.absolutePath)
+    environment("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
+    doFirst {
+        val producer = sdk.resolve("tests/client_live_chat_data_plane.rs")
+        check(producer.readText().contains("fn export_apple_push_receipt_fixture()")) {
+            "Set CATBIRD_PUSH_FIXTURE_SDK to a catbird-mls checkout containing the signed wake fixture producer (#58)."
+        }
+    }
+    commandLine("cargo", "test", "--locked", "--test", "client_live_chat_data_plane",
+        "export_apple_push_receipt_fixture", "--", "--exact", "--ignored")
+    doLast {
+        check(fixture.resolve("receiver.db").length() > 0 && fixture.resolve("wake.json").length() > 0)
+    }
+}
+tasks.matching { it.name == "mergeDebugAndroidTestAssets" }.configureEach {
+    dependsOn(exportSignedPushFixture)
 }

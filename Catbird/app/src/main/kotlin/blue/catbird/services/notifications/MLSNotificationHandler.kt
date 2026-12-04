@@ -46,19 +46,22 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
             return
         }
 
-        val wake = parsePushWakePayload(data)
+        val wake = parseAccountWake(data)
         if (wake != null) {
             if (!settingsRepository.notifyDirectMessages || !sdkManager.isMlsChatEnabled()) {
                 Log.i(TAG, "Suppressing MLS message push (notifyDMs=${settingsRepository.notifyDirectMessages}, mlsEnabled=${sdkManager.isMlsChatEnabled()})")
                 return
             }
-            handleMlsPushWake(
+            val preview = handleMlsPushWake(
                 context = applicationContext,
                 storageRoot = sdkManager.storageRootPath(),
                 keystore = keyStoreBridge,
                 transport = sdkManager.pushFetchTransportOrNull(),
                 wake = wake,
             )
+            if (preview.receiptVerified && !preview.fallbackGeneric) {
+                sdkManager.onVerifiedPushCommitted(wake.recipientAccountHash)
+            }
             return
         }
 

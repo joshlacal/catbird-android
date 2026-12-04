@@ -1,9 +1,42 @@
+import groovy.json.JsonSlurper
+import java.io.OutputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
 }
 
 private val mlsAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+val verifyMlsJniBundle by tasks.registering {
+    description = "Verify the four generated MLS JNI libraries before packaging them."
+    val root = layout.projectDirectory.asFile
+    val paths = mlsAbis.map { "src/main/jniLibs/$it/libcatbird_mls.so" }
+    val receipt = root.resolve("native-packaged-manifest.json")
+    inputs.files(paths.map(root::resolve), receipt)
+    doLast {
+        val artifacts = (JsonSlurper().parse(receipt) as Map<*, *>)["artifacts"] as Map<*, *>
+        for (path in paths) {
+            val lib = root.resolve(path)
+            check(lib.isFile) { "Missing $path. Run Catbird/mlsffi/regenerate.sh before packaging the Android app." }
+            val digest = MessageDigest.getInstance("SHA-256")
+            lib.inputStream().use { input ->
+                DigestInputStream(input, digest).transferTo(OutputStream.nullOutputStream())
+            }
+            val expected = (artifacts[path] as? Map<*, *>)?.get("sha256")
+            check(HexFormat.of().formatHex(digest.digest()) == expected) {
+                "$path differs from its packaged receipt. Run Catbird/mlsffi/regenerate.sh."
+            }
+        }
+    }
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(verifyMlsJniBundle)
+}
 
 android {
     namespace = "blue.catbird.mls"

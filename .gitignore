@@ -1,2 +1,5 @@
 /_trash/
 .DS_Store
+
+# Public source builds regenerate these JNI libraries from the pinned SDK.
+/Catbird/mlsffi/src/main/jniLibs/
