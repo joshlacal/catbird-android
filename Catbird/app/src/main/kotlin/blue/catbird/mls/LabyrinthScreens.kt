@@ -593,7 +593,11 @@ internal fun LabyrinthBackupStatusCard(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Labyrinth Encrypted History Backup", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Status: ${if (status.backupEnabled) "Enabled" else "Disabled"} · Epoch ${status.epochSeq}",
+                when {
+                    status.archiveEstablished -> "Status: Enabled · Epoch ${status.epochSeq}"
+                    status.backupEnabled -> "Status: Awaiting backup setup or recovery"
+                    else -> "Status: Disabled"
+                },
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
@@ -608,7 +612,7 @@ internal fun LabyrinthBackupStatusCard(
                 }",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Button(onClick = onEnable, enabled = enabled, shape = CircleShape) {
+            Button(onClick = onEnable, enabled = enabled && !status.archiveEstablished, shape = CircleShape) {
                 Text("Enable Labyrinth Backup")
             }
         }

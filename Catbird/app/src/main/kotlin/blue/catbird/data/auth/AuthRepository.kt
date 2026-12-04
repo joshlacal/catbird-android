@@ -542,7 +542,11 @@ class AuthRepository(
             evidence = evidence,
             expectedRevision = revision,
         )
-        if (!accepted) logRefusedHandOff()
+        if (accepted) {
+            mlsSdkManager.enrollChatDeviceIfEligible(userDid)
+        } else {
+            logRefusedHandOff()
+        }
     }
 
     private fun logRefusedHandOff() {

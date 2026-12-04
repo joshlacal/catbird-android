@@ -301,6 +301,16 @@ class ConversationDetailViewModel @Inject constructor(
 
     fun resume() {
         markAsRead()
+        if (!mlsClient.isInitialized) return
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                mlsClient.syncNow()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Foreground MLS sync failed")
+            }
+        }
     }
 
     fun background(currentText: String? = null) {
