@@ -13,12 +13,15 @@ import blue.catbird.domain.model.ConvoPage
 import blue.catbird.domain.model.MessagePage
 import blue.catbird.domain.model.UnreadCounts
 import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
 import blue.catbird.petrel.core.types.DID
-import blue.catbird.petrel.generated.ChatBskyConvoDefsDeletedMessageView
-import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageBeforeUserJoinedGroupView
-import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageView
-import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageViewReplyToUnion
-import blue.catbird.petrel.generated.ChatBskyConvoDefsMessageViewSender
+import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.core.types.URI
+import blue.catbird.petrel.generated.*
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -432,6 +435,228 @@ class BlueskyConversationRepositoryTest {
     assertTrue(domain.isUnavailable)
     assertTrue(domain.id.isEmpty())
     assertTrue(domain.senderDid.isEmpty())
+  }
+
+  // ── DM embed union mapping ────────────────────────────────────────────
+
+  @Test
+  fun `mapDmEmbedUnionToDomain extracts post media thumbnails across images, video, and gallery`() {
+    val imagesEmbed = AppBskyEmbedRecordViewRecordEmbedsUnion.View(
+      AppBskyEmbedImagesView(
+        images = listOf(
+          AppBskyEmbedImagesViewImage(
+            thumb = URI.parse("https://cdn.example/img1-thumb.jpg"),
+            fullsize = URI.parse("https://cdn.example/img1.jpg"),
+            alt = "Sunset",
+          ),
+        ),
+      ),
+    )
+    val videoEmbed = AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedVideoView(
+      AppBskyEmbedVideoView(
+        cid = CID("bafyvideo1"),
+        playlist = URI.parse("https://video.example/playlist.m3u8"),
+        thumbnail = URI.parse("https://cdn.example/vid-thumb.jpg"),
+        alt = "Clip",
+      ),
+    )
+    val galleryEmbed = AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedGalleryView(
+      AppBskyEmbedGalleryView(
+        items = listOf(
+          AppBskyEmbedGalleryViewItemsUnion.ViewImage(
+            AppBskyEmbedGalleryViewImage(
+              thumbnail = URI.parse("https://cdn.example/gal-thumb.jpg"),
+              fullsize = URI.parse("https://cdn.example/gal.jpg"),
+              alt = "Gallery item",
+              aspectRatio = AppBskyEmbedDefsAspectRatio(width = 4, height = 3),
+            ),
+          ),
+        ),
+      ),
+    )
+    val viewRecord = AppBskyEmbedRecordViewRecord(
+      uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.post/123"),
+      cid = CID("bafypost1"),
+      author = AppBskyActorDefsProfileViewBasic(
+        did = DID.parse("did:plc:alice"),
+        handle = Handle("alice.bsky.social"),
+        displayName = "Alice",
+      ),
+      value = buildJsonObject { put("text", "Look at this") },
+      embeds = listOf(imagesEmbed, videoEmbed, galleryEmbed),
+      indexedAt = ATProtocolDate("2026-01-01T00:00:00.000Z"),
+    )
+
+    val domain = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.View(
+        AppBskyEmbedRecordView(
+          record = AppBskyEmbedRecordViewRecordUnion.ViewRecord(viewRecord),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.Post
+
+    assertEquals(3, domain.mediaCount)
+    assertEquals(3, domain.mediaThumbnails.size)
+    assertEquals("https://cdn.example/img1-thumb.jpg", domain.mediaThumbnails[0].thumbUrl)
+    assertFalse(domain.mediaThumbnails[0].isVideo)
+    assertEquals("https://cdn.example/vid-thumb.jpg", domain.mediaThumbnails[1].thumbUrl)
+    assertTrue(domain.mediaThumbnails[1].isVideo)
+    assertEquals("https://cdn.example/gal-thumb.jpg", domain.mediaThumbnails[2].thumbUrl)
+    assertFalse(domain.mediaThumbnails[2].isVideo)
+  }
+
+  @Test
+  fun `mapDmEmbedUnionToDomain maps feed, list, labeler, starter pack, and group invite variants`() {
+    val creatorView = AppBskyActorDefsProfileView(
+      did = DID.parse("did:plc:creator"),
+      handle = Handle("creator.bsky.social"),
+      displayName = "Creator",
+      description = "Labeler description",
+      avatar = URI.parse("https://cdn.example/avatar.jpg"),
+    )
+    val creatorBasic = AppBskyActorDefsProfileViewBasic(
+      did = DID.parse("did:plc:creator"),
+      handle = Handle("creator.bsky.social"),
+      displayName = "Creator",
+    )
+
+    val feed = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.View(
+        AppBskyEmbedRecordView(
+          AppBskyEmbedRecordViewRecordUnion.GeneratorView(
+            AppBskyFeedDefsGeneratorView(
+              uri = ATProtocolURI("at://did:plc:creator/app.bsky.feed.generator/whats-hot"),
+              cid = CID("bafyfeed"),
+              did = DID.parse("did:web:feed.example"),
+              creator = creatorView,
+              displayName = "What's Hot",
+              description = "Top posts",
+              likeCount = 42L,
+              indexedAt = ATProtocolDate("2026-01-01T00:00:00.000Z"),
+            ),
+          ),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.Feed
+    assertEquals("What's Hot", feed.displayName)
+    assertEquals(42, feed.likeCount)
+
+    val list = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.View(
+        AppBskyEmbedRecordView(
+          AppBskyEmbedRecordViewRecordUnion.ListView(
+            AppBskyGraphDefsListView(
+              uri = ATProtocolURI("at://did:plc:creator/app.bsky.graph.list/friends"),
+              cid = CID("bafylist"),
+              creator = creatorView,
+              name = "Friends",
+              purpose = AppBskyGraphDefsListPurpose.APP_BSKY_GRAPH_DEFS_CURATELIST,
+              listItemCount = 15L,
+              indexedAt = ATProtocolDate("2026-01-01T00:00:00.000Z"),
+            ),
+          ),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.ListRecord
+    assertEquals("Friends", list.name)
+    assertEquals(15, list.listItemCount)
+
+    val labeler = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.View(
+        AppBskyEmbedRecordView(
+          AppBskyEmbedRecordViewRecordUnion.LabelerView(
+            AppBskyLabelerDefsLabelerView(
+              uri = ATProtocolURI("at://did:plc:creator/app.bsky.labeler.service/self"),
+              cid = CID("bafylabeler"),
+              creator = creatorView,
+              likeCount = 9L,
+              indexedAt = ATProtocolDate("2026-01-01T00:00:00.000Z"),
+            ),
+          ),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.Labeler
+    assertEquals("did:plc:creator", labeler.creatorDid)
+    assertEquals(9, labeler.likeCount)
+
+    val starterPack = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.View(
+        AppBskyEmbedRecordView(
+          AppBskyEmbedRecordViewRecordUnion.StarterPackViewBasic(
+            AppBskyGraphDefsStarterPackViewBasic(
+              uri = ATProtocolURI("at://did:plc:creator/app.bsky.graph.starterpack/pack1"),
+              cid = CID("bafypack"),
+              record = buildJsonObject {
+                put("name", "Android Devs")
+                put("description", "Great Kotlin folks")
+              },
+              creator = creatorBasic,
+              listItemCount = 20L,
+              joinedAllTimeCount = 300L,
+              indexedAt = ATProtocolDate("2026-01-01T00:00:00.000Z"),
+            ),
+          ),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.StarterPack
+    assertEquals("Android Devs", starterPack.name)
+    assertEquals(300, starterPack.joinedAllTimeCount)
+
+    val activeInvite = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.ChatBskyEmbedJoinLinkView(
+        ChatBskyEmbedJoinLinkView(
+          joinLinkPreview = ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.JoinLinkPreviewView(
+            ChatBskyGroupDefsJoinLinkPreviewView(
+              convoId = "convo-group",
+              code = "INVITE42",
+              name = "Catbird Crew",
+              owner = ChatBskyActorDefsProfileViewBasic(
+                did = DID.parse("did:plc:creator"),
+                handle = Handle("creator.bsky.social"),
+              ),
+              memberCount = 4L,
+              memberLimit = 50L,
+              requireApproval = false,
+              joinRule = ChatBskyGroupDefsJoinRule.ANYONE,
+            ),
+          ),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.GroupInvite
+    assertTrue(activeInvite.isAvailable)
+    assertEquals("Catbird Crew", activeInvite.name)
+    assertEquals("INVITE42", activeInvite.code)
+
+    val disabledInvite = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.ChatBskyEmbedJoinLinkView(
+        ChatBskyEmbedJoinLinkView(
+          joinLinkPreview = ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.DisabledJoinLinkPreviewView(
+            ChatBskyGroupDefsDisabledJoinLinkPreviewView(code = "OLD1"),
+          ),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.GroupInvite
+    assertFalse(disabledInvite.isAvailable)
+
+    val invalidInvite = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.ChatBskyEmbedJoinLinkView(
+        ChatBskyEmbedJoinLinkView(
+          joinLinkPreview = ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.InvalidJoinLinkPreviewView(
+            ChatBskyGroupDefsInvalidJoinLinkPreviewView(code = "BAD1"),
+          ),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.GroupInvite
+    assertFalse(invalidInvite.isAvailable)
+
+    val unexpectedInvite = mapDmEmbedUnionToDomain(
+      ChatBskyConvoDefsMessageViewEmbedUnion.ChatBskyEmbedJoinLinkView(
+        ChatBskyEmbedJoinLinkView(
+          joinLinkPreview = ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.Unexpected(JsonPrimitive("future")),
+        ),
+      ),
+    ) as BlueskyMessageEmbed.GroupInvite
+    assertFalse(unexpectedInvite.isAvailable)
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────

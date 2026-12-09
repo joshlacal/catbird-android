@@ -322,6 +322,10 @@ fun CatbirdNavHost(
                 onNewConversation = { navController.navigate(Routes.NEW_CONVERSATION) },
                 onRequestsClick = { navController.navigate(Routes.CHAT_REQUESTS) },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                onNavigateToThread = { uri -> navController.navigate(Routes.thread(uri)) },
+                onNavigateToFeed = { uri -> navController.navigate(Routes.feedDetail(uri)) },
+                onNavigateToList = { uri -> navController.navigate(Routes.listDetail(uri)) },
+                onNavigateToStarterPack = { uri -> navController.navigate(Routes.starterPack(uri)) },
                 onGroupDetailClick = { id -> navController.navigate(Routes.groupDetail(id)) },
                 onOpenLabyrinthSettings = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
             )
@@ -523,6 +527,9 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToThread = { uri -> navController.navigate(Routes.thread(uri)) },
+                onNavigateToFeed = { uri -> navController.navigate(Routes.feedDetail(uri)) },
+                onNavigateToList = { uri -> navController.navigate(Routes.listDetail(uri)) },
+                onNavigateToStarterPack = { uri -> navController.navigate(Routes.starterPack(uri)) },
             )
         }
 
