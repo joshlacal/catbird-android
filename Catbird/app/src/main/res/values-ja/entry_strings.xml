@@ -29,6 +29,14 @@
     <string name="entry_joining_starter_pack">サインイン後にスターターパックを開きます</string>
     <string name="entry_joining_starter_pack_named">サインイン後に「%1$s」に参加します</string>
     <string name="entry_joining_starter_pack_subtitle">サインインしてこのスターターパックを開き、メンバーをフォローしましょう。</string>
+    <string name="starter_pack_landing_badge">スターターパック</string>
+    <string name="starter_pack_landing_title">スターターパック</string>
+    <string name="starter_pack_landing_by">作成者: @%1$s</string>
+    <string name="starter_pack_landing_join">スターターパックに参加</string>
+    <string name="starter_pack_landing_included_accounts">含まれるアカウント</string>
+    <string name="starter_pack_landing_included_feeds">含まれるフィード</string>
+    <string name="starter_pack_landing_preview_error">このスターターパックのプレビューを読み込めませんでした。サインインすると開けます。</string>
+    <string name="starter_pack_short_resolve_error">そのスターターパックのリンクを開けませんでした。</string>
     <plurals name="onboarding_joined">
         <item quantity="other">%1$d人が参加</item>
     </plurals>

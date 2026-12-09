@@ -29,6 +29,14 @@
     <string name="entry_joining_starter_pack">Paquete de inicio listo al iniciar sesión</string>
     <string name="entry_joining_starter_pack_named">Te unirás a «%1$s» al iniciar sesión</string>
     <string name="entry_joining_starter_pack_subtitle">Inicia sesión para abrir este paquete de inicio y seguir a sus miembros.</string>
+    <string name="starter_pack_landing_badge">PAQUETE DE INICIO</string>
+    <string name="starter_pack_landing_title">Paquete de inicio</string>
+    <string name="starter_pack_landing_by">Por @%1$s</string>
+    <string name="starter_pack_landing_join">Unirse al paquete de inicio</string>
+    <string name="starter_pack_landing_included_accounts">Cuentas incluidas</string>
+    <string name="starter_pack_landing_included_feeds">Feeds incluidos</string>
+    <string name="starter_pack_landing_preview_error">No se pudo cargar la vista previa de este paquete de inicio. Aún puedes iniciar sesión para abrirlo.</string>
+    <string name="starter_pack_short_resolve_error">No se pudo abrir ese enlace de paquete de inicio.</string>
     <plurals name="onboarding_joined">
         <item quantity="one">%1$d unido</item>
         <item quantity="other">%1$d unidos</item>

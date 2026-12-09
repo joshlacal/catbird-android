@@ -239,7 +239,11 @@ internal fun OnboardingContent(
                             }
                         } else {
                             items(state.suggestedAccounts, key = { it.did }, contentType = { "account" }) { profile ->
-                                SuggestedAccount(profile, profile.did in state.followedDids) { onFollow(profile.did) }
+                                SuggestedAccount(
+                                    profile = profile,
+                                    followed = profile.did in state.followedDids,
+                                    inFlight = profile.did in state.inFlightFollowDids,
+                                ) { onFollow(profile.did) }
                             }
                         }
                     }
@@ -360,7 +364,12 @@ private fun SuggestionsStatus(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SuggestedAccount(profile: ProfileView, followed: Boolean, onFollow: () -> Unit) {
+private fun SuggestedAccount(
+    profile: ProfileView,
+    followed: Boolean,
+    inFlight: Boolean,
+    onFollow: () -> Unit,
+) {
     val name = profile.displayName?.takeIf(String::isNotBlank) ?: profile.handle
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -383,7 +392,11 @@ private fun SuggestedAccount(profile: ProfileView, followed: Boolean, onFollow: 
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            FilledTonalButton(onClick = onFollow, modifier = Modifier.align(Alignment.CenterVertically)) {
+            FilledTonalButton(
+                onClick = onFollow,
+                enabled = !inFlight,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            ) {
                 Text(stringResource(if (followed) R.string.onboarding_following else R.string.onboarding_follow))
             }
         }

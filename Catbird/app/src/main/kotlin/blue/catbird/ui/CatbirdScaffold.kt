@@ -218,9 +218,11 @@ fun CatbirdScaffold(
             if (currentRoute == Routes.STARTER_PACK) {
                 val did = navBackStackEntry?.arguments?.getString("did").orEmpty()
                 val rkey = navBackStackEntry?.arguments?.getString("rkey").orEmpty()
-                val atUri = if (did.isNotBlank() && rkey.isNotBlank()) {
-                    "at://$did/app.bsky.graph.starterpack/$rkey"
-                } else null
+                val atUri = when {
+                    did.startsWith("at://") -> did
+                    did.isNotBlank() && rkey.isNotBlank() -> "at://$did/app.bsky.graph.starterpack/$rkey"
+                    else -> null
+                }
                 if (atUri != null) {
                     shellEntryPoint?.settingsRepository()?.pendingStarterPack =
                         PendingStarterPackContext(uri = atUri)
