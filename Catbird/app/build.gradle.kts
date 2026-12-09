@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 
-import java.util.Properties
+import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -369,11 +373,42 @@ val generateBrandJson = tasks.register<Exec>("generateBrandJson") {
     description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
     workingDir = rootProject.projectDir
     val outputFile = brandAssetDir.file("tokens.json").asFile
-    doFirst { outputFile.parentFile.mkdirs() }
+    val stdoutBuffer = ByteArrayOutputStream()
+    doFirst {
+        outputFile.parentFile.mkdirs()
+        stdoutBuffer.reset()
+        standardOutput = stdoutBuffer
+    }
     commandLine(
-        "sh", "-c",
-        "'$pklBin' eval --format json '${tokensDir}/Catbird.pkl' > '${outputFile.absolutePath}'"
+        pklBin,
+        "eval",
+        "--format",
+        "json",
+        File(tokensDir, "Catbird.pkl").absolutePath,
     )
+    doLast {
+        val tempFile = File.createTempFile("tokens-", ".json.tmp", outputFile.parentFile)
+        try {
+            tempFile.writeBytes(stdoutBuffer.toByteArray())
+            try {
+                Files.move(
+                    tempFile.toPath(),
+                    outputFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    tempFile.toPath(),
+                    outputFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } catch (e: Throwable) {
+            tempFile.delete()
+            throw e
+        }
+    }
     inputs.dir(tokensDir)
     outputs.file(outputFile)
 }
