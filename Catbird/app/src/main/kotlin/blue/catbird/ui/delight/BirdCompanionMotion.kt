@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import blue.catbird.theme.CatbirdMotion
@@ -281,19 +282,27 @@ internal class BirdCompanionMotionState {
     var chirpJob: Job? = null
     var happyPulseJob: Job? = null
     var hopJob: Job? = null
+    private var chirpToken = 0L
+    private var happyPulseToken = 0L
+
+    fun clearPettingState() {
+        petClassifier.reset()
+        isPetting = false
+        petLeanFraction = 0f
+    }
 
     suspend fun resetForReduceMotion() {
+        chirpToken += 1L
+        happyPulseToken += 1L
         chirpJob?.cancel()
         happyPulseJob?.cancel()
         hopJob?.cancel()
         isBlinking = false
         isChirping = false
-        isPetting = false
         isHappyPulse = false
         isAutoSleepy = false
-        petLeanFraction = 0f
+        clearPettingState()
         pokeTracker.reset()
-        petClassifier.reset()
         hopOffsetY.snapTo(0f)
         impulseScaleX.snapTo(1f)
         impulseScaleY.snapTo(1f)
@@ -313,12 +322,18 @@ internal class BirdCompanionMotionState {
         scope: CoroutineScope,
         durationMs: Long,
     ) {
+        val token = ++chirpToken
         chirpJob?.cancel()
         isChirping = true
         chirpJob =
             scope.launch {
-                delay(durationMs)
-                isChirping = false
+                try {
+                    delay(durationMs)
+                } finally {
+                    if (chirpToken == token) {
+                        isChirping = false
+                    }
+                }
             }
     }
 
@@ -327,17 +342,25 @@ internal class BirdCompanionMotionState {
         sizePx: Float,
         escalated: Boolean,
     ) {
+        if (escalated) {
+            val token = ++happyPulseToken
+            happyPulseJob?.cancel()
+            isHappyPulse = true
+            happyPulseJob =
+                scope.launch {
+                    try {
+                        delay(BirdCompanionDefaults.HAPPY_PULSE_DURATION_MS)
+                    } finally {
+                        if (happyPulseToken == token) {
+                            isHappyPulse = false
+                        }
+                    }
+                }
+        }
         hopJob?.cancel()
         hopJob =
             scope.launch {
                 if (escalated) {
-                    happyPulseJob?.cancel()
-                    isHappyPulse = true
-                    happyPulseJob =
-                        launch {
-                            delay(BirdCompanionDefaults.HAPPY_PULSE_DURATION_MS)
-                            isHappyPulse = false
-                        }
                     BirdSpringChoreography.runEscalatedDoubleHop(
                         scope = this,
                         sizePx = sizePx,
@@ -534,6 +557,7 @@ internal object BirdGestureHandler {
         val release = motionState.petClassifier.onRelease()
         motionState.isPetting = false
         motionState.petLeanFraction = 0f
+        if (!change.changedToUp()) return
         if (release.shouldReleasePeep) {
             callbacks.onPetReleasePeep()
         } else if (lockedAxis == Axis.NONE) {
@@ -614,31 +638,35 @@ internal fun Modifier.attachBirdCompanionGestures(
                 var lockedAxis = BirdGestureHandler.Axis.NONE
                 var tracking = true
 
-                while (tracking) {
-                    val event = awaitPointerEvent()
-                    val change: PointerInputChange? = event.changes.firstOrNull { it.id == down.id }
-                    if (change == null) {
-                        tracking = false
-                    } else if (!change.pressed) {
-                        BirdGestureHandler.handleRelease(change, lockedAxis, motionState, callbacks)
-                        tracking = false
-                    } else {
-                        val delta = change.positionChange()
-                        totalDx += delta.x
-                        totalDy += delta.y
-                        lockedAxis =
-                            BirdGestureHandler.resolveAxis(
-                                lockedAxis,
-                                totalDx,
-                                totalDy,
-                                touchSlop,
-                                startedInCrown,
-                                callbacks.onWake,
-                            )
-                        if (lockedAxis == BirdGestureHandler.Axis.HORIZONTAL_PET) {
-                            BirdGestureHandler.handleHorizontalPetMove(change, delta.x, boxSizePx, motionState, callbacks)
+                try {
+                    while (tracking) {
+                        val event = awaitPointerEvent()
+                        val change: PointerInputChange? = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            tracking = false
+                        } else if (!change.pressed) {
+                            BirdGestureHandler.handleRelease(change, lockedAxis, motionState, callbacks)
+                            tracking = false
+                        } else {
+                            val delta = change.positionChange()
+                            totalDx += delta.x
+                            totalDy += delta.y
+                            lockedAxis =
+                                BirdGestureHandler.resolveAxis(
+                                    lockedAxis,
+                                    totalDx,
+                                    totalDy,
+                                    touchSlop,
+                                    startedInCrown,
+                                    callbacks.onWake,
+                                )
+                            if (lockedAxis == BirdGestureHandler.Axis.HORIZONTAL_PET) {
+                                BirdGestureHandler.handleHorizontalPetMove(change, delta.x, boxSizePx, motionState, callbacks)
+                            }
                         }
                     }
+                } finally {
+                    motionState.clearPettingState()
                 }
             }
         }

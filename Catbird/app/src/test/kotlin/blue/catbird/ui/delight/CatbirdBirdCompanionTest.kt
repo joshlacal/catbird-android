@@ -7,6 +7,8 @@ import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -405,5 +407,158 @@ class CatbirdBirdCompanionTest {
         composeRule.onNodeWithTag("sleepy_bird").performTouchInput { click() }
         composeRule.mainClock.advanceTimeBy(400L)
         assertEquals(BirdSpritePose.REST, observedPoses.last())
+    }
+
+    @Test
+    fun rapidFourthTapAfterEscalation_doesNotStrandHappyPulse() {
+        val feedback = RecordingFeedback()
+        val observedPoses = mutableListOf<BirdSpritePose>()
+        var fakeClockMs = 5_000L
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionOverride provides false,
+                LocalCatbirdFeedback provides feedback,
+            ) {
+                CatbirdTheme {
+                    CatbirdBirdCompanionInternal(
+                        size = 72.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                        nowMsProvider = { fakeClockMs },
+                        onPoseChanged = { observedPoses.add(it) },
+                        modifier = Modifier.testTag("rapid_fourth_bird"),
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(200L)
+        repeat(3) {
+            composeRule.onNodeWithTag("rapid_fourth_bird").performTouchInput { click() }
+            fakeClockMs += 200L
+        }
+        composeRule.mainClock.advanceTimeBy(100L)
+
+        // Rapid 4th tap within HAPPY_PULSE_DURATION_MS during the 4s cooldown must not strand HAPPY.
+        composeRule.onNodeWithTag("rapid_fourth_bird").performTouchInput { click() }
+        composeRule.mainClock.advanceTimeBy(800L)
+
+        assertEquals(4, feedback.playedMoments.size)
+        assertEquals(BirdSpritePose.REST, observedPoses.last())
+    }
+
+    @Test
+    fun cancelledPettingMidRub_resetsPettingStateWithoutReleasePeep() {
+        val feedback = RecordingFeedback()
+        val observedPoses = mutableListOf<BirdSpritePose>()
+        var fakeClockMs = 10_000L
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionOverride provides false,
+                LocalCatbirdFeedback provides feedback,
+            ) {
+                CatbirdTheme {
+                    CatbirdBirdCompanionInternal(
+                        size = 72.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                        nowMsProvider = { fakeClockMs },
+                        onPoseChanged = { observedPoses.add(it) },
+                        modifier = Modifier.testTag("cancel_pet_bird"),
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.onNodeWithTag("cancel_pet_bird").performTouchInput {
+            val crownY = height * 0.28f
+            down(Offset(width * 0.25f, crownY))
+            fakeClockMs += 60L
+            moveTo(Offset(width * 0.72f, crownY))
+            fakeClockMs += 160L
+            moveTo(Offset(width * 0.28f, crownY))
+        }
+        composeRule.mainClock.advanceTimeBy(50L)
+        assertTrue("Expected HAPPY pose while petting, got $observedPoses", BirdSpritePose.HAPPY in observedPoses)
+
+        composeRule.onNodeWithTag("cancel_pet_bird").performTouchInput { cancel() }
+        composeRule.mainClock.advanceTimeBy(200L)
+
+        assertEquals(BirdSpritePose.REST, observedPoses.last())
+        assertTrue("Cancelled petting must not fire release peep", feedback.playedMoments.isEmpty())
+    }
+
+    @Test
+    fun cancelledOrConsumedRelease_doesNotFirePhantomPoke() {
+        val feedback = RecordingFeedback()
+        var pokeCallbacks = 0
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionOverride provides false,
+                LocalCatbirdFeedback provides feedback,
+            ) {
+                CatbirdTheme {
+                    CatbirdBirdCompanionInternal(
+                        size = 72.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                        onPoke = { pokeCallbacks += 1 },
+                        modifier = Modifier.testTag("cancel_tap_bird"),
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.onNodeWithTag("cancel_tap_bird").performTouchInput {
+            down(center)
+            cancel()
+        }
+        composeRule.mainClock.advanceTimeBy(100L)
+
+        assertEquals(0, pokeCallbacks)
+        assertTrue(feedback.playedMoments.isEmpty())
+    }
+
+    @Test
+    fun consumedRelease_doesNotFirePhantomPokeOrPeep() {
+        val motionState = BirdCompanionMotionState()
+        var directPoke = 0
+        var directPeep = 0
+        val consumedUp =
+            PointerInputChange(
+                id = PointerId(1L),
+                uptimeMillis = 100L,
+                position = Offset(20f, 20f),
+                pressed = false,
+                pressure = 0f,
+                previousUptimeMillis = 80L,
+                previousPosition = Offset(20f, 20f),
+                previousPressed = true,
+                isInitiallyConsumed = true,
+            )
+        BirdGestureHandler.handleRelease(
+            change = consumedUp,
+            lockedAxis = BirdGestureHandler.Axis.NONE,
+            motionState = motionState,
+            callbacks =
+                BirdGestureCallbacks(
+                    onPoke = { directPoke += 1 },
+                    onWake = {},
+                    onPurr = {},
+                    onPetReleasePeep = { directPeep += 1 },
+                    nowMs = { 100L },
+                ),
+        )
+        assertEquals(0, directPoke)
+        assertEquals(0, directPeep)
+        assertFalse(motionState.isPetting)
     }
 }
