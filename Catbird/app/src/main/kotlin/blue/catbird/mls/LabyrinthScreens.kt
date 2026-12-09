@@ -654,7 +654,6 @@ internal fun LabyrinthRecoveryCodeCard(
         }
     }
 }
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LabyrinthBackupScreen(

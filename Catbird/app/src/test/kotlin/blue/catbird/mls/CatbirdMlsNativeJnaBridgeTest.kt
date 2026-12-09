@@ -95,6 +95,26 @@ class CatbirdMlsNativeJnaBridgeTest {
         assertTrue("Native evaluateSpacesEligibility must accept full Wave-2 scopes", eligibleStatus.eligible)
         assertTrue(eligibleStatus.blueskyDmsAvailable)
 
+        val missingInviteLinkStatus = evaluateSpacesEligibility(
+            SpacesEligibilityInput(
+                accountDid = canonicalPlc,
+                pdsEndpoint = "https://swan.catbird.blue",
+                pdsSupportsSpaces = true,
+                grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.map { scope ->
+                    scope.replace("&collection=blue.catbird.labyrinth.inviteLinkSecret", "")
+                },
+            )
+        )
+        assertFalse(
+            "Native evaluateSpacesEligibility must reject mailbox grant missing inviteLinkSecret (3a)",
+            missingInviteLinkStatus.eligible,
+        )
+
+        val invalidInviteLink = runCatching {
+            parseInviteLinkUrl("https://catbird.blue/join#not-valid-cbor")
+        }
+        assertTrue("Native parseInviteLinkUrl must fail closed on malformed fragment", invalidInviteLink.isFailure)
+
         assertTrue(shouldInlinePushCiphertext(ByteArray(512)))
         assertFalse(shouldInlinePushCiphertext(ByteArray(4096)))
 

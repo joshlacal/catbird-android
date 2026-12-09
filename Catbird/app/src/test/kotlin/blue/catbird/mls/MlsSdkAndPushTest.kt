@@ -62,6 +62,23 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `invite link and join request platform change events dispatch cleanly without wedging`() {
+        val manager = messageTestManager()
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, "did:plc:alice")
+        manager.changeObserver.onChange(
+            PlatformChangeEvent.InviteLinksUpdated(conversationId = "convo-1")
+        )
+        manager.changeObserver.onChange(
+            PlatformChangeEvent.JoinRequestsUpdated(
+                conversationId = "convo-1",
+                kind = "requested",
+                joinRequestId = "req-1",
+            )
+        )
+    }
+
+    @Test
     fun `late snapshot from prior account cannot replace current room messages`() {
         val manager = messageTestManager()
         val alice = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
