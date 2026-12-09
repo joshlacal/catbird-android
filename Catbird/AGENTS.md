@@ -8,7 +8,13 @@
 ## Build, Test, and Development
 - Build: `./gradlew :app:assembleDebug` for a debuggable APK; `./gradlew :app:assembleRelease` for shrinked builds (uses debug keystore until release signing is configured).
 - Run: `./gradlew :app:installDebug` to deploy to a device/emulator.
-- Verify: `./gradlew :app:lint` for Android/Compose lint, `./gradlew :app:testDebugUnitTest` for JVM tests, `./gradlew :app:connectedAndroidTest` for device/emulator UI tests. Run `./gradlew :mlsffi:assembleRelease` after updating native libs.
+- Verify (matches `.github/workflows/android-ci.yml` CI jobs):
+  - `mlsffi-python-checks`: `cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check` (or `python3 -m pytest -v`)
+  - `kotlin-sdk-compile-gate`: `./gradlew :petrel-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin`
+  - `android-build-and-lint`: `./gradlew :mlsffi:verifyMlsJniBundle :mlsffi:assembleDebug :app:assembleDebug :app:lintDebug`
+  - `android-unit-tests`: `./gradlew :app:testDebugUnitTest` (set `CATBIRD_MLS_HOST_DYLIB` to reuse a prebuilt host `libcatbird_mls.{dylib,so}`)
+  - Device/emulator UI tests: `./gradlew :app:connectedAndroidTest`
+  - Sibling pin verification: `python3 scripts/verify-ci-dependencies.py manifest` / `python3 scripts/verify-ci-dependencies.py checkouts`
 - Local setup: ensure `local.properties` points to the Android SDK/NDK; avoid committing secrets or keystores.
 
 ## Coding Style & Naming

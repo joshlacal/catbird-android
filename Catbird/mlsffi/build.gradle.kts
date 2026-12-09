@@ -1,9 +1,89 @@
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
 }
 
 private val mlsAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+val verifyMlsJniBundle by tasks.registering {
+    group = "verification"
+    description = "Verifies all packaged libcatbird_mls.so binaries and Kotlin bindings match native-packaged-manifest.json SHA-256 digests."
+
+    val manifestFile = layout.projectDirectory.file("native-packaged-manifest.json").asFile
+    val moduleDir = layout.projectDirectory.asFile
+    inputs.file(manifestFile)
+    inputs.files(
+        mlsAbis.map { abi -> layout.projectDirectory.file("src/main/jniLibs/$abi/libcatbird_mls.so") } +
+            layout.projectDirectory.file("src/main/kotlin/blue/catbird/mls/catbird_mls.kt")
+    )
+
+    doLast {
+        if (!manifestFile.isFile) {
+            throw GradleException("Missing native-packaged-manifest.json at ${manifestFile.absolutePath}")
+        }
+        @Suppress("UNCHECKED_CAST")
+        val manifest = JsonSlurper().parse(manifestFile) as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val artifacts = manifest["artifacts"] as? Map<String, Map<String, Any?>>
+            ?: throw GradleException("native-packaged-manifest.json is missing the 'artifacts' map")
+
+        val requiredPaths = mlsAbis.map { abi -> "src/main/jniLibs/$abi/libcatbird_mls.so" } +
+            "src/main/kotlin/blue/catbird/mls/catbird_mls.kt"
+
+        val failures = mutableListOf<String>()
+        for (relPath in requiredPaths) {
+            val expected = artifacts[relPath]
+            if (expected == null) {
+                failures += "Manifest missing required entry: $relPath"
+                continue
+            }
+            val expectedBytes = (expected["bytes"] as? Number)?.toLong()
+            val expectedSha = expected["sha256"] as? String
+            if (expectedBytes == null || expectedSha.isNullOrBlank()) {
+                failures += "Manifest entry malformed for $relPath"
+                continue
+            }
+            val target = File(moduleDir, relPath)
+            if (!target.isFile) {
+                failures += "Missing artifact: $relPath (expected $expectedBytes bytes)"
+                continue
+            }
+            if (target.length() != expectedBytes) {
+                failures += "Size mismatch for $relPath: expected $expectedBytes bytes, found ${target.length()} bytes"
+                continue
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            target.inputStream().use { input ->
+                val buffer = ByteArray(1 shl 20)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                failures += "SHA-256 mismatch for $relPath: expected $expectedSha, found $actualSha"
+            }
+        }
+
+        if (failures.isNotEmpty()) {
+            throw GradleException(
+                "MLS JNI bundle verification failed against native-packaged-manifest.json:\n" +
+                    failures.joinToString("\n") { "  - $it" } +
+                    "\nRegenerate with: cd Catbird/mlsffi && CMAKE_POLICY_VERSION_MINIMUM=3.5 ./regenerate.sh"
+            )
+        }
+        logger.lifecycle("verifyMlsJniBundle: verified ${requiredPaths.size} artifacts against native-packaged-manifest.json")
+    }
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(verifyMlsJniBundle)
+}
 
 android {
     namespace = "blue.catbird.mls"
