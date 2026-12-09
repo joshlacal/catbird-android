@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import blue.catbird.R
+import blue.catbird.theme.AccentColor
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
@@ -77,6 +78,18 @@ fun wordmarkLockupIconSize(fontSize: TextUnit): Dp {
     return (clampedSp * WORDMARK_CAP_HEIGHT_RATIO * LOCKUP_ICON_CAP_HEIGHT_MULTIPLIER).dp
 }
 
+/** Resolves the rendered foreground ink for [CatbirdWordmark] per [WordmarkVariant]. */
+internal fun resolveWordmarkColor(
+    variant: WordmarkVariant,
+    accent: AccentColor,
+    isDarkSurface: Boolean,
+): Color =
+    when (variant) {
+        WordmarkVariant.BrandAccent -> accent.seed
+        WordmarkVariant.ReversedOnDark -> Color.White
+        WordmarkVariant.SurfaceTinted -> if (isDarkSurface) accent.dark else accent.text
+    }
+
 /**
  * Canonical Catbird typographic wordmark (`docs/brand/08-components/wordmark.md`).
  *
@@ -93,12 +106,7 @@ fun CatbirdWordmark(
     val clampedSize = fontSize.value.coerceAtLeast(CATBIRD_WORDMARK_MIN_SIZE_SP).sp
     val accent = LocalAccentColor.current
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val color =
-        when (variant) {
-            WordmarkVariant.BrandAccent -> accent.seed
-            WordmarkVariant.ReversedOnDark -> Color.White
-            WordmarkVariant.SurfaceTinted -> if (isDarkSurface) accent.dark else accent.text
-        }
+    val color = resolveWordmarkColor(variant = variant, accent = accent, isDarkSurface = isDarkSurface)
     val paddingModifier =
         if (includeClearSpace) {
             Modifier.padding(wordmarkClearSpace(clampedSize))

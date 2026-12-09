@@ -180,7 +180,7 @@ fun AboutScreen(
                     ) {
                         CatbirdLockup(
                             orientation = LockupOrientation.Horizontal,
-                            variant = WordmarkVariant.BrandAccent,
+                            variant = WordmarkVariant.SurfaceTinted,
                             fontSize = 34.sp,
                             includeClearSpace = false,
                         )
