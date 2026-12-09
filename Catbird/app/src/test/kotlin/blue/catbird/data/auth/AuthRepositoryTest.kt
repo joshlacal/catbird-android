@@ -2024,6 +2024,16 @@ class AuthRepositoryTest {
         repo.logout()
         verify(atLeast = 1) { imageCache.clear() }
     }
+
+    @Test
+    fun `restoreSession transitions to Unauthenticated when encrypted store fails with Keystore error`() = runTest {
+        val (repo, _) = createRepository()
+        coEvery { gatewaySessionStore.getCurrentDid() } throws java.security.GeneralSecurityException("Keystore unavailable")
+
+        repo.restoreSession()
+
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
 }
 
 /**
