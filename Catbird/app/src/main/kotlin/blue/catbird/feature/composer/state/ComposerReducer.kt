@@ -123,7 +123,18 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
 
         is ComposerAction.SetVideoState -> {
             state.updatePost(action.postId) { post ->
-                post.copy(video = action.videoState)
+                val existing = post.video
+                val mergedAlt = action.videoState.altText.ifBlank { existing?.altText ?: "" }
+                val mergedCaptions = action.videoState.captions.ifEmpty { existing?.captions ?: emptyList() }
+                val mergedVideo = when (val next = action.videoState) {
+                    is ComposerVideoState.Idle -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Transcoding -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Uploading -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Processing -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Done -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Error -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                }
+                post.copy(video = mergedVideo)
             }
         }
 

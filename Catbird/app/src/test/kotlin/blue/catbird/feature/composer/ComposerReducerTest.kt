@@ -8,6 +8,7 @@ import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.feature.composer.state.ThreadgateSetting
+import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.isBskyPostUrl
 import org.junit.Assert.assertEquals
@@ -166,5 +167,33 @@ class ComposerReducerTest {
         assertNull(s.posts[0].quoteUri)
         assertNull(s.posts[0].quotePreview)
         assertTrue(s.isDirty)
+    }
+
+    @Test
+    fun `setVideoState preserves existing altText and captions across progress transitions`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.SetVideo("post-1", ComposerVideoState.Idle("file://v.mp4")))
+        s = composerReduce(s, ComposerAction.SetVideoAlt("post-1", "Sunset waves"))
+        val captions = listOf(VideoCaption(lang = "en", vttUri = "file://en.vtt"))
+        s = composerReduce(s, ComposerAction.SetVideoCaptions("post-1", captions))
+
+        // Upload progress update arrives with default blank altText and empty captions
+        s = composerReduce(
+            s,
+            ComposerAction.SetVideoState(
+                "post-1",
+                ComposerVideoState.Done(
+                    uri = "file://v.mp4",
+                    jobId = "j1",
+                    blobJson = "{}",
+                    width = 1280,
+                    height = 720,
+                )
+            )
+        )
+
+        val video = s.posts[0].video as ComposerVideoState.Done
+        assertEquals("Sunset waves", video.altText)
+        assertEquals(captions, video.captions)
     }
 }
