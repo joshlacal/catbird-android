@@ -594,6 +594,21 @@ class SettingsRepository(context: Context) {
 
   fun observeMlsChatEnabled(): Flow<Boolean> = observeKey(KEY_MLS_CHAT_ENABLED) { mlsChatEnabled }
 
+  /**
+   * Persists the eligibility fingerprint for which the user dismissed the
+   * encrypted chat unavailability banner in the Chats tab. Automatically stops
+   * matching if eligibility status changes.
+   */
+  var encryptedChatBannerDismissedKey: String?
+    get() = prefs.getString(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED, null)
+    set(value) = prefs.edit().apply {
+      if (value == null) remove(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED)
+      else putString(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED, value)
+    }.apply()
+
+  fun observeEncryptedChatBannerDismissedKey(): Flow<String?> =
+    observeKey(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED) { encryptedChatBannerDismissedKey }
+
   // -- Helpers --------------------------------------------------------------
 
   private fun <T> observeKey(key: String, reader: () -> T): Flow<T> = callbackFlow {
@@ -640,6 +655,7 @@ class SettingsRepository(context: Context) {
     private const val KEY_LOCK_SCOPE = "lock_scope"
     private const val KEY_MLS_CHAT_LOCK_ENABLED = "mls_chat_lock_enabled"
     private const val KEY_MLS_CHAT_ENABLED = "mls_chat_enabled"
+    private const val KEY_ENCRYPTED_CHAT_BANNER_DISMISSED = "encrypted_chat_banner_dismissed_key"
     private const val KEY_LOCKED_CONVERSATIONS = "locked_conversations"
 
     private const val KEY_EXTERNAL_EMBED_PREFIX = "external_embed_"
