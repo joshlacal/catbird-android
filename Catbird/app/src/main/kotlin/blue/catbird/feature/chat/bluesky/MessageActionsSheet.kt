@@ -145,8 +145,8 @@ fun MessageActionsSheet(
                     clipboard.setClipEntry(
                       ClipEntry(ClipData.newPlainText("Message", message.text)),
                     )
+                    onDismiss()
                   }
-                  onDismiss()
                 },
               )
             }
