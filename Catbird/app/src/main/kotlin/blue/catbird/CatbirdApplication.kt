@@ -47,6 +47,9 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
         // Initialize logging
         initializeLogging()
 
+        // Capture last sanitized crash trace locally for manual user export (no third-party telemetry SDK)
+        blue.catbird.util.LocalCrashLogStore.install(this)
+
         // StrictMode is useful when profiling, but detectAll()+penaltyLog()
         // can dominate debug sessions. Keep it opt-in for targeted checks.
         if (BuildConfig.DEBUG && isStrictModeEnabled()) {

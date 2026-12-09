@@ -29,8 +29,8 @@
     <string name="settings_group_communication_devices">Communication &amp; Devices</string>
     <string name="settings_row_chat">Chat</string>
     <string name="settings_row_devices_mls">Devices (MLS)</string>
-    <string name="settings_group_about">About</string>
-    <string name="settings_row_about">About</string>
+    <string name="settings_group_about">Help &amp; About</string>
+    <string name="settings_row_about">Help &amp; About</string>
     <string name="settings_sign_out_all">Sign out of all accounts</string>
 
     <!-- Language settings -->
