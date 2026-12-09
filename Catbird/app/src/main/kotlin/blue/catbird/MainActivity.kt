@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -200,11 +201,7 @@ class MainActivity : AppCompatActivity() {
 
         lifecycle.addObserver(mlsInitializer)
 
-        // Evaluate app-lock state before processing any launch intent so a cold-start
-        // deep link or notification cannot bypass biometric lock.
-        biometricAuthManager.onAppForegrounded()
-
-        // Handle initial intent
+        // Handle initial intent (deferred until onResume evaluates app-lock and auth state)
         if (savedInstanceState == null) {
             handleIntent(intent)
         }
@@ -315,6 +312,8 @@ class MainActivity : AppCompatActivity() {
         biometricAuthManager.onAppForegrounded()
         if (biometricAuthManager.isAppLocked.value) {
             triggerBiometricPrompt()
+        } else {
+            tryExecutePendingDeepLink()
         }
     }
 
@@ -359,11 +358,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Navigation deep link — gate on authentication and app-lock state before
-        // switching accounts or navigating.
+        // Navigation deep link — always stage in pendingDeepLink and only execute
+        // immediately if the activity is already RESUMED (on warm start, onNewIntent
+        // arrives before onResume evaluates the app-lock grace period).
         if (result.route != null) {
             pendingDeepLink = result
-            tryExecutePendingDeepLink()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                tryExecutePendingDeepLink()
+            }
         }
     }
 
@@ -374,7 +376,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val controller = navController ?: return
-        if (!canExecuteDeepLinkNavigation(authRepository.authState.value, biometricAuthManager.isAppLocked.value)) {
+        if (!canExecuteDeepLinkNavigation(
+                authState = authRepository.authState.value,
+                isAppLocked = biometricAuthManager.isAppLocked.value,
+                isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            )
+        ) {
             return
         }
         pendingDeepLink = null
@@ -383,7 +390,12 @@ class MainActivity : AppCompatActivity() {
         val currentDid = accountManager.currentDid.value
         if (requiredDid != null && requiredDid != currentDid) {
             lifecycleScope.launch {
-                if (!canExecuteDeepLinkNavigation(authRepository.authState.value, biometricAuthManager.isAppLocked.value)) {
+                if (!canExecuteDeepLinkNavigation(
+                        authState = authRepository.authState.value,
+                        isAppLocked = biometricAuthManager.isAppLocked.value,
+                        isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                    )
+                ) {
                     pendingDeepLink = result
                     return@launch
                 }
@@ -397,7 +409,12 @@ class MainActivity : AppCompatActivity() {
                     Timber.w("Skipping notification navigation because account switch to %s failed", requiredDid)
                     return@launch
                 }
-                if (!canExecuteDeepLinkNavigation(authRepository.authState.value, biometricAuthManager.isAppLocked.value)) {
+                if (!canExecuteDeepLinkNavigation(
+                        authState = authRepository.authState.value,
+                        isAppLocked = biometricAuthManager.isAppLocked.value,
+                        isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                    )
+                ) {
                     pendingDeepLink = result.copy(requiredDid = null)
                     return@launch
                 }
@@ -456,6 +473,7 @@ class MainActivity : AppCompatActivity() {
         internal fun canExecuteDeepLinkNavigation(
             authState: AuthState,
             isAppLocked: Boolean,
-        ): Boolean = authState is AuthState.Authenticated && !isAppLocked
+            isResumed: Boolean = true,
+        ): Boolean = authState is AuthState.Authenticated && !isAppLocked && isResumed
     }
 }

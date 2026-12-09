@@ -181,12 +181,14 @@ class DeepLinkHandlerNotificationTest {
     }
 
     @Test
-    fun `MainActivity deep link execution gate requires Authenticated and unlocked state`() {
-        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Loading, isAppLocked = false))
-        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Unauthenticated, isAppLocked = false))
-        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.OAuthLoginRequired("https://catbird.blue"), isAppLocked = false))
-        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.AuthenticationFailed("err"), isAppLocked = false))
-        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Authenticated("did:plc:alice"), isAppLocked = true))
-        assertTrue(MainActivity.canExecuteDeepLinkNavigation(AuthState.Authenticated("did:plc:alice"), isAppLocked = false))
+    fun `MainActivity deep link execution gate requires Authenticated, unlocked, and RESUMED state`() {
+        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Loading, isAppLocked = false, isResumed = true))
+        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Unauthenticated, isAppLocked = false, isResumed = true))
+        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.OAuthLoginRequired("https://catbird.blue"), isAppLocked = false, isResumed = true))
+        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.AuthenticationFailed("err"), isAppLocked = false, isResumed = true))
+        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Authenticated("did:plc:alice"), isAppLocked = true, isResumed = true))
+        // Warm-start onNewIntent arrives before onResume evaluates app-lock grace period:
+        assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Authenticated("did:plc:alice"), isAppLocked = false, isResumed = false))
+        assertTrue(MainActivity.canExecuteDeepLinkNavigation(AuthState.Authenticated("did:plc:alice"), isAppLocked = false, isResumed = true))
     }
 }
