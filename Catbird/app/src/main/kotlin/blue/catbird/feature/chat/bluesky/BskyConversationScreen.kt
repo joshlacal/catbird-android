@@ -63,6 +63,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -188,7 +189,7 @@ fun BskyConversationScreen(
     val feedback = rememberCatbirdFeedback()
     val seenMessageIds = remember(convoId) { mutableSetOf<String>() }
     var messagesSeeded by remember(convoId) { mutableStateOf(false) }
-    var latestSeenSentAtMs by remember(convoId) { mutableStateOf(0L) }
+    var latestSeenSentAtMs by remember(convoId) { mutableLongStateOf(0L) }
     LaunchedEffect(convoId, uiState.messages, uiState.isLoading) {
         if (!messagesSeeded) {
             if (!uiState.isLoading) {
