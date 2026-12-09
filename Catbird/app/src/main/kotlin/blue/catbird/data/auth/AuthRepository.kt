@@ -966,16 +966,30 @@ class AuthRepository(
                 }
                 did
             }
-        } catch (t: Throwable) {
+        } catch (e: CancellationException) {
             clearInFlightIfOwned(generation)
-            throw t
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Encrypted session store unavailable during restoreSession; transitioning to sign-in", e)
+            publishUnauthenticated(generation)
+            clearInFlightIfOwned(generation)
+            return@withContext
         }
 
         if (generation != stateGeneration.get()) return@withContext
 
         if (currentDid == null) {
             try {
-                if (sessionManager.hasLegacyTokenSession()) {
+                val hasLegacyTokens = try {
+                    sessionManager.hasLegacyTokenSession()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Encrypted SessionManager unavailable while checking legacy tokens", e)
+                    publishUnauthenticated(generation)
+                    return@withContext
+                }
+                if (hasLegacyTokens) {
                     Log.w(TAG, "Clearing legacy token session; Android now restores through the gateway session only")
                     synchronized(stateLock) {
                         if (generation == stateGeneration.get()) {

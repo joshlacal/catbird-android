@@ -7,6 +7,8 @@ import androidx.security.crypto.MasterKey
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import timber.log.Timber
+import java.security.GeneralSecurityException
 
 @Serializable
 internal data class AccountMetadata(
@@ -24,10 +26,15 @@ internal data class AccountMetadata(
  * is kept under a separate `accounts_v2` key so the account switcher can render
  * every session without reading per-DID credentials.
  */
-class SessionManager(context: Context) {
+class SessionManager internal constructor(
+    private val prefsProvider: () -> SharedPreferences,
+) {
+    constructor(context: Context) : this(
+        prefsProvider = { openEncryptedPreferencesFailClosed(context.applicationContext) },
+    )
 
     companion object {
-        private const val PREFS_FILENAME = "catbird_auth_prefs"
+        internal const val PREFS_FILENAME = "catbird_auth_prefs"
         private const val KEY_USER_DID = "user_did"
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
@@ -35,27 +42,51 @@ class SessionManager(context: Context) {
         private const val KEY_EMAIL = "email"
         private const val KEY_HANDLE = "handle"
         private const val KEY_ACCOUNTS_V2 = "accounts_v2"
-    }
 
-    private val metadataJson = Json { ignoreUnknownKeys = true }
-
-    private val prefs: SharedPreferences by lazy {
-        try {
+        private fun openEncryptedPreferencesFailClosed(context: Context): SharedPreferences {
+            // Fail closed if AndroidKeyStore / MasterKey initialization fails — never fall back to plaintext.
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
+            return try {
+                createEncryptedPrefs(context, masterKey)
+            } catch (err: Exception) {
+                if (isCorruptedPrefsFileError(err)) {
+                    Timber.w(err, "Corrupted encrypted auth prefs detected; resetting file once before failing closed")
+                    context.deleteSharedPreferences(PREFS_FILENAME)
+                    createEncryptedPrefs(context, masterKey)
+                } else {
+                    throw err
+                }
+            }
+        }
+
+        private fun createEncryptedPrefs(context: Context, masterKey: MasterKey): SharedPreferences =
             EncryptedSharedPreferences.create(
                 context,
                 PREFS_FILENAME,
                 masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
             )
-        } catch (_: Throwable) {
-            // Safe fallback for JVM / Robolectric tests where AndroidKeyStore is unavailable
-            context.getSharedPreferences(PREFS_FILENAME, Context.MODE_PRIVATE)
+
+        private fun isCorruptedPrefsFileError(err: Throwable): Boolean {
+            var cur: Throwable? = err
+            while (cur != null) {
+                if (cur is GeneralSecurityException ||
+                    cur.javaClass.simpleName == "InvalidProtocolBufferException"
+                ) {
+                    return true
+                }
+                cur = cur.cause
+            }
+            return false
         }
     }
+
+    private val metadataJson = Json { ignoreUnknownKeys = true }
+
+    private val prefs: SharedPreferences by lazy { prefsProvider() }
 
     fun saveSession(
         did: String,
