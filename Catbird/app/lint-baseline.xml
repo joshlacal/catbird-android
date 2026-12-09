@@ -1824,28 +1824,6 @@
     </issue>
 
     <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var latestSeenSentAtMs by remember(convoId) { mutableStateOf(0L) }"
-        errorLine2="                                                  ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/feature/chat/bluesky/BskyConversationScreen.kt"
-            line="191"
-            column="51"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var latestSeenTimestamp by remember(conversationId) { mutableStateOf(0L) }"
-        errorLine2="                                                          ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/feature/chat/ConversationDetailScreen.kt"
-            line="205"
-            column="59"/>
-    </issue>
-
-    <issue
         id="ReportShortcutUsage"
         message="Calling this method indicates use of dynamic shortcuts, but there are no calls to methods that track shortcut usage, such as `pushDynamicShortcut` or `reportShortcutUsed`. Calling these methods is recommended, as they track shortcut usage and allow launchers to adjust which shortcuts appear based on activation history. Please see https://developer.android.com/develop/ui/views/launch/shortcuts/managing-shortcuts#track-usage"
         errorLine1="        ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts)"

@@ -76,6 +76,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -202,7 +203,7 @@ fun ConversationDetailScreen(
 
     val seenMessageIds = remember(conversationId) { mutableSetOf<String>() }
     var messagesSeeded by remember(conversationId) { mutableStateOf(false) }
-    var latestSeenTimestamp by remember(conversationId) { mutableStateOf(0L) }
+    var latestSeenTimestamp by remember(conversationId) { mutableLongStateOf(0L) }
     LaunchedEffect(conversationId, uiState.messages, uiState.isLoading) {
         if (!messagesSeeded) {
             if (!uiState.isLoading) {
