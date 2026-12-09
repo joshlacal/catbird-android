@@ -25,6 +25,7 @@ import blue.catbird.feature.search.tag.TagFeedScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.ui.components.PostActionControllerHost
 import blue.catbird.ui.lightbox.LightboxController
 import blue.catbird.ui.lightbox.LightboxHost
 import blue.catbird.ui.lightbox.LocalLightboxController
@@ -149,7 +150,8 @@ fun CatbirdNavHost(
         LocalLightboxController provides effectiveLightboxController,
         LocalFeedPlaybackCoordinator provides playbackCoordinator,
     ) {
-        Box(modifier = modifier.fillMaxSize()) {
+        PostActionControllerHost(navController = navController) {
+            Box(modifier = modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
@@ -1221,6 +1223,7 @@ fun CatbirdNavHost(
         }
     }
             LightboxHost(controller = effectiveLightboxController)
+            }
         }
     }
 }

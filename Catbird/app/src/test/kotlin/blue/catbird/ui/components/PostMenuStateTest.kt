@@ -2,6 +2,12 @@ package blue.catbird.ui.components
 
 import blue.catbird.util.recordFixtureCid
 import blue.catbird.data.repository.QuoteEmbedInfo
+import blue.catbird.domain.model.AuthorModerationState
+import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedEmbed
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.FeedReplyRef
+import blue.catbird.domain.model.QuotePost
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.core.types.CID
@@ -122,5 +128,70 @@ class PostMenuStateTest {
         )
         assertTrue(visibility.canDetachQuote)
         assertFalse(visibility.quoteDetached)
+    }
+
+    @Test
+    fun feedPost_overload_computes_author_nonAuthor_rootReply_and_quoteDetach() {
+        val ownFeedPost = FeedPost(
+            uri = "at://did:plc:me/app.bsky.feed.post/1",
+            cid = "bafy1",
+            author = FeedAuthor("did:plc:me", "me.bsky.social", "Me", null),
+            text = "My own post",
+            indexedAt = "2026-08-24T12:00:00Z",
+            replyCount = 0,
+            repostCount = 0,
+            likeCount = 0,
+            quoteCount = 0,
+            isLiked = false,
+            isReposted = false,
+            isBookmarked = false,
+            likeUri = null,
+            repostUri = null,
+            embed = null,
+            reason = null,
+            reply = null,
+            isPinned = true,
+        )
+        val ownVis = computePostMenuVisibility(post = ownFeedPost, viewerDid = "did:plc:me")
+        assertTrue(ownVis.isAuthor)
+        assertTrue(ownVis.canPin)
+        assertTrue(ownVis.isPinned)
+        assertTrue(ownVis.canDelete)
+        assertTrue(ownVis.canEditInteractionSettings)
+        assertFalse(ownVis.canHideForMe)
+
+        val otherReplyWithQuote = ownFeedPost.copy(
+            uri = "at://did:plc:other/app.bsky.feed.post/2",
+            author = FeedAuthor("did:plc:other", "other.bsky.social", "Other", null),
+            authorModeration = AuthorModerationState(muted = true),
+            reply = FeedReplyRef(
+                parentAuthor = FeedAuthor("did:plc:me", "me.bsky.social", "Me", null),
+                rootAuthor = FeedAuthor("did:plc:me", "me.bsky.social", "Me", null),
+                rootUri = "at://did:plc:me/app.bsky.feed.post/root",
+            ),
+            embed = FeedEmbed.Record(
+                QuotePost(
+                    uri = "at://did:plc:me/app.bsky.feed.post/quoted",
+                    cid = "bafyquote",
+                    author = FeedAuthor("did:plc:me", "me.bsky.social", "Me", null),
+                    text = "Quoted",
+                    indexedAt = "2026-08-24T11:00:00Z",
+                    embed = null,
+                    isDetached = false,
+                )
+            ),
+        )
+        val otherVis = computePostMenuVisibility(
+            post = otherReplyWithQuote,
+            viewerDid = "did:plc:me",
+            threadgateHiddenReplies = setOf(otherReplyWithQuote.uri),
+        )
+        assertFalse(otherVis.isAuthor)
+        assertTrue(otherVis.canHideForMe)
+        assertTrue(otherVis.canHideReplyForEveryone)
+        assertTrue(otherVis.isReplyHiddenByThreadgate)
+        assertTrue(otherVis.isAuthorMuted)
+        assertTrue(otherVis.canDetachQuote)
+        assertFalse(otherVis.quoteDetached)
     }
 }
