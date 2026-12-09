@@ -161,22 +161,35 @@ class AndroidPlatformTransport(
     }
 
     override fun fetchMissingEntries(
-        conversationId: String,
-        afterSeq: Long,
+        canonicalQuery: String,
+        readHeaders: List<PlatformHttpHeader>,
         chatDpopToken: String,
     ): PushFetchBundle {
         val base = defaultHomeDsEndpoint.trimEnd('/')
-        val encodedConvo = URLEncoder.encode(conversationId, StandardCharsets.UTF_8.name())
-        val actorDeviceId = actorDeviceIdProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() }
-        val actorParam = actorDeviceId?.let {
-            "&actorDeviceId=${URLEncoder.encode(it, StandardCharsets.UTF_8.name())}"
-        }.orEmpty()
-        val url = "$base/xrpc/blue.catbird.chat.getEntries?conversationId=$encodedConvo&afterSeq=$afterSeq&limit=25$actorParam"
+        if (canonicalQuery.isEmpty() ||
+            canonicalQuery.contains('#') ||
+            canonicalQuery.any { it.isWhitespace() }
+        ) {
+            throw MlsException.InvalidInput("Malformed signed getEntries query")
+        }
+        val expectedReadHeaders = setOf("catbird-chat-read", "catbird-chat-read-signature")
+        val headerNames = readHeaders.map { it.name.lowercase() }.toSet()
+        if (readHeaders.size != expectedReadHeaders.size ||
+            headerNames != expectedReadHeaders ||
+            readHeaders.any { it.value.isEmpty() }
+        ) {
+            throw MlsException.InvalidInput("Missing signed getEntries proof")
+        }
+        val url = "$base/xrpc/blue.catbird.chat.getEntries?$canonicalQuery"
+        val headers = buildList {
+            addAll(readHeaders)
+            add(PlatformHttpHeader("Authorization", formatBearerOrDpop(chatDpopToken)))
+        }
         val resp = executeHttp(
             PlatformHttpRequest(
                 method = "GET",
                 url = url,
-                headers = listOf(PlatformHttpHeader("Authorization", formatBearerOrDpop(chatDpopToken))),
+                headers = headers,
                 body = null,
             )
         )

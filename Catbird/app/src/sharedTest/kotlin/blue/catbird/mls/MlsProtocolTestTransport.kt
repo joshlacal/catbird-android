@@ -484,10 +484,17 @@ internal class MlsProtocolTestTransport(
         val did = deviceToDid[actorDeviceId]
         val items = buildJsonArray {
             if (did != null) {
-                ownDeviceViews[did].orEmpty().forEach { add(it) }
+                ownDeviceViews[did].orEmpty().forEach { view ->
+                    add(buildJsonObject { put("device", view) })
+                }
             }
         }
-        return ok(buildJsonObject { put("devices", items) })
+        return ok(
+            buildJsonObject {
+                put("items", items)
+                put("hasMore", false)
+            }
+        )
     }
 
     private fun resolveDid(query: Map<String, String>, requestUrl: String): PlatformHttpResponse {
