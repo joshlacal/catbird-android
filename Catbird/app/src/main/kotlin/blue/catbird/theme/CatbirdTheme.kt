@@ -1,10 +1,12 @@
 package blue.catbird.theme
 
+import android.content.Context
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -23,6 +25,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.brand.BrandConstants
 import blue.catbird.data.settings.AppFontFamily
@@ -37,7 +41,104 @@ import dagger.hilt.components.SingletonComponent
 data class AccessibilityPreferences(
     val largeAltBadgeEnabled: Boolean = false,
     val hapticsDisabled: Boolean = false,
+    val reduceMotion: Boolean = false,
 )
+
+/**
+ * Mode-indexed border tokens from `docs/brand/tokens/Color.pkl` v0.2.1.
+ * [subtle] draws decorative hairlines/cards; [prominent] draws high-contrast
+ * control boundaries and True Black opaque panel borders.
+ */
+@Immutable
+data class CatbirdBorders(
+    val subtle: Color,
+    val prominent: Color,
+)
+
+val LightCatbirdBorders =
+    CatbirdBorders(
+        subtle = BrandConstants.BorderLightSubtle,
+        prominent = BrandConstants.BorderLightProminent,
+    )
+
+val DimCatbirdBorders =
+    CatbirdBorders(
+        subtle = BrandConstants.BorderDimSubtle,
+        prominent = BrandConstants.BorderDimProminent,
+    )
+
+val TrueBlackCatbirdBorders =
+    CatbirdBorders(
+        subtle = BrandConstants.BorderTrueBlackSubtle,
+        prominent = BrandConstants.BorderTrueBlackProminent,
+    )
+
+/**
+ * Android Material 3 tonal-elevation surface binding for a Catbird material token
+ * (`docs/brand/tokens/Material.pkl` v0.2.1).
+ *
+ * On Light and Dim modes, surfaces use M3 tonal elevation (`1dp / 3dp / 6dp`) over
+ * `surfaceContainerLow / surfaceContainerHigh / surfaceContainerHighest`. On True Black
+ * (OLED), [tonalElevation] drops to `0dp`, [isOpaqueFallback] is `true`, and [borderColor]
+ * promotes to [CatbirdBorders.prominent] so panels separate cleanly without milky haze.
+ */
+@Immutable
+data class CatbirdMaterialSurface(
+    val containerColor: Color,
+    val tonalElevation: Dp,
+    val borderColor: Color,
+    val isOpaqueFallback: Boolean,
+) {
+    fun borderStroke(width: Dp = 1.dp): BorderStroke = BorderStroke(width, borderColor)
+}
+
+@Immutable
+data class CatbirdMaterials(
+    val glassSubtle: CatbirdMaterialSurface,
+    val glassRegular: CatbirdMaterialSurface,
+    val glassStrong: CatbirdMaterialSurface,
+)
+
+fun catbirdBordersFor(
+    darkTheme: Boolean,
+    darkThemeMode: DarkThemeMode = DarkThemeMode.Dim,
+): CatbirdBorders =
+    when {
+        !darkTheme -> LightCatbirdBorders
+        darkThemeMode == DarkThemeMode.TrueBlack -> TrueBlackCatbirdBorders
+        else -> DimCatbirdBorders
+    }
+
+fun catbirdMaterialsFor(
+    colorScheme: ColorScheme,
+    borders: CatbirdBorders,
+    isTrueBlack: Boolean,
+): CatbirdMaterials {
+    val borderColor = if (isTrueBlack) borders.prominent else borders.subtle
+    return CatbirdMaterials(
+        glassSubtle =
+            CatbirdMaterialSurface(
+                containerColor = colorScheme.surfaceContainerLow,
+                tonalElevation = if (isTrueBlack) 0.dp else 1.dp,
+                borderColor = borderColor,
+                isOpaqueFallback = isTrueBlack,
+            ),
+        glassRegular =
+            CatbirdMaterialSurface(
+                containerColor = colorScheme.surfaceContainerHigh,
+                tonalElevation = if (isTrueBlack) 0.dp else 3.dp,
+                borderColor = borderColor,
+                isOpaqueFallback = isTrueBlack,
+            ),
+        glassStrong =
+            CatbirdMaterialSurface(
+                containerColor = colorScheme.surfaceContainerHighest,
+                tonalElevation = if (isTrueBlack) 0.dp else 6.dp,
+                borderColor = borderColor,
+                isOpaqueFallback = isTrueBlack,
+            ),
+    )
+}
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -49,10 +150,52 @@ private object NoOpHapticFeedback : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
 }
 
+private fun isSystemReduceMotionEnabled(context: Context): Boolean =
+    runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }.getOrDefault(false)
+
 val LocalDarkThemeMode = staticCompositionLocalOf { DarkThemeMode.Dim }
 val LocalAccentColor = staticCompositionLocalOf { AccentColor.Catbird }
 val LocalAccessibilityPreferences = staticCompositionLocalOf { AccessibilityPreferences() }
 val LocalUiPreferences = staticCompositionLocalOf { UiPreferences() }
+val LocalCatbirdBorders = staticCompositionLocalOf { LightCatbirdBorders }
+val LocalCatbirdMaterials =
+    staticCompositionLocalOf {
+        catbirdMaterialsFor(CatbirdLightScheme, LightCatbirdBorders, isTrueBlack = false)
+    }
+
+/** Convenience composable accessors for Catbird brand theme extensions. */
+object CatbirdThemeTokens {
+    val borders: CatbirdBorders
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCatbirdBorders.current
+
+    val materials: CatbirdMaterials
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCatbirdMaterials.current
+
+    val semanticColors: CatbirdSemanticColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCatbirdSemanticColors.current
+
+    val accentColor: AccentColor
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAccentColor.current
+
+    val darkThemeMode: DarkThemeMode
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalDarkThemeMode.current
+}
 
 private val LocalLinkColor = staticCompositionLocalOf { BrandConstants.CatbirdAccentText }
 
@@ -61,8 +204,13 @@ private val LocalLinkColor = staticCompositionLocalOf { BrandConstants.CatbirdAc
 fun accentTextColor(): Color = LocalLinkColor.current
 
 /** Keep the chosen hue while meeting body-text contrast on the current surface. */
-private fun readableAccent(accent: Color, surface: Color, ink: Color): Color {
+private fun readableAccent(
+    accent: Color,
+    surface: Color,
+    ink: Color,
+): Color {
     val background = surface.luminance()
+
     fun contrast(color: Color): Float {
         val foreground = color.luminance()
         return (maxOf(foreground, background) + 0.05f) / (minOf(foreground, background) + 0.05f)
@@ -76,122 +224,128 @@ private fun readableAccent(accent: Color, surface: Color, ink: Color): Color {
     return ink
 }
 
-val CatbirdDarkScheme: ColorScheme = darkColorScheme(
-    primary = BrandConstants.CatbirdAccentDark,
-    onPrimary = Color(0xFF071B35),
-    primaryContainer = Color(0xFF004787),
-    onPrimaryContainer = Color(0xFFD1E4FF),
-    inversePrimary = BrandConstants.CatbirdAccentLight,
-    secondary = Color(0xFFFFB79B),
-    onSecondary = Color(0xFF511F0E),
-    secondaryContainer = Color(0xFF743D26),
-    onSecondaryContainer = Color(0xFFFFDDCD),
-    tertiary = Color(0xFF8DDCC4),
-    onTertiary = Color(0xFF00382B),
-    tertiaryContainer = Color(0xFF15503F),
-    onTertiaryContainer = Color(0xFFB6F1D9),
-    background = DimBackground,
-    onBackground = DimOnSurface,
-    surface = DimSurface,
-    onSurface = DimOnSurface,
-    surfaceVariant = DimSurfaceContainerHigh,
-    onSurfaceVariant = DimOnSurfaceVariant,
-    surfaceTint = BrandConstants.CatbirdAccentDark,
-    inverseSurface = Color(0xFFE5E5EB),
-    inverseOnSurface = Color(0xFF111318),
-    error = BrandConstants.Danger,
-    onError = legibleInk(BrandConstants.Danger),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    outline = DimOutline,
-    outlineVariant = DimOutlineVariant,
-    scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF363942),
-    surfaceDim = DimBackground,
-    surfaceContainer = DimSurfaceContainer,
-    surfaceContainerHigh = DimSurfaceContainerHigh,
-    surfaceContainerHighest = DimSurfaceContainerHighest,
-    surfaceContainerLow = DimSurfaceContainerLow,
-    surfaceContainerLowest = DimSurfaceContainerLowest,
-)
+val CatbirdDarkScheme: ColorScheme =
+    darkColorScheme(
+        primary = BrandConstants.CatbirdAccentDark,
+        onPrimary = BrandConstants.CatbirdOnAccentDark,
+        primaryContainer = Color(0xFF004787),
+        onPrimaryContainer = Color(0xFFD1E4FF),
+        inversePrimary = BrandConstants.CatbirdAccentLight,
+        secondary = Color(0xFFFFB79B),
+        onSecondary = Color(0xFF511F0E),
+        secondaryContainer = Color(0xFF743D26),
+        onSecondaryContainer = Color(0xFFFFDDCD),
+        tertiary = Color(0xFF8DDCC4),
+        onTertiary = Color(0xFF00382B),
+        tertiaryContainer = Color(0xFF15503F),
+        onTertiaryContainer = Color(0xFFB6F1D9),
+        background = DimBackground,
+        onBackground = DimOnSurface,
+        surface = DimSurface,
+        onSurface = DimOnSurface,
+        surfaceVariant = DimSurfaceContainerHigh,
+        onSurfaceVariant = DimOnSurfaceVariant,
+        surfaceTint = BrandConstants.CatbirdAccentDark,
+        inverseSurface = Color(0xFFE5E5EB),
+        inverseOnSurface = Color(0xFF111318),
+        error = BrandConstants.Danger,
+        onError = legibleInk(BrandConstants.Danger),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6),
+        outline = DimOutline,
+        outlineVariant = DimOutlineVariant,
+        scrim = Color(0xFF000000),
+        surfaceBright = Color(0xFF363942),
+        surfaceDim = DimBackground,
+        surfaceContainer = DimSurfaceContainer,
+        surfaceContainerHigh = DimSurfaceContainerHigh,
+        surfaceContainerHighest = DimSurfaceContainerHighest,
+        surfaceContainerLow = DimSurfaceContainerLow,
+        surfaceContainerLowest = DimSurfaceContainerLowest,
+    )
 
-val TrueBlackScheme: ColorScheme = CatbirdDarkScheme.copy(
-    background = TrueBlackBackground,
-    onBackground = TrueBlackOnSurface,
-    surface = TrueBlackSurface,
-    onSurface = TrueBlackOnSurface,
-    surfaceVariant = TrueBlackSurfaceContainerHigh,
-    onSurfaceVariant = TrueBlackOnSurfaceVariant,
-    surfaceTint = BrandConstants.CatbirdAccentDark,
-    inverseSurface = Color(0xFFF5F5F7),
-    inverseOnSurface = Color(0xFF0A0A0A),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    outline = TrueBlackOutline,
-    outlineVariant = TrueBlackOutlineVariant,
-    scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF202020),
-    surfaceDim = TrueBlackBackground,
-    surfaceContainer = TrueBlackSurfaceContainer,
-    surfaceContainerHigh = TrueBlackSurfaceContainerHigh,
-    surfaceContainerHighest = TrueBlackSurfaceContainerHighest,
-    surfaceContainerLow = TrueBlackSurfaceContainerLow,
-    surfaceContainerLowest = TrueBlackSurfaceContainerLowest,
-)
+val TrueBlackScheme: ColorScheme =
+    CatbirdDarkScheme.copy(
+        background = TrueBlackBackground,
+        onBackground = TrueBlackOnSurface,
+        surface = TrueBlackSurface,
+        onSurface = TrueBlackOnSurface,
+        surfaceVariant = TrueBlackSurfaceContainerHigh,
+        onSurfaceVariant = TrueBlackOnSurfaceVariant,
+        surfaceTint = BrandConstants.CatbirdAccentDark,
+        inverseSurface = Color(0xFFF5F5F7),
+        inverseOnSurface = Color(0xFF0A0A0A),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6),
+        outline = TrueBlackOutline,
+        outlineVariant = TrueBlackOutlineVariant,
+        scrim = Color(0xFF000000),
+        surfaceBright = Color(0xFF202020),
+        surfaceDim = TrueBlackBackground,
+        surfaceContainer = TrueBlackSurfaceContainer,
+        surfaceContainerHigh = TrueBlackSurfaceContainerHigh,
+        surfaceContainerHighest = TrueBlackSurfaceContainerHighest,
+        surfaceContainerLow = TrueBlackSurfaceContainerLow,
+        surfaceContainerLowest = TrueBlackSurfaceContainerLowest,
+    )
 
-val CatbirdLightScheme: ColorScheme = lightColorScheme(
-    primary = BrandConstants.CatbirdAccentText,
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDBE5FF),
-    onPrimaryContainer = Color(0xFF001D36),
-    inversePrimary = BrandConstants.CatbirdAccentDark,
-    secondary = Color(0xFF8D462B),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFDDCD),
-    onSecondaryContainer = Color(0xFF462013),
-    tertiary = Color(0xFF166752),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFB6F1D9),
-    onTertiaryContainer = Color(0xFF063B2E),
-    background = LightBackground,
-    onBackground = LightOnSurface,
-    surface = LightSurface,
-    onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceContainerHighest,
-    onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceTint = BrandConstants.CatbirdAccentText,
-    inverseSurface = Color(0xFF1D1F26),
-    inverseOnSurface = Color(0xFFE6E6EC),
-    error = LightCatbirdSemanticColors.danger,
-    onError = legibleInk(LightCatbirdSemanticColors.danger),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    outline = LightOutline,
-    outlineVariant = LightOutlineVariant,
-    scrim = Color(0xFF000000),
-    surfaceBright = LightSurface,
-    surfaceDim = Color(0xFFD9D9E0),
-    surfaceContainer = LightSurfaceContainer,
-    surfaceContainerHigh = LightSurfaceContainerHigh,
-    surfaceContainerHighest = LightSurfaceContainerHighest,
-    surfaceContainerLow = LightSurfaceContainerLow,
-    surfaceContainerLowest = LightSurfaceContainerLowest,
-)
+val CatbirdLightScheme: ColorScheme =
+    lightColorScheme(
+        primary = BrandConstants.CatbirdAccentText,
+        onPrimary = BrandConstants.CatbirdOnAccentLight,
+        primaryContainer = Color(0xFFDBE5FF),
+        onPrimaryContainer = Color(0xFF001D36),
+        inversePrimary = BrandConstants.CatbirdAccentDark,
+        secondary = Color(0xFF8D462B),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFFFDDCD),
+        onSecondaryContainer = Color(0xFF462013),
+        tertiary = Color(0xFF166752),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFB6F1D9),
+        onTertiaryContainer = Color(0xFF063B2E),
+        background = LightBackground,
+        onBackground = LightOnSurface,
+        surface = LightSurface,
+        onSurface = LightOnSurface,
+        surfaceVariant = LightSurfaceContainerHighest,
+        onSurfaceVariant = LightOnSurfaceVariant,
+        surfaceTint = BrandConstants.CatbirdAccentText,
+        inverseSurface = Color(0xFF1D1F26),
+        inverseOnSurface = Color(0xFFE6E6EC),
+        error = LightCatbirdSemanticColors.danger,
+        onError = legibleInk(LightCatbirdSemanticColors.danger),
+        errorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFF410002),
+        outline = LightOutline,
+        outlineVariant = LightOutlineVariant,
+        scrim = Color(0xFF000000),
+        surfaceBright = LightSurface,
+        surfaceDim = Color(0xFFD9D9E0),
+        surfaceContainer = LightSurfaceContainer,
+        surfaceContainerHigh = LightSurfaceContainerHigh,
+        surfaceContainerHighest = LightSurfaceContainerHighest,
+        surfaceContainerLow = LightSurfaceContainerLow,
+        surfaceContainerLowest = LightSurfaceContainerLowest,
+    )
 
 // At this luminance black and white have equal WCAG contrast.
 internal fun legibleInk(fill: Color) = if (fill.luminance() > 0.179f) Color.Black else Color.White
 
-internal fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): ColorScheme {
+internal fun ColorScheme.withAccent(
+    accent: AccentColor,
+    darkTheme: Boolean,
+): ColorScheme {
     if (accent == AccentColor.Catbird) return this
     return if (darkTheme) {
         copy(
             primary = accent.dark,
-            onPrimary = legibleInk(accent.dark),
+            onPrimary = accent.onAccentDark,
             inversePrimary = accent.seed,
             primaryContainer = lerp(surfaceContainer, accent.dark, 0.30f),
             onPrimaryContainer = onSurface,
             secondary = accent.textDark,
-            onSecondary = Color(0xFF111318),
+            onSecondary = accent.onAccentDark,
             secondaryContainer = lerp(surfaceContainerHigh, accent.dark, 0.34f),
             onSecondaryContainer = onSurface,
             surfaceTint = accent.dark,
@@ -224,76 +378,95 @@ fun CatbirdTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val observedUiPrefs = if (uiPreferences == null && accessibilityPreferences == null) {
-        val repo = remember(context) {
-            runCatching {
-                EntryPointAccessors.fromApplication(
-                    context.applicationContext,
-                    CatbirdUiPreferencesEntryPoint::class.java,
-                ).settingsRepository()
-            }.getOrNull()
-        }
-        if (repo != null) {
-            val uiPrefsFlow = remember(repo) { repo.observeUiPreferences() }
-            val initialUiPrefs = remember(repo) { repo.uiPreferences }
-            val collected by uiPrefsFlow.collectAsStateWithLifecycle(initialValue = initialUiPrefs)
-            collected
-        } else {
-            UiPreferences()
-        }
-    } else {
-        uiPreferences ?: UiPreferences(
-            largeAltBadgeEnabled = accessibilityPreferences?.largeAltBadgeEnabled == true,
-            hapticsDisabled = accessibilityPreferences?.hapticsDisabled == true,
-        )
-    }
-
-    val resolvedAccessibility = accessibilityPreferences ?: AccessibilityPreferences(
-        largeAltBadgeEnabled = observedUiPrefs.largeAltBadgeEnabled,
-        hapticsDisabled = observedUiPrefs.hapticsDisabled,
-    )
-
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val base = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            if (darkTheme && darkThemeMode == DarkThemeMode.TrueBlack) {
-                base.copy(
-                    surface = TrueBlackSurface,
-                    onSurface = TrueBlackOnSurface,
-                    surfaceVariant = TrueBlackSurfaceContainerHigh,
-                    onSurfaceVariant = TrueBlackOnSurfaceVariant,
-                    background = TrueBlackBackground,
-                    onBackground = TrueBlackOnSurface,
-                    surfaceContainerLowest = TrueBlackSurfaceContainerLowest,
-                    surfaceContainerLow = TrueBlackSurfaceContainerLow,
-                    surfaceContainer = TrueBlackSurfaceContainer,
-                    surfaceContainerHigh = TrueBlackSurfaceContainerHigh,
-                    surfaceContainerHighest = TrueBlackSurfaceContainerHighest,
-                    outline = TrueBlackOutline,
-                    outlineVariant = TrueBlackOutlineVariant,
-                )
+    val observedUiPrefs =
+        if (uiPreferences == null && accessibilityPreferences == null) {
+            val repo =
+                remember(context) {
+                    runCatching {
+                        EntryPointAccessors
+                            .fromApplication(
+                                context.applicationContext,
+                                CatbirdUiPreferencesEntryPoint::class.java,
+                            ).settingsRepository()
+                    }.getOrNull()
+                }
+            if (repo != null) {
+                val uiPrefsFlow = remember(repo) { repo.observeUiPreferences() }
+                val initialUiPrefs = remember(repo) { repo.uiPreferences }
+                val collected by uiPrefsFlow.collectAsStateWithLifecycle(initialValue = initialUiPrefs)
+                collected
             } else {
-                base
+                UiPreferences()
             }
+        } else {
+            uiPreferences ?: UiPreferences(
+                largeAltBadgeEnabled = accessibilityPreferences?.largeAltBadgeEnabled == true,
+                hapticsDisabled = accessibilityPreferences?.hapticsDisabled == true,
+            )
         }
-        darkTheme -> {
-            val base = if (darkThemeMode == DarkThemeMode.TrueBlack) TrueBlackScheme else CatbirdDarkScheme
-            base.withAccent(accentColor, darkTheme = true)
+
+    val systemReduceMotion = remember(context) { isSystemReduceMotionEnabled(context) }
+    val resolvedAccessibility =
+        accessibilityPreferences ?: AccessibilityPreferences(
+            largeAltBadgeEnabled = observedUiPrefs.largeAltBadgeEnabled,
+            hapticsDisabled = observedUiPrefs.hapticsDisabled,
+            reduceMotion = systemReduceMotion,
+        )
+
+    val isTrueBlack = darkTheme && darkThemeMode == DarkThemeMode.TrueBlack
+    val colorScheme =
+        when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                val base = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                if (isTrueBlack) {
+                    base.copy(
+                        surface = TrueBlackSurface,
+                        onSurface = TrueBlackOnSurface,
+                        surfaceVariant = TrueBlackSurfaceContainerHigh,
+                        onSurfaceVariant = TrueBlackOnSurfaceVariant,
+                        background = TrueBlackBackground,
+                        onBackground = TrueBlackOnSurface,
+                        surfaceContainerLowest = TrueBlackSurfaceContainerLowest,
+                        surfaceContainerLow = TrueBlackSurfaceContainerLow,
+                        surfaceContainer = TrueBlackSurfaceContainer,
+                        surfaceContainerHigh = TrueBlackSurfaceContainerHigh,
+                        surfaceContainerHighest = TrueBlackSurfaceContainerHighest,
+                        outline = TrueBlackOutline,
+                        outlineVariant = TrueBlackOutlineVariant,
+                    )
+                } else {
+                    base
+                }
+            }
+            darkTheme -> {
+                val base = if (isTrueBlack) TrueBlackScheme else CatbirdDarkScheme
+                base.withAccent(accentColor, darkTheme = true)
+            }
+            else -> CatbirdLightScheme.withAccent(accentColor, darkTheme = false)
         }
-        else -> CatbirdLightScheme.withAccent(accentColor, darkTheme = false)
-    }
 
     val effectiveEditorial = useEditorialTypography || (uiPreferences?.fontFamily == AppFontFamily.THEME)
     val typography = if (effectiveEditorial) CatbirdEditorialTypography else SystemTypography
 
-    val linkColor = remember(colorScheme, accentColor, dynamicColor, darkTheme) {
-        val accent = when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> colorScheme.primary
-            darkTheme -> accentColor.textDark
-            else -> accentColor.text
+    val linkColor =
+        remember(colorScheme, accentColor, dynamicColor, darkTheme) {
+            val accent =
+                when {
+                    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> colorScheme.primary
+                    darkTheme -> accentColor.textDark
+                    else -> accentColor.text
+                }
+            readableAccent(accent, colorScheme.surface, colorScheme.onSurface)
         }
-        readableAccent(accent, colorScheme.surface, colorScheme.onSurface)
-    }
+
+    val borders =
+        remember(darkTheme, darkThemeMode) {
+            catbirdBordersFor(darkTheme = darkTheme, darkThemeMode = darkThemeMode)
+        }
+    val materials =
+        remember(colorScheme, borders, isTrueBlack) {
+            catbirdMaterialsFor(colorScheme = colorScheme, borders = borders, isTrueBlack = isTrueBlack)
+        }
 
     val semanticColors = if (darkTheme) DarkCatbirdSemanticColors else LightCatbirdSemanticColors
     val currentHaptic = LocalHapticFeedback.current
@@ -303,6 +476,8 @@ fun CatbirdTheme(
         LocalLinkColor provides linkColor,
         LocalDarkThemeMode provides darkThemeMode,
         LocalAccentColor provides accentColor,
+        LocalCatbirdBorders provides borders,
+        LocalCatbirdMaterials provides materials,
         LocalCatbirdSemanticColors provides semanticColors,
         LocalUiPreferences provides observedUiPrefs,
         LocalAccessibilityPreferences provides resolvedAccessibility,
