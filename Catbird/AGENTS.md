@@ -14,8 +14,8 @@
   - `kotlin-sdk-compile-gate`: `./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin`
   - `android-build-and-lint`: `./gradlew :mlsffi:verifyMlsJniBundle :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :mlsffi:lintDebug :app:lintDebug`
   - Auto-format Kotlin (`:app` and `:baselineprofile`; excludes generated `:mlsffi` and brand sources): `./gradlew :app:ktlintFormat :baselineprofile:ktlintFormat`
-  - `android-jvm-unit-tests` (pure JVM, skips `cargo` and `pkl`): `./gradlew :app:testDebugUnitTest`
-  - `android-native-unit-tests` (host JNA `CatbirdMlsNativeJnaBridgeTest` + `MlsffiArtifactCoherenceTest`): `./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true` (set `CATBIRD_MLS_HOST_DYLIB` to reuse a prebuilt host `libcatbird_mls.{dylib,so}`)
+  - `android-jvm-unit-tests` (pure JVM, skips `cargo` and `pkl`; excludes native JNA `CatbirdMlsNativeJnaBridgeTest` and `Golden50ConformanceTest`): `./gradlew :app:testDebugUnitTest`
+  - `android-native-unit-tests` (host JNA `CatbirdMlsNativeJnaBridgeTest` + `MlsffiArtifactCoherenceTest`, plus `Golden50ConformanceTest` when `CATBIRD_GOLDEN_50_DIR` / `-PcatbirdGolden50Dir` is set): `./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true` (set `CATBIRD_MLS_HOST_DYLIB` to reuse a prebuilt host `libcatbird_mls.{dylib,so}`)
   - Brand token regeneration (opt-in; generated Kotlin is committed under `app/src/generated/brand/kotlin/`): `./gradlew :app:postProcessBrandTokens -PcatbirdRegenerateBrandTokens=true` (pass `-PcatbirdBrandTokensDir=<dir>` if tokens live outside `../../docs/brand/tokens`)
   - Device/emulator UI tests: `./gradlew :app:connectedAndroidTest`
   - Sibling pin manifest (`sibling-repos.lock.json`): `./gradlew :verifySiblingPins` (pass `-PcatbirdStrictSiblingPins=true` to fail on SHA drift); bootstrap clean CI checkouts via `python3 scripts/checkout-siblings.py --workspace-root <dir> --profile jvm|native`
