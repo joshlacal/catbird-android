@@ -59,6 +59,9 @@ import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
 import blue.catbird.theme.titleMediumEmphasizedStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdInlineErrorBanner
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,6 +149,7 @@ fun FeedDiscoveryScreen(
 
                 if (uiState.searchQuery.isNotBlank()) {
                     // Search results state
+                    val searchError = uiState.searchError
                     if (uiState.isSearching) {
                         item(key = "search-loading") {
                             Box(
@@ -157,20 +161,21 @@ fun FeedDiscoveryScreen(
                                 CircularProgressIndicator()
                             }
                         }
+                    } else if (searchError != null) {
+                        item(key = "search-error") {
+                            CatbirdErrorState(
+                                title = "Couldn't search feeds",
+                                message = searchError,
+                                onRetry = { viewModel.retrySearch() },
+                            )
+                        }
                     } else if (uiState.searchResults.isEmpty()) {
                         item(key = "search-empty") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(32.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "No results found for \"${uiState.searchQuery}\"",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            CatbirdEmptyState(
+                                title = "No feeds found",
+                                message = "No results found for \"${uiState.searchQuery}\". Try a different search term.",
+                                icon = Icons.Default.Search,
+                            )
                         }
                     } else {
                         items(
@@ -239,15 +244,47 @@ fun FeedDiscoveryScreen(
                         )
                     }
 
-                    items(
-                        items = uiState.popularFeeds,
-                        key = { "popular-${it.uri.value}" },
-                    ) { generator ->
-                        FeedGeneratorRow(
-                            generator = generator,
-                            onClick = { onFeedClick(generator.uri.value) },
-                            onSaveClick = { viewModel.pinOrSaveFeed(generator.uri.value) },
-                        )
+                    val popularError = uiState.error
+                    if (popularError != null && uiState.popularFeeds.isEmpty()) {
+                        item(key = "popular-error") {
+                            CatbirdErrorState(
+                                title = "Couldn't load feeds",
+                                message = popularError,
+                                onRetry = { viewModel.loadPopularFeeds() },
+                            )
+                        }
+                    } else {
+                        if (popularError != null) {
+                            item(key = "popular-error-banner") {
+                                CatbirdInlineErrorBanner(
+                                    message = popularError,
+                                    onRetry = { viewModel.loadPopularFeeds() },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+
+                        if (!uiState.isLoading && uiState.popularFeeds.isEmpty()) {
+                            item(key = "popular-empty") {
+                                CatbirdEmptyState(
+                                    title = "No feeds available",
+                                    message = "Pull to refresh or search above to find custom feeds.",
+                                    actionLabel = "Refresh",
+                                    onAction = { viewModel.loadPopularFeeds() },
+                                )
+                            }
+                        } else {
+                            items(
+                                items = uiState.popularFeeds,
+                                key = { "popular-${it.uri.value}" },
+                            ) { generator ->
+                                FeedGeneratorRow(
+                                    generator = generator,
+                                    onClick = { onFeedClick(generator.uri.value) },
+                                    onSaveClick = { viewModel.pinOrSaveFeed(generator.uri.value) },
+                                )
+                            }
+                        }
                     }
 
                     if (uiState.isLoadingMore) {

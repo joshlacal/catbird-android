@@ -52,6 +52,7 @@ import blue.catbird.R
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdErrorState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -180,28 +181,13 @@ fun StarterPackLandingScreen(
                     }
                 }
                 is StarterPackLandingUiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = 480.dp)
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.starter_pack_landing_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.semantics { heading() },
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CatbirdErrorState(
+                            title = stringResource(R.string.starter_pack_landing_title),
+                            message = stringResource(R.string.starter_pack_landing_preview_error),
+                            onRetry = viewModel::loadPreview,
+                            retryLabel = stringResource(R.string.onboarding_retry),
                         )
-                        Text(
-                            text = stringResource(R.string.starter_pack_landing_preview_error),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        OutlinedButton(onClick = viewModel::loadPreview) {
-                            Text(stringResource(R.string.onboarding_retry))
-                        }
                     }
                 }
                 is StarterPackLandingUiState.Loaded -> {
@@ -400,22 +386,16 @@ fun StarterPackShortResolverScreen(
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (hasError) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(24.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.starter_pack_short_resolve_error),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onBack) { Text(stringResource(R.string.onboarding_back)) }
-                    Button(onClick = viewModel::resolve) { Text(stringResource(R.string.onboarding_retry)) }
-                }
-            }
+            CatbirdErrorState(
+                title = stringResource(R.string.starter_pack_short_resolve_error),
+                onRetry = viewModel::resolve,
+                retryLabel = stringResource(R.string.onboarding_retry),
+                secondaryActions = {
+                    OutlinedButton(onClick = onBack) {
+                        Text(stringResource(R.string.onboarding_back))
+                    }
+                },
+            )
         } else {
             CircularProgressIndicator()
         }

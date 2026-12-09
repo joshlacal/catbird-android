@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -30,10 +31,12 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,7 +60,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.theme.CatbirdTheme
+import blue.catbird.theme.DarkThemeMode
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -82,28 +89,31 @@ fun VideoFeedScreen(
         return
     }
 
+    if (uiState.error != null && uiState.items.isEmpty()) {
+        VideoFeedDarkFallbackSurface(onBack = onBack) {
+            CatbirdErrorState(
+                title = uiState.errorTitle ?: "Couldn't load videos",
+                message = uiState.error,
+                onRetry = { viewModel.retry() },
+                secondaryActions = {
+                    OutlinedButton(onClick = onBack, shape = CircleShape) {
+                        Text("Go back")
+                    }
+                },
+            )
+        }
+        return
+    }
+
     if (uiState.items.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "No videos found in this feed",
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                    )
-                }
-            }
+        VideoFeedDarkFallbackSurface(onBack = onBack) {
+            CatbirdEmptyState(
+                title = "No videos found",
+                message = "There are no videos in this feed right now.",
+                actionLabel = "Go back",
+                onAction = onBack,
+                icon = Icons.Filled.VideocamOff,
+            )
         }
         return
     }
@@ -154,6 +164,41 @@ fun VideoFeedScreen(
                 contentDescription = "Back",
                 tint = Color.White,
             )
+        }
+    }
+}
+
+@Composable
+private fun VideoFeedDarkFallbackSurface(
+    onBack: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    CatbirdTheme(darkTheme = true, darkThemeMode = DarkThemeMode.TrueBlack) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                content()
+            }
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(start = 16.dp, top = 8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                )
+            }
         }
     }
 }
