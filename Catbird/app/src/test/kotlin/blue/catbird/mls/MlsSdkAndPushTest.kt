@@ -1228,6 +1228,241 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `AndroidPlatformTransport blocks peer DID SSRF across syntax, doc id, PDS endpoint, redirects, and private DNS`() {
+        val requestedUrls = mutableListOf<String>()
+        var didDocResponseCode = 200
+        var didDocResponseLocation: String? = null
+        var didDocBody = "{}"
+        var listRecordsCode = 200
+        var listRecordsLocation: String? = null
+        var listRecordsBody = """{"records":[]}"""
+
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                requestedUrls += url
+                val isDidDoc = url.contains("plc.directory/") || url.endsWith("/.well-known/did.json")
+                val code = if (isDidDoc) didDocResponseCode else listRecordsCode
+                val location = if (isDidDoc) didDocResponseLocation else listRecordsLocation
+                val body = if (isDidDoc) didDocBody else listRecordsBody
+                val headersBuilder = Headers.Builder().add("Content-Type", "application/json")
+                if (location != null) headersBuilder.add("Location", location)
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message(if (code in 200..299) "OK" else "Redirect")
+                    .headers(headersBuilder.build())
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val transport = AndroidPlatformTransport(okHttpClient = okHttp, authHeaderProvider = { null })
+
+        // 1. Invalid did:web and did:plc syntax MUST be rejected with zero outbound HTTP calls.
+        val badDids = listOf(
+            "did:web:127.0.0.1%3A8443",
+            "did:web:127.0.0.1:8443",
+            "did:web:127.0.0.1",
+            "did:web:169.254.169.254",
+            "did:web:evil.example/path?q=1",
+            "did:web:user@127.0.0.1",
+            "did:web:user@evil.example",
+            "did:web:localhost",
+            "did:web:printer.local",
+            "did:web:service.internal",
+            "did:web:singlelabel",
+            "did:web:example.com#frag",
+            "did:plc:short123",
+            "did:plc:UPPERCASE234567234567234",
+            "did:plc:invalidchar8901234567890",
+            "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+        )
+        for (badDid in badDids) {
+            assertTrue(
+                "Malformed peer DID '$badDid' must return empty list",
+                transport.getAuthorizedDeviceKeys(badDid, null).isEmpty(),
+            )
+        }
+        assertTrue("Rejected peer DIDs must issue zero HTTP requests (saw $requestedUrls)", requestedUrls.isEmpty())
+
+        // 2. Mismatched docObj["id"] MUST be rejected before touching serviceEndpoint.
+        val validWebDid = "did:web:peer.example"
+        didDocBody = """
+            {
+              "id": "did:web:other.example",
+              "service": [
+                {"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://pds.example"}
+              ]
+            }
+        """.trimIndent()
+        assertTrue(transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+        assertEquals(listOf("https://peer.example/.well-known/did.json"), requestedUrls)
+        requestedUrls.clear()
+
+        // 3. Unsafe serviceEndpoint URLs (IP literal, HTTP, userinfo, query, fragment, traversal, .local) MUST be rejected.
+        val badEndpoints = listOf(
+            "http://pds.example",
+            "https://127.0.0.1",
+            "https://169.254.169.254",
+            "https://[::1]",
+            "https://user:pass@pds.example",
+            "https://pds.example?probe=1",
+            "https://pds.example#frag",
+            "https://pds.example/a/../admin",
+            "https://pds.example/%2e%2e/admin",
+            "https://localhost",
+            "https://host.local",
+        )
+        for (endpoint in badEndpoints) {
+            didDocBody = """
+                {
+                  "id": "$validWebDid",
+                  "service": [
+                    {"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "$endpoint"}
+                  ]
+                }
+            """.trimIndent()
+            requestedUrls.clear()
+            assertTrue(
+                "Unsafe serviceEndpoint '$endpoint' must be rejected",
+                transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty(),
+            )
+            assertEquals(
+                "Unsafe serviceEndpoint '$endpoint' must not trigger listRecords",
+                1,
+                requestedUrls.size,
+            )
+        }
+
+        // 4. HTTP 302 redirects on DID doc or listRecords MUST NOT be followed.
+        requestedUrls.clear()
+        didDocResponseCode = 302
+        didDocResponseLocation = "https://127.0.0.1/internal"
+        assertTrue(transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+        assertEquals("302 redirect on DID doc must not be followed", 1, requestedUrls.size)
+
+        requestedUrls.clear()
+        didDocResponseCode = 200
+        didDocResponseLocation = null
+        didDocBody = """
+            {
+              "id": "$validWebDid",
+              "service": [
+                {"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://pds.example"}
+              ]
+            }
+        """.trimIndent()
+        listRecordsCode = 302
+        listRecordsLocation = "https://169.254.169.254/latest/meta-data/"
+        assertTrue(transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+        assertEquals("302 redirect on listRecords must not be followed", 2, requestedUrls.size)
+
+        // 5. PublicIpOnlyDns rejects private, loopback, link-local, CGNAT, ULA, IPv4-mapped IPv6, and split-horizon responses.
+        val privateIps = listOf(
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fc00::1",
+            "fd12:3456:789a::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.5",
+        )
+        for (ip in privateIps) {
+            val addr = java.net.InetAddress.getByName(ip)
+            assertFalse("Non-public IP $ip must be rejected", AndroidPlatformTransport.isPublicIpAddress(addr))
+            val dns = AndroidPlatformTransport.PublicIpOnlyDns(okhttp3.Dns { listOf(addr) })
+            assertTrue(
+                "PublicIpOnlyDns must throw UnknownHostException for $ip",
+                runCatching { dns.lookup("peer.example") }.exceptionOrNull() is java.net.UnknownHostException,
+            )
+        }
+        // Split-horizon DNS (mix of public + private) must fail closed.
+        val splitDns = AndroidPlatformTransport.PublicIpOnlyDns(
+            okhttp3.Dns {
+                listOf(
+                    java.net.InetAddress.getByName("93.184.216.34"),
+                    java.net.InetAddress.getByName("10.0.0.1"),
+                )
+            },
+        )
+        assertTrue(
+            "Split-horizon DNS containing any private IP must fail closed",
+            runCatching { splitDns.lookup("peer.example") }.exceptionOrNull() is java.net.UnknownHostException,
+        )
+        // Public IPv4 and IPv6 addresses are allowed.
+        val publicAddresses = listOf(
+            java.net.InetAddress.getByName("93.184.216.34"),
+            java.net.InetAddress.getByName("2606:2800:220:1:248:1893:25c8:1946"),
+        )
+        val publicDns = AndroidPlatformTransport.PublicIpOnlyDns(okhttp3.Dns { publicAddresses })
+        assertEquals(publicAddresses, publicDns.lookup("peer.example"))
+
+        // End-to-end DNS block with real peerFetchClient when delegate resolves to loopback: fails closed cleanly.
+        val privateDnsTransport = AndroidPlatformTransport(
+            okHttpClient = OkHttpClient.Builder()
+                .dns(okhttp3.Dns { listOf(java.net.InetAddress.getByName("127.0.0.1")) })
+                .build(),
+            authHeaderProvider = { null },
+        )
+        assertTrue(privateDnsTransport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+
+        // 6. Valid public did:web and did:plc peers with matching doc id and valid HTTPS PDS succeed cleanly.
+        val pubKeyB64 = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 0x11 })
+        listRecordsCode = 200
+        listRecordsLocation = null
+        listRecordsBody = """
+            {
+              "records": [
+                {
+                  "uri": "at://$validWebDid/blue.catbird.chat.device/dev-1",
+                  "value": {
+                    "algorithm": "ed25519",
+                    "mlsSignaturePublicKey": {"${'$'}bytes": "$pubKeyB64"}
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val webKeys = transport.getAuthorizedDeviceKeys(validWebDid, null)
+        assertEquals(1, webKeys.size)
+        assertEquals("dev-1", webKeys[0].deviceId)
+
+        val validPlcDid = "did:plc:abcdefghijklmnopqrstuvwx"
+        didDocBody = """
+            {
+              "id": "$validPlcDid",
+              "service": [
+                {"id": "$validPlcDid#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://pds.example/"}
+              ]
+            }
+        """.trimIndent()
+        listRecordsBody = """
+            {
+              "records": [
+                {
+                  "uri": "at://$validPlcDid/blue.catbird.chat.device/dev-plc",
+                  "value": {
+                    "algorithm": "ed25519",
+                    "mlsSignaturePublicKey": {"${'$'}bytes": "$pubKeyB64"}
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val plcKeys = transport.getAuthorizedDeviceKeys(validPlcDid, null)
+        assertEquals(1, plcKeys.size)
+        assertEquals("dev-plc", plcKeys[0].deviceId)
+    }
+
+    @Test
     fun `AndroidKeyStoreBridge keeps one pushKey per account, replaces it on reissue and clears it on sign-out`() {
         val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
         val firstKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
