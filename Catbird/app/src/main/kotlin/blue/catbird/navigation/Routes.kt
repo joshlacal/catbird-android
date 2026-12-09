@@ -37,7 +37,7 @@ object Routes {
     const val GROUP_DETAIL = "group_detail/{conversationId}"
     const val ADD_MEMBER = "add_member/{conversationId}"
     const val MEMBER_HISTORY = "member_history/{conversationId}"
-    const val POST_COMPOSER = "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}&initialText={initialText}&openGallery={openGallery}"
+    const val POST_COMPOSER = "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}&initialText={initialText}&openGallery={openGallery}&sharedImageUris={sharedImageUris}&sharedVideoUri={sharedVideoUri}"
     const val FEED_PICKER = "feed_picker"
     const val FEED_DETAIL = "feed/{feedUri}"
     const val FEED_DISCOVERY = "feeds/discover"
@@ -160,6 +160,8 @@ object Routes {
         mention: String? = null,
         initialText: String? = null,
         openGallery: Boolean = false,
+        sharedImageUris: List<String>? = null,
+        sharedVideoUri: String? = null,
     ): String {
         val params = mutableListOf<String>()
         if (replyToUri != null) {
@@ -176,6 +178,12 @@ object Routes {
         }
         if (openGallery) {
             params.add("openGallery=true")
+        }
+        if (!sharedImageUris.isNullOrEmpty()) {
+            params.add("sharedImageUris=${ShareIntentParser.encodeUriList(sharedImageUris)}")
+        }
+        if (!sharedVideoUri.isNullOrBlank()) {
+            params.add("sharedVideoUri=${ShareIntentParser.encodeSingleUri(sharedVideoUri)}")
         }
         return if (params.isEmpty()) {
             "post_composer"

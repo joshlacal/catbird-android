@@ -40,6 +40,7 @@ import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.isBskyPostUrl
+import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -227,6 +228,8 @@ class PostComposerViewModel @Inject constructor(
     private val mentionArg: String? = savedStateHandle["mention"]
     private val initialTextArg: String? = savedStateHandle["initialText"]
     private val openGalleryArg: Boolean = savedStateHandle["openGallery"] ?: false
+    private val sharedImageUrisArg: String? = savedStateHandle["sharedImageUris"]
+    private val sharedVideoUriArg: String? = savedStateHandle["sharedVideoUri"]
 
     private var replyRef: ReplyRef? = null
     private var quoteRef: QuoteRef? = null
@@ -366,6 +369,21 @@ class PostComposerViewModel @Inject constructor(
         val targetUri = replyToUri ?: quoteUri
         if (targetUri != null) {
             fetchTargetPost(targetUri)
+        }
+
+        // Attach shared media URIs from Android share intents (only on fresh init, never duplicated on restore)
+        attachSharedMediaFromNavArgs()
+    }
+
+    private fun attachSharedMediaFromNavArgs() {
+        val sharedVideo = ShareIntentParser.decodeSingleUri(sharedVideoUriArg)
+        if (sharedVideo != null) {
+            addVideo(Uri.parse(sharedVideo), context.contentResolver)
+            return
+        }
+        val sharedImages = ShareIntentParser.decodeUriList(sharedImageUrisArg)
+        if (sharedImages.isNotEmpty()) {
+            addImages(sharedImages.map { Uri.parse(it) }, context.contentResolver)
         }
     }
 
@@ -1233,6 +1251,15 @@ class PostComposerViewModel @Inject constructor(
                 }
             }
 
+            if (newRefs.isEmpty()) {
+                if (toProcess.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        _events.emit(ComposerEvent.ShowToast("Couldn't load the selected images"))
+                    }
+                }
+                return@launch
+            }
+
             withContext(Dispatchers.Main) {
                 dispatch(ComposerAction.AddImages(activeId, newRefs))
             }
@@ -1318,7 +1345,16 @@ class PostComposerViewModel @Inject constructor(
     fun addVideo(uri: Uri, contentResolver: ContentResolver) {
         val activeId = _uiState.value.activePost.id
         viewModelScope.launch {
-            val metadata = videoMetadataExtractor.extract(uri, contentResolver)
+            val metadata = try {
+                videoMetadataExtractor.extract(uri, contentResolver)
+            } catch (e: SecurityException) {
+                Timber.w(e, "Permission denied reading video URI: $uri")
+                _events.emit(ComposerEvent.ShowToast("Couldn't read shared video"))
+                return@launch
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to extract video metadata for $uri")
+                null
+            }
             if (metadata == null) {
                 _uiState.update { it.copy(error = "Failed to process video") }
                 return@launch
