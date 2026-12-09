@@ -100,6 +100,7 @@ import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedPost
 import blue.catbird.services.interactions.PostShareService
 import blue.catbird.services.translation.TranslationService
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.ActionButton
@@ -817,15 +818,16 @@ private fun RootPostItem(
                 onClick = onReplyClick
             )
 
+            val semanticColors = LocalCatbirdSemanticColors.current
             var showRepostMenu by rememberSaveable { mutableStateOf(false) }
-            val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
+            val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
             Box {
                 ActionButton(
                     icon = CatbirdIcons.repeat2,
                     count = repostCount.adjustDisplayCount(quoteCount),
                     contentDescription = "Repost",
                     tint = repostColor,
-                    activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
+                    activeContainerColor = semanticColors.repost.copy(alpha = 0.14f),
                     isActive = isReposted,
                     onClick = { showRepostMenu = true }
                 )
@@ -869,7 +871,7 @@ private fun RootPostItem(
             }
 
             val (likeIcon, likeColor) = if (isLiked) {
-                Icons.Filled.Favorite to Color(0xFFE5484D)
+                Icons.Filled.Favorite to semanticColors.like
             } else {
                 CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
             }
@@ -878,7 +880,7 @@ private fun RootPostItem(
                 count = likeCount,
                 contentDescription = "Like",
                 tint = likeColor,
-                activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),
+                activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
                 isActive = isLiked,
                 onClick = onLikeClick
             )
@@ -1129,15 +1131,16 @@ private fun ThreadRowItem(
                         onClick = onReplyClick
                     )
 
+                    val semanticColors = LocalCatbirdSemanticColors.current
                     var showRepostMenu by rememberSaveable { mutableStateOf(false) }
-                    val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
+                    val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
                     Box {
                         ActionButton(
                             icon = CatbirdIcons.repeat2,
                             count = (post.repostCount?.toDisplayCount() ?: 0).adjustDisplayCount(post.quoteCount?.toDisplayCount() ?: 0),
                             contentDescription = "Repost",
                             tint = repostColor,
-                            activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
+                            activeContainerColor = semanticColors.repost.copy(alpha = 0.14f),
                             isActive = isReposted,
                             onClick = { showRepostMenu = true }
                         )
@@ -1181,7 +1184,7 @@ private fun ThreadRowItem(
                     }
 
                     val (likeIcon, likeColor) = if (isLiked) {
-                        Icons.Filled.Favorite to Color(0xFFE5484D)
+                        Icons.Filled.Favorite to semanticColors.like
                     } else {
                         CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
                     }
@@ -1190,7 +1193,7 @@ private fun ThreadRowItem(
                         count = post.likeCount?.toDisplayCount() ?: 0,
                         contentDescription = "Like",
                         tint = likeColor,
-                        activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),
+                        activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
                         isActive = isLiked,
                         onClick = onLikeClick
                     )

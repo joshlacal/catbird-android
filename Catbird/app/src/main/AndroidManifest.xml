@@ -33,7 +33,8 @@
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Catbird.Splash">
+        android:theme="@style/Theme.Catbird.Splash"
+        tools:targetApi="33">
         <meta-data android:name="asset_statements" android:resource="@string/passkey_asset_statements" />
         <provider
             android:name="androidx.startup.InitializationProvider"
@@ -159,6 +160,13 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+
+            <!-- Share intents: receive single video -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
             </intent-filter>
 
             <!-- Share intents: receive multiple images -->

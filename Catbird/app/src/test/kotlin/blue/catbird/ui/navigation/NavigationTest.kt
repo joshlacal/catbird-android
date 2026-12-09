@@ -176,7 +176,11 @@ class NavigationTest {
 
   @Test
   fun `POST_COMPOSER carries optional reply and quote args`() {
-    assertEquals("post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}&initialText={initialText}&openGallery={openGallery}", Routes.POST_COMPOSER)
+    val expected =
+      "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}" +
+        "&initialText={initialText}&openGallery={openGallery}" +
+        "&sharedImageUris={sharedImageUris}&sharedVideoUri={sharedVideoUri}"
+    assertEquals(expected, Routes.POST_COMPOSER)
   }
 
   @Test

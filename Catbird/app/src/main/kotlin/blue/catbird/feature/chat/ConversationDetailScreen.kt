@@ -127,6 +127,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.ReceivedBubbleShape
 import blue.catbird.theme.SentBubble
 import blue.catbird.theme.SentBubbleShape
@@ -399,10 +400,11 @@ fun ConversationDetailScreen(
                     },
                 )
                 // E2E encryption badge
+                val semanticColors = LocalCatbirdSemanticColors.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(androidx.compose.ui.graphics.Color(0xFF34C759).copy(alpha = 0.12f))
+                        .background(semanticColors.encryptionShield.copy(alpha = 0.12f))
                         .padding(horizontal = 16.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
@@ -411,13 +413,13 @@ fun ConversationDetailScreen(
                         Icons.Default.Lock,
                         contentDescription = null,
                         modifier = Modifier.size(13.dp),
-                        tint = androidx.compose.ui.graphics.Color(0xFF34C759),
+                        tint = semanticColors.encryptionShield,
                     )
                     Text(
                         text = " End-to-end encrypted",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = androidx.compose.ui.graphics.Color(0xFF28A745),
+                        color = semanticColors.encryptionText,
                     )
                 }
 

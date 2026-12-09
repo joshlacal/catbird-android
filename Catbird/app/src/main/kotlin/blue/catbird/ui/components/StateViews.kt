@@ -48,8 +48,8 @@ import blue.catbird.theme.DarkThemeMode
 @Composable
 fun CatbirdErrorState(
     title: String,
-    message: String? = null,
     modifier: Modifier = Modifier,
+    message: String? = null,
     onRetry: (() -> Unit)? = null,
     retryLabel: String = "Try again",
     icon: ImageVector = Icons.Filled.CloudOff,

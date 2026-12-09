@@ -6,6 +6,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.net.toUri
 import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -230,7 +231,7 @@ internal object EmbedWebViewPolicy {
         if (playerUri.isEmpty() || playerUri != playerUri.trim() || playerUri.any { it.isISOControl() }) {
             return false
         }
-        val uri = runCatching { Uri.parse(playerUri) }.getOrNull() ?: return false
+        val uri = runCatching { playerUri.toUri() }.getOrNull() ?: return false
         val host = extractValidatedHttpsHost(uri) ?: return false
         return isAllowedHostForSource(host, source)
     }

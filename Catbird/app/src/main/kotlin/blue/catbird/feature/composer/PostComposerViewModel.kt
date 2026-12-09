@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -1527,7 +1528,7 @@ class PostComposerViewModel @Inject constructor(
         }
         val postImages = post.images.map { img ->
             PostImage(
-                uri = Uri.parse(img.uri),
+                uri = img.uri.toUri(),
                 altText = img.altText,
                 aspectRatio = if (img.width > 0 && img.height > 0) {
                     blue.catbird.domain.model.AspectRatio(img.width, img.height)
@@ -1536,7 +1537,7 @@ class PostComposerViewModel @Inject constructor(
         }
         val postVideo = (post.video as? ComposerVideoState.Done)?.let { vid ->
             PostVideo(
-                uri = Uri.parse(vid.uri),
+                uri = vid.uri.toUri(),
                 durationMs = 0L,
                 width = vid.width,
                 height = vid.height,

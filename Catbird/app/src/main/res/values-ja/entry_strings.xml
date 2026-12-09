@@ -19,8 +19,6 @@
     <string name="onboarding_choose_interests">興味のあるトピックを選んで、フィードとおすすめをカスタマイズしましょう。</string>
     <string name="onboarding_accounts">フォローする人を探す</string>
     <string name="onboarding_packs">スターターパック</string>
-    <string name="onboarding_finished">Catbirdへようこそ！</string>
-    <string name="onboarding_finished_detail">フィードとフォローリストの準備ができました。いつでも新しいアカウントやカスタムフィード、スターターパックを探せます。</string>
     <string name="onboarding_accounts_empty">現在おすすめを表示できません。このステップはスキップできます。</string>
     <string name="onboarding_packs_empty">スターターパックが見つかりませんでした。次のステップへ進めます。</string>
     <string name="onboarding_back">戻る</string>

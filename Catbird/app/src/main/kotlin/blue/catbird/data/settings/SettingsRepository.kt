@@ -3,6 +3,7 @@ package blue.catbird.data.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
+import androidx.core.content.edit
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -660,7 +661,7 @@ class SettingsRepository(context: Context) {
   }
   var selectedFeedKey: String?
     get() = prefs.getString(KEY_SELECTED_FEED, null)
-    set(value) = prefs.edit().putString(KEY_SELECTED_FEED, value).apply()
+    set(value) = prefs.edit { putString(KEY_SELECTED_FEED, value) }
 
   fun observeSelectedFeedKey(): Flow<String?> = observeKey(KEY_SELECTED_FEED) { selectedFeedKey }
 
@@ -671,7 +672,7 @@ class SettingsRepository(context: Context) {
    */
   var mlsChatEnabled: Boolean
     get() = prefs.getBoolean(KEY_MLS_CHAT_ENABLED, false)
-    set(value) = prefs.edit().putBoolean(KEY_MLS_CHAT_ENABLED, value).apply()
+    set(value) = prefs.edit { putBoolean(KEY_MLS_CHAT_ENABLED, value) }
 
   fun observeMlsChatEnabled(): Flow<Boolean> = observeKey(KEY_MLS_CHAT_ENABLED) { mlsChatEnabled }
 
@@ -682,10 +683,10 @@ class SettingsRepository(context: Context) {
    */
   var encryptedChatBannerDismissedKey: String?
     get() = prefs.getString(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED, null)
-    set(value) = prefs.edit().apply {
+    set(value) = prefs.edit {
       if (value == null) remove(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED)
       else putString(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED, value)
-    }.apply()
+    }
 
   fun observeEncryptedChatBannerDismissedKey(): Flow<String?> =
     observeKey(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED) { encryptedChatBannerDismissedKey }

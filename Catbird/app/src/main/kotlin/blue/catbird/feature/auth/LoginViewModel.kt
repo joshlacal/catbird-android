@@ -192,7 +192,6 @@ class LoginViewModel private constructor(
 
     override fun onCleared() {
         onCancelAddAccount()
-        super.onCleared()
     }
 
     fun login(handle: String) {

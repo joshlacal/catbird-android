@@ -1,5 +1,6 @@
 package blue.catbird.feature.chat.bluesky
 
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,14 +28,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.BlueskyMessage
+import kotlinx.coroutines.launch
 
 private val DefaultEmojis = listOf("👍", "😆", "❤️", "😢", "😮", "🔥", "🎉")
 
@@ -54,7 +57,8 @@ fun MessageActionsSheet(
   onReport: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  val clipboardManager = LocalClipboardManager.current
+  val clipboard = LocalClipboard.current
+  val coroutineScope = rememberCoroutineScope()
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -137,7 +141,11 @@ fun MessageActionsSheet(
                 icon = Icons.Default.ContentCopy,
                 title = "Copy text",
                 onClick = {
-                  clipboardManager.setText(AnnotatedString(message.text))
+                  coroutineScope.launch {
+                    clipboard.setClipEntry(
+                      ClipEntry(ClipData.newPlainText("Message", message.text)),
+                    )
+                  }
                   onDismiss()
                 },
               )

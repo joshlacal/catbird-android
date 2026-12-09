@@ -2,6 +2,7 @@ package blue.catbird.feature.composer
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1295,8 +1296,8 @@ internal fun ComposerQuotePreviewCard(
     quoteUri: String,
     preview: ComposerQuotePreview?,
     onRemoveQuote: () -> Unit,
-    isLoading: Boolean = false,
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -1439,7 +1440,7 @@ internal fun ComposerLinkPreviewCard(
 ) {
     val displayHost = remember(url, resolvedLink) {
         val raw = resolvedLink?.uri?.ifBlank { url } ?: url
-        runCatching { Uri.parse(raw).host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { raw }
+        runCatching { raw.toUri().host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { raw }
     }
     val hasRichMetadata = resolvedLink != null &&
         (resolvedLink.title.isNotBlank() || resolvedLink.description.isNotBlank() || !resolvedLink.thumbUrl.isNullOrBlank())

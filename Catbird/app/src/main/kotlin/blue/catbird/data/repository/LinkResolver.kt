@@ -115,7 +115,7 @@ class LinkResolver @Inject constructor(
     }
 
     private suspend fun resolvePost(url: String): ResolvedLink.Record {
-        val match = postUrlRegex.find(url) ?: throw Exception("Invalid post URL: $url")
+        val match = postUrlRegex.find(url) ?: throw IllegalArgumentException("Invalid post URL: $url")
         val handleOrDid = match.groupValues[1]
         val rkey = match.groupValues[2]
         val did = resolveDid(handleOrDid)
@@ -124,7 +124,7 @@ class LinkResolver @Inject constructor(
     }
 
     private suspend fun resolveAtPost(atUri: String): ResolvedLink.Record {
-        val match = atPostUriRegex.find(atUri) ?: throw Exception("Invalid AT post URI: $atUri")
+        val match = atPostUriRegex.find(atUri) ?: throw IllegalArgumentException("Invalid AT post URI: $atUri")
         val authority = match.groupValues[1]
         val rkey = match.groupValues[2]
         val did = resolveDid(authority)
