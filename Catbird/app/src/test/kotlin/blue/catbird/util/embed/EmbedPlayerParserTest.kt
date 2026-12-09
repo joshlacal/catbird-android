@@ -1,5 +1,7 @@
 package blue.catbird.util.embed
 
+import android.net.Uri
+import blue.catbird.ui.embed.EmbedWebViewPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -151,5 +153,90 @@ class EmbedPlayerParserTest {
         val plain = parseAltFromGifDescription("A regular caption")
         assertEquals("A regular caption", plain.alt)
         assertFalse(plain.isPreferred)
+    }
+
+    @Test
+    fun rejectsNonHttpsSchemesForAllEmbedProviders() {
+        val rejectedUrls = listOf(
+            "javascript://bandcamp.com/%0aalert(1)/EmbeddedPlayer",
+            "http://bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+            "file://bandcamp.com/EmbeddedPlayer/etc/passwd",
+            "javascript://music.apple.com/%0aalert(1)/us/album/foo/123",
+            "http://music.apple.com/us/album/foo/123",
+            "file://music.apple.com/us/album/foo/123",
+            "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "javascript://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "file://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "http://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+            "http://twitch.tv/ninja",
+            "http://soundcloud.com/artist/song",
+            "http://vimeo.com/76979871",
+            "https://user:pass@www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://bandcamp.com:8443/EmbeddedPlayer/album=12345",
+            "https://bandcamp.com/EmbeddedPlayer/../../secret",
+            " https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        )
+        for (badUrl in rejectedUrls) {
+            assertNull("Expected '$badUrl' to be rejected", EmbedPlayerParser.parse(badUrl))
+        }
+    }
+
+    @Test
+    fun canonicalizesBandcampAppleMusicAndEncodesSegments() {
+        val bandcamp = EmbedPlayerParser.parse(
+            "HTTPS://artist.bandcamp.com/EmbeddedPlayer/album=12345/size=large/#frag",
+        )
+        assertNotNull(bandcamp)
+        assertEquals(EmbedPlayerSource.BANDCAMP, bandcamp!!.source)
+        assertEquals("https://artist.bandcamp.com/EmbeddedPlayer/album=12345/size=large", bandcamp.playerUri)
+        assertFalse(bandcamp.playerUri.contains("#frag"))
+
+        val apple = EmbedPlayerParser.parse(
+            "HTTPS://music.apple.com/us/album/example/12345?i=67890#ignored",
+        )
+        assertNotNull(apple)
+        assertEquals(EmbedPlayerSource.APPLE_MUSIC, apple!!.source)
+        assertEquals("https://embed.music.apple.com/us/album/example/12345?i=67890", apple.playerUri)
+
+        // Query-parameter injection in YouTube video ID must be encoded, not injected as separate query param
+        val ytInjected = EmbedPlayerParser.parse("https://www.youtube.com/watch?v=abc%26evil%3D1")
+        assertNotNull(ytInjected)
+        assertFalse(ytInjected!!.playerUri.contains("&evil=1"))
+        assertTrue(ytInjected.playerUri.contains("videoId=abc%26evil%3D1"))
+    }
+
+    @Test
+    fun webViewPolicyEnforcesHttpsAndStrictHostAllowlist() {
+        val ytParams = EmbedPlayerParser.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ")!!
+        assertTrue(EmbedWebViewPolicy.isAllowedPlayerUri(ytParams.playerUri, ytParams.source))
+        assertTrue(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse(ytParams.playerUri), ytParams))
+        assertTrue(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("https://youtube.com/embed/dQw4w9WgXcQ"), ytParams))
+        assertTrue(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("https://www.youtube.com/embed/dQw4w9WgXcQ"), ytParams))
+        assertTrue(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("https://m.youtube.com/watch?v=dQw4w9WgXcQ"), ytParams))
+        assertTrue(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), ytParams))
+
+        // Lookalike suffix hosts, HTTP downgrade, and non-HTTPS schemes MUST be rejected
+        assertFalse(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("https://evil-youtube.com/embed/1"), ytParams))
+        assertFalse(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("https://notyoutube.com/embed/1"), ytParams))
+        assertFalse(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("http://www.youtube.com/embed/1"), ytParams))
+        assertFalse(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("javascript:alert(1)"), ytParams))
+        assertFalse(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("file:///etc/passwd"), ytParams))
+        assertFalse(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("https://www.youtube.com:8443/embed/1"), ytParams))
+
+        // Forged non-HTTPS or mismatched-host EmbedPlayerParams MUST be rejected by isAllowedPlayerUri
+        val forgedJsParams = EmbedPlayerParams(
+            type = "bandcamp_album",
+            playerUri = "javascript:alert(1)",
+            source = EmbedPlayerSource.BANDCAMP,
+        )
+        assertFalse(EmbedWebViewPolicy.isAllowedPlayerUri(forgedJsParams.playerUri, forgedJsParams.source))
+        assertFalse(EmbedWebViewPolicy.shouldAllowNavigation(Uri.parse("javascript:alert(1)"), forgedJsParams))
+
+        val forgedHostParams = EmbedPlayerParams(
+            type = "bandcamp_album",
+            playerUri = "https://evil-bandcamp.com/EmbeddedPlayer",
+            source = EmbedPlayerSource.BANDCAMP,
+        )
+        assertFalse(EmbedWebViewPolicy.isAllowedPlayerUri(forgedHostParams.playerUri, forgedHostParams.source))
     }
 }
