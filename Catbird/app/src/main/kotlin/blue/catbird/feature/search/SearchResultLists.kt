@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.ui.components.AvatarImage
@@ -454,7 +455,7 @@ fun FeedRowItem(
                         Icon(
                             imageVector = Icons.Filled.Favorite,
                             contentDescription = null,
-                            tint = Color(0xFFE5484D),
+                            tint = LocalCatbirdSemanticColors.current.like,
                             modifier = Modifier.size(12.dp),
                         )
                         Text(

@@ -50,11 +50,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.brand.BrandConstants
 import blue.catbird.data.settings.AccentChoice
 import blue.catbird.data.settings.AppFontFamily
 import blue.catbird.data.settings.DarkThemeStyle
 import blue.catbird.data.settings.TextSize
 import blue.catbird.data.settings.ThemeMode
+import blue.catbird.theme.AccentColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.rememberHighlightedPostText
 
@@ -190,20 +192,21 @@ fun AppearanceSettingsScreen(
             // Accent Color
             item {
                 val context = LocalContext.current
-                val dynamicSwatchColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    dynamicLightColorScheme(context).primary
+                val (dynamicSwatchColor, dynamicCheckTint) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val scheme = dynamicLightColorScheme(context)
+                    scheme.primary to scheme.onPrimary
                 } else {
-                    Color(0xFF3B608F)
+                    BrandConstants.CatbirdAccentText to BrandConstants.CatbirdOnAccentLight
                 }
                 val brandColors = listOf(
-                    "dynamic" to (dynamicSwatchColor to "Dynamic (Material You)"),
-                    "catbird" to (blue.catbird.brand.BrandConstants.CatbirdAccentLight to "Catbird Blue"),
-                    "twilight" to (blue.catbird.brand.BrandConstants.TwilightAccentLight to "Twilight Indigo"),
-                    "lavender" to (blue.catbird.brand.BrandConstants.LavenderAccentLight to "Lavender Purple"),
-                    "aurora" to (blue.catbird.brand.BrandConstants.AuroraAccentLight to "Aurora Teal"),
-                    "sunrise" to (blue.catbird.brand.BrandConstants.SunriseAccentLight to "Sunrise Orange"),
-                    "dusk" to (blue.catbird.brand.BrandConstants.DuskAccentLight to "Dusk Rose"),
-                    "midnight" to (blue.catbird.brand.BrandConstants.MidnightAccentLight to "Midnight Slate"),
+                    Triple("dynamic", dynamicSwatchColor, dynamicCheckTint to "Dynamic (Material You)"),
+                    Triple("catbird", AccentColor.Catbird.seed, AccentColor.Catbird.onAccentLight to "Catbird Blue"),
+                    Triple("twilight", AccentColor.Twilight.seed, AccentColor.Twilight.onAccentLight to "Twilight Indigo"),
+                    Triple("lavender", AccentColor.Lavender.seed, AccentColor.Lavender.onAccentLight to "Lavender Purple"),
+                    Triple("aurora", AccentColor.Aurora.seed, AccentColor.Aurora.onAccentLight to "Aurora Teal"),
+                    Triple("sunrise", AccentColor.Sunrise.seed, AccentColor.Sunrise.onAccentLight to "Sunrise Orange"),
+                    Triple("dusk", AccentColor.Dusk.seed, AccentColor.Dusk.onAccentLight to "Dusk Rose"),
+                    Triple("midnight", AccentColor.Midnight.seed, AccentColor.Midnight.onAccentLight to "Midnight Slate"),
                 )
 
                 Column {
@@ -220,8 +223,8 @@ fun AppearanceSettingsScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(brandColors, key = { it.first }) { (key, colorPair) ->
-                                val (color, name) = colorPair
+                            items(brandColors, key = { it.first }) { (key, color, meta) ->
+                                val (checkTint, name) = meta
                                 val isSelected = when (val choice = uiState.accentColor) {
                                     is AccentChoice.Dynamic -> key == "dynamic"
                                     is AccentChoice.Brand -> {
@@ -258,7 +261,7 @@ fun AppearanceSettingsScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Check,
                                             contentDescription = name,
-                                            tint = Color.White,
+                                            tint = checkTint,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
