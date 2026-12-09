@@ -84,6 +84,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -106,6 +107,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.drafts.DraftsSheet
 import blue.catbird.feature.composer.state.ComposerAction
@@ -122,6 +124,44 @@ import blue.catbird.ui.components.AvatarImage
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
+
+private sealed interface AltTextTarget {
+    val postId: String
+    val label: String
+
+    data class Image(override val postId: String, val imageId: String) : AltTextTarget {
+        override val label: String = "Describe this image"
+    }
+
+    data class Video(override val postId: String) : AltTextTarget {
+        override val label: String = "Describe this video"
+    }
+
+    data class Gif(override val postId: String) : AltTextTarget {
+        override val label: String = "Describe this GIF"
+    }
+
+    companion object {
+        val Saver = listSaver<AltTextTarget?, String>(
+            save = { target ->
+                when (target) {
+                    null -> emptyList()
+                    is Image -> listOf("image", target.postId, target.imageId)
+                    is Video -> listOf("video", target.postId)
+                    is Gif -> listOf("gif", target.postId)
+                }
+            },
+            restore = { list ->
+                when (list.firstOrNull()) {
+                    "image" -> if (list.size >= 3) Image(list[1], list[2]) else null
+                    "video" -> if (list.size >= 2) Video(list[1]) else null
+                    "gif" -> if (list.size >= 2) Gif(list[1]) else null
+                    else -> null
+                }
+            },
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -140,7 +180,7 @@ fun PostComposerScreen(
     var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
     var showSelfLabelSheet by rememberSaveable { mutableStateOf(false) }
 
-    var editingAltImageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingAltTarget by rememberSaveable(stateSaver = AltTextTarget.Saver) { mutableStateOf(null) }
     var editingAltText by rememberSaveable { mutableStateOf("") }
     var croppingImageId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -400,6 +440,11 @@ fun PostComposerScreen(
                         isActive = isActive,
                         isThread = uiState.threadState.isThread,
                         isLandscape = isLandscape,
+                        requireAltText = uiState.requireAltText,
+                        resolvedLink = post.linkUrl?.let { uiState.resolvedLinks[it] },
+                        isLinkLoading = post.linkUrl != null && post.linkUrl in uiState.loadingPreviewUrls,
+                        resolvedQuote = post.quotePreview ?: post.quoteUri?.let { uiState.resolvedQuotes[it] },
+                        isQuoteLoading = post.quoteUri != null && post.quoteUri in uiState.loadingPreviewUrls,
                         pendingCursorSelection = uiState.pendingCursorSelection?.takeIf { it.postId == post.id },
                         onConsumeCursorSelection = viewModel::consumeCursorSelection,
                         onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
@@ -413,7 +458,15 @@ fun PostComposerScreen(
                         },
                         onRemoveImage = { imgId -> viewModel.dispatch(ComposerAction.RemoveImage(post.id, imgId)) },
                         onEditAlt = { imgId, alt ->
-                            editingAltImageId = imgId
+                            editingAltTarget = AltTextTarget.Image(post.id, imgId)
+                            editingAltText = alt
+                        },
+                        onEditVideoAlt = { alt ->
+                            editingAltTarget = AltTextTarget.Video(post.id)
+                            editingAltText = alt
+                        },
+                        onEditGifAlt = { alt ->
+                            editingAltTarget = AltTextTarget.Gif(post.id)
                             editingAltText = alt
                         },
                         onCropImage = { imgId, uriStr ->
@@ -468,15 +521,20 @@ fun PostComposerScreen(
         }
     }
 
-    // Alt text dialog
-    editingAltImageId?.let { imgId ->
+    // Alt text dialog (supports image, video, and GIF)
+    editingAltTarget?.let { target ->
         AltTextDialog(
             initialText = editingAltText,
+            label = target.label,
             onSave = { alt ->
-                viewModel.dispatch(ComposerAction.SetAlt(uiState.activePost.id, imgId, alt))
-                editingAltImageId = null
+                when (target) {
+                    is AltTextTarget.Image -> viewModel.dispatch(ComposerAction.SetAlt(target.postId, target.imageId, alt))
+                    is AltTextTarget.Video -> viewModel.dispatch(ComposerAction.SetVideoAlt(target.postId, alt))
+                    is AltTextTarget.Gif -> viewModel.dispatch(ComposerAction.SetGifAlt(target.postId, alt))
+                }
+                editingAltTarget = null
             },
-            onDismissRequest = { editingAltImageId = null },
+            onDismissRequest = { editingAltTarget = null },
         )
     }
 
@@ -710,6 +768,8 @@ private fun ComposerPostCard(
     onRemovePost: () -> Unit,
     onRemoveImage: (String) -> Unit,
     onEditAlt: (String, String) -> Unit,
+    onEditVideoAlt: (String) -> Unit,
+    onEditGifAlt: (String) -> Unit,
     onCropImage: (String, String) -> Unit,
     onRemoveVideo: () -> Unit,
     onRemoveGif: () -> Unit,
@@ -717,6 +777,11 @@ private fun ComposerPostCard(
     onRemoveQuote: () -> Unit,
     modifier: Modifier = Modifier,
     isLandscape: Boolean = false,
+    requireAltText: Boolean = false,
+    resolvedLink: ResolvedLink.External? = null,
+    isLinkLoading: Boolean = false,
+    resolvedQuote: ComposerQuotePreview? = null,
+    isQuoteLoading: Boolean = false,
     pendingCursorSelection: CursorSelectionRequest? = null,
     onConsumeCursorSelection: (Long) -> Unit = {},
 ) {
@@ -866,22 +931,14 @@ private fun ComposerPostCard(
                                 )
                             }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (img.altText.isNotBlank()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        AltBadgeChip(
+                            altText = img.altText,
+                            requireAltText = requireAltText,
+                            onClick = { onEditAlt(img.id, img.altText) },
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(6.dp)
-                                .minimumInteractiveComponentSize()
-                                .clickable(role = Role.Button, onClickLabel = if (img.altText.isNotBlank()) "Edit alt text: ${img.altText}" else "Add alt text") { onEditAlt(img.id, img.altText) },
-                        ) {
-                            Text(
-                                text = if (img.altText.isNotBlank()) "ALT ✓" else "+ ALT",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                                .padding(6.dp),
+                        )
                     }
                 }
             }
@@ -901,7 +958,10 @@ private fun ComposerPostCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
                             Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -915,10 +975,23 @@ private fun ComposerPostCard(
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        IconButton(onClick = onRemoveVideo) {
-                            Icon(Icons.Default.Close, contentDescription = "Remove video")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AltBadgeChip(
+                                altText = vid.altText,
+                                requireAltText = requireAltText,
+                                onClick = { onEditVideoAlt(vid.altText) },
+                                modifier = Modifier.testTag("video_alt_badge"),
+                            )
+                            IconButton(onClick = onRemoveVideo) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove video")
+                            }
                         }
                     }
                 }
@@ -950,38 +1023,27 @@ private fun ComposerPostCard(
                         Icon(Icons.Default.Close, contentDescription = "Remove GIF", modifier = Modifier.padding(4.dp))
                     }
                 }
+                AltBadgeChip(
+                    altText = gif.alt,
+                    requireAltText = requireAltText,
+                    onClick = { onEditGifAlt(gif.alt) },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                        .testTag("gif_alt_badge"),
+                )
             }
         }
 
-        // Link URL preview
+        // Rich OpenGraph link preview card
         post.linkUrl?.let { url ->
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = url,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { onRemoveLink(url) }) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove link")
-                    }
-                }
-            }
+            ComposerLinkPreviewCard(
+                url = url,
+                resolvedLink = resolvedLink,
+                isLoading = isLinkLoading,
+                onRemoveLink = { onRemoveLink(url) },
+            )
         }
 
         // Quote preview card
@@ -989,7 +1051,8 @@ private fun ComposerPostCard(
             Spacer(modifier = Modifier.height(8.dp))
             ComposerQuotePreviewCard(
                 quoteUri = uri,
-                preview = post.quotePreview,
+                preview = resolvedQuote,
+                isLoading = isQuoteLoading,
                 onRemoveQuote = onRemoveQuote,
             )
         }
@@ -1143,19 +1206,17 @@ internal fun ComposerQuotePreviewCard(
             verticalAlignment = Alignment.Top,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                val hasMetadata = preview != null && preview.authorHandle.isNotBlank()
-                if (hasMetadata) {
-                    val resolved = preview!!
+                if (preview != null && preview.authorHandle.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AvatarImage(
-                            avatarUrl = resolved.authorAvatarUrl,
-                            displayName = resolved.authorDisplayName ?: resolved.authorHandle,
+                            avatarUrl = preview.authorAvatarUrl,
+                            displayName = preview.authorDisplayName ?: preview.authorHandle,
                             size = 22.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        if (!resolved.authorDisplayName.isNullOrBlank()) {
+                        if (!preview.authorDisplayName.isNullOrBlank()) {
                             Text(
-                                text = resolved.authorDisplayName,
+                                text = preview.authorDisplayName,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -1165,16 +1226,16 @@ internal fun ComposerQuotePreviewCard(
                             Spacer(modifier = Modifier.width(6.dp))
                         }
                         Text(
-                            text = "@${resolved.authorHandle}",
+                            text = "@${preview.authorHandle}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (resolved.text.isNotBlank()) {
+                    if (preview.text.isNotBlank()) {
                         Text(
-                            text = resolved.text,
+                            text = preview.text,
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
@@ -1220,5 +1281,185 @@ internal fun ComposerQuotePreviewCard(
         }
     }
 }
+
+@Composable
+internal fun AltBadgeChip(
+    altText: String,
+    requireAltText: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasAlt = altText.isNotBlank()
+    val containerColor = when {
+        hasAlt -> MaterialTheme.colorScheme.primaryContainer
+        requireAltText -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = when {
+        hasAlt -> MaterialTheme.colorScheme.onPrimaryContainer
+        requireAltText -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (hasAlt) "Edit alt text: $altText" else "Add alt text",
+                onClick = onClick,
+            ),
+    ) {
+        Text(
+            text = if (hasAlt) "ALT ✓" else "+ ALT",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+internal fun ComposerLinkPreviewCard(
+    url: String,
+    resolvedLink: ResolvedLink.External?,
+    isLoading: Boolean,
+    onRemoveLink: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val displayHost = remember(url, resolvedLink) {
+        val raw = resolvedLink?.uri?.ifBlank { url } ?: url
+        runCatching { Uri.parse(raw).host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { raw }
+    }
+    val hasRichMetadata = resolvedLink != null &&
+        (resolvedLink.title.isNotBlank() || resolvedLink.description.isNotBlank() || !resolvedLink.thumbUrl.isNullOrBlank())
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("composer_link_preview"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            val thumbUrl = resolvedLink?.thumbUrl?.takeIf { it.isNotBlank() }
+            if (thumbUrl != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(148.dp),
+                ) {
+                    AsyncImage(
+                        model = thumbUrl,
+                        contentDescription = resolvedLink.title.ifBlank { displayHost },
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    IconButton(
+                        onClick = onRemoveLink,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Remove link",
+                                modifier = Modifier.padding(4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, top = 10.dp, bottom = 12.dp, end = 6.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayHost,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    when {
+                        hasRichMetadata && resolvedLink != null -> {
+                            val title = resolvedLink.title
+                            val desc = resolvedLink.description
+                            if (title.isNotBlank()) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                            if (desc.isNotBlank()) {
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+
+                        isLoading -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(
+                                    text = "Loading link preview...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            Text(
+                                text = url,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (resolvedLink?.thumbUrl.isNullOrBlank()) {
+                    IconButton(onClick = onRemoveLink) {
+                        Icon(Icons.Default.Close, contentDescription = "Remove link")
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 

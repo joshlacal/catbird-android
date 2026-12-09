@@ -38,6 +38,10 @@ sealed interface ResolvedLink {
         val uri: String,
         val cid: String,
         val kind: Kind,
+        val authorHandle: String? = null,
+        val authorDisplayName: String? = null,
+        val authorAvatarUrl: String? = null,
+        val text: String? = null,
     ) : ResolvedLink {
         enum class Kind { POST, FEED, LIST, STARTER_PACK }
     }
@@ -66,6 +70,10 @@ class LinkResolver @Inject constructor(
         "^https?://(?:staging\\.)?bsky\\.app/profile/([^/]+)/post/([^/?#]+)",
         RegexOption.IGNORE_CASE
     )
+    private val atPostUriRegex = Regex(
+        "^at://([^/]+)/app\\.bsky\\.feed\\.post/([^/?#]+)$",
+        RegexOption.IGNORE_CASE
+    )
     private val feedUrlRegex = Regex(
         "^https?://(?:staging\\.)?bsky\\.app/profile/([^/]+)/feed/([^/?#]+)",
         RegexOption.IGNORE_CASE
@@ -80,17 +88,19 @@ class LinkResolver @Inject constructor(
     )
 
     suspend fun resolve(url: String): Result<ResolvedLink> = withContext(Dispatchers.IO) {
-        cache[url]?.let { return@withContext Result.success(it) }
+        val trimmed = url.trim()
+        cache[trimmed]?.let { return@withContext Result.success(it) }
 
         runCatching {
             val resolved = when {
-                postUrlRegex.containsMatchIn(url) -> resolvePost(url)
-                feedUrlRegex.containsMatchIn(url) -> resolveFeed(url)
-                listUrlRegex.containsMatchIn(url) -> resolveList(url)
-                starterPackUrlRegex.containsMatchIn(url) -> resolveStarterPack(url)
-                else -> resolveCardyb(url)
+                atPostUriRegex.matches(trimmed) -> resolveAtPost(trimmed)
+                postUrlRegex.containsMatchIn(trimmed) -> resolvePost(trimmed)
+                feedUrlRegex.containsMatchIn(trimmed) -> resolveFeed(trimmed)
+                listUrlRegex.containsMatchIn(trimmed) -> resolveList(trimmed)
+                starterPackUrlRegex.containsMatchIn(trimmed) -> resolveStarterPack(trimmed)
+                else -> resolveCardyb(trimmed)
             }
-            cache[url] = resolved
+            cache[trimmed] = resolved
             resolved
         }
     }
@@ -110,7 +120,18 @@ class LinkResolver @Inject constructor(
         val rkey = match.groupValues[2]
         val did = resolveDid(handleOrDid)
         val atUri = "at://$did/app.bsky.feed.post/$rkey"
+        return fetchPostRecord(atUri)
+    }
 
+    private suspend fun resolveAtPost(atUri: String): ResolvedLink.Record {
+        val match = atPostUriRegex.find(atUri) ?: throw Exception("Invalid AT post URI: $atUri")
+        val authority = match.groupValues[1]
+        val rkey = match.groupValues[2]
+        val did = resolveDid(authority)
+        return fetchPostRecord("at://$did/app.bsky.feed.post/$rkey")
+    }
+
+    private suspend fun fetchPostRecord(atUri: String): ResolvedLink.Record {
         val resp = atProtoClient.app.bsky.feed.getPosts(
             AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(atUri)))
         )
@@ -121,10 +142,17 @@ class LinkResolver @Inject constructor(
             throw EmbeddingDisabledException()
         }
 
+        val postText = (post.record as? kotlinx.serialization.json.JsonObject)
+            ?.get("text")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+
         return ResolvedLink.Record(
             uri = post.uri.toString(),
             cid = post.cid.toString(),
             kind = ResolvedLink.Record.Kind.POST,
+            authorHandle = post.author.handle.toString(),
+            authorDisplayName = post.author.displayName,
+            authorAvatarUrl = post.author.avatar?.toString(),
+            text = postText,
         )
     }
 

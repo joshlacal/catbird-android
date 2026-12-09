@@ -147,6 +147,9 @@ data class ComposerUiState(
     val gifPanelState: GifPanelState = GifPanelState(),
     val autosaveDisabledForLimit: Boolean = false,
     val pendingCursorSelection: CursorSelectionRequest? = null,
+    val resolvedLinks: Map<String, ResolvedLink.External> = emptyMap(),
+    val resolvedQuotes: Map<String, ComposerQuotePreview> = emptyMap(),
+    val loadingPreviewUrls: Set<String> = emptySet(),
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
     val isSavingDraft: Boolean get() = draftSaveStatus is DraftSaveStatus.Saving
@@ -174,10 +177,11 @@ data class ComposerUiState(
     val missingAltWarning: Boolean
         get() {
             if (!requireAltText) return false
-            val active = activePost
-            return (active.images.isNotEmpty() && active.images.any { it.altText.isBlank() }) ||
-                (active.gif != null && active.gif.alt.isBlank()) ||
-                (active.video != null && active.video.altText.isBlank())
+            return threadState.posts.filterNot { it.isEmpty }.any { post ->
+                (post.images.isNotEmpty() && post.images.any { it.altText.isBlank() }) ||
+                    (post.gif != null && post.gif.alt.isBlank()) ||
+                    (post.video != null && post.video.altText.isBlank())
+            }
         }
 }
 
@@ -279,11 +283,15 @@ class PostComposerViewModel @Inject constructor(
                 fetchTargetPost(targetUri)
             }
 
-            // Hydrate any restored quote posts that only have a URI/CID without preview metadata
+            // Hydrate any restored quote or link previews
             _uiState.value.threadState.posts.forEach { post ->
                 val uri = post.quoteUri
                 if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
                     resolveQuoteMetadata(post.id, uri)
+                }
+                val link = post.linkUrl
+                if (link != null) {
+                    resolveLinkPreview(link)
                 }
             }
         } else {
@@ -330,6 +338,10 @@ class PostComposerViewModel @Inject constructor(
             if (attachedQuote != null && firstPost.quotePreview == null) {
                 resolveQuoteMetadata(firstPost.id, attachedQuote)
             }
+            val attachedLink = firstPost.linkUrl
+            if (attachedLink != null) {
+                resolveLinkPreview(attachedLink)
+            }
         }
 
         // Fetch target post for reply/quote
@@ -340,6 +352,15 @@ class PostComposerViewModel @Inject constructor(
     }
 
     private fun observePreferences() {
+        _uiState.update { it.copy(requireAltText = settingsRepository.requireAltText) }
+        viewModelScope.launch {
+            settingsRepository.observeRequireAltText()
+                .distinctUntilChanged()
+                .collect { required ->
+                    _uiState.update { it.copy(requireAltText = required) }
+                }
+        }
+
         val shouldObserveLanguages = !isRestored || _uiState.value.threadState.languages.isEmpty()
         if (shouldObserveLanguages) {
             viewModelScope.launch {
@@ -448,10 +469,12 @@ class PostComposerViewModel @Inject constructor(
         _uiState.update { it.copy(threadState = next) }
         persistState(next)
 
-        if (action is ComposerAction.AttachLink && isBskyPostUrl(action.url)) {
+        if (action is ComposerAction.AttachLink) {
             val updatedPost = next.posts.firstOrNull { it.id == action.postId }
             if (updatedPost?.quoteUri == action.url && updatedPost.quotePreview == null) {
                 resolveQuoteMetadata(action.postId, action.url)
+            } else if (updatedPost?.linkUrl == action.url) {
+                resolveLinkPreview(action.url)
             }
         }
 
@@ -638,6 +661,10 @@ class PostComposerViewModel @Inject constructor(
                 if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
                     resolveQuoteMetadata(post.id, uri)
                 }
+                val link = post.linkUrl
+                if (link != null) {
+                    resolveLinkPreview(link)
+                }
             }
         }
     }
@@ -756,22 +783,84 @@ class PostComposerViewModel @Inject constructor(
         }
     }
 
-    private fun resolveQuoteMetadata(postId: String, quoteUrlOrUri: String) {
-        viewModelScope.launch {
-            try {
-                val atUri = if (quoteUrlOrUri.startsWith("at://", ignoreCase = true)) {
-                    quoteUrlOrUri
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun safeResolveLink(url: String): Result<ResolvedLink> {
+        return try {
+            val raw = linkResolver.resolve(url)
+            if (raw.isSuccess) {
+                val value: Any? = (raw as Result<Any?>).getOrNull()
+                val link = value as? ResolvedLink
+                if (link != null) {
+                    Result.success(link)
                 } else {
-                    val resolved = linkResolver.resolve(quoteUrlOrUri)
-                    if (resolved.isFailure) {
-                        if (resolved.exceptionOrNull() is LinkResolver.EmbeddingDisabledException) {
-                            dispatch(ComposerAction.RemoveQuote(postId))
-                            _events.emit(ComposerEvent.ShowToast("Embedding is disabled for this post"))
-                        }
+                    Result.failure(IllegalStateException("Unresolved link"))
+                }
+            } else {
+                Result.failure(raw.exceptionOrNull() ?: Exception("Link resolution failed"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    private fun resolveLinkPreview(url: String) {
+        val currentUi = _uiState.value
+        if (url in currentUi.resolvedLinks || url in currentUi.loadingPreviewUrls) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + url) }
+            try {
+                val resolved = safeResolveLink(url).getOrNull()
+                if (resolved is ResolvedLink.External) {
+                    _uiState.update { ui ->
+                        ui.copy(resolvedLinks = ui.resolvedLinks + (url to resolved))
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - url) }
+            }
+        }
+    }
+
+    private fun resolveQuoteMetadata(postId: String, quoteUrlOrUri: String) {
+        if (quoteUrlOrUri in _uiState.value.loadingPreviewUrls) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + quoteUrlOrUri) }
+            try {
+                val resolvedResult = safeResolveLink(quoteUrlOrUri)
+                if (resolvedResult.isFailure) {
+                    if (resolvedResult.exceptionOrNull() is LinkResolver.EmbeddingDisabledException) {
+                        dispatch(ComposerAction.RemoveQuote(postId))
+                        _events.emit(ComposerEvent.ShowToast("Embedding is disabled for this post"))
                         return@launch
                     }
-                    (resolved.getOrNull() as? ResolvedLink.Record)?.uri ?: return@launch
                 }
+
+                val record = resolvedResult.getOrNull() as? ResolvedLink.Record
+                if (record != null && !record.authorHandle.isNullOrBlank()) {
+                    val preview = ComposerQuotePreview(
+                        uri = record.uri,
+                        cid = record.cid,
+                        authorHandle = record.authorHandle,
+                        authorDisplayName = record.authorDisplayName,
+                        authorAvatarUrl = record.authorAvatarUrl,
+                        text = record.text.orEmpty(),
+                    )
+                    _uiState.update { ui ->
+                        ui.copy(
+                            resolvedQuotes = ui.resolvedQuotes +
+                                (quoteUrlOrUri to preview) +
+                                (record.uri to preview)
+                        )
+                    }
+                    dispatch(ComposerAction.UpdateQuotePreview(postId, preview))
+                    return@launch
+                }
+
+                val atUri = record?.uri
+                    ?: quoteUrlOrUri.takeIf { it.startsWith("at://", ignoreCase = true) }
+                    ?: return@launch
 
                 val resp = atProtoClient.app.bsky.feed.getPosts(
                     AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(atUri)))
@@ -793,9 +882,18 @@ class PostComposerViewModel @Inject constructor(
                     authorAvatarUrl = postView.author.avatar?.toString(),
                     text = text,
                 )
+                _uiState.update { ui ->
+                    ui.copy(
+                        resolvedQuotes = ui.resolvedQuotes +
+                            (quoteUrlOrUri to preview) +
+                            (preview.uri to preview)
+                    )
+                }
                 dispatch(ComposerAction.UpdateQuotePreview(postId, preview))
             } catch (e: Exception) {
                 Timber.w(e, "Failed to resolve quote metadata for $quoteUrlOrUri")
+            } finally {
+                _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - quoteUrlOrUri) }
             }
         }
     }
@@ -1204,7 +1302,8 @@ class PostComposerViewModel @Inject constructor(
 
                 val draftPosts = nonTrailingPosts.map { post ->
                     val resolvedExternal = post.linkUrl?.let { url ->
-                        linkResolver.resolve(url).getOrNull() as? ResolvedLink.External
+                        _uiState.value.resolvedLinks[url]
+                            ?: (safeResolveLink(url).getOrNull() as? ResolvedLink.External)
                     }
                     val postImages = post.images.map { img ->
                         PostImage(
@@ -1302,9 +1401,15 @@ class PostComposerViewModel @Inject constructor(
             return cachedQuote
         }
 
-        val resolved = linkResolver.resolve(uri).getOrNull() as? ResolvedLink.Record
+        val resolved = safeResolveLink(uri).getOrNull() as? ResolvedLink.Record
         if (resolved != null) {
-            return QuoteRef(uri = resolved.uri, cid = resolved.cid)
+            return QuoteRef(
+                uri = resolved.uri,
+                cid = resolved.cid,
+                authorHandle = resolved.authorHandle.orEmpty(),
+                authorDisplayName = resolved.authorDisplayName,
+                text = resolved.text.orEmpty(),
+            )
         }
 
         if (uri.startsWith("at://", ignoreCase = true)) {
