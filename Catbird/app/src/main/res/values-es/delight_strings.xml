@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accessibility: Interface sounds (docs/brand/10-delight.md) -->
+    <string name="accessibility_section_sounds">Sonidos</string>
+    <string name="accessibility_interface_sounds_title">Sonidos de la interfaz</string>
+    <string name="accessibility_interface_sounds_description">Sonidos suaves de pájaro para me gusta, publicaciones, mensajes y actualizaciones. Siguen el modo de timbre del dispositivo.</string>
+    <string name="accessibility_preview_sounds_on">Sonidos de la interfaz activados</string>
+    <string name="accessibility_preview_sounds_off">Sonidos de la interfaz silenciados</string>
+
+    <!-- Bird companion loading role description -->
+    <string name="bird_companion_loading_description">Cargando</string>
+</resources>

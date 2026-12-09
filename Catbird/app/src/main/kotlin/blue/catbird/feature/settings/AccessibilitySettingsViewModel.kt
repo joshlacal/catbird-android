@@ -14,42 +14,53 @@ data class AccessibilityUiState(
     val requireAltText: Boolean = false,
     val largeAltBadgeEnabled: Boolean = false,
     val hapticsDisabled: Boolean = false,
+    val interfaceSoundsEnabled: Boolean = true,
 )
 
 @HiltViewModel
-class AccessibilitySettingsViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository,
-) : ViewModel() {
+class AccessibilitySettingsViewModel
+    @Inject
+    constructor(
+        private val settingsRepository: SettingsRepository,
+    ) : ViewModel() {
+        val uiState: StateFlow<AccessibilityUiState> =
+            combine(
+                settingsRepository.observeRequireAltText(),
+                settingsRepository.observeLargeAltBadgeEnabled(),
+                settingsRepository.observeHapticsDisabled(),
+                settingsRepository.observeInterfaceSoundsEnabled(),
+            ) { requireAlt, largeBadge, haptics, interfaceSounds ->
+                AccessibilityUiState(
+                    requireAltText = requireAlt,
+                    largeAltBadgeEnabled = largeBadge,
+                    hapticsDisabled = haptics,
+                    interfaceSoundsEnabled = interfaceSounds,
+                )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue =
+                    AccessibilityUiState(
+                        requireAltText = settingsRepository.requireAltText,
+                        largeAltBadgeEnabled = settingsRepository.largeAltBadgeEnabled,
+                        hapticsDisabled = settingsRepository.hapticsDisabled,
+                        interfaceSoundsEnabled = settingsRepository.interfaceSoundsEnabled,
+                    ),
+            )
 
-    val uiState: StateFlow<AccessibilityUiState> = combine(
-        settingsRepository.observeRequireAltText(),
-        settingsRepository.observeLargeAltBadgeEnabled(),
-        settingsRepository.observeHapticsDisabled(),
-    ) { requireAlt, largeBadge, haptics ->
-        AccessibilityUiState(
-            requireAltText = requireAlt,
-            largeAltBadgeEnabled = largeBadge,
-            hapticsDisabled = haptics,
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = AccessibilityUiState(
-            requireAltText = settingsRepository.requireAltText,
-            largeAltBadgeEnabled = settingsRepository.largeAltBadgeEnabled,
-            hapticsDisabled = settingsRepository.hapticsDisabled,
-        ),
-    )
+        fun setRequireAltText(enabled: Boolean) {
+            settingsRepository.requireAltText = enabled
+        }
 
-    fun setRequireAltText(enabled: Boolean) {
-        settingsRepository.requireAltText = enabled
+        fun setLargeAltBadgeEnabled(enabled: Boolean) {
+            settingsRepository.largeAltBadgeEnabled = enabled
+        }
+
+        fun setHapticsDisabled(disabled: Boolean) {
+            settingsRepository.hapticsDisabled = disabled
+        }
+
+        fun setInterfaceSoundsEnabled(enabled: Boolean) {
+            settingsRepository.interfaceSoundsEnabled = enabled
+        }
     }
-
-    fun setLargeAltBadgeEnabled(enabled: Boolean) {
-        settingsRepository.largeAltBadgeEnabled = enabled
-    }
-
-    fun setHapticsDisabled(disabled: Boolean) {
-        settingsRepository.hapticsDisabled = disabled
-    }
-}
