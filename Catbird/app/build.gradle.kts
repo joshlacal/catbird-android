@@ -59,6 +59,124 @@ if (listOf(fixtureGateway, fixtureDelivery, fixtureDeliveryDid, fixtureRes).any 
     require(fixtureDeliveryDid?.startsWith("did:web:") == true && !fixtureRes.isNullOrBlank())
 }
 
+data class ReleaseSigningResolution(
+    val storeFile: File? = null,
+    val storePassword: String? = null,
+    val keyAlias: String? = null,
+    val keyPassword: String? = null,
+    val usingLocalDebugFallback: Boolean = false,
+    val validationError: String? = null,
+)
+
+fun resolveReleaseSigning(): ReleaseSigningResolution {
+    val props = Properties()
+    val propsFile = rootProject.file("keystore.properties")
+    if (propsFile.isFile) {
+        propsFile.inputStream().use { props.load(it) }
+    }
+
+    fun readSigningField(propKey: String, envKey: String): String? =
+        props.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+    val storePath = readSigningField("storeFile", "CATBIRD_RELEASE_STORE_FILE")
+    val storePass = readSigningField("storePassword", "CATBIRD_RELEASE_STORE_PASSWORD")
+    val alias = readSigningField("keyAlias", "CATBIRD_RELEASE_KEY_ALIAS")
+    val keyPass = readSigningField("keyPassword", "CATBIRD_RELEASE_KEY_PASSWORD")
+
+    val allowDebugFallback = providers.gradleProperty("catbirdAllowDebugReleaseSigning")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
+    val requireReleaseSigning = providers.gradleProperty("catbirdRequireReleaseSigning")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false) ||
+        System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+
+    val setupHint = buildString {
+        appendLine("Configure production release signing via gitignored Catbird/keystore.properties")
+        appendLine("  (storeFile, storePassword, keyAlias, keyPassword) or environment variables:")
+        appendLine("  CATBIRD_RELEASE_STORE_FILE, CATBIRD_RELEASE_STORE_PASSWORD,")
+        appendLine("  CATBIRD_RELEASE_KEY_ALIAS, CATBIRD_RELEASE_KEY_PASSWORD.")
+        append("For local-only release testing with ~/.android/debug.keystore, pass -PcatbirdAllowDebugReleaseSigning=true.")
+    }
+
+    val hasAnyCredential = listOf(storePath, storePass, alias, keyPass).any { it != null }
+    if (hasAnyCredential) {
+        val problems = mutableListOf<String>()
+        val resolvedStoreFile = if (storePath == null) {
+            problems += "missing storeFile (keystore.properties:storeFile or CATBIRD_RELEASE_STORE_FILE)"
+            null
+        } else {
+            val candidate = File(storePath).let { if (it.isAbsolute) it else rootProject.file(storePath) }
+            if (!candidate.isFile) {
+                problems += "storeFile does not exist or is not a file: ${candidate.path}"
+                null
+            } else {
+                candidate
+            }
+        }
+        if (storePass == null) {
+            problems += "missing storePassword (keystore.properties:storePassword or CATBIRD_RELEASE_STORE_PASSWORD)"
+        }
+        if (alias == null) {
+            problems += "missing keyAlias (keystore.properties:keyAlias or CATBIRD_RELEASE_KEY_ALIAS)"
+        }
+        if (keyPass == null) {
+            problems += "missing keyPassword (keystore.properties:keyPassword or CATBIRD_RELEASE_KEY_PASSWORD)"
+        }
+        if (problems.isNotEmpty()) {
+            return ReleaseSigningResolution(
+                validationError = "Incomplete or invalid release signing configuration:\n" +
+                    problems.joinToString("\n") { "  - $it" } + "\n$setupHint"
+            )
+        }
+        return ReleaseSigningResolution(
+            storeFile = resolvedStoreFile,
+            storePassword = storePass,
+            keyAlias = alias,
+            keyPassword = keyPass,
+        )
+    }
+
+    if (requireReleaseSigning) {
+        return ReleaseSigningResolution(
+            validationError = "Release signing is required (catbirdRequireReleaseSigning / CATBIRD_REQUIRE_RELEASE_SIGNING) " +
+                "but no release signing credentials were provided.\n$setupHint"
+        )
+    }
+
+    if (allowDebugFallback) {
+        val debugKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
+        if (!debugKeystore.isFile) {
+            return ReleaseSigningResolution(
+                validationError = "-PcatbirdAllowDebugReleaseSigning=true was set, but debug keystore was not found at " +
+                    "${debugKeystore.absolutePath}.\n$setupHint"
+            )
+        }
+        return ReleaseSigningResolution(
+            storeFile = debugKeystore,
+            storePassword = "android",
+            keyAlias = "androiddebugkey",
+            keyPassword = "android",
+            usingLocalDebugFallback = true,
+        )
+    }
+
+    return ReleaseSigningResolution(
+        validationError = "Release signing credentials are missing. Release builds fail closed by default.\n$setupHint"
+    )
+}
+
+val releaseSigningResolution = resolveReleaseSigning()
+val requireReleaseSigningFlag = providers.gradleProperty("catbirdRequireReleaseSigning")
+    .map { it.equals("true", ignoreCase = true) }
+    .getOrElse(false) ||
+    System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+
+if (requireReleaseSigningFlag && releaseSigningResolution.validationError != null) {
+    throw GradleException(releaseSigningResolution.validationError)
+}
+
 android {
     namespace = "blue.catbird"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -114,32 +232,16 @@ android {
 
     signingConfigs {
         create("release") {
-            // Real release signing comes from keystore.properties (gitignored)
-            // or CATBIRD_RELEASE_* env vars. Falls back to the debug keystore
-            // ONLY so local release builds compile — never ship that artifact.
-            val props = Properties()
-            val propsFile = rootProject.file("keystore.properties")
-            if (propsFile.exists()) {
-                propsFile.inputStream().use { props.load(it) }
-            }
-            val storePath = props.getProperty("storeFile")
-                ?: System.getenv("CATBIRD_RELEASE_STORE_FILE")
-            if (storePath != null) {
-                storeFile = File(storePath)
-                storePassword = props.getProperty("storePassword")
-                    ?: System.getenv("CATBIRD_RELEASE_STORE_PASSWORD")
-                keyAlias = props.getProperty("keyAlias")
-                    ?: System.getenv("CATBIRD_RELEASE_KEY_ALIAS")
-                keyPassword = props.getProperty("keyPassword")
-                    ?: System.getenv("CATBIRD_RELEASE_KEY_PASSWORD")
-            } else {
-                logger.warn("Release signing: no keystore.properties or CATBIRD_RELEASE_* env — falling back to debug keystore (DO NOT SHIP)")
-                val userKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
-                if (userKeystore.exists()) {
-                    storeFile = userKeystore
-                    storePassword = "android"
-                    keyAlias = "androiddebugkey"
-                    keyPassword = "android"
+            if (releaseSigningResolution.validationError == null) {
+                storeFile = releaseSigningResolution.storeFile
+                storePassword = releaseSigningResolution.storePassword
+                keyAlias = releaseSigningResolution.keyAlias
+                keyPassword = releaseSigningResolution.keyPassword
+                if (releaseSigningResolution.usingLocalDebugFallback) {
+                    logger.warn(
+                        "Release signing: -PcatbirdAllowDebugReleaseSigning=true is active — " +
+                            "signing release build with ~/.android/debug.keystore (LOCAL TESTING ONLY — DO NOT SHIP)"
+                    )
                 }
             }
         }
@@ -426,6 +528,28 @@ val postProcessBrandTokens = tasks.register<Exec>("postProcessBrandTokens") {
     inputs.dir(brandOutputRoot)
     inputs.file(brandAssetDir.file("tokens.json"))
     outputs.dir(brandOutputRoot)
+}
+
+val verifyReleaseSigningConfig by tasks.registering {
+    group = "verification"
+    description = "Fails closed before release packaging if production release signing credentials are missing or invalid."
+    doLast {
+        releaseSigningResolution.validationError?.let { errorMessage ->
+            throw GradleException(errorMessage)
+        }
+    }
+}
+
+val releaseSigningGuardedTasks = setOf(
+    "validateSigningRelease",
+    "packageRelease",
+    "packageReleaseBundle",
+    "signReleaseBundle",
+    "assembleRelease",
+    "bundleRelease",
+)
+tasks.matching { it.name in releaseSigningGuardedTasks }.configureEach {
+    dependsOn(verifyReleaseSigningConfig)
 }
 
 tasks.named("preBuild") {

@@ -32,8 +32,11 @@ All commands run from `android/Catbird/`:
 # Build + install on the connected device/emulator
 ./gradlew :app:installDebug
 
-# Shrinked release (uses debug keystore until release signing is configured)
+# Shrinked release (fails closed unless release signing credentials are configured)
 ./gradlew :app:assembleRelease
+
+# Local-only shrinked release signed with ~/.android/debug.keystore (DO NOT SHIP)
+./gradlew :app:assembleRelease -PcatbirdAllowDebugReleaseSigning=true
 
 # JVM unit tests / instrumentation
 ./gradlew :app:testDebugUnitTest
@@ -123,7 +126,7 @@ cd android/Catbird && ./gradlew :mlsffi:assembleDebug
 - **The `:mlsffi` bundle is tracked on this branch.** A fresh jj workspace builds `:app` without regenerating. If the bundle is missing or fails `verify-android`, run `mlsffi/regenerate.sh` rather than copying files from another checkout: the receipts and the contract-version constant must match the libraries.
 - **Resolved 2026-08-14: the `blue.catbird.chat.*` Kotlin codegen outage.** For part of that day `:app` did not build at all, because the Kotlin generator emitted no declaration for `union`, `bytes`, or plain-`string` defs. Fixed in the Petrel generator; verified green (`:app:assembleDebug`, 540 unit tests). Kept as a pointer because the controls and measurement traps generalize to any future generated corpus: `docs/chat-v2/kotlin-codegen-compile-gate.md`.
 - **MLS init IS wired into auth:** `AuthRepository.initializeMLSCore()` resolves the authenticated session's authoritative `granted_scopes`, DID-document PDS endpoint, and a read-only `com.atproto.space.listSpaces` capability probe before passing `MlsSessionEvidence` to `MlsSdkManager`. Missing or unreachable evidence fails closed and the Labyrinth screen offers a retry; no endpoint, capability, or scope is inferred. Under `ctl #2`, the resolver performs no MLS network calls and creates no SQLite files until the user opts in.
-- Release signing is stubbed (`:app` reuses `~/.android/debug.keystore`). Configure a real keystore before shipping.
+- Release signing fails closed by default: configure all four fields (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) in gitignored `Catbird/keystore.properties` or via `CATBIRD_RELEASE_STORE_FILE`, `CATBIRD_RELEASE_STORE_PASSWORD`, `CATBIRD_RELEASE_KEY_ALIAS`, and `CATBIRD_RELEASE_KEY_PASSWORD` environment variables. For local-only testing, pass `-PcatbirdAllowDebugReleaseSigning=true` (uses `~/.android/debug.keystore`; never ship). CI can pass `-PcatbirdRequireReleaseSigning=true` (or `CATBIRD_REQUIRE_RELEASE_SIGNING=true`) to fail at configuration time if production credentials are missing.
 - Firebase/FCM is optional and injected via `~/.gradle/gradle.properties` or env (`CATBIRD_FIREBASE_*` BuildConfig fields); absent config is tolerated.
 - `:petrel-kotlin` is a cross-repo include — regenerate it in the Petrel repo (`cd Petrel && python run.py ... --language both`); never hand-edit generated ATProto types.
 
