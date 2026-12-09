@@ -401,4 +401,47 @@ class RequestThrottlePluginTest {
             parseRetryAfterMs("Tue, 21 Oct 2025 07:28:10 GMT", nowEpoch, 30_000L),
         )
     }
+
+    @Test
+    fun `negative monotonic clock values never stall healthy requests and still honor 429 Retry-After`() = runTest(timeout = 10.seconds) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val requestTimes = mutableListOf<Long>()
+        val callCount = AtomicInteger(0)
+
+        val client = HttpClient(
+            FakeEngine(dispatcher) {
+                requestTimes.add(testScheduler.currentTime)
+                when (callCount.getAndIncrement()) {
+                    0 -> FakeResponse(HttpStatusCode.OK)
+                    1 -> FakeResponse(
+                        status = HttpStatusCode.TooManyRequests,
+                        headers = headersOf(HttpHeaders.RetryAfter, "2"),
+                    )
+                    else -> FakeResponse(HttpStatusCode.OK)
+                }
+            }
+        ) {
+            expectSuccess = false
+            install(RequestThrottle) {
+                interactiveMaxConcurrent = 8
+                bulkMaxConcurrent = 2
+                // Simulate negative System.nanoTime() origin
+                nowMsProvider = { -50_000L + testScheduler.currentTime }
+            }
+        }
+
+        try {
+            // Healthy initial request must not stall even though clock is negative
+            assertEquals(HttpStatusCode.OK, client.get("https://bsky.social/xrpc/app.bsky.feed.getTimeline").status)
+            assertEquals(0L, currentTime)
+
+            // 429 sets negative deadline (-50_000 + 2_000 = -48_000); next request waits 2000ms
+            assertEquals(HttpStatusCode.TooManyRequests, client.get("https://bsky.social/xrpc/app.bsky.feed.getTimeline").status)
+            assertEquals(HttpStatusCode.OK, client.get("https://bsky.social/xrpc/app.bsky.feed.getTimeline").status)
+            assertEquals(2_000L, currentTime)
+            assertEquals(listOf(0L, 0L, 2_000L), requestTimes)
+        } finally {
+            client.close()
+        }
+    }
 }

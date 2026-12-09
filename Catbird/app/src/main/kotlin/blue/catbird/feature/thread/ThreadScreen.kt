@@ -222,7 +222,6 @@ fun ThreadScreen(
             postActionController.openMenu(
                 PostMenuRequest(
                     target = target,
-                    threadRootUri = viewModel.postUri,
                     onTranslateOverride = {
                         if (record?.text?.isNotBlank() == true) {
                             viewModel.translatePost(
@@ -476,7 +475,9 @@ fun ThreadScreen(
                 },
                 onToggleReplyVisibility = {
                     val hide = !visibility.isReplyHiddenByThreadgate
-                    viewModel.toggleReplyVisibility(post.uri.value, hide)
+                    val rootUri = record?.reply?.root?.uri?.value
+                        ?: uiState.threadRootUri.ifBlank { viewModel.postUri }
+                    viewModel.toggleReplyVisibility(post.uri.value, hide, rootPostUri = rootUri)
                 },
                 onToggleQuoteDetach = {
                     val quotedUri = quoteEmbed?.quotedUri
@@ -619,7 +620,13 @@ private fun RootPostItem(
     onQuotesClick: () -> Unit,
 ) {
     val text = extractText(post)
-    val translationState by translationService.stateFor(post.uri.value).collectAsStateWithLifecycle()
+    val postUri = post.uri.value
+    val translationFlow = remember(translationService, postUri) {
+        translationService.observeState(postUri)
+    }
+    val translationState by translationFlow.collectAsStateWithLifecycle(
+        initialValue = translationService.currentState(postUri),
+    )
 
     val authorName = post.author.displayName ?: post.author.handle.toString()
     val authorHandle = post.author.handle.toString()
@@ -926,7 +933,13 @@ private fun ThreadRowItem(
 ) {
     val post = item.item.post ?: return
     val text = extractText(post)
-    val translationState by translationService.stateFor(post.uri.value).collectAsStateWithLifecycle()
+    val postUri = post.uri.value
+    val translationFlow = remember(translationService, postUri) {
+        translationService.observeState(postUri)
+    }
+    val translationState by translationFlow.collectAsStateWithLifecycle(
+        initialValue = translationService.currentState(postUri),
+    )
     val depthIndent = if (viewMode == ThreadViewOption.TREE && item.depth > 0) {
         (item.depth.coerceAtMost(6) * 12).dp
     } else {

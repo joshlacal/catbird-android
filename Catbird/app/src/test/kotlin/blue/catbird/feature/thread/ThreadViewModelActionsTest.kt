@@ -332,4 +332,83 @@ class ThreadViewModelActionsTest {
             viewModel.sort.value,
         )
     }
+
+    @Test
+    fun `reply-anchored thread resolves true thread root URI for hidden replies and toggleReplyVisibility`() = runTest(testDispatcher) {
+        val trueRootUri = "at://did:plc:viewer/app.bsky.feed.post/root1"
+        val replyAnchorUri = "at://did:plc:other/app.bsky.feed.post/reply1"
+        val childReplyUri = "at://did:plc:third/app.bsky.feed.post/reply2"
+
+        val replyRecordJson = JsonObject(
+            mapOf(
+                "\$type" to JsonPrimitive("app.bsky.feed.post"),
+                "text" to JsonPrimitive("Reply anchor"),
+                "createdAt" to JsonPrimitive("2026-08-23T12:00:00.000Z"),
+                "reply" to JsonObject(
+                    mapOf(
+                        "root" to JsonObject(
+                            mapOf(
+                                "uri" to JsonPrimitive(trueRootUri),
+                                "cid" to JsonPrimitive(recordFixtureCid("root1")),
+                            )
+                        ),
+                        "parent" to JsonObject(
+                            mapOf(
+                                "uri" to JsonPrimitive(trueRootUri),
+                                "cid" to JsonPrimitive(recordFixtureCid("root1")),
+                            )
+                        ),
+                    )
+                ),
+            )
+        )
+        val anchorPostView = AppBskyFeedDefsPostView(
+            uri = ATProtocolURI(replyAnchorUri),
+            cid = CID(recordFixtureCid("reply1")),
+            author = AppBskyActorDefsProfileViewBasic(
+                did = DID.parse("did:plc:other"),
+                handle = Handle("other.bsky.social"),
+            ),
+            record = replyRecordJson,
+            indexedAt = ATProtocolDate("2026-08-23T12:00:00.000Z"),
+        )
+        every { threadgateRepository.locallyHiddenReplies } returns MutableStateFlow(
+            mapOf(trueRootUri to setOf(childReplyUri))
+        )
+        coEvery { threadRepository.getThreadV2(replyAnchorUri, any(), any(), any(), any()) } returns Result.success(
+            ThreadV2(
+                items = listOf(ThreadItemV2(uri = replyAnchorUri, depth = 0, post = anchorPostView, isAnchor = true)),
+                hasOtherReplies = false,
+            )
+        )
+        coEvery { threadgateRepository.setReplyVisibility(trueRootUri, childReplyUri, true) } returns Result.success(Unit)
+
+        val savedStateHandle = SavedStateHandle(mapOf("postUri" to URLEncoder.encode(replyAnchorUri, "UTF-8")))
+        val viewModel = ThreadViewModel(
+            savedStateHandle = savedStateHandle,
+            threadRepository = threadRepository,
+            postInteractionRepository = postInteractionRepository,
+            postInteractionService = postInteractionService,
+            postShadowManager = postShadowManager,
+            profileShadowManager = profileShadowManager,
+            profileRepository = profileRepository,
+            preferencesRepository = preferencesRepository,
+            threadMuteRepository = threadMuteRepository,
+            threadgateRepository = threadgateRepository,
+            postgateRepository = postgateRepository,
+            sessionManager = sessionManager,
+            translationService = translationService,
+            applicationScope = appScope,
+        )
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(trueRootUri, viewModel.uiState.value.threadRootUri)
+        assertEquals(setOf(childReplyUri), viewModel.uiState.value.threadgateHiddenReplies)
+
+        viewModel.toggleReplyVisibility(childReplyUri, hide = true)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { threadgateRepository.setReplyVisibility(trueRootUri, childReplyUri, true) }
+        collector.cancel()
+    }
 }
