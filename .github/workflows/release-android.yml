@@ -290,6 +290,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.ref_name }}
           VERSION_NAME: ${{ needs.build-release.outputs.version_name }}
           IS_PRERELEASE: ${{ needs.build-release.outputs.is_prerelease }}
@@ -300,6 +301,7 @@ jobs:
             EXTRA_ARGS+=(--prerelease)
           fi
           gh release create "$TAG_NAME" \
+            --repo "$GH_REPO" \
             "release-assets/catbird-android-${VERSION_NAME}.aab" \
             "release-assets/catbird-android-${VERSION_NAME}.apk" \
             "release-assets/catbird-android-mapping-${VERSION_NAME}.txt" \

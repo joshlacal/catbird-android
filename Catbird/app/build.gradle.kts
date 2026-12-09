@@ -964,14 +964,29 @@ val prepareHostCatbirdMlsDylib by tasks.registering {
     }
 }
 
+val golden50DirOverride =
+    providers
+        .gradleProperty("catbirdGolden50Dir")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+val hasGolden50Corpus =
+    golden50DirOverride != null || !System.getenv("CATBIRD_GOLDEN_50_DIR").isNullOrBlank()
+
 val testDebugNativeUnitTest =
     tasks.register<org.gradle.api.tasks.testing.Test>("testDebugNativeUnitTest") {
         group = "verification"
         description = "Runs host-JVM native JNA and MLS artifact coherence unit tests (requires host libcatbird_mls)."
         dependsOn(prepareHostCatbirdMlsDylib)
+        golden50DirOverride?.let { corpusPath ->
+            environment("CATBIRD_GOLDEN_50_DIR", file(corpusPath).absolutePath)
+        }
         filter {
             includeTestsMatching("blue.catbird.mls.CatbirdMlsNativeJnaBridgeTest")
             includeTestsMatching("blue.catbird.mls.MlsffiArtifactCoherenceTest")
+            if (hasGolden50Corpus) {
+                includeTestsMatching("blue.catbird.mls.Golden50ConformanceTest")
+            }
             isFailOnNoMatchingTests = true
         }
         doFirst {
@@ -993,6 +1008,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         dependsOn(prepareHostCatbirdMlsDylib)
     } else {
         exclude("**/CatbirdMlsNativeJnaBridgeTest*")
+        exclude("**/Golden50ConformanceTest*")
     }
 }
 
