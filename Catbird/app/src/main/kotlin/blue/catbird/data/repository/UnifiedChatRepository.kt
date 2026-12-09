@@ -13,10 +13,17 @@ import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.mls.MlsSdkManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +39,8 @@ class UnifiedChatRepository @Inject constructor(
     private val chatEventBus: ChatEventBus,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
+
+    private val logBatchMutex = Mutex()
 
     init {
         scope.launch {
@@ -124,61 +133,172 @@ class UnifiedChatRepository @Inject constructor(
     }
 
     fun onLogBatch(entries: List<ChatLogEntry>) {
+        if (entries.isEmpty()) return
         val userDid = sessionManager.getSession()?.did ?: return
         scope.launch {
-            try {
-                for (entry in entries) {
-                    when (entry) {
-                        is ChatLogEntry.MessageCreated -> {
-                            val existing = blueskyConversationDao.getByConvoId(userDid, entry.convoId)
-                            val shouldIncrement = currentConvoTracker.current.value != entry.convoId
-                            if (existing != null) {
-                                val updated = existing.copy(
-                                    lastMessagePreview = entry.message.text,
-                                    lastActivityAt = entry.message.sentAt.time,
-                                    unreadCount = if (shouldIncrement) existing.unreadCount + 1 else existing.unreadCount,
-                                    updatedAt = System.currentTimeMillis(),
-                                )
-                                blueskyConversationDao.upsert(updated)
-                            } else {
-                                blueskyRepo.getConversation(entry.convoId).onSuccess { convo ->
-                                    if (convo.status != "request") {
-                                        blueskyConversationDao.upsert(convo.toEntity(userDid))
+            logBatchMutex.withLock {
+                try {
+                    val actionableIds = LinkedHashSet<String>()
+                    for (entry in entries) {
+                        when (entry) {
+                            is ChatLogEntry.MessageCreated,
+                            is ChatLogEntry.ConvoRead,
+                            is ChatLogEntry.ConvoLeft,
+                            is ChatLogEntry.ConvoMuteChanged,
+                            is ChatLogEntry.ConvoAccepted,
+                            is ChatLogEntry.ConvoBegan -> actionableIds.add(entry.convoId)
+                            is ChatLogEntry.MessageDeleted,
+                            is ChatLogEntry.ReactionChanged,
+                            is ChatLogEntry.Ignored -> Unit
+                        }
+                    }
+                    if (actionableIds.isEmpty()) return@withLock
+
+                    // 1. Batch-prefetch all cached rows once (chunked to stay under SQLite parameter limit)
+                    val cachedById = LinkedHashMap<String, BlueskyConversationEntity>()
+                    actionableIds.toList().chunked(BlueskyConversationDao.SQLITE_IN_CHUNK_SIZE).forEach { chunk ->
+                        blueskyConversationDao.getByConvoIds(userDid, chunk).forEach { row ->
+                            cachedById[row.convoId] = row
+                        }
+                    }
+
+                    // 2. Determine deduplicated set of conversations requiring a remote getConversation() RPC
+                    val presentIds = cachedById.keys.toMutableSet()
+                    val needsRemoteFetch = LinkedHashSet<String>()
+                    for (entry in entries) {
+                        when (entry) {
+                            is ChatLogEntry.MessageCreated -> {
+                                if (entry.convoId !in presentIds) {
+                                    needsRemoteFetch.add(entry.convoId)
+                                }
+                            }
+                            is ChatLogEntry.ConvoAccepted,
+                            is ChatLogEntry.ConvoBegan -> {
+                                needsRemoteFetch.add(entry.convoId)
+                                presentIds.add(entry.convoId)
+                            }
+                            is ChatLogEntry.ConvoLeft -> {
+                                presentIds.remove(entry.convoId)
+                                needsRemoteFetch.remove(entry.convoId)
+                            }
+                            is ChatLogEntry.ConvoRead,
+                            is ChatLogEntry.ConvoMuteChanged,
+                            is ChatLogEntry.MessageDeleted,
+                            is ChatLogEntry.ReactionChanged,
+                            is ChatLogEntry.Ignored -> Unit
+                        }
+                    }
+
+                    // 3. Fetch missing/newly accepted conversations concurrently OUTSIDE any Room transaction
+                    val fetchedById: Map<String, BlueskyConvo> = if (needsRemoteFetch.isEmpty()) {
+                        emptyMap()
+                    } else {
+                        val semaphore = Semaphore(permits = MAX_CONCURRENT_CONVO_FETCHES)
+                        coroutineScope {
+                            needsRemoteFetch.map { convoId ->
+                                async {
+                                    semaphore.withPermit {
+                                        try {
+                                            blueskyRepo.getConversation(convoId).getOrNull()?.let { convo ->
+                                                convoId to convo
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Timber.w(
+                                                e,
+                                                "UnifiedChatRepository: getConversation($convoId) threw during log batch",
+                                            )
+                                            null
+                                        }
+                                    }
+                                }
+                            }.awaitAll().filterNotNull().toMap()
+                        }
+                    }
+
+                    // 4. Fold all entries in exact arrival order in memory
+                    val stateById = cachedById.toMutableMap()
+                    val dirtyUpsertIds = LinkedHashSet<String>()
+                    val dirtyDeleteIds = LinkedHashSet<String>()
+                    val nowMs = System.currentTimeMillis()
+                    val activeConvoId = currentConvoTracker.current.value
+
+                    for (entry in entries) {
+                        when (entry) {
+                            is ChatLogEntry.MessageCreated -> {
+                                val existing = stateById[entry.convoId]
+                                val shouldIncrement = activeConvoId != entry.convoId
+                                if (existing != null) {
+                                    stateById[entry.convoId] = existing.copy(
+                                        lastMessagePreview = entry.message.text,
+                                        lastActivityAt = entry.message.sentAt.time,
+                                        unreadCount = if (shouldIncrement) existing.unreadCount + 1 else existing.unreadCount,
+                                        updatedAt = nowMs,
+                                    )
+                                    dirtyUpsertIds.add(entry.convoId)
+                                    dirtyDeleteIds.remove(entry.convoId)
+                                } else {
+                                    val fetched = fetchedById[entry.convoId]
+                                    if (fetched != null && fetched.status != "request") {
+                                        stateById[entry.convoId] = fetched.toEntity(userDid)
+                                        dirtyUpsertIds.add(entry.convoId)
+                                        dirtyDeleteIds.remove(entry.convoId)
                                     }
                                 }
                             }
-                        }
 
-                        is ChatLogEntry.ConvoRead -> {
-                            blueskyConversationDao.markAsRead(userDid, entry.convoId)
-                        }
-
-                        is ChatLogEntry.ConvoLeft -> {
-                            blueskyConversationDao.deleteByConvoId(userDid, entry.convoId)
-                        }
-
-                        is ChatLogEntry.ConvoMuteChanged -> {
-                            blueskyConversationDao.setMuted(userDid, entry.convoId, entry.muted)
-                        }
-
-                        is ChatLogEntry.ConvoAccepted,
-                        is ChatLogEntry.ConvoBegan -> {
-                            blueskyRepo.getConversation(entry.convoId).onSuccess { convo ->
-                                if (convo.status != "request") {
-                                    blueskyConversationDao.upsert(convo.toEntity(userDid))
+                            is ChatLogEntry.ConvoRead -> {
+                                val existing = stateById[entry.convoId]
+                                if (existing != null) {
+                                    stateById[entry.convoId] = existing.copy(unreadCount = 0)
+                                    dirtyUpsertIds.add(entry.convoId)
+                                    dirtyDeleteIds.remove(entry.convoId)
                                 }
                             }
-                        }
 
-                        is ChatLogEntry.MessageDeleted,
-                        is ChatLogEntry.ReactionChanged,
-                        is ChatLogEntry.Ignored -> Unit
+                            is ChatLogEntry.ConvoLeft -> {
+                                stateById.remove(entry.convoId)
+                                dirtyUpsertIds.remove(entry.convoId)
+                                dirtyDeleteIds.add(entry.convoId)
+                            }
+
+                            is ChatLogEntry.ConvoMuteChanged -> {
+                                val existing = stateById[entry.convoId]
+                                if (existing != null) {
+                                    stateById[entry.convoId] = existing.copy(isMuted = entry.muted)
+                                    dirtyUpsertIds.add(entry.convoId)
+                                    dirtyDeleteIds.remove(entry.convoId)
+                                }
+                            }
+
+                            is ChatLogEntry.ConvoAccepted,
+                            is ChatLogEntry.ConvoBegan -> {
+                                val fetched = fetchedById[entry.convoId]
+                                if (fetched != null && fetched.status != "request") {
+                                    stateById[entry.convoId] = fetched.toEntity(userDid)
+                                    dirtyUpsertIds.add(entry.convoId)
+                                    dirtyDeleteIds.remove(entry.convoId)
+                                }
+                            }
+
+                            is ChatLogEntry.MessageDeleted,
+                            is ChatLogEntry.ReactionChanged,
+                            is ChatLogEntry.Ignored -> Unit
+                        }
                     }
+
+                    // 5. Commit all coalesced upserts and deletes in one atomic Room transaction
+                    val upserts = dirtyUpsertIds.mapNotNull { stateById[it] }
+                    val deletes = dirtyDeleteIds.toList()
+                    if (upserts.isNotEmpty() || deletes.isNotEmpty()) {
+                        blueskyConversationDao.applyLogBatch(userDid, upserts, deletes)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "UnifiedChatRepository: failed to apply log batch to conversation cache")
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.e(e, "UnifiedChatRepository: failed to apply log batch to conversation cache")
             }
         }
     }
@@ -264,5 +384,9 @@ class UnifiedChatRepository @Inject constructor(
             isMuted = isMuted,
             convo = convo,
         )
+    }
+
+    companion object {
+        internal const val MAX_CONCURRENT_CONVO_FETCHES = 4
     }
 }
