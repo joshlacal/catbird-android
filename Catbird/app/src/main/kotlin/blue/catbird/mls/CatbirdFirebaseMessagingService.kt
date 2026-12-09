@@ -15,6 +15,7 @@ import kotlinx.serialization.json.longOrNull
 import timber.log.Timber
 import java.io.File
 import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -39,7 +40,11 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val wake = parsePushWakePayload(message.data, keyStoreBridge::loadPushWakeKeyForKid) ?: return
+        val wake = parsePushWakePayload(
+            data = message.data,
+            sealedWakeKeyForKid = keyStoreBridge::loadPushWakeKeyForKid,
+            hasPushWakeKeyForAccountHash = keyStoreBridge::hasPushWakeKey,
+        ) ?: return
         handleMlsPushWake(
             context = applicationContext,
             storageRoot = sdkManager.storageRootPath(),
@@ -60,9 +65,24 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         private const val GENERIC_FALLBACK_BODY = "New encrypted message"
         private const val DEFAULT_DARWIN_NAME = "blue.catbird.mls.message-decrypted"
+        private val ACCOUNT_HASH_HEX_REGEX = Regex("^[0-9a-f]{64}$")
         private val wakeJson = Json { ignoreUnknownKeys = true }
         private val pushExecutor = Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "catbird-mls-fcm").apply { isDaemon = true }
+        }
+
+        internal fun normalizeValidatedAccountHash(raw: String?): String? {
+            val normalized = raw?.trim()?.lowercase(Locale.ROOT) ?: return null
+            return normalized.takeIf { ACCOUNT_HASH_HEX_REGEX.matches(it) }
+        }
+
+        internal fun resolveConfinedAccountDbFile(storageRoot: String, recipientAccountHash: String): File? {
+            val validHash = normalizeValidatedAccountHash(recipientAccountHash) ?: return null
+            if (storageRoot.isBlank()) return null
+            val rootDir = runCatching { File(storageRoot).canonicalFile }.getOrNull() ?: return null
+            val candidate = runCatching { File(rootDir, "$validHash.db").canonicalFile }.getOrNull() ?: return null
+            if (candidate.parentFile != rootDir) return null
+            return candidate
         }
 
         /**
@@ -70,10 +90,15 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
          * `kid` of a sealed wake (version 2) to the account and `pushKey` stored
          * at registration; without it, or for an unknown `kid` or a wake that
          * fails to open, a version 2 payload is treated like any unparseable one.
+         *
+         * When [hasPushWakeKeyForAccountHash] reports that an account has a
+         * registered sealed-wake `pushKey`, unsealed version 1 wakes targeting
+         * that account hash are dropped to prevent relay downgrade attacks.
          */
         fun parsePushWakePayload(
             data: Map<String, String>,
             sealedWakeKeyForKid: ((String) -> AndroidKeyStoreBridge.PushWakeKey?)? = null,
+            hasPushWakeKeyForAccountHash: ((String) -> Boolean)? = null,
         ): PushWakePayload? {
             if (data.isEmpty()) return null
             val nestedJsonStr = data["catbird"]?.takeIf { it.isNotBlank() }
@@ -84,7 +109,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 if (SealedWakeEnvelope.isVersion2(obj)) {
                     return openSealedWakeObject(obj, sealedWakeKeyForKid)
                 }
-                parseNestedWakeObject(obj)?.let { return it }
+                return parseNestedWakeObject(obj, hasPushWakeKeyForAccountHash)
             }
 
             val kind = data["wakeKind"] ?: data["wake_kind"] ?: data["kind"] ?: data["type"] ?: return null
@@ -95,10 +120,15 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 return null
             }
             val conversationId = data["conversationId"] ?: data["conversation_id"] ?: data["convo_id"] ?: return null
-            val recipientHash = data["recipientAccountHash"]
+            val rawRecipientHash = data["recipientAccountHash"]
                 ?: data["recipient_account_hash"]
                 ?: data["account_did_hash"]
                 ?: return null
+            val recipientHash = normalizeValidatedAccountHash(rawRecipientHash) ?: return null
+            if (hasPushWakeKeyForAccountHash?.invoke(recipientHash) == true) {
+                Timber.w("Dropping unsealed v1 flat FCM wake for account with registered sealed pushKey")
+                return null
+            }
             val entrySeq = data["entrySeq"]?.toLongOrNull()
                 ?: data["entry_seq"]?.toLongOrNull()
                 ?: data["seq"]?.toLongOrNull()
@@ -116,7 +146,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 generation = generation,
                 entrySeq = entrySeq,
                 messageId = messageId,
-                recipientAccountHash = recipientHash.trim().lowercase(),
+                recipientAccountHash = recipientHash,
                 fetchRequired = fetchRequired,
                 senderDid = (data["senderDid"] ?: data["sender_did"])?.takeIf { it.isNotBlank() },
                 inlineCiphertext = inlineBytes,
@@ -138,26 +168,37 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             val opened = SealedWakeEnvelope.open(SealedWakeEnvelope.deriveKeys(stored.pushKey), obj)
                 ?: return null
             if (opened.wakeKind.isBlank() || opened.conversationId.isBlank()) return null
+            val accountHash = normalizeValidatedAccountHash(
+                MlsSdkManager.accountDidHashHex(
+                    MlsSdkManager.stripDidFragment(stored.accountDid)
+                )
+            ) ?: return null
             return PushWakePayload(
                 kind = opened.wakeKind,
                 conversationId = opened.conversationId,
                 generation = opened.generation,
                 entrySeq = opened.seq,
                 messageId = "msg-${opened.seq}",
-                recipientAccountHash = MlsSdkManager.accountDidHashHex(
-                    MlsSdkManager.stripDidFragment(stored.accountDid)
-                ),
+                recipientAccountHash = accountHash,
                 fetchRequired = opened.fetchRequired,
                 senderDid = null,
                 inlineCiphertext = opened.ciphertext,
             )
         }
 
-        private fun parseNestedWakeObject(obj: JsonObject): PushWakePayload? {
+        private fun parseNestedWakeObject(
+            obj: JsonObject,
+            hasPushWakeKeyForAccountHash: ((String) -> Boolean)?,
+        ): PushWakePayload? {
             val conversationId = (obj["conversationId"] ?: obj["conversation_id"] ?: obj["convo_id"])
                 ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
-            val recipientHash = (obj["recipientAccountHash"] ?: obj["recipient_account_hash"] ?: obj["account_did_hash"])
+            val rawRecipientHash = (obj["recipientAccountHash"] ?: obj["recipient_account_hash"] ?: obj["account_did_hash"])
                 ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+            val recipientHash = normalizeValidatedAccountHash(rawRecipientHash) ?: return null
+            if (hasPushWakeKeyForAccountHash?.invoke(recipientHash) == true) {
+                Timber.w("Dropping unsealed v1 nested FCM wake for account with registered sealed pushKey")
+                return null
+            }
             val kind = (obj["wakeKind"] ?: obj["wake_kind"] ?: obj["kind"] ?: obj["type"])
                 ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "application"
             val generation = obj["generation"]?.jsonPrimitive?.longOrNull ?: 0L
@@ -177,7 +218,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 generation = generation,
                 entrySeq = entrySeq,
                 messageId = messageId,
-                recipientAccountHash = recipientHash.trim().lowercase(),
+                recipientAccountHash = recipientHash,
                 fetchRequired = fetchRequired,
                 senderDid = senderDid,
                 inlineCiphertext = inlineBytes,
@@ -205,22 +246,29 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             wake: PushWakePayload,
             timeoutMs: Long = 2_000L,
         ): NotificationPreview {
-            val dbFile = File(storageRoot, "${wake.recipientAccountHash}.db")
-            if (!dbFile.exists()) {
+            val validHash = normalizeValidatedAccountHash(wake.recipientAccountHash)
+                ?: return genericFallback(wake)
+            val dbFile = resolveConfinedAccountDbFile(storageRoot, validHash)
+            if (dbFile == null || !dbFile.exists()) {
                 return genericFallback(wake)
             }
-            if (wake.fetchRequired && keystore.loadCachedChatDpopToken(wake.recipientAccountHash) == null) {
+            if (wake.fetchRequired && keystore.loadCachedChatDpopToken(validHash) == null) {
                 return genericFallback(wake)
+            }
+            val safeWake = if (wake.recipientAccountHash == validHash) {
+                wake
+            } else {
+                wake.copy(recipientAccountHash = validHash)
             }
 
             val future = pushExecutor.submit(
                 Callable {
                     processPushNotification(
                         storageRoot = storageRoot,
-                        accountDidHash = wake.recipientAccountHash,
+                        accountDidHash = validHash,
                         keystore = keystore,
                         transport = transport,
-                        wake = wake,
+                        wake = safeWake,
                     )
                 }
             )
@@ -302,7 +350,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             if (preview.fallbackGeneric) {
                 return PushNotificationDecision.ShowGenericFallback(preview)
             }
-            val dbCommitted = File(storageRoot, "${wake.recipientAccountHash}.db").exists()
+            val dbCommitted = resolveConfinedAccountDbFile(storageRoot, wake.recipientAccountHash)?.exists() == true
             val receiptVerified = isReceiptVerified(preview, receiptVerifiedOverride)
             if (!dbCommitted || !receiptVerified) {
                 return PushNotificationDecision.ShowGenericFallback(genericFallback(wake))

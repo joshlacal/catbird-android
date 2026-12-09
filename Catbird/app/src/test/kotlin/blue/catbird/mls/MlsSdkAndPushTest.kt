@@ -1090,6 +1090,144 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `FCM wake parsing and DB sinks reject path traversal hashes and block v1 downgrade for sealed accounts`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val aliceDid = "did:plc:alice123"
+        val aliceHash = MlsSdkManager.accountDidHashHex(aliceDid)
+        val pushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+
+        // 1. Traversal, slash, non-hex, and wrong-length hashes are rejected in BOTH flat and nested v1 wakes.
+        val badHashes = listOf(
+            "../catbird_app",
+            "../../etc/passwd",
+            "sub/$aliceHash",
+            "a".repeat(63),
+            "a".repeat(65),
+            "g".repeat(64),
+            "../" + "a".repeat(61),
+            "",
+            "   ",
+        )
+        for (badHash in badHashes) {
+            val flatData = mapOf(
+                "kind" to "chat.entry",
+                "conversationId" to "convo-1",
+                "recipientAccountHash" to badHash,
+            )
+            assertNull(
+                "Flat wake with invalid hash '$badHash' must be rejected",
+                CatbirdFirebaseMessagingService.parsePushWakePayload(flatData),
+            )
+            val nestedData = mapOf(
+                "catbird" to """{"wakeKind":"applicationMessage","conversationId":"convo-1","recipientAccountHash":"$badHash"}""",
+            )
+            assertNull(
+                "Nested wake with invalid hash '$badHash' must be rejected",
+                CatbirdFirebaseMessagingService.parsePushWakePayload(nestedData),
+            )
+        }
+
+        // 2. Direct sink calls (processWakeSafely & evaluatePushNotificationDecision) reject traversal even when
+        //    a target DB exists in the parent directory!
+        val parentDir = tempFolder.newFolder("fcm-parent")
+        val storageRoot = File(parentDir, "mls-storage").apply { mkdirs() }
+        val escapedDb = File(parentDir, "secret.db").apply { writeBytes(ByteArray(32) { 7 }) }
+        assertTrue(escapedDb.exists())
+        assertNull(CatbirdFirebaseMessagingService.resolveConfinedAccountDbFile(storageRoot.absolutePath, "../secret"))
+
+        val traversalWake = PushWakePayload(
+            kind = "applicationMessage",
+            conversationId = "convo-trav",
+            generation = 1L,
+            entrySeq = 1L,
+            messageId = "msg-1",
+            recipientAccountHash = "../secret",
+            inlineCiphertext = byteArrayOf(1, 2, 3),
+            fetchRequired = false,
+            senderDid = null,
+        )
+        val safePreview = CatbirdFirebaseMessagingService.processWakeSafely(
+            storageRoot = storageRoot.absolutePath,
+            keystore = bridge,
+            transport = null,
+            wake = traversalWake,
+        )
+        assertTrue("Traversal hash in processWakeSafely must fail closed to generic fallback", safePreview.fallbackGeneric)
+
+        val forgedRichPreview = NotificationPreview(
+            messageId = "msg-1",
+            conversationId = "convo-trav",
+            senderDid = "did:plc:bob456",
+            senderDisplayName = "Bob",
+            groupTitle = null,
+            body = "Sensitive",
+            epoch = 1L,
+            seq = 1L,
+            fromCache = false,
+            fallbackGeneric = false,
+            darwinNotificationName = "blue.catbird.mls.message-decrypted",
+            receiptVerified = true,
+            isOwnSiblingSender = false,
+        )
+        val traversalDecision = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
+            preview = forgedRichPreview,
+            wake = traversalWake,
+            storageRoot = storageRoot.absolutePath,
+            recipientAccountDid = aliceDid,
+            receiptVerifiedOverride = true,
+        )
+        assertTrue(
+            "Traversal hash in evaluatePushNotificationDecision must fail closed to ShowGenericFallback",
+            traversalDecision is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback,
+        )
+
+        // 3. Account with stored pushKey drops unsealed v1 wakes (both flat and nested) to block downgrade,
+        //    while still accepting valid v2 sealed wakes.
+        assertFalse(bridge.hasPushWakeKey(aliceHash))
+        assertFalse(bridge.hasPushWakeKey("../secret"))
+
+        val flatV1 = mapOf(
+            "kind" to "chat.entry",
+            "conversationId" to "convo-v1",
+            "recipientAccountHash" to aliceHash,
+        )
+        val nestedV1 = mapOf(
+            "catbird" to """{"wakeKind":"applicationMessage","conversationId":"convo-v1","recipientAccountHash":"$aliceHash"}""",
+        )
+        // Before pushKey enrollment: valid 64-hex v1 wake still parses for legacy compatibility.
+        assertNotNull(CatbirdFirebaseMessagingService.parsePushWakePayload(flatV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey))
+        assertNotNull(CatbirdFirebaseMessagingService.parsePushWakePayload(nestedV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey))
+
+        // After pushKey enrollment: unsealed v1 wakes targeting aliceHash MUST be dropped.
+        bridge.storePushWakeKey(aliceDid, pushKey)
+        assertTrue(bridge.hasPushWakeKey(aliceHash))
+        assertNull(
+            "Flat v1 wake must be dropped for sealed account",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(flatV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey),
+        )
+        assertNull(
+            "Nested v1 wake must be dropped for sealed account",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(nestedV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey),
+        )
+        // Sealed v2 wake for the same enrolled account MUST still open cleanly.
+        val v2Envelope = SealedWakeTestSupport.envelope(
+            pushKey = pushKey,
+            header = SealedWakeTestSupport.header("convo-v2", seq = 12, fetchRequired = true),
+        )
+        val v2Wake = CatbirdFirebaseMessagingService.parsePushWakePayload(
+            mapOf("catbird" to v2Envelope.toString()),
+            bridge::loadPushWakeKeyForKid,
+            bridge::hasPushWakeKey,
+        )
+        assertNotNull("Valid v2 sealed wake must still open", v2Wake)
+        assertEquals(aliceHash, v2Wake!!.recipientAccountHash)
+
+        // Removing pushKey resets hasPushWakeKey to false.
+        bridge.deletePushWakeKey(aliceHash)
+        assertFalse(bridge.hasPushWakeKey(aliceHash))
+    }
+
+    @Test
     fun `AndroidKeyStoreBridge keeps one pushKey per account, replaces it on reissue and clears it on sign-out`() {
         val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
         val firstKey = SealedWakeTestSupport.VECTOR_PUSH_KEY

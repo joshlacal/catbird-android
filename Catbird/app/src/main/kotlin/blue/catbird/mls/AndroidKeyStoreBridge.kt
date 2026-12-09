@@ -216,6 +216,19 @@ class AndroidKeyStoreBridge private constructor(
         PushWakeKey(accountDid = did, pushKey = pushKey)
     }
 
+    /**
+     * Returns true when a sealed-wake `pushKey` is stored for [accountDidHash].
+     * Used to reject unsealed version 1 FCM wakes targeting accounts enrolled in
+     * version 2 sealed wakes.
+     */
+    fun hasPushWakeKey(accountDidHash: String): Boolean = synchronized(lock) {
+        val normalized = normalizeHash(accountDidHash)
+        if (normalized.length != 64 || !normalized.all { it in '0'..'9' || it in 'a'..'f' }) {
+            return@synchronized false
+        }
+        keyValueStore.getString("$PREFIX_PUSH_WAKE_KEY$normalized") != null
+    }
+
     /** Removes the stored `pushKey` and its `kid` index entry for one account. */
     fun deletePushWakeKey(accountDidHash: String) = synchronized(lock) {
         deletePushWakeKeyLocked(normalizeHash(accountDidHash))
