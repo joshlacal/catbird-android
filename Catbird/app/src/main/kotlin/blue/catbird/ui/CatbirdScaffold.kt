@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -47,6 +48,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.WindowWidthSizeClass
+import blue.catbird.R
 import blue.catbird.feature.home.FeedPickerDrawerContent
 import blue.catbird.feature.home.HomeViewModel
 import blue.catbird.navigation.CatbirdNavHost
@@ -396,10 +398,12 @@ internal fun CatbirdDestinationScaffold(
                             destination == TopLevelDestination.Notifications
                         val useShortLabel = compactNotifications &&
                             (LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.1f)
+                        val resolvedLabel = stringResource(destination.labelRes)
+                        val shortAlertsLabel = stringResource(R.string.nav_alerts_short)
                         Text(
-                            text = if (useShortLabel) "Alerts" else destination.label,
+                            text = if (useShortLabel) shortAlertsLabel else resolvedLabel,
                             modifier = if (useShortLabel) Modifier.clearAndSetSemantics {
-                                text = AnnotatedString(destination.label)
+                                text = AnnotatedString(resolvedLabel)
                             } else Modifier,
                             style = if (compactNotifications && !useShortLabel) MaterialTheme.typography.labelSmall
                                 else MaterialTheme.typography.labelMedium,

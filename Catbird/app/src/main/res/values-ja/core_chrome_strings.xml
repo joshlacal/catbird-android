@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bottom navigation chrome -->
+    <string name="nav_home">ホーム</string>
+    <string name="nav_search">検索</string>
+    <string name="nav_chats">チャット</string>
+    <string name="nav_notifications">通知</string>
+    <string name="nav_alerts_short">通知</string>
+    <string name="nav_profile">プロフィール</string>
+
+    <!-- Settings home shell -->
+    <string name="settings_title">設定</string>
+    <string name="settings_back">戻る</string>
+    <string name="settings_switch_account">アカウントを切り替え</string>
+    <string name="settings_add_another_account">別のアカウントを追加</string>
+    <string name="settings_group_account_privacy">アカウントとプライバシー</string>
+    <string name="settings_row_account">アカウント</string>
+    <string name="settings_row_privacy_security">プライバシーとセキュリティ</string>
+    <string name="settings_row_moderation">モデレーション</string>
+    <string name="settings_row_notifications">通知</string>
+    <string name="settings_group_preferences">環境設定</string>
+    <string name="settings_row_content_media">コンテンツとメディア</string>
+    <string name="settings_row_appearance">外観</string>
+    <string name="settings_row_accessibility">アクセシビリティ</string>
+    <string name="settings_row_languages">言語</string>
+    <string name="settings_row_app_icon">アプリアイコン</string>
+    <string name="settings_row_automation_label">自動アカウントラベル</string>
+    <string name="settings_row_beta_features">ベータ機能</string>
+    <string name="settings_group_communication_devices">通信とデバイス</string>
+    <string name="settings_row_chat">チャット</string>
+    <string name="settings_row_devices_mls">デバイス (MLS)</string>
+    <string name="settings_group_about">アプリ情報</string>
+    <string name="settings_row_about">ヘルプとアプリ情報</string>
+    <string name="settings_sign_out_all">すべてのアカウントからサインアウト</string>
+
+    <!-- Language settings -->
+    <string name="languages_title">言語</string>
+    <string name="languages_section_app">アプリの言語</string>
+    <string name="languages_app_interface_label">アプリの表示言語</string>
+    <string name="languages_system_default">システムのデフォルト</string>
+    <string name="languages_rollout_notice">その他の表示言語も順次対応予定です。翻訳とコンテンツ言語フィルターは現在すべての言語に対応しています。</string>
+    <string name="languages_section_translation">翻訳</string>
+    <string name="languages_primary_label">メイン言語（翻訳先）</string>
+    <string name="languages_section_content">コンテンツ言語</string>
+    <string name="languages_content_description">フィードに表示する言語を選択してください。</string>
+    <string name="languages_content_all_shown">すべての言語の投稿がフィードに表示されます。</string>
+    <string name="languages_add_more">言語を追加…</string>
+    <string name="languages_dialog_title">コンテンツ言語を選択</string>
+    <string name="languages_search_hint">言語を検索</string>
+    <string name="languages_done">完了</string>
+</resources>

@@ -43,8 +43,9 @@ class LanguageSettingsViewModel @Inject constructor(
     )
 
     fun setAppLanguage(tag: String) {
-        settingsRepository.appLanguage = tag
-        AppLocales.applyAppLanguage(tag)
+        val sanitized = AppLocales.sanitizeAppLanguageTag(tag)
+        settingsRepository.appLanguage = sanitized
+        AppLocales.applyAppLanguage(sanitized)
     }
 
     fun setPrimaryLanguage(tag: String) {
