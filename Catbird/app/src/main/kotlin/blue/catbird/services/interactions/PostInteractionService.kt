@@ -1,10 +1,15 @@
 package blue.catbird.services.interactions
 
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.outbox.AlwaysOnlineNetworkMonitor
+import blue.catbird.data.outbox.NoOpOutboxManager
+import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ReplyRef
+import blue.catbird.feature.composer.ComposerErrorCopy
+import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.core.types.CID
@@ -22,6 +27,7 @@ import timber.log.Timber
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Singleton
@@ -32,12 +38,33 @@ class PostInteractionService @Inject constructor(
     private val postingService: PostingService,
     private val postShadowManager: PostShadowManager,
     private val bookmarkRepository: BookmarkRepository,
+    private val outboxManager: Provider<OutboxManager>,
+    private val networkMonitor: NetworkMonitor,
 ) {
+    constructor(
+        recordClient: AtprotoRecordClient,
+        sessionManager: SessionManager,
+        json: Json,
+        postingService: PostingService,
+        postShadowManager: PostShadowManager,
+        bookmarkRepository: BookmarkRepository,
+    ) : this(
+        recordClient = recordClient,
+        sessionManager = sessionManager,
+        json = json,
+        postingService = postingService,
+        postShadowManager = postShadowManager,
+        bookmarkRepository = bookmarkRepository,
+        outboxManager = Provider { NoOpOutboxManager },
+        networkMonitor = AlwaysOnlineNetworkMonitor,
+    )
     companion object {
         private const val COLLECTION_FEED_LIKE = "app.bsky.feed.like"
         private const val COLLECTION_FEED_REPOST = "app.bsky.feed.repost"
         private const val COLLECTION_FEED_POST = "app.bsky.feed.post"
     }
+
+    private fun hasActiveOutbox(): Boolean = outboxManager.get() !== NoOpOutboxManager
 
     // PETREL-REPO-BUG: Uses AtprotoRecordClient until Petrel fixes ATIdentifier repo serialization
     suspend fun toggleLike(post: FeedPost, via: blue.catbird.data.repository.StrongRef? = null): Result<Unit> {
@@ -54,7 +81,16 @@ class PostInteractionService @Inject constructor(
             val activeUri = (currentShadow?.likeUri as? ShadowUri.Set)?.uri ?: post.likeUri
             postShadowManager.update(post.uri) { it.copy(likeUri = ShadowUri.Cleared) }
             if (activeUri != null) {
+                if (!networkMonitor.isCurrentlyOnline() && hasActiveOutbox()) {
+                    outboxManager.get().enqueueUnlike(activeUri, postUri = post.uri)
+                    return Result.success(Unit)
+                }
                 unlike(activeUri).onFailure { e ->
+                    if (hasActiveOutbox() && ComposerErrorCopy.isTransientNetworkError(e)) {
+                        Timber.i(e, "Transient unlike error; queueing in outbox for ${post.uri}")
+                        outboxManager.get().enqueueUnlike(activeUri, postUri = post.uri)
+                        return Result.success(Unit)
+                    }
                     postShadowManager.update(post.uri) { it.copy(likeUri = previousLikeUri) }
                     return Result.failure(e)
                 }
@@ -63,14 +99,24 @@ class PostInteractionService @Inject constructor(
         } else {
             // Like
             postShadowManager.update(post.uri) { it.copy(likeUri = ShadowUri.Pending) }
+            if (!networkMonitor.isCurrentlyOnline() && hasActiveOutbox()) {
+                outboxManager.get().enqueueLike(post.uri, post.cid)
+                return Result.success(Unit)
+            }
             like(post.uri, post.cid, via).fold(
                 onSuccess = { createdUri ->
                     postShadowManager.update(post.uri) { it.copy(likeUri = ShadowUri.Set(createdUri)) }
                     Result.success(Unit)
                 },
                 onFailure = { e ->
-                    postShadowManager.update(post.uri) { it.copy(likeUri = previousLikeUri) }
-                    Result.failure(e)
+                    if (hasActiveOutbox() && ComposerErrorCopy.isTransientNetworkError(e)) {
+                        Timber.i(e, "Transient like error; queueing in outbox for ${post.uri}")
+                        outboxManager.get().enqueueLike(post.uri, post.cid)
+                        Result.success(Unit)
+                    } else {
+                        postShadowManager.update(post.uri) { it.copy(likeUri = previousLikeUri) }
+                        Result.failure(e)
+                    }
                 }
             )
         }
@@ -91,7 +137,16 @@ class PostInteractionService @Inject constructor(
             val activeUri = (currentShadow?.repostUri as? ShadowUri.Set)?.uri ?: post.repostUri
             postShadowManager.update(post.uri) { it.copy(repostUri = ShadowUri.Cleared) }
             if (activeUri != null) {
+                if (!networkMonitor.isCurrentlyOnline() && hasActiveOutbox()) {
+                    outboxManager.get().enqueueUnrepost(activeUri, postUri = post.uri)
+                    return Result.success(Unit)
+                }
                 unrepost(activeUri).onFailure { e ->
+                    if (hasActiveOutbox() && ComposerErrorCopy.isTransientNetworkError(e)) {
+                        Timber.i(e, "Transient unrepost error; queueing in outbox for ${post.uri}")
+                        outboxManager.get().enqueueUnrepost(activeUri, postUri = post.uri)
+                        return Result.success(Unit)
+                    }
                     postShadowManager.update(post.uri) { it.copy(repostUri = previousRepostUri) }
                     return Result.failure(e)
                 }
@@ -100,14 +155,24 @@ class PostInteractionService @Inject constructor(
         } else {
             // Repost
             postShadowManager.update(post.uri) { it.copy(repostUri = ShadowUri.Pending) }
+            if (!networkMonitor.isCurrentlyOnline() && hasActiveOutbox()) {
+                outboxManager.get().enqueueRepost(post.uri, post.cid)
+                return Result.success(Unit)
+            }
             repost(post.uri, post.cid, via).fold(
                 onSuccess = { createdUri ->
                     postShadowManager.update(post.uri) { it.copy(repostUri = ShadowUri.Set(createdUri)) }
                     Result.success(Unit)
                 },
                 onFailure = { e ->
-                    postShadowManager.update(post.uri) { it.copy(repostUri = previousRepostUri) }
-                    Result.failure(e)
+                    if (hasActiveOutbox() && ComposerErrorCopy.isTransientNetworkError(e)) {
+                        Timber.i(e, "Transient repost error; queueing in outbox for ${post.uri}")
+                        outboxManager.get().enqueueRepost(post.uri, post.cid)
+                        Result.success(Unit)
+                    } else {
+                        postShadowManager.update(post.uri) { it.copy(repostUri = previousRepostUri) }
+                        Result.failure(e)
+                    }
                 }
             )
         }

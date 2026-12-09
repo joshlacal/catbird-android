@@ -11,6 +11,8 @@ import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.network.NetworkMonitor
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.posting.PostingService
 import kotlinx.coroutines.CoroutineDispatcher
@@ -47,6 +49,7 @@ class OutboxManagerImpl @Inject constructor(
     private val json: Json,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
+    private val postShadowManager: PostShadowManager = PostShadowManager(),
 ) : OutboxManager {
 
     companion object {
@@ -124,10 +127,14 @@ class OutboxManagerImpl @Inject constructor(
         actionId
     }
 
-    override suspend fun enqueueUnlike(likeUri: String, ownerDid: String?): String = withContext(ioDispatcher) {
+    override suspend fun enqueueUnlike(
+        likeUri: String,
+        ownerDid: String?,
+        postUri: String,
+    ): String = withContext(ioDispatcher) {
         val effectiveOwner = resolveOwnerDid(ownerDid)
         val actionId = UUID.randomUUID().toString()
-        val payload = InteractionOutboxPayload(postUri = "", recordUri = likeUri)
+        val payload = InteractionOutboxPayload(postUri = postUri, recordUri = likeUri)
         val payloadJson = json.encodeToString(payload)
         val idempotencyKey = "unlike_${effectiveOwner}_${likeUri}"
 
@@ -172,10 +179,14 @@ class OutboxManagerImpl @Inject constructor(
         actionId
     }
 
-    override suspend fun enqueueUnrepost(repostUri: String, ownerDid: String?): String = withContext(ioDispatcher) {
+    override suspend fun enqueueUnrepost(
+        repostUri: String,
+        ownerDid: String?,
+        postUri: String,
+    ): String = withContext(ioDispatcher) {
         val effectiveOwner = resolveOwnerDid(ownerDid)
         val actionId = UUID.randomUUID().toString()
-        val payload = InteractionOutboxPayload(postUri = "", recordUri = repostUri)
+        val payload = InteractionOutboxPayload(postUri = postUri, recordUri = repostUri)
         val payloadJson = json.encodeToString(payload)
         val idempotencyKey = "unrepost_${effectiveOwner}_${repostUri}"
 
@@ -288,7 +299,8 @@ class OutboxManagerImpl @Inject constructor(
                 outboxDao.updateStatus(action.id, OutboxStatus.IN_FLIGHT, null, System.currentTimeMillis())
 
                 try {
-                    executeAction(action)
+                    val createdRecordUri = executeAction(action)
+                    reconcileShadowOnSuccess(action, createdRecordUri)
                     // Succeeded: remove from outbox
                     outboxDao.deleteAction(action.id)
                     succeeded++
@@ -298,10 +310,12 @@ class OutboxManagerImpl @Inject constructor(
 
                     if (isIdempotencySuccess(action.actionType, e)) {
                         // Action was already applied or redundant on server -> treat as success
+                        reconcileShadowOnSuccess(action, null)
                         outboxDao.deleteAction(action.id)
                         succeeded++
                         Timber.i("Outbox action ${action.id} recognized as already completed on server (idempotent)")
                     } else if (isTerminalError(e) || action.retryCount + 1 >= MAX_RETRIES) {
+                        reconcileShadowOnTerminalFailure(action)
                         outboxDao.updateStatus(
                             id = action.id,
                             status = OutboxStatus.FAILED_TERMINAL,
@@ -341,8 +355,8 @@ class OutboxManagerImpl @Inject constructor(
         }
     }
 
-    private suspend fun executeAction(action: OutboxEntity) {
-        when (action.actionType) {
+    private suspend fun executeAction(action: OutboxEntity): String? {
+        return when (action.actionType) {
             OutboxActionType.CREATE_POST -> {
                 val payload = json.decodeFromString<PostOutboxPayload>(action.payloadJson)
                 val result = postingService.get().createPost(payload.toDraftPost())
@@ -358,6 +372,7 @@ class OutboxManagerImpl @Inject constructor(
                 val uri = payload.recordUri ?: payload.postUri
                 val result = postInteractionService.get().unlike(uri)
                 result.getOrThrow()
+                null
             }
             OutboxActionType.REPOST -> {
                 val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
@@ -369,16 +384,19 @@ class OutboxManagerImpl @Inject constructor(
                 val uri = payload.recordUri ?: payload.postUri
                 val result = postInteractionService.get().unrepost(uri)
                 result.getOrThrow()
+                null
             }
             OutboxActionType.SEND_MLS_MESSAGE -> {
                 val payload = json.decodeFromString<MessageOutboxPayload>(action.payloadJson)
                 mlsMessageProcessor.get().sendMessage(payload.conversationId, payload.text)
+                null
             }
             OutboxActionType.DELETE_POST -> {
                 val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
                 val uri = payload.recordUri ?: payload.postUri
                 val result = postInteractionService.get().deletePost(uri)
                 result.getOrThrow()
+                null
             }
             OutboxActionType.SEND_BSKY_DM -> {
                 val payload = json.decodeFromString<MessageOutboxPayload>(action.payloadJson)
@@ -388,8 +406,77 @@ class OutboxManagerImpl @Inject constructor(
                     replyToMessageId = payload.replyToId,
                 )
                 result.getOrThrow()
+                null
             }
         }
+    }
+
+    private fun reconcileShadowOnSuccess(action: OutboxEntity, createdRecordUri: String?) {
+        runCatching {
+            when (action.actionType) {
+                OutboxActionType.LIKE_POST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
+                        postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Set(createdRecordUri)) }
+                    }
+                }
+                OutboxActionType.UNLIKE_POST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank()) {
+                        postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Cleared) }
+                    }
+                }
+                OutboxActionType.REPOST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
+                        postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Set(createdRecordUri)) }
+                    }
+                }
+                OutboxActionType.UNREPOST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank()) {
+                        postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Cleared) }
+                    }
+                }
+                else -> {}
+            }
+        }.onFailure { Timber.w(it, "Failed to reconcile shadow on success for ${action.id}") }
+    }
+
+    private fun reconcileShadowOnTerminalFailure(action: OutboxEntity) {
+        runCatching {
+            when (action.actionType) {
+                OutboxActionType.LIKE_POST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank()) {
+                        postShadowManager.update(payload.postUri) { it.copy(likeUri = null) }
+                    }
+                }
+                OutboxActionType.UNLIKE_POST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank()) {
+                        postShadowManager.update(payload.postUri) {
+                            it.copy(likeUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+                        }
+                    }
+                }
+                OutboxActionType.REPOST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank()) {
+                        postShadowManager.update(payload.postUri) { it.copy(repostUri = null) }
+                    }
+                }
+                OutboxActionType.UNREPOST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    if (payload.postUri.isNotBlank()) {
+                        postShadowManager.update(payload.postUri) {
+                            it.copy(repostUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+                        }
+                    }
+                }
+                else -> {}
+            }
+        }.onFailure { Timber.w(it, "Failed to reconcile shadow on terminal failure for ${action.id}") }
     }
 
     private fun isIdempotencySuccess(actionType: OutboxActionType, error: Throwable): Boolean {
@@ -440,10 +527,11 @@ class OutboxManagerImpl @Inject constructor(
 
     override suspend fun retryAction(id: String) = withContext(ioDispatcher) {
         val action = outboxDao.getActionById(id) ?: return@withContext
+        val resetRetryCount = if (action.status == OutboxStatus.FAILED_TERMINAL) 0 else action.retryCount
         outboxDao.updateRetry(
             id = id,
             status = OutboxStatus.PENDING,
-            retryCount = action.retryCount,
+            retryCount = resetRetryCount,
             scheduledAt = System.currentTimeMillis(),
             errorMessage = null,
             lastAttemptAt = null

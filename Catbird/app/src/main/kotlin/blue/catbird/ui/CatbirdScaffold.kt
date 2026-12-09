@@ -1,8 +1,11 @@
 package blue.catbird.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DrawerState
@@ -55,6 +58,9 @@ import blue.catbird.navigation.SCROLL_TO_TOP_KEY
 import blue.catbird.navigation.TopLevelDestination
 import blue.catbird.ui.lightbox.LightboxController
 import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.outbox.OutboxQueueSheet
+import blue.catbird.ui.outbox.OutboxStatusBar
+import blue.catbird.ui.outbox.OutboxStatusViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -148,6 +154,7 @@ fun CatbirdScaffold(
     notificationBadgeLabel: String = if (unreadNotificationCount > 0) unreadNotificationCount.toString() else "",
     homeViewModel: HomeViewModel = hiltViewModel(),
     lightboxController: LightboxController = remember { LightboxController() },
+    outboxStatusViewModel: OutboxStatusViewModel = hiltViewModel(),
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -194,6 +201,8 @@ fun CatbirdScaffold(
 
     val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val pinnedFeeds = homeUiState.pinnedFeeds
+    val outboxUiState by outboxStatusViewModel.uiState.collectAsStateWithLifecycle()
+    var showOutboxSheet by rememberSaveable { mutableStateOf(false) }
 
     CompositionLocalProvider(
         LocalFeedDrawerState provides drawerState,
@@ -320,12 +329,38 @@ fun CatbirdScaffold(
                 } else {
                     Modifier
                 }
-                CatbirdNavHost(
-                    navController = navController,
-                    isAuthenticated = isAuthenticated,
-                    modifier = contentModifier,
-                    lightboxController = lightboxController,
-                )
+                val showOutboxBar = isAuthenticated &&
+                    !isFullScreenDestination(currentRoute, isLightboxActive) &&
+                    outboxUiState.shouldShowBar
+                val navHostModifier = if (showOutboxBar) {
+                    contentModifier.consumeWindowInsets(WindowInsets.statusBars)
+                } else {
+                    contentModifier
+                }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (showOutboxBar) {
+                        OutboxStatusBar(
+                            uiState = outboxUiState,
+                            onClick = { showOutboxSheet = true },
+                        )
+                    }
+                    CatbirdNavHost(
+                        navController = navController,
+                        isAuthenticated = isAuthenticated,
+                        modifier = navHostModifier.weight(1f),
+                        lightboxController = lightboxController,
+                    )
+                }
+
+                if (showOutboxSheet) {
+                    OutboxQueueSheet(
+                        uiState = outboxUiState,
+                        onRetryAction = outboxStatusViewModel::retryAction,
+                        onRemoveAction = outboxStatusViewModel::removeAction,
+                        onRetryAll = outboxStatusViewModel::retryAllFailed,
+                        onDismiss = { showOutboxSheet = false },
+                    )
+                }
             }
         }
     }
