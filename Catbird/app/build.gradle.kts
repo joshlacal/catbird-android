@@ -34,12 +34,11 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
-fun buildConfigString(value: String): String =
-    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 fun localBuildSetting(
     name: String,
-    providers: org.gradle.api.provider.ProviderFactory
+    providers: org.gradle.api.provider.ProviderFactory,
 ): String =
     providers.gradleProperty(name).orNull
         ?: providers.environmentVariable(name).orNull
@@ -54,9 +53,17 @@ val fixtureRes = providers.gradleProperty("catbirdFixtureResources").orNull
 if (listOf(fixtureGateway, fixtureDelivery, fixtureDeliveryDid, fixtureRes).any { it != null }) {
     for (origin in listOf(fixtureGateway, fixtureDelivery)) {
         val uri = URI(requireNotNull(origin))
-        require(uri.scheme == "https" && uri.host?.endsWith(".request-fixture.catbird.blue") == true &&
-            uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
-            uri.path.orEmpty().trim('/').isEmpty()) { "Invalid fixture origin" }
+        require(
+            uri.scheme == "https" &&
+                uri.host?.endsWith(".request-fixture.catbird.blue") == true &&
+                uri.rawUserInfo == null &&
+                uri.rawQuery == null &&
+                uri.rawFragment == null &&
+                uri.path
+                    .orEmpty()
+                    .trim('/')
+                    .isEmpty(),
+        ) { "Invalid fixture origin" }
     }
     require(fixtureDeliveryDid?.startsWith("did:web:") == true && !fixtureRes.isNullOrBlank())
 }
@@ -77,7 +84,10 @@ fun resolveReleaseSigning(): ReleaseSigningResolution {
         propsFile.inputStream().use { props.load(it) }
     }
 
-    fun readSigningField(propKey: String, envKey: String): String? =
+    fun readSigningField(
+        propKey: String,
+        envKey: String,
+    ): String? =
         props.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
             ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -86,37 +96,43 @@ fun resolveReleaseSigning(): ReleaseSigningResolution {
     val alias = readSigningField("keyAlias", "CATBIRD_RELEASE_KEY_ALIAS")
     val keyPass = readSigningField("keyPassword", "CATBIRD_RELEASE_KEY_PASSWORD")
 
-    val allowDebugFallback = providers.gradleProperty("catbirdAllowDebugReleaseSigning")
-        .map { it.equals("true", ignoreCase = true) }
-        .getOrElse(false)
-    val requireReleaseSigning = providers.gradleProperty("catbirdRequireReleaseSigning")
-        .map { it.equals("true", ignoreCase = true) }
-        .getOrElse(false) ||
-        System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+    val allowDebugFallback =
+        providers
+            .gradleProperty("catbirdAllowDebugReleaseSigning")
+            .map { it.equals("true", ignoreCase = true) }
+            .getOrElse(false)
+    val requireReleaseSigning =
+        providers
+            .gradleProperty("catbirdRequireReleaseSigning")
+            .map { it.equals("true", ignoreCase = true) }
+            .getOrElse(false) ||
+            System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
 
-    val setupHint = buildString {
-        appendLine("Configure production release signing via gitignored Catbird/keystore.properties")
-        appendLine("  (storeFile, storePassword, keyAlias, keyPassword) or environment variables:")
-        appendLine("  CATBIRD_RELEASE_STORE_FILE, CATBIRD_RELEASE_STORE_PASSWORD,")
-        appendLine("  CATBIRD_RELEASE_KEY_ALIAS, CATBIRD_RELEASE_KEY_PASSWORD.")
-        append("For local-only release testing with ~/.android/debug.keystore, pass -PcatbirdAllowDebugReleaseSigning=true.")
-    }
+    val setupHint =
+        buildString {
+            appendLine("Configure production release signing via gitignored Catbird/keystore.properties")
+            appendLine("  (storeFile, storePassword, keyAlias, keyPassword) or environment variables:")
+            appendLine("  CATBIRD_RELEASE_STORE_FILE, CATBIRD_RELEASE_STORE_PASSWORD,")
+            appendLine("  CATBIRD_RELEASE_KEY_ALIAS, CATBIRD_RELEASE_KEY_PASSWORD.")
+            append("For local-only release testing with ~/.android/debug.keystore, pass -PcatbirdAllowDebugReleaseSigning=true.")
+        }
 
     val hasAnyCredential = listOf(storePath, storePass, alias, keyPass).any { it != null }
     if (hasAnyCredential) {
         val problems = mutableListOf<String>()
-        val resolvedStoreFile = if (storePath == null) {
-            problems += "missing storeFile (keystore.properties:storeFile or CATBIRD_RELEASE_STORE_FILE)"
-            null
-        } else {
-            val candidate = File(storePath).let { if (it.isAbsolute) it else rootProject.file(storePath) }
-            if (!candidate.isFile) {
-                problems += "storeFile does not exist or is not a file: ${candidate.path}"
+        val resolvedStoreFile =
+            if (storePath == null) {
+                problems += "missing storeFile (keystore.properties:storeFile or CATBIRD_RELEASE_STORE_FILE)"
                 null
             } else {
-                candidate
+                val candidate = File(storePath).let { if (it.isAbsolute) it else rootProject.file(storePath) }
+                if (!candidate.isFile) {
+                    problems += "storeFile does not exist or is not a file: ${candidate.path}"
+                    null
+                } else {
+                    candidate
+                }
             }
-        }
         if (storePass == null) {
             problems += "missing storePassword (keystore.properties:storePassword or CATBIRD_RELEASE_STORE_PASSWORD)"
         }
@@ -128,8 +144,9 @@ fun resolveReleaseSigning(): ReleaseSigningResolution {
         }
         if (problems.isNotEmpty()) {
             return ReleaseSigningResolution(
-                validationError = "Incomplete or invalid release signing configuration:\n" +
-                    problems.joinToString("\n") { "  - $it" } + "\n$setupHint"
+                validationError =
+                    "Incomplete or invalid release signing configuration:\n" +
+                        problems.joinToString("\n") { "  - $it" } + "\n$setupHint",
             )
         }
         return ReleaseSigningResolution(
@@ -142,8 +159,9 @@ fun resolveReleaseSigning(): ReleaseSigningResolution {
 
     if (requireReleaseSigning) {
         return ReleaseSigningResolution(
-            validationError = "Release signing is required (catbirdRequireReleaseSigning / CATBIRD_REQUIRE_RELEASE_SIGNING) " +
-                "but no release signing credentials were provided.\n$setupHint"
+            validationError =
+                "Release signing is required (catbirdRequireReleaseSigning / CATBIRD_REQUIRE_RELEASE_SIGNING) " +
+                    "but no release signing credentials were provided.\n$setupHint",
         )
     }
 
@@ -151,8 +169,9 @@ fun resolveReleaseSigning(): ReleaseSigningResolution {
         val debugKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
         if (!debugKeystore.isFile) {
             return ReleaseSigningResolution(
-                validationError = "-PcatbirdAllowDebugReleaseSigning=true was set, but debug keystore was not found at " +
-                    "${debugKeystore.absolutePath}.\n$setupHint"
+                validationError =
+                    "-PcatbirdAllowDebugReleaseSigning=true was set, but debug keystore was not found at " +
+                        "${debugKeystore.absolutePath}.\n$setupHint",
             )
         }
         return ReleaseSigningResolution(
@@ -165,31 +184,70 @@ fun resolveReleaseSigning(): ReleaseSigningResolution {
     }
 
     return ReleaseSigningResolution(
-        validationError = "Release signing credentials are missing. Release builds fail closed by default.\n$setupHint"
+        validationError = "Release signing credentials are missing. Release builds fail closed by default.\n$setupHint",
     )
 }
 
 val releaseSigningResolution = resolveReleaseSigning()
-val requireReleaseSigningFlag = providers.gradleProperty("catbirdRequireReleaseSigning")
-    .map { it.equals("true", ignoreCase = true) }
-    .getOrElse(false) ||
-    System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+val requireReleaseSigningFlag =
+    providers
+        .gradleProperty("catbirdRequireReleaseSigning")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false) ||
+        System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
 
 if (requireReleaseSigningFlag && releaseSigningResolution.validationError != null) {
     throw GradleException(releaseSigningResolution.validationError)
 }
 
+val resolvedVersionCode: Int =
+    run {
+        val raw =
+            providers.gradleProperty("catbirdVersionCode").orNull?.trim()
+                ?: providers.environmentVariable("CATBIRD_VERSION_CODE").orNull?.trim()
+        if (raw.isNullOrEmpty()) {
+            1
+        } else {
+            raw.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw GradleException("Invalid catbirdVersionCode / CATBIRD_VERSION_CODE '$raw': expected a positive integer")
+        }
+    }
+
+val resolvedVersionName: String =
+    run {
+        val raw =
+            providers.gradleProperty("catbirdVersionName").orNull?.trim()
+                ?: providers.environmentVariable("CATBIRD_VERSION_NAME").orNull?.trim()
+        if (raw.isNullOrEmpty()) {
+            "1.0.0"
+        } else {
+            raw
+        }
+    }
+
 android {
     namespace = "blue.catbird"
-    compileSdk = libs.versions.compileSdk.get().toInt()
-    compileSdkMinor = libs.versions.compileSdkMinor.get().toInt()
+    compileSdk =
+        libs.versions.compileSdk
+            .get()
+            .toInt()
+    compileSdkMinor =
+        libs.versions.compileSdkMinor
+            .get()
+            .toInt()
     ndkVersion = libs.versions.ndk.get()
     defaultConfig {
         applicationId = "blue.catbird"
-        minSdk = libs.versions.minSdk.get().toInt()
-        targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        minSdk =
+            libs.versions.minSdk
+                .get()
+                .toInt()
+        targetSdk =
+            libs.versions.targetSdk
+                .get()
+                .toInt()
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         buildConfigField("String", "CATBIRD_GATEWAY_URL", "\"https://api.catbird.blue\"")
         buildConfigField("String", "CATBIRD_HOME_DS_URL", "\"https://chat.catbird.blue\"")
         buildConfigField("String", "CATBIRD_HOME_DS_DID", "\"did:web:chat.catbird.blue\"")
@@ -201,27 +259,27 @@ android {
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_APPLICATION_ID",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_APPLICATION_ID", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_APPLICATION_ID", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_API_KEY",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_API_KEY", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_API_KEY", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_PROJECT_ID",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_PROJECT_ID", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_PROJECT_ID", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_GCM_SENDER_ID",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_GCM_SENDER_ID", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_GCM_SENDER_ID", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_STORAGE_BUCKET",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_STORAGE_BUCKET", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_STORAGE_BUCKET", providers)),
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -229,7 +287,6 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-
     }
 
     signingConfigs {
@@ -242,7 +299,7 @@ android {
                 if (releaseSigningResolution.usingLocalDebugFallback) {
                     logger.warn(
                         "Release signing: -PcatbirdAllowDebugReleaseSigning=true is active — " +
-                            "signing release build with ~/.android/debug.keystore (LOCAL TESTING ONLY — DO NOT SHIP)"
+                            "signing release build with ~/.android/debug.keystore (LOCAL TESTING ONLY — DO NOT SHIP)",
                     )
                 }
             }
@@ -270,7 +327,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
     }
@@ -320,8 +377,9 @@ android {
                     "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
                     "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
                 )
-                val isMacArm64 = System.getProperty("os.name").startsWith("Mac") &&
-                    System.getProperty("os.arch") in setOf("aarch64", "arm64")
+                val isMacArm64 =
+                    System.getProperty("os.name").startsWith("Mac") &&
+                        System.getProperty("os.arch") in setOf("aarch64", "arm64")
                 // Isolate instrumented Robolectric/MockK classes and avoid the
                 // observed optimizing-JIT stalls on macOS ARM64. Test-only.
                 if (isMacArm64) {
@@ -332,21 +390,26 @@ android {
                 it.systemProperty("robolectric.logging.enabled", "false")
                 it.jvmArgumentProviders.add(
                     CommandLineArgumentProvider {
-                        val explicitDylib = System.getenv("CATBIRD_MLS_HOST_DYLIB")
-                            ?.takeIf { path -> path.isNotBlank() }
-                            ?.let(::File)
-                        val hostAbiDir = when {
-                            System.getProperty("os.name").startsWith("Mac") && isMacArm64 -> "darwin-aarch64"
-                            System.getProperty("os.name").startsWith("Mac") -> "darwin-x86-64"
-                            else -> "linux-x86-64"
-                        }
-                        val libFileName = if (System.getProperty("os.name").startsWith("Mac")) {
-                            "libcatbird_mls.dylib"
-                        } else {
-                            "libcatbird_mls.so"
-                        }
-                        val candidate = explicitDylib
-                            ?: rootProject.file("mlsffi/build/host-jna/$hostAbiDir/$libFileName")
+                        val explicitDylib =
+                            System
+                                .getenv("CATBIRD_MLS_HOST_DYLIB")
+                                ?.takeIf { path -> path.isNotBlank() }
+                                ?.let(::File)
+                        val hostAbiDir =
+                            when {
+                                System.getProperty("os.name").startsWith("Mac") && isMacArm64 -> "darwin-aarch64"
+                                System.getProperty("os.name").startsWith("Mac") -> "darwin-x86-64"
+                                else -> "linux-x86-64"
+                            }
+                        val libFileName =
+                            if (System.getProperty("os.name").startsWith("Mac")) {
+                                "libcatbird_mls.dylib"
+                            } else {
+                                "libcatbird_mls.so"
+                            }
+                        val candidate =
+                            explicitDylib
+                                ?: rootProject.file("mlsffi/build/host-jna/$hostAbiDir/$libFileName")
                         if (candidate.isFile) {
                             listOf(
                                 "-Djna.library.path=${candidate.parentFile.absolutePath}",
@@ -355,7 +418,7 @@ android {
                         } else {
                             emptyList()
                         }
-                    }
+                    },
                 )
                 it.testLogging {
                     events("started", "passed", "skipped", "failed")
@@ -375,11 +438,12 @@ android {
         jniLibs {
             // regenerate.sh already strips these binaries and records their final byte digests.
             keepDebugSymbols += "**/libcatbird_mls.so"
-            excludes += listOf(
-                "lib/armeabi/*",
-                "lib/mips/*",
-                "lib/mips64/*"
-            )
+            excludes +=
+                listOf(
+                    "lib/armeabi/*",
+                    "lib/mips/*",
+                    "lib/mips64/*",
+                )
         }
     }
 
@@ -395,7 +459,7 @@ android {
         sourceSets["androidTest"].assets.srcDir(corpus)
     }
     sourceSets["main"].kotlin.srcDirs(
-        "src/generated/brand/kotlin"
+        "src/generated/brand/kotlin",
     )
 }
 
@@ -428,7 +492,7 @@ detekt {
             "src/test/kotlin",
             "src/androidTest/java",
             "src/sharedTest/kotlin",
-        )
+        ),
     )
 }
 
@@ -457,11 +521,12 @@ detekt {
 fun resolveCli(name: String): String {
     val envPath = System.getenv("PATH").orEmpty().split(File.pathSeparator)
     val home = System.getProperty("user.home")
-    val extra = listOf(
-        "$home/.local/bin",
-        "/opt/homebrew/bin",
-        "/usr/local/bin",
-    )
+    val extra =
+        listOf(
+            "$home/.local/bin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+        )
     return (envPath + extra)
         .map { File(it, name) }
         .firstOrNull { it.canExecute() }
@@ -472,118 +537,130 @@ fun resolveCli(name: String): String {
 val pklCodegenKotlinBin = resolveCli("pkl-codegen-kotlin")
 val pklBin = resolveCli("pkl")
 
-val defaultTokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens").let { canonical ->
-    if (canonical.exists()) canonical else file("${rootProject.projectDir}/../../../../Catbird+Petrel/docs/brand/tokens")
-}
-val tokensDir = providers.gradleProperty("catbirdBrandTokensDir")
-    .map { file(it) }
-    .getOrElse(defaultTokensDir)
+val defaultTokensDir =
+    file("${rootProject.projectDir}/../../docs/brand/tokens").let { canonical ->
+        if (canonical.exists()) canonical else file("${rootProject.projectDir}/../../../../Catbird+Petrel/docs/brand/tokens")
+    }
+val tokensDir =
+    providers
+        .gradleProperty("catbirdBrandTokensDir")
+        .map { file(it) }
+        .getOrElse(defaultTokensDir)
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
 val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")
 val committedBrandPkgDir = layout.projectDirectory.dir("src/generated/brand/kotlin/blue/catbird/brand")
-val regenerateBrandTokens = providers.gradleProperty("catbirdRegenerateBrandTokens")
-    .map { it.equals("true", ignoreCase = true) }
-    .getOrElse(false)
+val regenerateBrandTokens =
+    providers
+        .gradleProperty("catbirdRegenerateBrandTokens")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
 
-val generateBrandKotlin = tasks.register<Exec>("generateBrandKotlin") {
-    description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
-    workingDir = rootProject.projectDir
-    // pkl-codegen-kotlin emits <out>/kotlin/<pkg>/*.kt so we pass the
-    // parent directory and let it create the kotlin/ subfolder.
-    val outputRoot = brandOutputRoot.get().asFile
-    doFirst {
-        outputRoot.deleteRecursively()
-        outputRoot.mkdirs()
+val generateBrandKotlin =
+    tasks.register<Exec>("generateBrandKotlin") {
+        description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
+        workingDir = rootProject.projectDir
+        // pkl-codegen-kotlin emits <out>/kotlin/<pkg>/*.kt so we pass the
+        // parent directory and let it create the kotlin/ subfolder.
+        val outputRoot = brandOutputRoot.get().asFile
+        doFirst {
+            outputRoot.deleteRecursively()
+            outputRoot.mkdirs()
+        }
+        commandLine(
+            pklCodegenKotlinBin,
+            "--working-dir",
+            rootProject.projectDir.absolutePath,
+            "--rename",
+            "catbird=blue.catbird.brand",
+            "-o",
+            outputRoot.absolutePath,
+            "$tokensDir/Color.pkl",
+            "$tokensDir/Space.pkl",
+            "$tokensDir/Radius.pkl",
+            "$tokensDir/Type.pkl",
+            "$tokensDir/Motion.pkl",
+            "$tokensDir/Material.pkl",
+        )
+        inputs.dir(tokensDir)
+        outputs.dir(outputRoot)
     }
-    commandLine(
-        pklCodegenKotlinBin,
-        "--working-dir", rootProject.projectDir.absolutePath,
-        "--rename", "catbird=blue.catbird.brand",
-        "-o", outputRoot.absolutePath,
-        "${tokensDir}/Color.pkl",
-        "${tokensDir}/Space.pkl",
-        "${tokensDir}/Radius.pkl",
-        "${tokensDir}/Type.pkl",
-        "${tokensDir}/Motion.pkl",
-        "${tokensDir}/Material.pkl",
-    )
-    inputs.dir(tokensDir)
-    outputs.dir(outputRoot)
-}
 
-val generateBrandJson = tasks.register<Exec>("generateBrandJson") {
-    description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
-    workingDir = rootProject.projectDir
-    val outputFile = brandAssetDir.file("tokens.json").asFile
-    val stdoutBuffer = ByteArrayOutputStream()
-    doFirst {
-        outputFile.parentFile.mkdirs()
-        stdoutBuffer.reset()
-        standardOutput = stdoutBuffer
-    }
-    commandLine(
-        pklBin,
-        "eval",
-        "--format",
-        "json",
-        File(tokensDir, "Catbird.pkl").absolutePath,
-    )
-    doLast {
-        val tempFile = File.createTempFile("tokens-", ".json.tmp", outputFile.parentFile)
-        try {
-            tempFile.writeBytes(stdoutBuffer.toByteArray())
+val generateBrandJson =
+    tasks.register<Exec>("generateBrandJson") {
+        description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
+        workingDir = rootProject.projectDir
+        val outputFile = brandAssetDir.file("tokens.json").asFile
+        val stdoutBuffer = ByteArrayOutputStream()
+        doFirst {
+            outputFile.parentFile.mkdirs()
+            stdoutBuffer.reset()
+            standardOutput = stdoutBuffer
+        }
+        commandLine(
+            pklBin,
+            "eval",
+            "--format",
+            "json",
+            File(tokensDir, "Catbird.pkl").absolutePath,
+        )
+        doLast {
+            val tempFile = File.createTempFile("tokens-", ".json.tmp", outputFile.parentFile)
             try {
-                Files.move(
-                    tempFile.toPath(),
-                    outputFile.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING,
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(
-                    tempFile.toPath(),
-                    outputFile.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                )
+                tempFile.writeBytes(stdoutBuffer.toByteArray())
+                try {
+                    Files.move(
+                        tempFile.toPath(),
+                        outputFile.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        tempFile.toPath(),
+                        outputFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+            } catch (e: Throwable) {
+                tempFile.delete()
+                throw e
             }
-        } catch (e: Throwable) {
-            tempFile.delete()
-            throw e
         }
+        inputs.dir(tokensDir)
+        outputs.file(outputFile)
     }
-    inputs.dir(tokensDir)
-    outputs.file(outputFile)
-}
 
-val postProcessBrandTokens = tasks.register<Exec>("postProcessBrandTokens") {
-    description = "Inject @Serializable + emit BrandConstants.kt and sync into src/generated/brand/kotlin"
-    dependsOn(generateBrandKotlin, generateBrandJson)
-    workingDir = rootProject.projectDir
-    val stagingDir = brandPkgDir.get().asFile
-    val committedDir = committedBrandPkgDir.asFile
-    commandLine(
-        "python3",
-        "${rootProject.projectDir}/scripts/post-process-brand.py",
-        stagingDir.absolutePath,
-        brandAssetDir.file("tokens.json").asFile.absolutePath,
-    )
-    doLast {
-        committedDir.mkdirs()
-        val emitted = stagingDir.listFiles { file -> file.isFile && file.extension == "kt" }.orEmpty()
-        check(emitted.isNotEmpty()) { "postProcessBrandTokens produced no .kt files in ${stagingDir.absolutePath}" }
-        val emittedNames = emitted.map { it.name }.toSet()
-        committedDir.listFiles { file -> file.isFile && file.extension == "kt" && file.name !in emittedNames }
-            ?.forEach { stale -> stale.delete() }
-        emitted.forEach { srcFile ->
-            srcFile.copyTo(File(committedDir, srcFile.name), overwrite = true)
+val postProcessBrandTokens =
+    tasks.register<Exec>("postProcessBrandTokens") {
+        description = "Inject @Serializable + emit BrandConstants.kt and sync into src/generated/brand/kotlin"
+        dependsOn(generateBrandKotlin, generateBrandJson)
+        workingDir = rootProject.projectDir
+        val stagingDir = brandPkgDir.get().asFile
+        val committedDir = committedBrandPkgDir.asFile
+        commandLine(
+            "python3",
+            "${rootProject.projectDir}/scripts/post-process-brand.py",
+            stagingDir.absolutePath,
+            brandAssetDir.file("tokens.json").asFile.absolutePath,
+        )
+        doLast {
+            committedDir.mkdirs()
+            val emitted = stagingDir.listFiles { file -> file.isFile && file.extension == "kt" }.orEmpty()
+            check(emitted.isNotEmpty()) { "postProcessBrandTokens produced no .kt files in ${stagingDir.absolutePath}" }
+            val emittedNames = emitted.map { it.name }.toSet()
+            committedDir
+                .listFiles { file -> file.isFile && file.extension == "kt" && file.name !in emittedNames }
+                ?.forEach { stale -> stale.delete() }
+            emitted.forEach { srcFile ->
+                srcFile.copyTo(File(committedDir, srcFile.name), overwrite = true)
+            }
         }
+        inputs.dir(brandOutputRoot)
+        inputs.file(brandAssetDir.file("tokens.json"))
+        outputs.dir(brandOutputRoot)
+        outputs.dir(committedBrandPkgDir)
     }
-    inputs.dir(brandOutputRoot)
-    inputs.file(brandAssetDir.file("tokens.json"))
-    outputs.dir(brandOutputRoot)
-    outputs.dir(committedBrandPkgDir)
-}
 
 val verifyReleaseSigningConfig by tasks.registering {
     group = "verification"
@@ -595,14 +672,15 @@ val verifyReleaseSigningConfig by tasks.registering {
     }
 }
 
-val releaseSigningGuardedTasks = setOf(
-    "validateSigningRelease",
-    "packageRelease",
-    "packageReleaseBundle",
-    "signReleaseBundle",
-    "assembleRelease",
-    "bundleRelease",
-)
+val releaseSigningGuardedTasks =
+    setOf(
+        "validateSigningRelease",
+        "packageRelease",
+        "packageReleaseBundle",
+        "signReleaseBundle",
+        "assembleRelease",
+        "bundleRelease",
+    )
 tasks.matching { it.name in releaseSigningGuardedTasks }.configureEach {
     dependsOn(verifyReleaseSigningConfig)
 }
@@ -808,24 +886,29 @@ kotlin {
     }
 }
 
-val enableNativeTests = providers.gradleProperty("catbirdEnableNativeTests")
-    .map { it.equals("true", ignoreCase = true) }
-    .getOrElse(false)
+val enableNativeTests =
+    providers
+        .gradleProperty("catbirdEnableNativeTests")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
 
 fun hostCatbirdMlsDylibFile(): File {
-    val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")
-        ?.takeIf { it.isNotBlank() }
-        ?.let(::File)
+    val explicit =
+        System
+            .getenv("CATBIRD_MLS_HOST_DYLIB")
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
     if (explicit != null) {
         return explicit
     }
     val isMac = System.getProperty("os.name").startsWith("Mac")
     val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
-    val abiDir = when {
-        isMac && isArm64 -> "darwin-aarch64"
-        isMac -> "darwin-x86-64"
-        else -> "linux-x86-64"
-    }
+    val abiDir =
+        when {
+            isMac && isArm64 -> "darwin-aarch64"
+            isMac -> "darwin-x86-64"
+            else -> "linux-x86-64"
+        }
     val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
     return rootProject.file("mlsffi/build/host-jna/$abiDir/$libName")
 }
@@ -843,27 +926,30 @@ val prepareHostCatbirdMlsDylib by tasks.registering {
         val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")?.takeIf { it.isNotBlank() }
         if (explicit != null) {
             throw GradleException(
-                "CATBIRD_MLS_HOST_DYLIB points to a missing file: $explicit"
+                "CATBIRD_MLS_HOST_DYLIB points to a missing file: $explicit",
             )
         }
         val isMac = System.getProperty("os.name").startsWith("Mac")
         val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
-        val crateCandidates = listOfNotNull(
-            System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
-            rootProject.file("../../catbird-mls"),
-        )
-        val crateDir = crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile }
-            ?: throw GradleException(
-                "Cannot build host libcatbird_mls for native JVM tests: catbird-mls checkout not found. " +
-                    "Set CATBIRD_MLS_HOST_DYLIB to a prebuilt library, set CATBIRD_MLS_DIR, or check out " +
-                    "the pinned sibling revision from Catbird/sibling-repos.lock.json."
+        val crateCandidates =
+            listOfNotNull(
+                System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
+                rootProject.file("../../catbird-mls"),
             )
+        val crateDir =
+            crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile }
+                ?: throw GradleException(
+                    "Cannot build host libcatbird_mls for native JVM tests: catbird-mls checkout not found. " +
+                        "Set CATBIRD_MLS_HOST_DYLIB to a prebuilt library, set CATBIRD_MLS_DIR, or check out " +
+                        "the pinned sibling revision from Catbird/sibling-repos.lock.json.",
+                )
         outFile.parentFile.mkdirs()
         val tempTargetDir = File(System.getProperty("java.io.tmpdir"), "catbird-mls-host-jna-${ProcessHandle.current().pid()}")
         try {
-            val pb = ProcessBuilder("cargo", "build", "--release", "--lib")
-                .directory(crateDir)
-                .inheritIO()
+            val pb =
+                ProcessBuilder("cargo", "build", "--release", "--lib")
+                    .directory(crateDir)
+                    .inheritIO()
             pb.environment()["CARGO_TARGET_DIR"] = tempTargetDir.absolutePath
             pb.environment()["CMAKE_POLICY_VERSION_MINIMUM"] = "3.5"
             val exit = pb.start().waitFor()
@@ -878,25 +964,26 @@ val prepareHostCatbirdMlsDylib by tasks.registering {
     }
 }
 
-val testDebugNativeUnitTest = tasks.register<org.gradle.api.tasks.testing.Test>("testDebugNativeUnitTest") {
-    group = "verification"
-    description = "Runs host-JVM native JNA and MLS artifact coherence unit tests (requires host libcatbird_mls)."
-    dependsOn(prepareHostCatbirdMlsDylib)
-    filter {
-        includeTestsMatching("blue.catbird.mls.CatbirdMlsNativeJnaBridgeTest")
-        includeTestsMatching("blue.catbird.mls.MlsffiArtifactCoherenceTest")
-        isFailOnNoMatchingTests = true
-    }
-    doFirst {
-        val dylib = hostCatbirdMlsDylibFile()
-        if (!dylib.isFile) {
-            throw GradleException(
-                "Host native MLS library missing at ${dylib.absolutePath}. " +
-                    "Provide CATBIRD_MLS_HOST_DYLIB or ensure catbird-mls is checked out."
-            )
+val testDebugNativeUnitTest =
+    tasks.register<org.gradle.api.tasks.testing.Test>("testDebugNativeUnitTest") {
+        group = "verification"
+        description = "Runs host-JVM native JNA and MLS artifact coherence unit tests (requires host libcatbird_mls)."
+        dependsOn(prepareHostCatbirdMlsDylib)
+        filter {
+            includeTestsMatching("blue.catbird.mls.CatbirdMlsNativeJnaBridgeTest")
+            includeTestsMatching("blue.catbird.mls.MlsffiArtifactCoherenceTest")
+            isFailOnNoMatchingTests = true
+        }
+        doFirst {
+            val dylib = hostCatbirdMlsDylibFile()
+            if (!dylib.isFile) {
+                throw GradleException(
+                    "Host native MLS library missing at ${dylib.absolutePath}. " +
+                        "Provide CATBIRD_MLS_HOST_DYLIB or ensure catbird-mls is checked out.",
+                )
+            }
         }
     }
-}
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     if (name == "testDebugNativeUnitTest") {

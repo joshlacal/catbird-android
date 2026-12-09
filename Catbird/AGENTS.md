@@ -6,7 +6,8 @@
 - `petrel-kotlin/` / `petrel-catbird-kotlin/`: cross-repo includes from `../../Petrel/kotlin` and `../../PetrelCatbird/kotlin` wired in `settings.gradle.kts`; update alongside backend changes.
 
 ## Build, Test, and Development
-- Build: `./gradlew :app:assembleDebug` for a debuggable APK; `./gradlew :app:assembleRelease` / `:app:bundleRelease` for shrinked release builds (fails closed unless production signing credentials are configured; pass `-PcatbirdAllowDebugReleaseSigning=true` for local-only debug-signed release testing).
+- Build: `./gradlew :app:assembleDebug` for a debuggable APK; `./gradlew :app:assembleRelease` / `:app:bundleRelease` for shrinked release builds (fails closed unless production signing credentials are configured; pass `-PcatbirdAllowDebugReleaseSigning=true` for local-only debug-signed release testing). Override version metadata with `-PcatbirdVersionCode=<int> -PcatbirdVersionName=<semver>` (or `CATBIRD_VERSION_CODE` / `CATBIRD_VERSION_NAME`; defaults to `1` / `"1.0.0"`).
+- Releases & provenance (`.github/workflows/release-android.yml`): pushing an annotated SemVer tag `v*.*.*` builds signed AAB + APK artifacts with `-PcatbirdRequireReleaseSigning=true`, verifies `:mlsffi:verifyMlsJniBundle`, emits `SHA256SUMS.txt`, creates SLSA build provenance attestations (`actions/attest-build-provenance`), and publishes a GitHub Release (Google Play Store upload remains omitted pending release signing owner sign-off). Use `workflow_dispatch` for dry-run builds without creating a public release. Verify downloaded releases with `sha256sum -c SHA256SUMS.txt` and `gh attestation verify catbird-android-<version>.apk --owner joshlacal`.
 - Run: `./gradlew :app:installDebug` to deploy to a device/emulator.
 - Verify (matches `.github/workflows/android-ci.yml` CI jobs):
   - `mlsffi-python-checks`: `cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check` (or `python3 -m pytest -v`)

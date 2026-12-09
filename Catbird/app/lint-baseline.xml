@@ -70,17 +70,6 @@
     <issue
         id="OldTargetApi"
         message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details."
-        errorLine1="        targetSdk = libs.versions.targetSdk.get().toInt()"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="190"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="OldTargetApi"
-        message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details."
         errorLine1="targetSdk = &quot;35&quot;"
         errorLine2="            ~~~~">
         <location
@@ -294,7 +283,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="766"
+            line="844"
             column="29"/>
     </issue>
 
@@ -437,7 +426,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="756"
+            line="834"
             column="29"/>
     </issue>
 
@@ -1735,7 +1724,7 @@
         errorLine2="                              ~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="254"
+            line="311"
             column="31"/>
     </issue>
 
@@ -3009,7 +2998,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="753"
+            line="831"
             column="20"/>
     </issue>
 
@@ -3020,7 +3009,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="756"
+            line="834"
             column="29"/>
     </issue>
 
@@ -3031,7 +3020,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="763"
+            line="841"
             column="20"/>
     </issue>
 
@@ -3042,7 +3031,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="766"
+            line="844"
             column="29"/>
     </issue>
 
@@ -3053,7 +3042,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="767"
+            line="845"
             column="20"/>
     </issue>
 
@@ -3064,7 +3053,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="770"
+            line="848"
             column="20"/>
     </issue>
 
@@ -3075,7 +3064,7 @@
         errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="781"
+            line="859"
             column="24"/>
     </issue>
 
