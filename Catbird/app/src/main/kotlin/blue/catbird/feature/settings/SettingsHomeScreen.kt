@@ -58,13 +58,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.navigation.Routes
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,11 +110,19 @@ internal fun SettingsHomeContent(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
+            val isScrolled = scrollBehavior.state.overlappedFraction > 0.01f
             TopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_title),
-                        style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
+                        style =
+                            if (isScrolled) {
+                                topBarInlineTitleStyle()
+                            } else {
+                                expressiveTopAppBarTitleStyle()
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
@@ -120,19 +130,21 @@ internal fun SettingsHomeContent(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
                 scrollBehavior = scrollBehavior,
             )
         },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -231,10 +243,14 @@ internal fun SettingsHomeContent(
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_MODERATION) },
-                        isSelected = selectedRoute == Routes.SETTINGS_MODERATION || selectedRoute == Routes.MODERATION ||
-                            selectedRoute == Routes.MODERATION_MUTED || selectedRoute == Routes.MODERATION_BLOCKED ||
-                            selectedRoute == Routes.MODERATION_LISTS || selectedRoute == Routes.MODERATION_INTERACTION_SETTINGS ||
-                            selectedRoute == Routes.MODERATION_VERIFICATION_SETTINGS,
+                        isSelected =
+                            selectedRoute == Routes.SETTINGS_MODERATION ||
+                                selectedRoute == Routes.MODERATION ||
+                                selectedRoute == Routes.MODERATION_MUTED ||
+                                selectedRoute == Routes.MODERATION_BLOCKED ||
+                                selectedRoute == Routes.MODERATION_LISTS ||
+                                selectedRoute == Routes.MODERATION_INTERACTION_SETTINGS ||
+                                selectedRoute == Routes.MODERATION_VERIFICATION_SETTINGS,
                     )
                     SettingsRow(
                         title = stringResource(R.string.settings_row_notifications),
@@ -242,7 +258,8 @@ internal fun SettingsHomeContent(
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_NOTIFICATIONS) },
-                        isSelected = selectedRoute == Routes.SETTINGS_NOTIFICATIONS || selectedRoute == Routes.SETTINGS_NOTIFICATIONS_ACTIVITY,
+                        isSelected =
+                            selectedRoute == Routes.SETTINGS_NOTIFICATIONS || selectedRoute == Routes.SETTINGS_NOTIFICATIONS_ACTIVITY,
                     )
                 }
             }
@@ -259,8 +276,11 @@ internal fun SettingsHomeContent(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_CONTENT) },
-                        isSelected = selectedRoute == Routes.SETTINGS_CONTENT || selectedRoute == Routes.SETTINGS_EXTERNAL_MEDIA ||
-                            selectedRoute == Routes.SETTINGS_FOLLOWING_FEED_PREFS || selectedRoute == Routes.SETTINGS_THREAD_PREFS,
+                        isSelected =
+                            selectedRoute == Routes.SETTINGS_CONTENT ||
+                                selectedRoute == Routes.SETTINGS_EXTERNAL_MEDIA ||
+                                selectedRoute == Routes.SETTINGS_FOLLOWING_FEED_PREFS ||
+                                selectedRoute == Routes.SETTINGS_THREAD_PREFS,
                     )
                     SettingsRow(
                         title = stringResource(R.string.settings_row_appearance),
@@ -366,10 +386,11 @@ internal fun SettingsHomeContent(
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -485,10 +506,11 @@ private fun SettingsRow(
         shape = MaterialTheme.shapes.small,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
