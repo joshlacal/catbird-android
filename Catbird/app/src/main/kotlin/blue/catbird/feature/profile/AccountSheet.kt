@@ -181,7 +181,7 @@ enum class AccountSheetRow(
     ContentMedia("Content & Media", Icons.Outlined.Tune),
     Appearance("Appearance", Icons.Outlined.Palette),
     Notifications("Notifications", Icons.Outlined.Notifications),
-    Help("Help", Icons.AutoMirrored.Outlined.HelpOutline),
+    Help("Help & About", Icons.AutoMirrored.Outlined.HelpOutline),
     About("About", Icons.Outlined.Info),
     Lists("Lists", Icons.AutoMirrored.Outlined.List),
     Bookmarks("Bookmarks", Icons.Outlined.BookmarkBorder),
@@ -208,7 +208,6 @@ private val notificationsGroup = listOf(
 
 private val supportGroup = listOf(
     AccountSheetRow.Help,
-    AccountSheetRow.About,
 )
 
 @Composable

@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,42 +19,16 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.core.os.bundleOf
-import androidx.lifecycle.DEFAULT_ARGS_KEY
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
-import androidx.lifecycle.SavedStateViewModelFactory
-import androidx.lifecycle.viewmodel.compose.viewModel
-import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
@@ -65,7 +38,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -86,11 +58,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,41 +71,50 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.core.os.bundleOf
+import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
+import androidx.lifecycle.DEFAULT_ARGS_KEY
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateViewModelFactory
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.data.chat.BskyConvoSession
-import blue.catbird.data.chat.TypingIndicatorManager
-import blue.catbird.data.chat.TypingIndicatorState
 import blue.catbird.domain.model.BlueskyMessage
-import blue.catbird.domain.model.BlueskyProfile
-import blue.catbird.domain.model.BlueskyReaction
-import blue.catbird.domain.model.BlueskyRepliedTo
-import blue.catbird.domain.model.MessageDeliveryStatus
-import blue.catbird.theme.ReceivedBubbleShape
-import blue.catbird.theme.SentBubbleShape
+import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
+import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ReplyPreviewBar
+import blue.catbird.feature.chat.components.SystemMessage
+import blue.catbird.feature.chat.components.TypingIndicatorBubble
+import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.theme.CatbirdGradients
+import blue.catbird.theme.LocalAccentColor
+import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-
-private val SenderColors = listOf(
-    0xFF6366F1, // Indigo
-    0xFF14B8A6, // Teal
-    0xFFF97316, // Orange
-    0xFFEC4899, // Pink
-    0xFF8B5CF6, // Violet
-    0xFF06B6D4, // Cyan
-    0xFFEAB308, // Yellow
-    0xFFEF4444, // Red
-).map { androidx.compose.ui.graphics.Color(it) }
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -143,37 +125,44 @@ fun BskyConversationScreen(
     onBack: () -> Unit,
     onNavigateToProfile: ((String) -> Unit)? = null,
     onNavigateToThread: ((String) -> Unit)? = null,
-    viewModel: BskyConversationViewModel = run {
-        val owner = checkNotNull(LocalViewModelStoreOwner.current)
-        val context = LocalContext.current
-        val factory = remember(owner) {
-            HiltViewModelFactory(
-                context = context,
-                delegateFactory = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
-                    ?: SavedStateViewModelFactory(),
-            )
-        }
-        val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
-        val extras = remember(convoId, pendingEmbedUri) {
-            MutableCreationExtras(defaultExtras).apply {
-                if (convoId.isNotBlank()) {
-                    set(
-                        DEFAULT_ARGS_KEY,
-                        bundleOf(
-                            "convoId" to convoId,
-                            "pendingEmbedUri" to pendingEmbedUri,
-                        ),
+    onNavigateToFeed: ((String) -> Unit)? = null,
+    onNavigateToList: ((String) -> Unit)? = null,
+    onNavigateToStarterPack: ((String) -> Unit)? = null,
+    viewModel: BskyConversationViewModel =
+        run {
+            val owner = checkNotNull(LocalViewModelStoreOwner.current)
+            val context = LocalContext.current
+            val factory =
+                remember(owner) {
+                    HiltViewModelFactory(
+                        context = context,
+                        delegateFactory =
+                            (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
+                                ?: SavedStateViewModelFactory(),
                     )
                 }
-            }
-        }
-        viewModel(
-            viewModelStoreOwner = owner,
-            key = if (convoId.isNotBlank()) "bsky_$convoId" else null,
-            factory = factory,
-            extras = extras,
-        )
-    },
+            val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
+            val extras =
+                remember(convoId, pendingEmbedUri) {
+                    MutableCreationExtras(defaultExtras).apply {
+                        if (convoId.isNotBlank()) {
+                            set(
+                                DEFAULT_ARGS_KEY,
+                                bundleOf(
+                                    "convoId" to convoId,
+                                    "pendingEmbedUri" to pendingEmbedUri,
+                                ),
+                            )
+                        }
+                    }
+                }
+            viewModel(
+                viewModelStoreOwner = owner,
+                key = if (convoId.isNotBlank()) "bsky_$convoId" else null,
+                factory = factory,
+                extras = extras,
+            )
+        },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(convoId, saver = LazyListState.Saver) { LazyListState() }
@@ -196,6 +185,35 @@ fun BskyConversationScreen(
     val selectedMessageForReactionsDetail = uiState.messages.firstOrNull { it.id == selectedMessageForReactionsDetailId }
     val selectedMessageForReport = uiState.messages.firstOrNull { it.id == selectedMessageForReportId }
 
+    val view = LocalView.current
+    val feedback = rememberCatbirdFeedback()
+    val seenMessageIds = remember(convoId) { mutableSetOf<String>() }
+    var messagesSeeded by remember(convoId) { mutableStateOf(false) }
+    var latestSeenSentAtMs by remember(convoId) { mutableLongStateOf(0L) }
+    LaunchedEffect(convoId, uiState.messages, uiState.isLoading) {
+        if (!messagesSeeded) {
+            if (!uiState.isLoading) {
+                uiState.messages.forEach { seenMessageIds.add(it.id) }
+                latestSeenSentAtMs = uiState.messages.maxOfOrNull { it.sentAt.time } ?: 0L
+                messagesSeeded = true
+            }
+        } else {
+            val newlyArrived = uiState.messages.filter { it.id !in seenMessageIds }
+            newlyArrived.forEach { seenMessageIds.add(it.id) }
+            val hasNewIncoming =
+                newlyArrived.any { msg ->
+                    !msg.isFromMe && !msg.isDeleted && !msg.isPending && msg.sentAt.time >= latestSeenSentAtMs
+                }
+            val newestMs = uiState.messages.maxOfOrNull { it.sentAt.time } ?: latestSeenSentAtMs
+            if (newestMs > latestSeenSentAtMs) {
+                latestSeenSentAtMs = newestMs
+            }
+            if (hasNewIncoming) {
+                feedback.play(FeedbackMoment.MESSAGE_RECEIVED, view = view)
+            }
+        }
+    }
+
     LaunchedEffect(highlightedMessageId) {
         if (highlightedMessageId != null) {
             kotlinx.coroutines.delay(1500)
@@ -213,13 +231,14 @@ fun BskyConversationScreen(
     val currentInputText by rememberUpdatedState(inputText)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.resume()
-            } else if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.background(currentInputText)
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    viewModel.resume()
+                } else if (event == Lifecycle.Event.ON_PAUSE) {
+                    viewModel.background(currentInputText)
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -237,10 +256,12 @@ fun BskyConversationScreen(
     LaunchedEffect(listState) {
         snapshotFlow {
             val total = listState.layoutInfo.totalItemsCount
-            val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val lastIndex =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             total > 0 && lastIndex >= total - 5
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { isNearOldest ->
                 if (isNearOldest) {
                     viewModel.loadMore()
@@ -260,15 +281,18 @@ fun BskyConversationScreen(
             TopAppBar(
                 title = {
                     Column(
-                        modifier = Modifier.clickable {
-                            if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
-                                onNavigateToProfile(uiState.otherMemberDid!!)
-                            }
-                        }
+                        modifier =
+                            Modifier.clickable {
+                                if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
+                                    onNavigateToProfile(uiState.otherMemberDid!!)
+                                }
+                            },
                     ) {
                         Text(
                             text = uiState.conversationName,
-                            style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
+                            style = topBarInlineTitleStyle(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         if (uiState.isGroup && uiState.memberCount > 0) {
                             Text(
@@ -320,8 +344,11 @@ fun BskyConversationScreen(
                                 text = { Text(if (uiState.isMuted) "Unmute" else "Mute") },
                                 leadingIcon = {
                                     Icon(
-                                        if (uiState.isMuted) Icons.Default.Notifications
-                                        else Icons.Default.NotificationsOff,
+                                        if (uiState.isMuted) {
+                                            Icons.Default.Notifications
+                                        } else {
+                                            Icons.Default.NotificationsOff
+                                        },
                                         contentDescription = null,
                                     )
                                 },
@@ -341,8 +368,11 @@ fun BskyConversationScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (uiState.isGroup) "Leave group"
-                                        else "Leave conversation",
+                                        if (uiState.isGroup) {
+                                            "Leave group"
+                                        } else {
+                                            "Leave conversation"
+                                        },
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                 },
@@ -365,7 +395,7 @@ fun BskyConversationScreen(
         },
         bottomBar = {
             Column(
-                modifier = Modifier.navigationBarsPadding()
+                modifier = Modifier.navigationBarsPadding(),
             ) {
                 // Connection or send failure banners
                 if (uiState.busError) {
@@ -390,10 +420,11 @@ fun BskyConversationScreen(
 
                 // Reply target preview bar
                 uiState.replyTarget?.let { target ->
-                    val replyName = uiState.members
-                        .firstOrNull { it.did == target.senderDid }
-                        ?.effectiveDisplayName
-                        ?: if (target.isFromMe) "yourself" else target.senderDid.takeLast(12)
+                    val replyName =
+                        uiState.members
+                            .firstOrNull { it.did == target.senderDid }
+                            ?.effectiveDisplayName
+                            ?: if (target.isFromMe) "yourself" else target.senderDid.takeLast(12)
                     ReplyPreviewBar(
                         senderName = replyName,
                         preview = target.text,
@@ -425,11 +456,15 @@ fun BskyConversationScreen(
                     MessageInputBar(
                         text = inputText,
                         graphemeCount = uiState.graphemeCount,
+                        hasStagedEmbed = uiState.stagedEmbed != null,
                         onTextChange = {
                             inputText = it
                             viewModel.onComposerTextChanged(it)
                         },
                         onSend = {
+                            if (inputText.isNotBlank() || uiState.stagedEmbed != null) {
+                                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                            }
                             viewModel.sendMessage(inputText)
                             inputText = ""
                         },
@@ -437,29 +472,31 @@ fun BskyConversationScreen(
                 }
             }
         },
-        modifier = Modifier
-            .onGloballyPositioned { coordinates ->
-                val rootHeight = coordinates.findRootCoordinates().size.height
-                val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
-                consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
-            }
-            .consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
-            .imePadding(),
+        modifier =
+            Modifier
+                .onGloballyPositioned { coordinates ->
+                    val rootHeight = coordinates.findRootCoordinates().size.height
+                    val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
+                    consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
+                }.consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
+                .imePadding(),
     ) { padding ->
         if (uiState.isLoading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
         } else {
             BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
             ) {
                 val maxBubbleWidth = calculateChatBubbleMaxWidth(maxWidth)
                 val messages = remember(uiState.messages) { uiState.messages.asReversed() }
@@ -467,69 +504,83 @@ fun BskyConversationScreen(
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
                 ) {
-                itemsIndexed(
-                    messages,
-                    key = { _, message -> message.id },
-                    contentType = { _, message -> if (message.isDeleted) "deleted" else "message" },
-                ) { index, message ->
-                    val prevMessage = messages.getOrNull(index + 1) // +1 because reversed
-                    val nextMessage = messages.getOrNull(index - 1)
+                    itemsIndexed(
+                        messages,
+                        key = { _, message -> message.id },
+                        contentType = { _, message -> if (message.isDeleted) "deleted" else "message" },
+                    ) { index, message ->
+                        val prevMessage = messages.getOrNull(index + 1) // +1 because reversed
+                        val nextMessage = messages.getOrNull(index - 1)
 
-                    val isSameSenderAsPrev = prevMessage != null &&
-                        prevMessage.senderDid == message.senderDid &&
-                        !prevMessage.isDeleted && !message.isDeleted
+                        val isSameSenderAsPrev =
+                            prevMessage != null &&
+                                prevMessage.senderDid == message.senderDid &&
+                                !prevMessage.isDeleted &&
+                                !message.isDeleted
 
-                    val isSameSenderAsNext = nextMessage != null &&
-                        nextMessage.senderDid == message.senderDid &&
-                        !nextMessage.isDeleted && !message.isDeleted
+                        val isSameSenderAsNext =
+                            nextMessage != null &&
+                                nextMessage.senderDid == message.senderDid &&
+                                !nextMessage.isDeleted &&
+                                !message.isDeleted
 
-                    if (message.isDeleted) {
-                        SystemMessage(text = "Message deleted")
-                    } else {
-                        val senderProfile = uiState.members.firstOrNull { it.did == message.senderDid }
-                        val senderName = senderProfile?.effectiveDisplayName ?: message.senderDid.takeLast(12)
+                        if (message.isDeleted) {
+                            SystemMessage(text = "Message deleted")
+                        } else {
+                            val senderProfile = uiState.members.firstOrNull { it.did == message.senderDid }
+                            val senderName = senderProfile?.effectiveDisplayName ?: message.senderDid.takeLast(12)
 
-                        val repliedTo = message.repliedTo
-                        val parentSenderName = repliedTo?.takeUnless { it.isUnavailable }?.let { rt ->
-                            uiState.members.firstOrNull { it.did == rt.senderDid }
-                                ?.effectiveDisplayName
-                                ?: rt.senderDid.takeLast(12)
+                            val repliedTo = message.repliedTo
+                            val parentSenderName =
+                                repliedTo?.takeUnless { it.isUnavailable }?.let { rt ->
+                                    uiState.members
+                                        .firstOrNull { it.did == rt.senderDid }
+                                        ?.effectiveDisplayName
+                                        ?: rt.senderDid.takeLast(12)
+                                }
+
+                            val uriHandler = LocalUriHandler.current
+                            MessageBubble(
+                                message = message,
+                                myDid = viewModel.session.myDid,
+                                maxWidth = maxBubbleWidth,
+                                showSenderName = uiState.isGroup && !message.isFromMe && !isSameSenderAsPrev,
+                                senderName = senderName,
+                                isHighlighted = highlightedMessageId == message.id,
+                                repliedToSenderName = parentSenderName,
+                                onLongPress = { selectedMessageForActionsId = message.id },
+                                onRetrySend = { messageId -> viewModel.retryMessage(messageId) },
+                                onToggleReaction = { emoji -> viewModel.toggleReaction(message.id, emoji) },
+                                onShowReactionsDetail = { selectedMessageForReactionsDetailId = message.id },
+                                onPostEmbedClick = { uri -> onNavigateToThread?.invoke(uri) },
+                                onFeedEmbedClick = { uri -> onNavigateToFeed?.invoke(uri) },
+                                onListEmbedClick = { uri -> onNavigateToList?.invoke(uri) },
+                                onLabelerEmbedClick = { did -> onNavigateToProfile?.invoke(did) },
+                                onStarterPackEmbedClick = { uri -> onNavigateToStarterPack?.invoke(uri) },
+                                onGroupInviteEmbedClick = { url -> runCatching { uriHandler.openUri(url) } },
+                                onQuotedParentClick = onParentClick@{
+                                    val parentId =
+                                        repliedTo?.id?.takeIf { it.isNotEmpty() }
+                                            ?: return@onParentClick
+                                    val targetIndex = messages.indexOfFirst { it.id == parentId }
+                                    if (targetIndex >= 0) {
+                                        highlightedMessageId = parentId
+                                        coroutineScope.launch {
+                                            listState.animateScrollToItem(targetIndex)
+                                        }
+                                    }
+                                },
+                            )
                         }
 
-                        MessageBubble(
-                            message = message,
-                            myDid = viewModel.session.myDid,
-                            maxWidth = maxBubbleWidth,
-                            showSenderName = uiState.isGroup && !message.isFromMe && !isSameSenderAsPrev,
-                            senderName = senderName,
-                            isHighlighted = highlightedMessageId == message.id,
-                            repliedToSenderName = parentSenderName,
-                            onLongPress = { selectedMessageForActionsId = message.id },
-                            onRetrySend = { messageId -> viewModel.retryMessage(messageId) },
-                            onToggleReaction = { emoji -> viewModel.toggleReaction(message.id, emoji) },
-                            onShowReactionsDetail = { selectedMessageForReactionsDetailId = message.id },
-                            onPostEmbedClick = { uri -> onNavigateToThread?.invoke(uri) },
-                            onQuotedParentClick = onParentClick@{
-                                val parentId = repliedTo?.id?.takeIf { it.isNotEmpty() }
-                                    ?: return@onParentClick
-                                val targetIndex = messages.indexOfFirst { it.id == parentId }
-                                if (targetIndex >= 0) {
-                                    highlightedMessageId = parentId
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(targetIndex)
-                                    }
-                                }
-                            },
-                        )
+                        Spacer(Modifier.height(if (isSameSenderAsNext && !message.isDeleted) 2.dp else 6.dp))
                     }
-
-                    Spacer(Modifier.height(if (isSameSenderAsNext && !message.isDeleted) 2.dp else 6.dp))
                 }
-            }
             }
         }
     }
@@ -624,9 +675,10 @@ fun BskyConversationScreen(
             sheetState = sheetState,
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp),
             ) {
                 Text(
                     text = "Group Members",
@@ -636,9 +688,10 @@ fun BskyConversationScreen(
 
                 uiState.members.forEach { member ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -666,13 +719,17 @@ fun BskyConversationScreen(
 }
 
 @Composable
-private fun ErrorBanner(text: String, onClick: () -> Unit) {
+private fun ErrorBanner(
+    text: String,
+    onClick: () -> Unit,
+) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.errorContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -710,10 +767,11 @@ private fun RequestFooter(
     var showRejectMenu by remember { mutableStateOf(false) }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -769,10 +827,11 @@ private fun BlockedFooter(
     onLeave: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -797,120 +856,6 @@ private fun BlockedFooter(
 }
 
 @Composable
-private fun SystemMessage(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium.copy(fontStyle = FontStyle.Italic),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
-}
-
-@Composable
-private fun QuotedParentChip(
-    repliedTo: BlueskyRepliedTo,
-    senderName: String?,
-    isOwn: Boolean,
-    maxWidth: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit,
-) {
-    val label = if (repliedTo.isUnavailable) "Original message unavailable"
-    else (senderName ?: "Unknown")
-    val preview = if (repliedTo.isUnavailable) "" else repliedTo.textPreview
-
-    Box(
-        modifier = Modifier
-            .widthIn(max = maxWidth)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
-            .clickable(enabled = !repliedTo.isUnavailable, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (preview.isNotBlank()) 28.dp else 16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
-            )
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (repliedTo.isUnavailable) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    fontStyle = if (repliedTo.isUnavailable) FontStyle.Italic else FontStyle.Normal,
-                    maxLines = 1,
-                )
-                if (preview.isNotBlank()) {
-                    Text(
-                        text = preview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReplyPreviewBar(
-    senderName: String,
-    preview: String,
-    onCancel: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(32.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Replying to $senderName",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-            Text(
-                text = preview,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onCancel) {
-            Icon(Icons.Default.Close, contentDescription = "Cancel reply")
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 private fun MessageBubble(
     message: BlueskyMessage,
     myDid: String,
@@ -924,241 +869,131 @@ private fun MessageBubble(
     onToggleReaction: (String) -> Unit,
     onShowReactionsDetail: () -> Unit,
     onPostEmbedClick: (String) -> Unit,
+    onFeedEmbedClick: (String) -> Unit = {},
+    onListEmbedClick: (String) -> Unit = {},
+    onLabelerEmbedClick: (String) -> Unit = {},
+    onStarterPackEmbedClick: (String) -> Unit = {},
+    onGroupInviteEmbedClick: (String) -> Unit = {},
     onQuotedParentClick: () -> Unit,
 ) {
     val isOwn = message.isFromMe
     val isFailed = message.deliveryStatus.isFailed
-    val senderColor = remember(message.senderDid) {
-        SenderColors[message.senderDid.hashCode().let { (it % SenderColors.size + SenderColors.size) % SenderColors.size }]
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (isOwn) Alignment.End else Alignment.Start,
-    ) {
-        if (showSenderName) {
-            Text(
-                text = senderName,
-                style = MaterialTheme.typography.labelMedium,
-                color = senderColor,
-                modifier = Modifier.padding(
-                    start = if (!isOwn) 12.dp else 0.dp,
-                    end = if (isOwn) 12.dp else 0.dp,
-                    bottom = 2.dp,
-                ),
-            )
+    val senderColor =
+        remember(message.senderDid) {
+            senderColorForDid(message.senderDid)
         }
-
-        message.repliedTo?.let { repliedTo ->
-            QuotedParentChip(
-                repliedTo = repliedTo,
-                senderName = repliedToSenderName,
-                isOwn = isOwn,
-                maxWidth = maxWidth,
-                onClick = onQuotedParentClick,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
+    val accent = LocalAccentColor.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val sentGradientBrush =
+        remember(accent, isDark) {
+            CatbirdGradients.sentBubbleBrush(accentColor = accent, darkTheme = isDark)
         }
-
-        val normalBg = when {
+    val sentTextColor =
+        remember(accent, isDark) {
+            CatbirdGradients.sentBubbleContentColor(accentColor = accent, darkTheme = isDark)
+        }
+    val normalBg =
+        when {
             isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
-            isOwn -> MaterialTheme.colorScheme.primaryContainer
+            isOwn -> CatbirdGradients.sentBubbleColors(accentColor = accent, darkTheme = isDark).first()
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
-        val bubbleBg by animateColorAsState(
-            targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
-            label = "bubbleHighlight",
+    val bubbleBg by animateColorAsState(
+        targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
+        label = "bubbleHighlight",
+    )
+    val useSentGradient = isOwn && !isFailed && !isHighlighted
+    val textColor =
+        resolveBskyBubbleTextColor(
+            isFailed = isFailed,
+            isHighlighted = isHighlighted,
+            useSentGradient = useSentGradient,
+            sentTextColor = sentTextColor,
+            errorColor = MaterialTheme.colorScheme.onErrorContainer,
+            highlightColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            surfaceColor = MaterialTheme.colorScheme.onSurface,
         )
+    val repliedTo = message.repliedTo
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (isOwn && isFailed) {
-                IconButton(
-                    onClick = { onRetrySend?.invoke(message.id) },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Retry sending message",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-
-            Box(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
-                    .background(bubbleBg)
-                    .combinedClickable(
-                        onClick = {
-                            if (isFailed) {
-                                onRetrySend?.invoke(message.id)
-                            }
-                        },
-                        onLongClick = onLongPress,
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (message.text.isNotBlank()) {
-                        val highlightedText = blue.catbird.ui.components.rememberHighlightedPostText(message.text)
-                        Text(
-                            text = highlightedText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = when {
-                                isFailed -> MaterialTheme.colorScheme.onErrorContainer
-                                isOwn -> MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-
-                    message.embed?.let { embed ->
-                        MessageEmbedCard(
-                            embed = embed,
-                            onPostClick = onPostEmbedClick,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Reaction chips row
-        ReactionChipsRow(
-            message = message,
-            myDid = myDid,
-            onToggle = onToggleReaction,
-            onShowDetail = onShowReactionsDetail,
-            modifier = Modifier.widthIn(max = maxWidth),
-        )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 4.dp),
-        ) {
-            Text(
-                text = formatMessageTimestamp(message.sentAt.time),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+    ChatMessageBubbleShell(
+        isOwn = isOwn,
+        maxWidth = maxWidth,
+        bubbleBackgroundColor = bubbleBg,
+        bubbleBackgroundBrush = if (useSentGradient) sentGradientBrush else null,
+        showSenderName = showSenderName,
+        senderName = senderName,
+        senderColor = senderColor,
+        hasReplyRef = repliedTo != null,
+        replyParentName = repliedToSenderName,
+        replyParentPreview = repliedTo?.textPreview,
+        isReplyParentUnavailable = repliedTo?.isUnavailable == true,
+        onQuotedParentClick = onQuotedParentClick,
+        deliveryStatus = message.deliveryStatus,
+        timestampMs = message.sentAt.time,
+        onRetrySend = onRetrySend?.let { retry -> { retry(message.id) } },
+        onLongClick = onLongPress,
+        reactions = {
+            ReactionChipsRow(
+                message = message,
+                myDid = myDid,
+                onToggle = onToggleReaction,
+                onShowDetail = onShowReactionsDetail,
+                modifier = Modifier.widthIn(max = maxWidth),
             )
-
-            when (message.deliveryStatus) {
-                MessageDeliveryStatus.PENDING -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(10.dp),
-                        strokeWidth = 1.2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                MessageDeliveryStatus.FAILED_RETRYABLE,
-                MessageDeliveryStatus.FAILED_TERMINAL -> {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = "Failed to send",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = "Failed — Tap to retry",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable { onRetrySend?.invoke(message.id) },
-                    )
-                }
-                MessageDeliveryStatus.DELIVERED -> {
-                    if (isOwn) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Delivered",
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TypingIndicatorBubble(
-    typingState: TypingIndicatorState,
-    modifier: Modifier = Modifier,
-) {
-    if (typingState is TypingIndicatorState.None) return
-
-    val label = remember(typingState) {
-        TypingIndicatorManager.formatTypingText(typingState)
-    }
-    if (label.isBlank()) return
-
-    Row(
-        modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        },
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ThreeDotPulsingAnimation()
-                Spacer(modifier = Modifier.width(4.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (message.text.isNotBlank()) {
+                val displayText =
+                    if (useSentGradient) {
+                        AnnotatedString(message.text)
+                    } else {
+                        blue.catbird.ui.components
+                            .rememberHighlightedPostText(message.text)
+                    }
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = displayText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = textColor,
+                )
+            }
+
+            message.embed?.let { embed ->
+                MessageEmbedCard(
+                    embed = embed,
+                    onPostClick = onPostEmbedClick,
+                    onFeedClick = onFeedEmbedClick,
+                    onListClick = onListEmbedClick,
+                    onLabelerClick = onLabelerEmbedClick,
+                    onStarterPackClick = onStarterPackEmbedClick,
+                    onGroupInviteClick = onGroupInviteEmbedClick,
                 )
             }
         }
     }
 }
 
-@Composable
-fun ThreeDotPulsingAnimation() {
-    val infiniteTransition = rememberInfiniteTransition(label = "dots")
-    val alpha1 by infiniteTransition.animateFloat(
-        initialValue = 0.2f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(600), repeatMode = RepeatMode.Reverse),
-        label = "dot1",
-    )
-    val alpha2 by infiniteTransition.animateFloat(
-        initialValue = 0.2f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(600, delayMillis = 200), repeatMode = RepeatMode.Reverse),
-        label = "dot2",
-    )
-    val alpha3 by infiniteTransition.animateFloat(
-        initialValue = 0.2f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(600, delayMillis = 400), repeatMode = RepeatMode.Reverse),
-        label = "dot3",
-    )
-
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha1)))
-        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha2)))
-        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha3)))
+private fun resolveBskyBubbleTextColor(
+    isFailed: Boolean,
+    isHighlighted: Boolean,
+    useSentGradient: Boolean,
+    sentTextColor: androidx.compose.ui.graphics.Color,
+    errorColor: androidx.compose.ui.graphics.Color,
+    highlightColor: androidx.compose.ui.graphics.Color,
+    surfaceColor: androidx.compose.ui.graphics.Color,
+): androidx.compose.ui.graphics.Color =
+    when {
+        isFailed -> errorColor
+        isHighlighted -> highlightColor
+        useSentGradient -> sentTextColor
+        else -> surfaceColor
     }
-}
 
 @Composable
-private fun MessageInputBar(
+internal fun MessageInputBar(
     text: String,
     graphemeCount: Int,
+    hasStagedEmbed: Boolean = false,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
@@ -1166,13 +1001,13 @@ private fun MessageInputBar(
     val showCounter = graphemeCount >= 900
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                ).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1188,12 +1023,13 @@ private fun MessageInputBar(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
+                colors =
+                    OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
                 singleLine = false,
                 maxLines = 4,
             )
@@ -1203,31 +1039,31 @@ private fun MessageInputBar(
                     text = "$graphemeCount/1000",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(end = 12.dp, top = 2.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.End)
+                            .padding(end = 12.dp, top = 2.dp),
                 )
             }
         }
 
         FilledIconButton(
             onClick = onSend,
-            enabled = text.isNotBlank() && !isOverLimit,
-            modifier = Modifier.size(48.dp),
+            enabled = (text.isNotBlank() || hasStagedEmbed) && !isOverLimit,
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .testTag("bsky_send_button"),
             shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            ),
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                ),
         ) {
             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
         }
     }
-}
-
-private fun formatMessageTimestamp(epochMs: Long): String {
-    val sdf = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-    return sdf.format(java.util.Date(epochMs))
 }

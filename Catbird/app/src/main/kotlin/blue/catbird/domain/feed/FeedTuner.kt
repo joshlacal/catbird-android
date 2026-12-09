@@ -12,6 +12,8 @@ class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
     private val seenKeys = mutableSetOf<String>()
     private val seenUris = mutableSetOf<String>()
     private val seenRootUris = mutableSetOf<String>()
+    internal var hasMatchedPreferredLang: Boolean = false
+        private set
 
     fun tune(page: List<FeedPost>, dryRun: Boolean = false): List<FeedSlice> {
         val initialSlices = page.map { post ->
@@ -180,7 +182,7 @@ class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
             }
         }
 
-        fun preferredLangOnly(langs: List<String>): FeedTunerFn = { _, slices, _ ->
+        fun preferredLangOnly(langs: List<String>): FeedTunerFn = { tuner, slices, dryRun ->
             if (langs.isEmpty()) {
                 slices
             } else {
@@ -188,8 +190,17 @@ class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
                     val postLangs = slice.post.langs
                     postLangs.isEmpty() || postLangs.any { it in langs }
                 }
-                // Return original slices if filter would empty the page
-                if (filtered.isEmpty() && slices.isNotEmpty()) slices else filtered
+                if (filtered.isNotEmpty()) {
+                    if (!dryRun) {
+                        tuner.hasMatchedPreferredLang = true
+                    }
+                    filtered
+                } else if (slices.isNotEmpty() && !tuner.hasMatchedPreferredLang) {
+                    // Return original slices only when no prior page has matched preferred languages
+                    slices
+                } else {
+                    emptyList()
+                }
             }
         }
 

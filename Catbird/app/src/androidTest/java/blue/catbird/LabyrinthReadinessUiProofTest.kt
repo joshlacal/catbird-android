@@ -111,7 +111,7 @@ class LabyrinthReadinessUiProofTest {
         }
 
         composeTestRule.onNodeWithTag("labyrinth_eligibility_card").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Retry Eligibility Check").performClick()
+        composeTestRule.onNodeWithText("Check Again").performClick()
         assertEquals(1, retryCount)
         captureScreenshot("labyrinth_eligibility_unavailable.png")
 
@@ -124,13 +124,13 @@ class LabyrinthReadinessUiProofTest {
         composeTestRule.onNodeWithTag("labyrinth_recovery_attention").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("labyrinth_backup_card").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Status: Enabled · Epoch 5").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Status: Enabled").assertIsDisplayed()
         composeTestRule.onNodeWithText("Recovery: Ready · Code and passkey").assertIsDisplayed()
         captureScreenshot("labyrinth_backup_enabled.png")
         captureScreenshot("labyrinth_recovery_ready.png")
 
         composeTestRule.onNodeWithTag("labyrinth_recovery_card").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("40-Character GF(32) Recovery Code").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Recovery Code").assertIsDisplayed()
     }
 
     private fun captureScreenshot(name: String) {

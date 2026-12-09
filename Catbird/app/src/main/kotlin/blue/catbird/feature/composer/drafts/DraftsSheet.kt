@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,44 +43,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import blue.catbird.data.repository.DraftRepository
 import blue.catbird.data.repository.DraftSummary
-import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
 import kotlinx.coroutines.launch
+
+data class DraftsPanelState(
+    val drafts: List<DraftSummary> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val deletingDraftId: String? = null,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DraftsSheet(
-    draftRepository: DraftRepository,
-    onDraftSelected: (ComposerThreadState) -> Unit,
+    state: DraftsPanelState,
+    onRetry: () -> Unit,
+    onDraftSelected: (DraftSummary) -> Unit,
+    onDeleteDraft: (DraftSummary) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-
-    var drafts by remember { mutableStateOf<List<DraftSummary>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
     var draftToDelete by remember { mutableStateOf<DraftSummary?>(null) }
-
-    fun loadDrafts() {
-        isLoading = true
-        errorMessage = null
-        scope.launch {
-            draftRepository.list().onSuccess { page ->
-                drafts = page.drafts
-                isLoading = false
-            }.onFailure { err ->
-                errorMessage = err.message ?: "Failed to load drafts"
-                isLoading = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        loadDrafts()
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -103,7 +91,7 @@ fun DraftsSheet(
             )
 
             when {
-                isLoading -> {
+                state.isLoading && state.drafts.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -114,29 +102,38 @@ fun DraftsSheet(
                     }
                 }
 
-                errorMessage != null -> {
-                    Box(
+                state.errorMessage != null && state.drafts.isEmpty() -> {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp),
-                        contentAlignment = Alignment.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(text = errorMessage!!, color = MaterialTheme.colorScheme.error)
+                        Text(
+                            text = state.errorMessage,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = onRetry, shape = CircleShape) {
+                            Text("Try Again")
+                        }
                     }
                 }
 
-                drafts.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "No drafts saved yet",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                state.drafts.isEmpty() -> {
+                    CatbirdEmptyState(
+                        title = "No drafts saved yet",
+                        message = "Unfinished posts you save will stay here until you are ready.",
+                        companionSlot = {
+                            CatbirdBirdCompanion(
+                                size = 56.dp,
+                                role = BirdRole.COMPANION,
+                                mood = BirdMood.NEUTRAL,
+                            )
+                        },
+                    )
                 }
 
                 else -> {
@@ -147,15 +144,14 @@ fun DraftsSheet(
                             .fillMaxWidth()
                             .height(420.dp),
                     ) {
-                        items(drafts, key = { it.id }) { summary ->
+                        items(state.drafts, key = { it.id }) { summary ->
                             DraftCard(
                                 summary = summary,
+                                isDeleting = state.deletingDraftId == summary.id,
                                 onClick = {
                                     scope.launch {
-                                        val state = draftRepository.loadDraftState(summary)
-                                        onDraftSelected(state)
                                         sheetState.hide()
-                                        onDismiss()
+                                        onDraftSelected(summary)
                                     }
                                 },
                                 onDelete = { draftToDelete = summary },
@@ -177,15 +173,16 @@ fun DraftsSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        scope.launch {
-                            draftRepository.delete(draft.id, draft.localRefs)
-                            drafts = drafts.filterNot { it.id == draft.id }
-                            draftToDelete = null
-                        }
+                        onDeleteDraft(draft)
+                        draftToDelete = null
                     },
                     shape = CircleShape,
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Delete",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             },
             dismissButton = {
@@ -195,7 +192,7 @@ fun DraftsSheet(
                 ) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 }
@@ -203,6 +200,7 @@ fun DraftsSheet(
 @Composable
 private fun DraftCard(
     summary: DraftSummary,
+    isDeleting: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -214,7 +212,7 @@ private fun DraftCard(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(enabled = !isDeleting, onClick = onClick),
     ) {
         Column(
             modifier = Modifier
@@ -261,13 +259,20 @@ private fun DraftCard(
 
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(24.dp),
+                    enabled = !isDeleting,
                 ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Delete draft",
-                        tint = MaterialTheme.colorScheme.error,
-                    )
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete draft",
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
 

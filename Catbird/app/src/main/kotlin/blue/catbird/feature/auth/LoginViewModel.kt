@@ -1,10 +1,14 @@
 package blue.catbird.feature.auth
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.data.settings.PendingStarterPackContext
+import blue.catbird.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -18,15 +22,52 @@ data class LoginUiState(
     val isAuthenticated: Boolean = false,
     /** A sign-out left encrypted chat files on this device that could not be deleted. */
     val localWipeIncomplete: Boolean = false,
+    /** Pending starter pack opened while signed out; resumes automatically after OAuth. */
+    val pendingStarterPack: PendingStarterPackContext? = null,
+    /** True when opened modally from settings to add a secondary account without signing out. */
+    val isAddingAccount: Boolean = false,
+    val mode: LoginMode = LoginMode.SIGN_IN,
+    val selectedProvider: AccountProvider = AccountProvider.Bluesky,
+    val customPdsUrl: String = "",
+    val customPdsError: String? = null,
 )
 
 @HiltViewModel
-class LoginViewModel @Inject constructor(
+class LoginViewModel private constructor(
     private val authRepository: AuthRepository,
+    private val settingsRepository: SettingsRepository?,
+    private val isAddingAccountMode: Boolean,
+    @Suppress("UNUSED_PARAMETER") marker: Unit,
 ) : ViewModel() {
 
+    @Inject
+    constructor(
+        authRepository: AuthRepository,
+        settingsRepository: SettingsRepository,
+        savedStateHandle: SavedStateHandle,
+    ) : this(
+        authRepository = authRepository,
+        settingsRepository = settingsRepository,
+        isAddingAccountMode = savedStateHandle.get<Boolean>(ARG_ADD_ACCOUNT) == true,
+        marker = Unit,
+    )
+
+    internal constructor(
+        authRepository: AuthRepository,
+        isAddingAccount: Boolean = false,
+    ) : this(authRepository, null, isAddingAccount, Unit)
+
+    private val initialActiveDid: String? =
+        (authRepository.authState.value as? AuthState.Authenticated)?.did
+    private var awaitingAddAccountCallback: Boolean = false
+    private var sawCallbackLoading: Boolean = false
+
     private val _uiState = MutableStateFlow(
-        LoginUiState(localWipeIncomplete = authRepository.incompleteWipeNotice.value != null),
+        LoginUiState(
+            localWipeIncomplete = authRepository.incompleteWipeNotice.value != null,
+            pendingStarterPack = settingsRepository?.pendingStarterPack,
+            isAddingAccount = isAddingAccountMode,
+        ),
     )
     val uiState: StateFlow<LoginUiState> = _uiState
 
@@ -34,22 +75,42 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             authRepository.authState.collect { authState ->
                 when (authState) {
-                    is AuthState.Authenticated ->
-                        _uiState.update {
-                            it.copy(isLoading = false, isAuthenticated = true, error = null)
+                    is AuthState.Authenticated -> {
+                        if (isAddingAccountMode) {
+                            val completedNewAuth = awaitingAddAccountCallback &&
+                                (sawCallbackLoading || authState.did != initialActiveDid)
+                            if (completedNewAuth) {
+                                awaitingAddAccountCallback = false
+                                sawCallbackLoading = false
+                                _uiState.update {
+                                    it.copy(isLoading = false, isAuthenticated = true, error = null)
+                                }
+                            }
+                        } else {
+                            _uiState.update {
+                                it.copy(isLoading = false, isAuthenticated = true, error = null)
+                            }
                         }
+                    }
                     is AuthState.OAuthLoginRequired ->
                         _uiState.update {
                             it.copy(isLoading = false, authUrl = authState.authUrl)
                         }
-                    is AuthState.AuthenticationFailed ->
+                    is AuthState.AuthenticationFailed -> {
+                        awaitingAddAccountCallback = false
+                        sawCallbackLoading = false
                         _uiState.update {
                             it.copy(isLoading = false, error = authState.error)
                         }
-                    is AuthState.Loading ->
+                    }
+                    is AuthState.Loading -> {
+                        if (isAddingAccountMode && awaitingAddAccountCallback) {
+                            sawCallbackLoading = true
+                        }
                         _uiState.update {
                             it.copy(isLoading = true, error = null)
                         }
+                    }
                     is AuthState.Unauthenticated -> {}
                 }
             }
@@ -59,18 +120,137 @@ class LoginViewModel @Inject constructor(
                 _uiState.update { it.copy(localWipeIncomplete = notice != null) }
             }
         }
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observePendingStarterPack().collect { pending ->
+                    _uiState.update { it.copy(pendingStarterPack = pending) }
+                }
+            }
+        }
     }
 
     fun dismissLocalWipeNotice() {
         authRepository.acknowledgeIncompleteWipe()
     }
 
+    fun dismissPendingStarterPack() {
+        settingsRepository?.pendingStarterPack = null
+        _uiState.update { it.copy(pendingStarterPack = null) }
+    }
+
+    fun setMode(mode: LoginMode) {
+        _uiState.update {
+            it.copy(
+                mode = mode,
+                error = null,
+                customPdsError = null,
+            )
+        }
+    }
+
+    fun selectProvider(provider: AccountProvider) {
+        _uiState.update {
+            it.copy(
+                selectedProvider = provider,
+                error = null,
+                customPdsError = if (provider == AccountProvider.Custom && it.customPdsUrl.isNotBlank()) {
+                    validateCustomPdsError(it.customPdsUrl)
+                } else {
+                    null
+                },
+            )
+        }
+    }
+
+    fun updateCustomPdsUrl(url: String) {
+        _uiState.update {
+            it.copy(
+                customPdsUrl = url,
+                error = null,
+                customPdsError = if (url.isBlank()) null else validateCustomPdsError(url),
+            )
+        }
+    }
+
+    fun consumeAuthUrl() {
+        _uiState.update { it.copy(authUrl = null) }
+    }
+
+    /**
+     * Restores the previously active account's [AuthState.Authenticated] if an add-account
+     * OAuth callback failed or was canceled before completing, so dismissing the modal
+     * never signs the active user out.
+     */
+    fun onCancelAddAccount() {
+        if (!isAddingAccountMode || _uiState.value.isAuthenticated) return
+        awaitingAddAccountCallback = false
+        sawCallbackLoading = false
+        initialActiveDid?.let { did ->
+            authRepository.restoreActiveSessionAfterCancelledAddAccount(did)
+        }
+    }
+
+    override fun onCleared() {
+        onCancelAddAccount()
+    }
+
     fun login(handle: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                authRepository.login(handle, "")
+                if (isAddingAccountMode) {
+                    awaitingAddAccountCallback = true
+                    sawCallbackLoading = false
+                    val url = authRepository.beginAddAccountGatewayLogin(handle)
+                    _uiState.update { it.copy(isLoading = false, authUrl = url) }
+                } else {
+                    authRepository.login(handle, "")
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                awaitingAddAccountCallback = false
+                sawCallbackLoading = false
+                _uiState.update { it.copy(isLoading = false, error = e.message) }
+            }
+        }
+    }
+
+    fun signUp() {
+        val snapshot = _uiState.value
+        val resolvedPdsUrl = when (snapshot.selectedProvider) {
+            AccountProvider.Custom -> {
+                val validated = AccountProvider.validateCustomPdsUrl(snapshot.customPdsUrl)
+                if (validated == null) {
+                    _uiState.update {
+                        it.copy(customPdsError = "Enter a valid HTTPS server address.")
+                    }
+                    return
+                }
+                validated
+            }
+            else -> snapshot.selectedProvider.pdsUrl
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null, customPdsError = null) }
+            try {
+                if (isAddingAccountMode) {
+                    awaitingAddAccountCallback = true
+                    sawCallbackLoading = false
+                }
+                val url = authRepository.beginGatewaySignUp(
+                    pdsUrl = resolvedPdsUrl,
+                    preserveActiveSession = isAddingAccountMode,
+                )
+                if (isAddingAccountMode) {
+                    _uiState.update { it.copy(isLoading = false, authUrl = url) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                awaitingAddAccountCallback = false
+                sawCallbackLoading = false
                 _uiState.update { it.copy(isLoading = false, error = e.message) }
             }
         }
@@ -79,10 +259,28 @@ class LoginViewModel @Inject constructor(
     fun completeOAuth(callbackUrl: String) {
         viewModelScope.launch {
             try {
+                if (isAddingAccountMode) {
+                    awaitingAddAccountCallback = true
+                }
                 authRepository.completeOAuthLogin(callbackUrl)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                awaitingAddAccountCallback = false
+                sawCallbackLoading = false
                 _uiState.update { it.copy(isLoading = false, error = e.message) }
             }
         }
+    }
+
+    private fun validateCustomPdsError(raw: String): String? =
+        if (AccountProvider.validateCustomPdsUrl(raw) == null) {
+            "Enter a valid HTTPS server address."
+        } else {
+            null
+        }
+
+    companion object {
+        const val ARG_ADD_ACCOUNT = "addAccount"
     }
 }

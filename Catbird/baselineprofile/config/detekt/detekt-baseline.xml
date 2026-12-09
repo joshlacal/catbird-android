@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:BaselineProfileGenerator.kt:BaselineProfileGenerator$@Test fun generateBaselineProfile</ID>
+    <ID>LongMethod:BaselineProfileGenerator.kt:BaselineProfileGenerator$@Test fun generateBaselineProfile</ID>
+  </CurrentIssues>
+</SmellBaseline>

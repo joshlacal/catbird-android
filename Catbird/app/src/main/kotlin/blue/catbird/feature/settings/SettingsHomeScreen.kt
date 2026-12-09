@@ -53,16 +53,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.navigation.Routes
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +74,8 @@ import blue.catbird.ui.components.AvatarImage
 fun SettingsHomeScreen(
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
+    onAddAccount: () -> Unit = { onNavigate(Routes.ADD_ACCOUNT) },
+    onSignedOut: () -> Unit = { onNavigate(Routes.LOGIN) },
     selectedRoute: String? = null,
     viewModel: SettingsHomeViewModel = hiltViewModel(),
 ) {
@@ -78,6 +84,8 @@ fun SettingsHomeScreen(
         uiState = uiState,
         onBack = onBack,
         onNavigate = onNavigate,
+        onAddAccount = onAddAccount,
+        onSignedOut = onSignedOut,
         onSignOutAll = viewModel::signOutAll,
         selectedRoute = selectedRoute,
     )
@@ -90,6 +98,8 @@ internal fun SettingsHomeContent(
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
     onSignOutAll: (onDone: () -> Unit) -> Unit,
+    onAddAccount: () -> Unit = { onNavigate(Routes.ADD_ACCOUNT) },
+    onSignedOut: () -> Unit = { onNavigate(Routes.LOGIN) },
     selectedRoute: String? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -100,31 +110,41 @@ internal fun SettingsHomeContent(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
+            val isScrolled = scrollBehavior.state.overlappedFraction > 0.01f
             TopAppBar(
                 title = {
                     Text(
-                        text = "Settings",
-                        style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
+                        text = stringResource(R.string.settings_title),
+                        style =
+                            if (isScrolled) {
+                                topBarInlineTitleStyle()
+                            } else {
+                                expressiveTopAppBarTitleStyle()
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
                 scrollBehavior = scrollBehavior,
             )
         },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -178,7 +198,7 @@ internal fun SettingsHomeContent(
             item {
                 if (uiState.accounts.size > 1) {
                     SettingsRow(
-                        title = "Switch account",
+                        title = stringResource(R.string.settings_switch_account),
                         icon = Icons.Outlined.SwapHoriz,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -186,7 +206,7 @@ internal fun SettingsHomeContent(
                     )
                 } else {
                     SettingsRow(
-                        title = "Add another account",
+                        title = stringResource(R.string.settings_add_another_account),
                         icon = Icons.Outlined.PersonAdd,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -198,11 +218,11 @@ internal fun SettingsHomeContent(
             // Section 1: Account & Security
             item {
                 SettingsGroup(
-                    title = "Account & Privacy",
+                    title = stringResource(R.string.settings_group_account_privacy),
                     labelColor = MaterialTheme.colorScheme.primary,
                 ) {
                     SettingsRow(
-                        title = "Account",
+                        title = stringResource(R.string.settings_row_account),
                         icon = Icons.Outlined.Person,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -210,7 +230,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_ACCOUNT,
                     )
                     SettingsRow(
-                        title = "Privacy and security",
+                        title = stringResource(R.string.settings_row_privacy_security),
                         icon = Icons.Outlined.Lock,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -218,23 +238,28 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_PRIVACY || selectedRoute == Routes.SETTINGS_PRIVACY_ACTIVITY,
                     )
                     SettingsRow(
-                        title = "Moderation",
+                        title = stringResource(R.string.settings_row_moderation),
                         icon = Icons.Outlined.Policy,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_MODERATION) },
-                        isSelected = selectedRoute == Routes.SETTINGS_MODERATION || selectedRoute == Routes.MODERATION ||
-                            selectedRoute == Routes.MODERATION_MUTED || selectedRoute == Routes.MODERATION_BLOCKED ||
-                            selectedRoute == Routes.MODERATION_LISTS || selectedRoute == Routes.MODERATION_INTERACTION_SETTINGS ||
-                            selectedRoute == Routes.MODERATION_VERIFICATION_SETTINGS,
+                        isSelected =
+                            selectedRoute == Routes.SETTINGS_MODERATION ||
+                                selectedRoute == Routes.MODERATION ||
+                                selectedRoute == Routes.MODERATION_MUTED ||
+                                selectedRoute == Routes.MODERATION_BLOCKED ||
+                                selectedRoute == Routes.MODERATION_LISTS ||
+                                selectedRoute == Routes.MODERATION_INTERACTION_SETTINGS ||
+                                selectedRoute == Routes.MODERATION_VERIFICATION_SETTINGS,
                     )
                     SettingsRow(
-                        title = "Notifications",
+                        title = stringResource(R.string.settings_row_notifications),
                         icon = Icons.Outlined.Notifications,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_NOTIFICATIONS) },
-                        isSelected = selectedRoute == Routes.SETTINGS_NOTIFICATIONS || selectedRoute == Routes.SETTINGS_NOTIFICATIONS_ACTIVITY,
+                        isSelected =
+                            selectedRoute == Routes.SETTINGS_NOTIFICATIONS || selectedRoute == Routes.SETTINGS_NOTIFICATIONS_ACTIVITY,
                     )
                 }
             }
@@ -242,20 +267,23 @@ internal fun SettingsHomeContent(
             // Section 2: Preferences & Media
             item {
                 SettingsGroup(
-                    title = "Preferences",
+                    title = stringResource(R.string.settings_group_preferences),
                     labelColor = MaterialTheme.colorScheme.secondary,
                 ) {
                     SettingsRow(
-                        title = "Content and media",
+                        title = stringResource(R.string.settings_row_content_media),
                         icon = Icons.Outlined.Tune,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_CONTENT) },
-                        isSelected = selectedRoute == Routes.SETTINGS_CONTENT || selectedRoute == Routes.SETTINGS_EXTERNAL_MEDIA ||
-                            selectedRoute == Routes.SETTINGS_FOLLOWING_FEED_PREFS || selectedRoute == Routes.SETTINGS_THREAD_PREFS,
+                        isSelected =
+                            selectedRoute == Routes.SETTINGS_CONTENT ||
+                                selectedRoute == Routes.SETTINGS_EXTERNAL_MEDIA ||
+                                selectedRoute == Routes.SETTINGS_FOLLOWING_FEED_PREFS ||
+                                selectedRoute == Routes.SETTINGS_THREAD_PREFS,
                     )
                     SettingsRow(
-                        title = "Appearance",
+                        title = stringResource(R.string.settings_row_appearance),
                         icon = Icons.Outlined.Palette,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -263,7 +291,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_APPEARANCE,
                     )
                     SettingsRow(
-                        title = "Accessibility",
+                        title = stringResource(R.string.settings_row_accessibility),
                         icon = Icons.Outlined.Accessibility,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -271,7 +299,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_ACCESSIBILITY,
                     )
                     SettingsRow(
-                        title = "Languages",
+                        title = stringResource(R.string.settings_row_languages),
                         icon = Icons.Outlined.Language,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -279,7 +307,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_LANGUAGES,
                     )
                     SettingsRow(
-                        title = "App icon",
+                        title = stringResource(R.string.settings_row_app_icon),
                         icon = Icons.Outlined.Image,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -287,7 +315,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_APP_ICON,
                     )
                     SettingsRow(
-                        title = "Automation label",
+                        title = stringResource(R.string.settings_row_automation_label),
                         icon = Icons.Outlined.SmartToy,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -296,7 +324,7 @@ internal fun SettingsHomeContent(
                     )
                     if (uiState.betaFeaturesAvailable) {
                         SettingsRow(
-                            title = "Beta features",
+                            title = stringResource(R.string.settings_row_beta_features),
                             icon = Icons.Outlined.Science,
                             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -310,11 +338,11 @@ internal fun SettingsHomeContent(
             // Section 3: Messages & Devices
             item {
                 SettingsGroup(
-                    title = "Communication & Devices",
+                    title = stringResource(R.string.settings_group_communication_devices),
                     labelColor = MaterialTheme.colorScheme.tertiary,
                 ) {
                     SettingsRow(
-                        title = "Chat",
+                        title = stringResource(R.string.settings_row_chat),
                         icon = Icons.Outlined.ChatBubbleOutline,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -322,7 +350,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_CHAT,
                     )
                     SettingsRow(
-                        title = "Devices (MLS)",
+                        title = stringResource(R.string.settings_row_devices_mls),
                         icon = Icons.Outlined.Devices,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -335,11 +363,11 @@ internal fun SettingsHomeContent(
             // Section 4: About & Sign Out
             item {
                 SettingsGroup(
-                    title = "About",
+                    title = stringResource(R.string.settings_group_about),
                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
                     SettingsRow(
-                        title = "About",
+                        title = stringResource(R.string.settings_row_about),
                         icon = Icons.Outlined.Info,
                         iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -358,15 +386,16 @@ internal fun SettingsHomeContent(
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = "Sign out of all accounts",
+                            text = stringResource(R.string.settings_sign_out_all),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error,
@@ -382,7 +411,7 @@ internal fun SettingsHomeContent(
             onDismiss = { showAccountSwitcher = false },
             onAddAccount = {
                 showAccountSwitcher = false
-                onNavigate(Routes.LOGIN)
+                onAddAccount()
             },
         )
     }
@@ -414,7 +443,7 @@ internal fun SettingsHomeContent(
                     onClick = {
                         onSignOutAll {
                             showSignOutAllDialog = false
-                            onNavigate(Routes.LOGIN)
+                            onSignedOut()
                         }
                     },
                     enabled = !uiState.isSigningOut,
@@ -477,10 +506,11 @@ private fun SettingsRow(
         shape = MaterialTheme.shapes.small,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

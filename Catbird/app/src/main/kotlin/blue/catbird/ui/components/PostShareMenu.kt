@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
@@ -192,7 +192,7 @@ fun PostShareMenu(
                         }
 
                         ShareActionRow(
-                            icon = Icons.Outlined.Chat,
+                            icon = Icons.AutoMirrored.Outlined.Chat,
                             text = "Choose a conversation...",
                             onClick = {
                                 onOpenChatPicker(url)

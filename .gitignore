@@ -1,5 +1,16 @@
 /_trash/
 .DS_Store
-
 # Public source builds regenerate these JNI libraries from the pinned SDK.
 /Catbird/mlsffi/src/main/jniLibs/
+
+# Signing keystores and local secret/credential files
+*.keystore
+*.jks
+*.p12
+google-services.json
+keystore.properties
+local.properties
+
+# Python bytecode caches
+__pycache__/
+*.pyc

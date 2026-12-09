@@ -1,8 +1,5 @@
 import groovy.json.JsonSlurper
-import java.io.OutputStream
-import java.security.DigestInputStream
 import java.security.MessageDigest
-import java.util.HexFormat
 
 plugins {
     alias(libs.plugins.android.library)
@@ -12,25 +9,75 @@ plugins {
 private val mlsAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
 val verifyMlsJniBundle by tasks.registering {
-    description = "Verify the four generated MLS JNI libraries before packaging them."
-    val root = layout.projectDirectory.asFile
-    val paths = mlsAbis.map { "src/main/jniLibs/$it/libcatbird_mls.so" }
-    val receipt = root.resolve("native-packaged-manifest.json")
-    inputs.files(paths.map(root::resolve), receipt)
+    group = "verification"
+    description = "Verifies all packaged libcatbird_mls.so binaries and Kotlin bindings match native-packaged-manifest.json SHA-256 digests."
+
+    val manifestFile = layout.projectDirectory.file("native-packaged-manifest.json").asFile
+    val moduleDir = layout.projectDirectory.asFile
+    inputs.file(manifestFile)
+    inputs.files(
+        mlsAbis.map { abi -> layout.projectDirectory.file("src/main/jniLibs/$abi/libcatbird_mls.so") } +
+            layout.projectDirectory.file("src/main/kotlin/blue/catbird/mls/catbird_mls.kt")
+    )
+
     doLast {
-        val artifacts = (JsonSlurper().parse(receipt) as Map<*, *>)["artifacts"] as Map<*, *>
-        for (path in paths) {
-            val lib = root.resolve(path)
-            check(lib.isFile) { "Missing $path. Run Catbird/mlsffi/regenerate.sh before packaging the Android app." }
-            val digest = MessageDigest.getInstance("SHA-256")
-            lib.inputStream().use { input ->
-                DigestInputStream(input, digest).transferTo(OutputStream.nullOutputStream())
+        if (!manifestFile.isFile) {
+            throw GradleException("Missing native-packaged-manifest.json at ${manifestFile.absolutePath}")
+        }
+        @Suppress("UNCHECKED_CAST")
+        val manifest = JsonSlurper().parse(manifestFile) as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val artifacts = manifest["artifacts"] as? Map<String, Map<String, Any?>>
+            ?: throw GradleException("native-packaged-manifest.json is missing the 'artifacts' map")
+
+        val requiredPaths = mlsAbis.map { abi -> "src/main/jniLibs/$abi/libcatbird_mls.so" } +
+            "src/main/kotlin/blue/catbird/mls/catbird_mls.kt"
+
+        val failures = mutableListOf<String>()
+        for (relPath in requiredPaths) {
+            val expected = artifacts[relPath]
+            if (expected == null) {
+                failures += "Manifest missing required entry: $relPath"
+                continue
             }
-            val expected = (artifacts[path] as? Map<*, *>)?.get("sha256")
-            check(HexFormat.of().formatHex(digest.digest()) == expected) {
-                "$path differs from its packaged receipt. Run Catbird/mlsffi/regenerate.sh."
+            val expectedBytes = (expected["bytes"] as? Number)?.toLong()
+            val expectedSha = expected["sha256"] as? String
+            if (expectedBytes == null || expectedSha.isNullOrBlank()) {
+                failures += "Manifest entry malformed for $relPath"
+                continue
+            }
+            val target = File(moduleDir, relPath)
+            if (!target.isFile) {
+                failures += "Missing artifact: $relPath (expected $expectedBytes bytes)"
+                continue
+            }
+            if (target.length() != expectedBytes) {
+                failures += "Size mismatch for $relPath: expected $expectedBytes bytes, found ${target.length()} bytes"
+                continue
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            target.inputStream().use { input ->
+                val buffer = ByteArray(1 shl 20)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                failures += "SHA-256 mismatch for $relPath: expected $expectedSha, found $actualSha"
             }
         }
+
+        if (failures.isNotEmpty()) {
+            throw GradleException(
+                "MLS JNI bundle verification failed against native-packaged-manifest.json:\n" +
+                    failures.joinToString("\n") { "  - $it" } +
+                    "\nRegenerate with: cd Catbird/mlsffi && CMAKE_POLICY_VERSION_MINIMUM=3.5 ./regenerate.sh"
+            )
+        }
+        logger.lifecycle("verifyMlsJniBundle: verified ${requiredPaths.size} artifacts against native-packaged-manifest.json")
     }
 }
 
@@ -79,6 +126,14 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        lintConfig = file("lint.xml")
+        baseline = file("lint-baseline.xml")
     }
 }
 

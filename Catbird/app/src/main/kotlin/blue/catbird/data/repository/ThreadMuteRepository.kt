@@ -24,7 +24,15 @@ class ThreadMuteRepository @Inject constructor(
     ): Result<Boolean> {
         val rootUri = record?.reply?.root?.uri?.value ?: post.uri.value
         val currentMuted = shadow.shadow(rootUri)?.threadMuted ?: (post.viewer?.threadMuted == true)
-        val next = !currentMuted
+        return toggleThreadMute(rootUri = rootUri, currentMuted = currentMuted)
+    }
+
+    suspend fun toggleThreadMute(
+        rootUri: String,
+        currentMuted: Boolean,
+    ): Result<Boolean> {
+        val resolvedCurrent = shadow.shadow(rootUri)?.threadMuted ?: currentMuted
+        val next = !resolvedCurrent
         val before = shadow.shadow(rootUri)?.threadMuted
 
         shadow.update(rootUri) { it.copy(threadMuted = next) }

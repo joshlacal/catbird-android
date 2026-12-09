@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchHistoryRepository
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
@@ -461,8 +462,17 @@ class SearchViewModel @Inject constructor(
                 )
             }
         }.onFailure { err ->
+            Timber.w(err, "Top post search failed")
             _uiState.update { curr ->
-                curr.copy(topPosts = curr.topPosts.copy(error = err.message ?: "Failed to search posts"))
+                curr.copy(
+                    topPosts = curr.topPosts.copy(
+                        error = UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't search posts",
+                            fallbackMessage = "We couldn't load post results right now. Please try again.",
+                        ).message,
+                    )
+                )
             }
         }
     }
@@ -497,8 +507,17 @@ class SearchViewModel @Inject constructor(
                 )
             }
         }.onFailure { err ->
+            Timber.w(err, "Latest post search failed")
             _uiState.update { curr ->
-                curr.copy(latestPosts = curr.latestPosts.copy(error = err.message ?: "Failed to search posts"))
+                curr.copy(
+                    latestPosts = curr.latestPosts.copy(
+                        error = UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't search posts",
+                            fallbackMessage = "We couldn't load latest post results right now. Please try again.",
+                        ).message,
+                    )
+                )
             }
         }
     }
@@ -527,8 +546,17 @@ class SearchViewModel @Inject constructor(
                 )
             }
         }.onFailure { err ->
+            Timber.w(err, "People search failed")
             _uiState.update { curr ->
-                curr.copy(people = curr.people.copy(error = err.message ?: "Failed to search people"))
+                curr.copy(
+                    people = curr.people.copy(
+                        error = UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't search people",
+                            fallbackMessage = "We couldn't load people results right now. Please try again.",
+                        ).message,
+                    )
+                )
             }
         }
     }
@@ -557,8 +585,17 @@ class SearchViewModel @Inject constructor(
                 )
             }
         }.onFailure { err ->
+            Timber.w(err, "Feeds search failed")
             _uiState.update { curr ->
-                curr.copy(feeds = curr.feeds.copy(error = err.message ?: "Failed to search feeds"))
+                curr.copy(
+                    feeds = curr.feeds.copy(
+                        error = UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't search feeds",
+                            fallbackMessage = "We couldn't load feed results right now. Please try again.",
+                        ).message,
+                    )
+                )
             }
         }
     }
@@ -587,8 +624,17 @@ class SearchViewModel @Inject constructor(
                 )
             }
         }.onFailure { err ->
+            Timber.w(err, "Starter packs search failed")
             _uiState.update { curr ->
-                curr.copy(starterPacks = curr.starterPacks.copy(error = err.message ?: "Failed to search starter packs"))
+                curr.copy(
+                    starterPacks = curr.starterPacks.copy(
+                        error = UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't search starter packs",
+                            fallbackMessage = "We couldn't load starter pack results right now. Please try again.",
+                        ).message,
+                    )
+                )
             }
         }
     }

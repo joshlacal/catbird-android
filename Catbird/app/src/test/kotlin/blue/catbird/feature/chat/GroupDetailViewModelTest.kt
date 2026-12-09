@@ -139,6 +139,7 @@ class GroupDetailViewModelTest {
     @Test
     fun testInitialUiStateObserved() = runTest(testDispatcher) {
         advanceUntilIdle()
+        verify(exactly = 1) { mlsSdkManager.refreshGroupMetadata("convo1") }
         val state = viewModel.uiState.value
         assertEquals("Test Group", state.conversationName)
         assertEquals("Test Description", state.description)

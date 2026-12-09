@@ -77,7 +77,11 @@ import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.SectionTabs
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -395,33 +399,17 @@ internal fun NotificationsContent(
                                             .padding(top = 64.dp, start = 24.dp, end = 24.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Card(
-                                            shape = RoundedCornerShape(24.dp),
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                            ),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(24.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                Text(
-                                                    text = "No notifications yet!",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSurface,
+                                        CatbirdEmptyState(
+                                            title = "No notifications yet!",
+                                            message = "Likes, reposts, replies, and mentions will appear here.",
+                                            companionSlot = {
+                                                CatbirdBirdCompanion(
+                                                    size = 64.dp,
+                                                    role = BirdRole.COMPANION,
+                                                    mood = BirdMood.NEUTRAL,
                                                 )
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Text(
-                                                    text = "Likes, reposts, replies, and mentions will appear here.",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
+                                            },
+                                        )
                                     }
                                 }
                             } else {

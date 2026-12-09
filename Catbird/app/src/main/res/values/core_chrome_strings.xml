@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bottom navigation chrome -->
+    <string name="nav_home">Home</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_notifications">Notifications</string>
+    <string name="nav_alerts_short">Alerts</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Settings home shell -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_switch_account">Switch account</string>
+    <string name="settings_add_another_account">Add another account</string>
+    <string name="settings_group_account_privacy">Account &amp; Privacy</string>
+    <string name="settings_row_account">Account</string>
+    <string name="settings_row_privacy_security">Privacy and security</string>
+    <string name="settings_row_moderation">Moderation</string>
+    <string name="settings_row_notifications">Notifications</string>
+    <string name="settings_group_preferences">Preferences</string>
+    <string name="settings_row_content_media">Content and media</string>
+    <string name="settings_row_appearance">Appearance</string>
+    <string name="settings_row_accessibility">Accessibility</string>
+    <string name="settings_row_languages">Languages</string>
+    <string name="settings_row_app_icon">App icon</string>
+    <string name="settings_row_automation_label">Automation label</string>
+    <string name="settings_row_beta_features">Beta features</string>
+    <string name="settings_group_communication_devices">Communication &amp; Devices</string>
+    <string name="settings_row_chat">Chat</string>
+    <string name="settings_row_devices_mls">Devices</string>
+    <string name="settings_group_about">Help &amp; About</string>
+    <string name="settings_row_about">Help &amp; About</string>
+    <string name="settings_sign_out_all">Sign out of all accounts</string>
+
+    <!-- Language settings -->
+    <string name="languages_title">Languages</string>
+    <string name="languages_section_app">App Language</string>
+    <string name="languages_app_interface_label">App Interface Language</string>
+    <string name="languages_system_default">System Default</string>
+    <string name="languages_rollout_notice">Additional interface languages are rolling out progressively. Translation and content language filters below already support all languages.</string>
+    <string name="languages_section_translation">Translation</string>
+    <string name="languages_primary_label">Primary Language (Translation Target)</string>
+    <string name="languages_section_content">Content Languages</string>
+    <string name="languages_content_description">Select the languages you want to see in your feeds.</string>
+    <string name="languages_content_all_shown">All languages will be shown in your feeds.</string>
+    <string name="languages_add_more">Add more languages…</string>
+    <string name="languages_dialog_title">Select Content Languages</string>
+    <string name="languages_search_hint">Search languages</string>
+    <string name="languages_done">Done</string>
+</resources>

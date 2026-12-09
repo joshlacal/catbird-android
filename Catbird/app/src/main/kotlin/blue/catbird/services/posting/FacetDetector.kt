@@ -6,6 +6,12 @@ import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.Handle
 import blue.catbird.petrel.generated.ComAtprotoIdentityResolveHandleParameters
 import blue.catbird.petrel.generated.resolveHandle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,7 +26,11 @@ import javax.inject.Singleton
 class FacetDetector @Inject constructor(
   private val atProtoClient: ATProtoClient,
 ) {
+  private val resolveSemaphore = Semaphore(MAX_CONCURRENT_HANDLE_RESOLUTIONS)
+
   companion object {
+    const val MAX_CONCURRENT_HANDLE_RESOLUTIONS = 4
+
     // @handle patterns: starts with @, followed by valid handle chars
     private val MENTION_REGEX = Regex(
       """(?<![a-zA-Z0-9_.])@([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+)"""
@@ -81,8 +91,8 @@ class FacetDetector @Inject constructor(
   }
 
   /**
-   * Detect all facets in text. Mentions are resolved to DIDs via the network.
-   * Returns facets sorted by byte position.
+   * Detect all facets in text. Mentions are deduplicated case-insensitively and resolved
+   * concurrently under a bounded semaphore. Returns facets sorted by byte position.
    */
   suspend fun detectFacets(text: String): List<RichTextFacet> {
     val facets = mutableListOf<RichTextFacet>()
@@ -93,6 +103,39 @@ class FacetDetector @Inject constructor(
     facets.addAll(detectMentions(text, utf8Bytes))
 
     return facets.sortedBy { it.byteStart }
+  }
+
+  /**
+   * Batch-detect facets across multiple posts (e.g. a thread), deduplicating handle
+   * lookups case-insensitively once across every post and resolving unique handles
+   * concurrently under a bounded semaphore.
+   */
+  suspend fun detectFacetsBatch(texts: List<String>): List<List<RichTextFacet>> {
+    if (texts.isEmpty()) return emptyList()
+
+    val perPostMatches = texts.map { text ->
+      MENTION_REGEX.findAll(text).toList()
+    }
+
+    val uniqueHandlesByKey = LinkedHashMap<String, String>()
+    for (matches in perPostMatches) {
+      for (match in matches) {
+        val handle = match.groupValues[1]
+        val key = handle.lowercase()
+        uniqueHandlesByKey.putIfAbsent(key, handle)
+      }
+    }
+
+    val resolvedByKey = resolveHandlesConcurrently(uniqueHandlesByKey)
+
+    return texts.mapIndexed { index, text ->
+      val utf8Bytes = text.toByteArray(Charsets.UTF_8)
+      val facets = mutableListOf<RichTextFacet>()
+      facets.addAll(detectUrls(text, utf8Bytes))
+      facets.addAll(detectHashtags(text, utf8Bytes))
+      facets.addAll(buildMentionFacets(text, utf8Bytes, perPostMatches[index], resolvedByKey))
+      facets.sortedBy { it.byteStart }
+    }
   }
 
   /**
@@ -157,11 +200,44 @@ class FacetDetector @Inject constructor(
     text: String,
     utf8Bytes: ByteArray,
   ): List<RichTextFacet> {
-    return buildList {
-      for (match in MENTION_REGEX.findAll(text)) {
-        val handle = match.groupValues[1]
-        val did = resolveHandle(handle) ?: continue
+    val matches = MENTION_REGEX.findAll(text).toList()
+    if (matches.isEmpty()) return emptyList()
 
+    val uniqueHandlesByKey = LinkedHashMap<String, String>()
+    for (match in matches) {
+      val handle = match.groupValues[1]
+      uniqueHandlesByKey.putIfAbsent(handle.lowercase(), handle)
+    }
+
+    val resolvedByKey = resolveHandlesConcurrently(uniqueHandlesByKey)
+    return buildMentionFacets(text, utf8Bytes, matches, resolvedByKey)
+  }
+
+  private suspend fun resolveHandlesConcurrently(
+    uniqueHandlesByKey: Map<String, String>,
+  ): Map<String, String> {
+    if (uniqueHandlesByKey.isEmpty()) return emptyMap()
+    return coroutineScope {
+      uniqueHandlesByKey.entries.map { (key, handle) ->
+        async {
+          val did = resolveSemaphore.withPermit {
+            resolveHandle(handle)
+          }
+          if (did != null) key to did else null
+        }
+      }.awaitAll().filterNotNull().toMap()
+    }
+  }
+
+  private fun buildMentionFacets(
+    text: String,
+    utf8Bytes: ByteArray,
+    matches: List<MatchResult>,
+    resolvedByKey: Map<String, String>,
+  ): List<RichTextFacet> {
+    return buildList {
+      for (match in matches) {
+        val did = resolvedByKey[match.groupValues[1].lowercase()] ?: continue
         val (byteStart, byteEnd) = charRangeToByteRange(
           text, match.range.first, match.range.last + 1, utf8Bytes
         )
@@ -185,6 +261,8 @@ class FacetDetector @Inject constructor(
         ComAtprotoIdentityResolveHandleParameters(handle = Handle(handle))
       )
       response.data?.did?.toString()
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Timber.w(e, "Failed to resolve handle: $handle")
       null

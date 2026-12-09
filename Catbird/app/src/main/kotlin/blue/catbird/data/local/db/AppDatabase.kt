@@ -39,7 +39,7 @@ import blue.catbird.data.local.entities.SearchHistoryEntity
         RecentProfileEntity::class,
         BlueskyConversationEntity::class,
     ],
-    version = 5,
+    version = 6,
 )
 @TypeConverters(AppDatabaseConverters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -64,6 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
             .addMigrations(
                 blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_3_4,
                 blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_4_5,
+                blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_5_6,
             )
             .fallbackToDestructiveMigration()
             .build()

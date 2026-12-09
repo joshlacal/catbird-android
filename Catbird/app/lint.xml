@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Exclude generated Pkl brand tokens and build outputs from Android Lint -->
+    <issue id="all">
+        <ignore path="src/generated/**" />
+        <ignore path="build/generated/**" />
+    </issue>
+    <!-- Do not fail builds on third-party dependency update advisories -->
+    <issue id="GradleDependency" severity="informational" />
+    <issue id="AndroidGradlePluginVersion" severity="informational" />
+    <issue id="NewerVersionAvailable" severity="informational" />
+    <issue id="OldTargetApi" severity="informational" />
+</lint>

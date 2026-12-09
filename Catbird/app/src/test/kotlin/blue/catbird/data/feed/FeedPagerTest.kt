@@ -11,9 +11,11 @@ import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.moderation.ModerationDecision
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationUi
+import java.util.concurrent.atomic.AtomicInteger
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -41,7 +43,11 @@ class FakeFeedSource(
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedPagerTest {
 
-    private fun fPost(uri: String, authorDid: String = "did:alice") = FeedPost(
+    private fun fPost(
+        uri: String,
+        authorDid: String = "did:alice",
+        langs: List<String> = emptyList(),
+    ) = FeedPost(
         uri = uri,
         cid = "cid-$uri",
         author = FeedAuthor(authorDid, "alice", "Alice", null),
@@ -60,6 +66,7 @@ class FeedPagerTest {
         labels = emptyList(),
         reason = null,
         reply = null,
+        langs = langs,
     )
     private fun createDeps(
         feedSource: FeedSource,
@@ -517,5 +524,223 @@ class FeedPagerTest {
             "hasNewPosts must return true when peekLatest returns a genuinely unseen post",
             pager.hasNewPosts(),
         )
+    }
+
+    @Test
+    fun `loading 5 pages via loadMore moderates each post once linearly`() = runTest {
+        val moderateCount = AtomicInteger(0)
+        val feedSource = FakeFeedSource({ cursor, _ ->
+            when (cursor) {
+                null -> FeedFetchResult((1..30).map { fPost("at://p/$it") }, cursor = "c1")
+                "c1" -> FeedFetchResult((31..60).map { fPost("at://p/$it") }, cursor = "c2")
+                "c2" -> FeedFetchResult((61..90).map { fPost("at://p/$it") }, cursor = "c3")
+                "c3" -> FeedFetchResult((91..120).map { fPost("at://p/$it") }, cursor = "c4")
+                "c4" -> FeedFetchResult((121..150).map { fPost("at://p/$it") }, cursor = null)
+                else -> FeedFetchResult(emptyList(), null)
+            }
+        })
+        val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        val modEngine = mockk<ModerationEngine>(relaxed = true)
+        every { prefsRepo.preferences } returns MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        every { settingsRepo.observeContentLanguages() } returns MutableStateFlow(emptyList())
+        every { modEngine.moderatePost(any()) } answers {
+            moderateCount.incrementAndGet()
+            ModerationDecision(emptyList(), false)
+        }
+
+        val deps = FeedPagerDeps(
+            feedSource = feedSource,
+            preferencesRepository = prefsRepo,
+            settingsRepository = settingsRepo,
+            moderationEngine = modEngine,
+            postShadowManager = PostShadowManager(),
+            profileShadowManager = ProfileShadowManager(),
+            userDid = "did:me",
+        )
+
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.runCurrent()
+        assertEquals(30, pager.state.value.slices.size)
+        assertEquals(30, moderateCount.get())
+
+        repeat(4) {
+            pager.loadMore()
+            testScheduler.runCurrent()
+        }
+
+        assertEquals(150, pager.state.value.slices.size)
+        assertEquals("Each post across 5 pages must be moderated once (linear, not quadratic)", 150, moderateCount.get())
+    }
+
+    @Test
+    fun `postShadow updates skip unaffected pagers and patch loaded URIs in place without remoderating`() = runTest {
+        val moderateCount = AtomicInteger(0)
+        val postShadow = PostShadowManager()
+        val feedSource = FakeFeedSource({ _, _ ->
+            FeedFetchResult((1..30).map { fPost("at://p/$it") }, cursor = null)
+        })
+        val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        val modEngine = mockk<ModerationEngine>(relaxed = true)
+        every { prefsRepo.preferences } returns MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        every { settingsRepo.observeContentLanguages() } returns MutableStateFlow(emptyList())
+        every { modEngine.moderatePost(any()) } answers {
+            moderateCount.incrementAndGet()
+            ModerationDecision(emptyList(), false)
+        }
+
+        val deps = FeedPagerDeps(
+            feedSource = feedSource,
+            preferencesRepository = prefsRepo,
+            settingsRepository = settingsRepo,
+            moderationEngine = modEngine,
+            postShadowManager = postShadow,
+            profileShadowManager = ProfileShadowManager(),
+            userDid = "did:me",
+        )
+
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.runCurrent()
+        assertEquals(30, pager.state.value.slices.size)
+
+        val initialModCount = moderateCount.get()
+        val initialRebuilds = pager.stageBRebuildCount
+        val initialTargeted = pager.targetedShadowUpdateCount
+
+        // 1. Unrelated post URI -> zero moderation and zero row rebuilds
+        postShadow.update("at://other/999") { it.copy(likeUri = ShadowUri.Pending) }
+        testScheduler.runCurrent()
+        assertEquals(initialModCount, moderateCount.get())
+        assertEquals(initialRebuilds, pager.stageBRebuildCount)
+        assertEquals(initialTargeted, pager.targetedShadowUpdateCount)
+
+        // 2. Loaded URI optimistic like -> in-place update without moderation or full Stage B rebuild
+        postShadow.update("at://p/1") { it.copy(likeUri = ShadowUri.Pending) }
+        testScheduler.runCurrent()
+        assertEquals(initialModCount, moderateCount.get())
+        assertEquals(initialRebuilds, pager.stageBRebuildCount)
+        assertEquals(initialTargeted + 1, pager.targetedShadowUpdateCount)
+        val pendingRow = pager.state.value.rows.filterIsInstance<FeedRow.Slice>().first { it.slice.post.uri == "at://p/1" }
+        assertEquals(1, pendingRow.cardData?.likeCount)
+        assertEquals("optimistic:like:pending", pendingRow.cardData?.likeUri)
+
+        // 3. Confirmed server like URI -> count stays 1 (no double-counting from base slice)
+        postShadow.update("at://p/1") { it.copy(likeUri = ShadowUri.Set("at://did/like/1")) }
+        testScheduler.runCurrent()
+        assertEquals(initialModCount, moderateCount.get())
+        assertEquals(initialRebuilds, pager.stageBRebuildCount)
+        val confirmedRow = pager.state.value.rows.filterIsInstance<FeedRow.Slice>().first { it.slice.post.uri == "at://p/1" }
+        assertEquals(1, confirmedRow.cardData?.likeCount)
+        assertEquals("at://did/like/1", confirmedRow.cardData?.likeUri)
+
+        // 4. Deletion tombstone removes slice via Stage B rebuild without re-moderating
+        postShadow.update("at://p/1") { it.copy(isDeleted = true) }
+        testScheduler.runCurrent()
+        assertEquals(initialModCount, moderateCount.get())
+        assertEquals(initialRebuilds + 1, pager.stageBRebuildCount)
+        assertEquals(29, pager.state.value.slices.size)
+        assertFalse(pager.state.value.slices.any { it.post.uri == "at://p/1" })
+    }
+
+    @Test
+    fun `profileShadow follow toggle and unrelated author mute do not trigger FeedPager rebuild`() = runTest {
+        val moderateCount = AtomicInteger(0)
+        val profileShadow = ProfileShadowManager()
+        val feedSource = FakeFeedSource({ _, _ ->
+            FeedFetchResult((1..30).map { fPost("at://p/$it", authorDid = "did:alice") }, cursor = null)
+        })
+        val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        val modEngine = mockk<ModerationEngine>(relaxed = true)
+        every { prefsRepo.preferences } returns MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        every { settingsRepo.observeContentLanguages() } returns MutableStateFlow(emptyList())
+        every { modEngine.moderatePost(any()) } answers {
+            moderateCount.incrementAndGet()
+            ModerationDecision(emptyList(), false)
+        }
+
+        val deps = FeedPagerDeps(
+            feedSource = feedSource,
+            preferencesRepository = prefsRepo,
+            settingsRepository = settingsRepo,
+            moderationEngine = modEngine,
+            postShadowManager = PostShadowManager(),
+            profileShadowManager = profileShadow,
+            userDid = "did:me",
+        )
+
+        val pager = FeedPager(backgroundScope, FeedDescriptor.Following, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.runCurrent()
+        assertEquals(30, pager.state.value.slices.size)
+
+        val initialModCount = moderateCount.get()
+        val initialRebuilds = pager.stageBRebuildCount
+
+        // Follow toggle does not change filteredAuthorDids
+        profileShadow.update("did:alice") { it.copy(followingUri = ShadowUri.Pending) }
+        testScheduler.runCurrent()
+        assertEquals(initialModCount, moderateCount.get())
+        assertEquals(initialRebuilds, pager.stageBRebuildCount)
+
+        // Muting an author absent from this pager skips Stage B rebuild
+        profileShadow.update("did:unrelated") { it.copy(muted = true) }
+        testScheduler.runCurrent()
+        assertEquals(initialModCount, moderateCount.get())
+        assertEquals(initialRebuilds, pager.stageBRebuildCount)
+
+        // Muting a loaded author drops slices via Stage B without re-running Stage A moderation
+        profileShadow.update("did:alice") { it.copy(muted = true) }
+        testScheduler.runCurrent()
+        assertEquals(initialModCount, moderateCount.get())
+        assertEquals(initialRebuilds + 1, pager.stageBRebuildCount)
+        assertTrue(pager.state.value.slices.isEmpty())
+    }
+
+    @Test
+    fun `incremental loadMore preserves preferredLangOnly fallback behavior`() = runTest {
+        val feedSource = FakeFeedSource(
+            descriptor = FeedDescriptor.Feedgen("at://did:plc:gen/app.bsky.feed.generator/custom"),
+            fetchHandler = { cursor, _ ->
+                when (cursor) {
+                    null -> FeedFetchResult((1..30).map { fPost("at://p/en/$it", langs = listOf("en")) }, cursor = "c1")
+                    "c1" -> FeedFetchResult((1..30).map { fPost("at://p/ja/$it", langs = listOf("ja")) }, cursor = null)
+                    else -> FeedFetchResult(emptyList(), null)
+                }
+            },
+        )
+        val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        val modEngine = mockk<ModerationEngine>(relaxed = true)
+        every { prefsRepo.preferences } returns MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        every { settingsRepo.observeContentLanguages() } returns MutableStateFlow(listOf("en"))
+        every { modEngine.moderatePost(any()) } returns ModerationDecision(emptyList(), false)
+
+        val deps = FeedPagerDeps(
+            feedSource = feedSource,
+            preferencesRepository = prefsRepo,
+            settingsRepository = settingsRepo,
+            moderationEngine = modEngine,
+            postShadowManager = PostShadowManager(),
+            profileShadowManager = ProfileShadowManager(),
+            userDid = "did:me",
+        )
+
+        val pager = FeedPager(backgroundScope, feedSource.descriptor, deps)
+        backgroundScope.launch { pager.state.collect {} }
+        testScheduler.runCurrent()
+        assertEquals(30, pager.state.value.slices.size)
+
+        pager.loadMore()
+        testScheduler.runCurrent()
+        assertEquals(
+            "Non-matching page 2 must not leak when page 1 already matched preferred language",
+            30,
+            pager.state.value.slices.size,
+        )
+        assertTrue(pager.state.value.slices.all { it.post.uri.startsWith("at://p/en/") })
     }
 }

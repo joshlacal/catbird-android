@@ -23,10 +23,12 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
-
     @Inject lateinit var sessionManager: SessionManager
+
     @Inject lateinit var settingsRepository: SettingsRepository
+
     @Inject lateinit var unreadNotificationsManager: UnreadNotificationsManager
+
     @Inject lateinit var notificationPrefsRepository: NotificationPrefsRepository
 
     override fun onNewToken(token: String) {
@@ -49,16 +51,21 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
         val wake = parseAccountWake(data)
         if (wake != null) {
             if (!settingsRepository.notifyDirectMessages || !sdkManager.isMlsChatEnabled()) {
-                Log.i(TAG, "Suppressing MLS message push (notifyDMs=${settingsRepository.notifyDirectMessages}, mlsEnabled=${sdkManager.isMlsChatEnabled()})")
+                Log.i(
+                    TAG,
+                    "Suppressing MLS message push (notifyDMs=${settingsRepository.notifyDirectMessages}, " +
+                        "mlsEnabled=${sdkManager.isMlsChatEnabled()})",
+                )
                 return
             }
-            val preview = handleMlsPushWake(
-                context = applicationContext,
-                storageRoot = sdkManager.storageRootPath(),
-                keystore = keyStoreBridge,
-                transport = sdkManager.pushFetchTransportOrNull(),
-                wake = wake,
-            )
+            val preview =
+                handleMlsPushWake(
+                    context = applicationContext,
+                    storageRoot = sdkManager.storageRootPath(),
+                    keystore = keyStoreBridge,
+                    transport = sdkManager.pushFetchTransportOrNull(),
+                    wake = wake,
+                )
             if (preview.receiptVerified && !preview.fallbackGeneric) {
                 sdkManager.onVerifiedPushCommitted(wake.recipientAccountHash)
             }
@@ -87,22 +94,27 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
             return
         }
 
-        val legacyAllowed = when (payload.reason) {
-            NotificationReason.LIKE -> settingsRepository.notifyLikes
-            NotificationReason.REPOST -> settingsRepository.notifyReposts
-            NotificationReason.FOLLOW -> settingsRepository.notifyFollows
-            NotificationReason.MENTION -> settingsRepository.notifyMentions
-            NotificationReason.REPLY -> settingsRepository.notifyReplies
-            NotificationReason.QUOTE -> settingsRepository.notifyQuotes
-            else -> true
-        }
+        val legacyAllowed =
+            when (payload.reason) {
+                NotificationReason.LIKE -> settingsRepository.notifyLikes
+                NotificationReason.REPOST -> settingsRepository.notifyReposts
+                NotificationReason.FOLLOW -> settingsRepository.notifyFollows
+                NotificationReason.MENTION -> settingsRepository.notifyMentions
+                NotificationReason.REPLY -> settingsRepository.notifyReplies
+                NotificationReason.QUOTE -> settingsRepository.notifyQuotes
+                else -> true
+            }
         if (!legacyAllowed) return
 
-        val isForegrounded = try {
-            ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        } catch (_: Throwable) {
-            false
-        }
+        val isForegrounded =
+            try {
+                ProcessLifecycleOwner
+                    .get()
+                    .lifecycle.currentState
+                    .isAtLeast(Lifecycle.State.RESUMED)
+            } catch (_: Throwable) {
+                false
+            }
         if (isForegrounded) return
 
         SocialNotificationRenderer.show(this, payload)

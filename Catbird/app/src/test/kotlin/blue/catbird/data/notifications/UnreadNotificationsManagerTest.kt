@@ -14,16 +14,22 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -258,5 +264,117 @@ class UnreadNotificationsManagerTest {
         runCurrent()
 
         assertNull(manager.consumeCachedFirstPage())
+    }
+
+    @Test
+    fun `markAllRead clears badge immediately during in-flight getFeedPage and stale poll cannot resurrect it`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(samplePage(6))
+        coEvery { repository.markAllSeen(any()) } returns Result.success(Unit)
+        runCurrent()
+        assertEquals("6", manager.badgeLabel.value)
+        assertTrue(manager.hasUnread.value)
+        manager.consumeCachedFirstPage()
+
+        // Start a slow poll suspended on pollGate
+        val pollGate = CompletableDeferred<Unit>()
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } coAnswers {
+            pollGate.await()
+            Result.success(samplePage(9))
+        }
+        val pollJob = launch { manager.checkUnread(invalidate = true, isPoll = false) }
+        runCurrent()
+
+        // markAllRead clears badge immediately while getFeedPage is still suspended
+        val markStart = currentTime
+        manager.markAllRead()
+        val clearElapsed = currentTime - markStart
+
+        assertEquals("", manager.badgeLabel.value)
+        assertFalse(manager.hasUnread.value)
+        assertTrue("Badge clear must complete immediately (<5ms virtual time), took ${clearElapsed}ms", clearElapsed < 5L)
+
+        // Complete the stale in-flight poll; it must NOT restore badge or cachedFirstPage
+        pollGate.complete(Unit)
+        pollJob.join()
+        runCurrent()
+
+        assertEquals("", manager.badgeLabel.value)
+        assertFalse(manager.hasUnread.value)
+        assertNull(manager.consumeCachedFirstPage())
+    }
+
+    @Test
+    fun `account switch during in-flight getFeedPage resets state immediately and discards previous account response`() = runTest(testDispatcher) {
+        val accountAGate = CompletableDeferred<Unit>()
+        val accountBPage = samplePage(2)
+        var callIndex = 0
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } coAnswers {
+            when (callIndex++) {
+                0 -> Result.success(samplePage(10)) // initial Account A load
+                1 -> {
+                    accountAGate.await()
+                    Result.success(samplePage(15)) // slow Account A poll
+                }
+                else -> Result.success(accountBPage) // Account B load
+            }
+        }
+
+        val manager = createManager(backgroundScope)
+        runCurrent()
+        assertEquals("10", manager.badgeLabel.value)
+
+        // Start slow poll for Account A
+        val slowAccountAPoll = launch { manager.checkUnread(invalidate = true, isPoll = false) }
+        runCurrent()
+
+        // Switch to Account B while Account A poll is suspended
+        currentDidFlow.value = "did:plc:accountB"
+        runCurrent()
+        assertEquals("2", manager.badgeLabel.value)
+
+        // Now release Account A's delayed response; Account B's state must not be overwritten
+        accountAGate.complete(Unit)
+        slowAccountAPoll.join()
+        runCurrent()
+
+        assertEquals("2", manager.badgeLabel.value)
+        assertTrue(manager.hasUnread.value)
+        assertEquals(2, manager.consumeCachedFirstPage()?.unreadCountOnPage)
+    }
+
+    @Test
+    fun `markAllRead clears local badge in under 5ms virtual time even when background poll takes 2000ms`() = runTest(testDispatcher) {
+        val manager = createManager(backgroundScope)
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(samplePage(8))
+        coEvery { repository.markAllSeen(any()) } returns Result.success(Unit)
+        runCurrent()
+        assertEquals("8", manager.badgeLabel.value)
+
+        // Kick off a 2000ms slow background poll
+        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } coAnswers {
+            delay(2_000L)
+            Result.success(samplePage(12))
+        }
+        val slowPoll = launch { manager.checkUnread(invalidate = false, isPoll = true) }
+        runCurrent()
+
+        // markAllRead clears local badge immediately without waiting 2000ms
+        val t0 = currentTime
+        val markJob = launch { manager.markAllRead() }
+        runCurrent()
+        val elapsedMs = currentTime - t0
+
+        assertEquals("", manager.badgeLabel.value)
+        assertFalse(manager.hasUnread.value)
+        assertTrue("Expected < 5ms virtual time, got ${elapsedMs}ms", elapsedMs < 5L)
+
+        // Advance past the 2000ms slow poll and confirm stale response stays discarded
+        advanceTimeBy(2_500L)
+        runCurrent()
+        slowPoll.join()
+        markJob.join()
+        assertEquals("", manager.badgeLabel.value)
+        assertFalse(manager.hasUnread.value)
     }
 }

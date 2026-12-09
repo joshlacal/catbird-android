@@ -10,6 +10,11 @@
         <category android:name="blue.catbird.category.SHARE_TARGET" />
         <category android:name="androidx.core.content.pm.SHORTCUT_DIRECT_SHARE" />
     </share-target>
+    <share-target android:targetClass="blue.catbird.MainActivity">
+        <data android:mimeType="video/*" />
+        <category android:name="blue.catbird.category.SHARE_TARGET" />
+        <category android:name="androidx.core.content.pm.SHORTCUT_DIRECT_SHARE" />
+    </share-target>
     <shortcut
         android:shortcutId="shortcut_new_post"
         android:enabled="true"

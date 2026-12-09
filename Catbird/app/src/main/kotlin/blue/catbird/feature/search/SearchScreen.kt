@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,8 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,10 +53,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.domain.search.SearchFilters
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.explore.ExploreContent
 import blue.catbird.feature.search.explore.ExploreViewModel
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
@@ -82,11 +87,12 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    val placeholderText = if (uiState.fixedAuthor != null) {
-        "Search this account's posts"
-    } else {
-        "Search posts, people, feeds"
-    }
+    val placeholderText =
+        if (uiState.fixedAuthor != null) {
+            "Search this account's posts"
+        } else {
+            "Search posts, people, feeds"
+        }
 
     if (showFilterSheet) {
         AdvancedSearchSheet(
@@ -103,169 +109,205 @@ fun SearchScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            SearchBar(
-                inputField = {
-                    SearchBarDefaults.InputField(
-                        query = uiState.inputText,
-                        onQueryChange = { viewModel.updateInput(it) },
-                        onSearch = {
-                            viewModel.submitSearch(it)
-                            searchActive = false
-                        },
-                        expanded = searchActive,
-                        onExpandedChange = { searchActive = it },
-                        placeholder = { Text(placeholderText) },
-                        leadingIcon = {
-                            if (searchActive) {
-                                IconButton(
-                                    onClick = {
-                                        searchActive = false
-                                        if (uiState.inputText != uiState.query) {
-                                            viewModel.updateInput(uiState.query)
-                                        }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (!searchActive && uiState.fixedAuthor == null) {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = if (uiState.showResults) "Search" else "Explore",
+                                style =
+                                    if (uiState.showResults) {
+                                        topBarInlineTitleStyle()
+                                    } else {
+                                        expressiveTopAppBarTitleStyle()
                                     },
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        colors =
+                            TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            ),
+                    )
+                }
+                SearchBar(
+                    windowInsets =
+                        if (!searchActive && uiState.fixedAuthor == null) {
+                            WindowInsets(0, 0, 0, 0)
+                        } else {
+                            SearchBarDefaults.windowInsets
+                        },
+                    inputField = {
+                        SearchBarDefaults.InputField(
+                            query = uiState.inputText,
+                            onQueryChange = { viewModel.updateInput(it) },
+                            onSearch = {
+                                viewModel.submitSearch(it)
+                                searchActive = false
+                            },
+                            expanded = searchActive,
+                            onExpandedChange = { searchActive = it },
+                            placeholder = { Text(placeholderText) },
+                            leadingIcon = {
+                                if (searchActive) {
+                                    IconButton(
+                                        onClick = {
+                                            searchActive = false
+                                            if (uiState.inputText != uiState.query) {
+                                                viewModel.updateInput(uiState.query)
+                                            }
+                                        },
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    }
+                                } else if (uiState.fixedAuthor != null && onBack != null) {
+                                    IconButton(onClick = onBack) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    }
+                                } else {
+                                    Icon(Icons.Default.Search, contentDescription = null)
                                 }
-                            } else if (uiState.fixedAuthor != null && onBack != null) {
-                                IconButton(onClick = onBack) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            },
+                            trailingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (uiState.inputText.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.updateInput("")
+                                                if (!searchActive) viewModel.clearSearch()
+                                            },
+                                        ) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
+
+                                    if (!searchActive && uiState.showResults) {
+                                        val isFilterDisabled = uiState.selectedTab > SearchTab.LATEST
+                                        val activeFiltersCount = uiState.filters.activeCount
+
+                                        Box {
+                                            IconButton(
+                                                onClick = { showFilterSheet = true },
+                                                enabled = !isFilterDisabled,
+                                            ) {
+                                                Icon(Icons.Default.FilterList, contentDescription = "Advanced search filters")
+                                            }
+                                            if (activeFiltersCount > 0) {
+                                                Badge(
+                                                    modifier =
+                                                        Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .padding(top = 4.dp, end = 4.dp),
+                                                ) {
+                                                    Text("$activeFiltersCount")
+                                                }
+                                            }
+                                        }
+
+                                        IconButton(
+                                            onClick = {
+                                                val shareUrl = viewModel.buildShareUrl()
+                                                val clipboard =
+                                                    context.getSystemService(
+                                                        Context.CLIPBOARD_SERVICE,
+                                                    ) as ClipboardManager
+                                                val clip = ClipData.newPlainText("Bluesky Search", shareUrl)
+                                                clipboard.setPrimaryClip(clip)
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("Copied link to clipboard")
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Default.Share, contentDescription = "Share search")
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    expanded = searchActive,
+                    onExpandedChange = { searchActive = it },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (searchActive) 0.dp else 16.dp),
+                ) {
+                    // Search Overlay Content
+                    if (uiState.inputText.isBlank()) {
+                        SearchHistoryList(
+                            terms = uiState.termHistory,
+                            profiles = uiState.recentProfiles,
+                            onTermClick = { entry ->
+                                viewModel.onHistoryTermClick(entry)
+                                searchActive = false
+                            },
+                            onTermRemove = { viewModel.removeHistoryTerm(it) },
+                            onProfileClick = { profile ->
+                                viewModel.onProfileVisited(profile.did)
+                                onAuthorClick(profile.did)
+                                searchActive = false
+                            },
+                            onProfileRemove = { viewModel.removeRecentProfile(it.did) },
+                        )
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            // "Search for 'query'" action row
+                            item {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                viewModel.submitSearch(uiState.inputText)
+                                                searchActive = false
+                                            }.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Text(
+                                        text = "Search for “${uiState.inputText}”",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                HorizontalDivider()
+                            }
+
+                            if (uiState.isTypeaheadLoading && uiState.typeahead.isEmpty()) {
+                                item {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(24.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                    }
                                 }
                             } else {
-                                Icon(Icons.Default.Search, contentDescription = null)
-                            }
-                        },
-                        trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (uiState.inputText.isNotEmpty()) {
-                                    IconButton(
+                                items(uiState.typeahead, key = { it.did }) { profile ->
+                                    TypeaheadProfileRow(
+                                        profile = profile,
                                         onClick = {
-                                            viewModel.updateInput("")
-                                            if (!searchActive) viewModel.clearSearch()
+                                            viewModel.onProfileVisited(profile.did)
+                                            onAuthorClick(profile.did)
+                                            searchActive = false
                                         },
-                                    ) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                                    }
+                                    )
+                                    HorizontalDivider()
                                 }
-
-                                if (!searchActive && uiState.showResults) {
-                                    val isFilterDisabled = uiState.selectedTab > SearchTab.LATEST
-                                    val activeFiltersCount = uiState.filters.activeCount
-
-                                    Box {
-                                        IconButton(
-                                            onClick = { showFilterSheet = true },
-                                            enabled = !isFilterDisabled,
-                                        ) {
-                                            Icon(Icons.Default.FilterList, contentDescription = "Advanced search filters")
-                                        }
-                                        if (activeFiltersCount > 0) {
-                                            Badge(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(top = 4.dp, end = 4.dp),
-                                            ) {
-                                                Text("$activeFiltersCount")
-                                            }
-                                        }
-                                    }
-
-                                    IconButton(
-                                        onClick = {
-                                            val shareUrl = viewModel.buildShareUrl()
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            val clip = ClipData.newPlainText("Bluesky Search", shareUrl)
-                                            clipboard.setPrimaryClip(clip)
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("Copied link to clipboard")
-                                            }
-                                        },
-                                    ) {
-                                        Icon(Icons.Default.Share, contentDescription = "Share search")
-                                    }
-                                }
-                            }
-                        },
-                    )
-                },
-                expanded = searchActive,
-                onExpandedChange = { searchActive = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (searchActive) 0.dp else 16.dp),
-            ) {
-                // Search Overlay Content
-                if (uiState.inputText.isBlank()) {
-                    SearchHistoryList(
-                        terms = uiState.termHistory,
-                        profiles = uiState.recentProfiles,
-                        onTermClick = { entry ->
-                            viewModel.onHistoryTermClick(entry)
-                            searchActive = false
-                        },
-                        onTermRemove = { viewModel.removeHistoryTerm(it) },
-                        onProfileClick = { profile ->
-                            viewModel.onProfileVisited(profile.did)
-                            onAuthorClick(profile.did)
-                            searchActive = false
-                        },
-                        onProfileRemove = { viewModel.removeRecentProfile(it.did) },
-                    )
-                } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        // "Search for 'query'" action row
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.submitSearch(uiState.inputText)
-                                        searchActive = false
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Text(
-                                    text = "Search for “${uiState.inputText}”",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            HorizontalDivider()
-                        }
-
-                        if (uiState.isTypeaheadLoading && uiState.typeahead.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                }
-                            }
-                        } else {
-                            items(uiState.typeahead, key = { it.did }) { profile ->
-                                TypeaheadProfileRow(
-                                    profile = profile,
-                                    onClick = {
-                                        viewModel.onProfileVisited(profile.did)
-                                        onAuthorClick(profile.did)
-                                        searchActive = false
-                                    },
-                                )
-                                HorizontalDivider()
                             }
                         }
                     }
@@ -274,9 +316,10 @@ fun SearchScreen(
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             if (uiState.showResults) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -404,7 +447,11 @@ fun SearchScreen(
 }
 
 @Composable
-internal fun SearchResultTabs(tabs: List<SearchTab>, selected: SearchTab, onSelect: (SearchTab) -> Unit) {
+internal fun SearchResultTabs(
+    tabs: List<SearchTab>,
+    selected: SearchTab,
+    onSelect: (SearchTab) -> Unit,
+) {
     SectionTabs(
         tabs = tabs,
         selected = selected,
@@ -427,10 +474,11 @@ private fun TypeaheadProfileRow(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarImage(
