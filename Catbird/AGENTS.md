@@ -6,7 +6,7 @@
 - `petrel-kotlin/` / `petrel-catbird-kotlin/`: cross-repo includes from `../../Petrel/kotlin` and `../../PetrelCatbird/kotlin` wired in `settings.gradle.kts`; update alongside backend changes.
 
 ## Build, Test, and Development
-- Build: `./gradlew :app:assembleDebug` for a debuggable APK; `./gradlew :app:assembleRelease` for shrinked builds (uses debug keystore until release signing is configured).
+- Build: `./gradlew :app:assembleDebug` for a debuggable APK; `./gradlew :app:assembleRelease` / `:app:bundleRelease` for shrinked release builds (fails closed unless production signing credentials are configured; pass `-PcatbirdAllowDebugReleaseSigning=true` for local-only debug-signed release testing).
 - Run: `./gradlew :app:installDebug` to deploy to a device/emulator.
 - Verify (matches `.github/workflows/android-ci.yml` CI jobs):
   - `mlsffi-python-checks`: `cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check` (or `python3 -m pytest -v`)
@@ -33,6 +33,6 @@
 - PRs should include purpose/scope, linked issues, steps or commands used for testing, screenshots or recordings for UI changes, and notes on MLS/Petrel compatibility or migration risks.
 
 ## Security & Configuration Tips
-- Keep `local.properties`, keystores, and any credentials out of version control. Release signing is stubbed; configure your keystore before shipping.
+- Keep `local.properties`, `keystore.properties`, keystores, and any credentials out of version control. Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `signReleaseBundle`) fail closed unless all four signing fields (`storeFile`, `storePassword`, `keyAlias`, `keyPassword` in gitignored `Catbird/keystore.properties`, or `CATBIRD_RELEASE_STORE_FILE`, `CATBIRD_RELEASE_STORE_PASSWORD`, `CATBIRD_RELEASE_KEY_ALIAS`, `CATBIRD_RELEASE_KEY_PASSWORD` env vars) are non-blank and `storeFile` exists. For local-only testing with `~/.android/debug.keystore`, pass `-PcatbirdAllowDebugReleaseSigning=true` (never ship that artifact). Pass `-PcatbirdRequireReleaseSigning=true` (or `CATBIRD_REQUIRE_RELEASE_SIGNING=true`) in CI to forbid debug fallback at configuration time.
 - Validate native artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (command in `CLAUDE.md`), and rebuild with `mlsffi/regenerate.sh` after any `catbird-mls`, `catbird-atproto` or `labyrinth` change. The tracked four-ABI bundle is the unsealed Task 4 R4 candidate from exact `catbird-mls@085e8a7435c2b1c61189040e626b680f7572559f` (R4 signed Space denial), `catbird-atproto@49c6fdb00671ffe96e58e3b5ebec7d5e6532f51f` and `labyrinth@f771b9c26558ce6a39ed87c657dc8bd6e331d94a`; it is not release-qualified.
 - Spaces-backed chat requires the explicit Labyrinth Space scopes in `MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES`; sessions holding only the retired scope forms must re-authorize. Change those strings only together with `catbird_mls::REQUIRED_LABYRINTH_OAUTH_SCOPES`, nest, CatbirdMLSCore and catmos.
