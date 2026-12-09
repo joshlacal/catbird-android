@@ -31,7 +31,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,6 +82,7 @@ class MainActivity : AppCompatActivity() {
 
     private var navController: NavHostController? = null
     private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
+    private var isActivityResumed by mutableStateOf(false)
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -298,8 +298,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // Process pending deep link once navController is ready, authenticated, and unlocked
-                    LaunchedEffect(controller, isAuthenticated, isAppLocked, pendingDeepLink) {
+                    // Process pending deep link once navController is ready, authenticated, resumed, and unlocked
+                    LaunchedEffect(controller, isAuthenticated, isAppLocked, isActivityResumed, pendingDeepLink) {
                         tryExecutePendingDeepLink()
                     }
                 }
@@ -310,11 +310,17 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         biometricAuthManager.onAppForegrounded()
+        isActivityResumed = true
         if (biometricAuthManager.isAppLocked.value) {
             triggerBiometricPrompt()
         } else {
             tryExecutePendingDeepLink()
         }
+    }
+
+    override fun onPause() {
+        isActivityResumed = false
+        super.onPause()
     }
 
     override fun onStop() {
@@ -359,11 +365,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Navigation deep link — always stage in pendingDeepLink and only execute
-        // immediately if the activity is already RESUMED (on warm start, onNewIntent
+        // immediately if the activity is already resumed (on warm start, onNewIntent
         // arrives before onResume evaluates the app-lock grace period).
         if (result.route != null) {
             pendingDeepLink = result
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (isActivityResumed) {
                 tryExecutePendingDeepLink()
             }
         }
@@ -379,7 +385,7 @@ class MainActivity : AppCompatActivity() {
         if (!canExecuteDeepLinkNavigation(
                 authState = authRepository.authState.value,
                 isAppLocked = biometricAuthManager.isAppLocked.value,
-                isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                isResumed = isActivityResumed,
             )
         ) {
             return
@@ -393,7 +399,7 @@ class MainActivity : AppCompatActivity() {
                 if (!canExecuteDeepLinkNavigation(
                         authState = authRepository.authState.value,
                         isAppLocked = biometricAuthManager.isAppLocked.value,
-                        isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                        isResumed = isActivityResumed,
                     )
                 ) {
                     pendingDeepLink = result
@@ -412,7 +418,7 @@ class MainActivity : AppCompatActivity() {
                 if (!canExecuteDeepLinkNavigation(
                         authState = authRepository.authState.value,
                         isAppLocked = biometricAuthManager.isAppLocked.value,
-                        isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                        isResumed = isActivityResumed,
                     )
                 ) {
                     pendingDeepLink = result.copy(requiredDid = null)
