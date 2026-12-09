@@ -58,4 +58,21 @@ class PostShadowManagerTest {
         val merged = manager.mergeInto(post)
         assertNull("Deleted post should merge to null", merged)
     }
+
+    @Test
+    fun tracks_mutated_uris_across_bursts_and_invalidates_on_clearAll() {
+        val startRev = manager.revision.value
+        manager.update("at://p/1") { it.copy(likeUri = ShadowUri.Pending) }
+        manager.update("at://p/2") { it.copy(repostUri = ShadowUri.Pending) }
+        val burstRev = manager.revision.value
+
+        assertEquals("at://p/2", manager.lastEvent.value.uri)
+        assertEquals(burstRev, manager.lastEvent.value.revision)
+        assertEquals(setOf("at://p/1", "at://p/2"), manager.changedUrisSince(startRev, burstRev))
+
+        manager.clearAll()
+        val clearedRev = manager.revision.value
+        assertNull(manager.lastEvent.value.uri)
+        assertNull("clearAll must force full Stage B resync", manager.changedUrisSince(startRev, clearedRev))
+    }
 }
