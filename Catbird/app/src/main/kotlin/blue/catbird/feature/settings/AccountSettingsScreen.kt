@@ -3,6 +3,7 @@ package blue.catbird.feature.settings
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,7 +58,6 @@ import blue.catbird.feature.settings.account.DeleteAccountDialog
 import blue.catbird.feature.settings.account.ExportDataDialog
 import blue.catbird.feature.settings.account.UpdateEmailDialog
 import blue.catbird.feature.settings.account.VerifyEmailDialog
-import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -117,7 +117,10 @@ fun AccountSettingsScreen(
                 .padding(paddingValues),
         ) {
             item {
-                SectionHeader("Account Details")
+                SettingsSectionHeader(
+                    title = "Account Details",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             // Handle
@@ -283,7 +286,10 @@ fun AccountSettingsScreen(
 
             // Data Export
             item {
-                SectionHeader("Data & Export")
+                SettingsSectionHeader(
+                    title = "Data & Export",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             item {
@@ -298,7 +304,10 @@ fun AccountSettingsScreen(
 
             // Danger Zone
             item {
-                SectionHeader("Danger Zone")
+                SettingsSectionHeader(
+                    title = "Danger Zone",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             item {
@@ -498,14 +507,4 @@ fun AccountSettingsScreen(
             },
         )
     }
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = expressiveSectionHeaderStyle(),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-    )
 }

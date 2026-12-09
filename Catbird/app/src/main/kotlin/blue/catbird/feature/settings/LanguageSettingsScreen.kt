@@ -3,6 +3,7 @@ package blue.catbird.feature.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,7 +88,11 @@ fun LanguageSettingsScreen(
                 .padding(paddingValues),
         ) {
             item {
-                SectionHeader(stringResource(R.string.languages_section_app))
+                SettingsSectionHeader(
+                    title = stringResource(R.string.languages_section_app),
+                    style = MaterialTheme.typography.titleSmall,
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
             // App language dropdown
@@ -170,7 +175,11 @@ fun LanguageSettingsScreen(
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             item {
-                SectionHeader(stringResource(R.string.languages_section_translation))
+                SettingsSectionHeader(
+                    title = stringResource(R.string.languages_section_translation),
+                    style = MaterialTheme.typography.titleSmall,
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
             // Primary translation target language
@@ -219,7 +228,11 @@ fun LanguageSettingsScreen(
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             item {
-                SectionHeader(stringResource(R.string.languages_section_content))
+                SettingsSectionHeader(
+                    title = stringResource(R.string.languages_section_content),
+                    style = MaterialTheme.typography.titleSmall,
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
             item {
@@ -337,14 +350,4 @@ fun LanguageSettingsScreen(
             },
         )
     }
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 }

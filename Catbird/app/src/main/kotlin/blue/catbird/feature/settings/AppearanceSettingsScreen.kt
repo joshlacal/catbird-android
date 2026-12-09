@@ -96,7 +96,11 @@ fun AppearanceSettingsScreen(
             // Theme Mode
             item {
                 Column {
-                    SectionHeader("Color Mode")
+                    SettingsSectionHeader(
+                        title = "Color Mode",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -134,7 +138,11 @@ fun AppearanceSettingsScreen(
             if (uiState.themeMode != ThemeMode.LIGHT) {
                 item {
                     Column {
-                        SectionHeader("Dark Theme Style")
+                        SettingsSectionHeader(
+                            title = "Dark Theme Style",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                        )
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -165,7 +173,11 @@ fun AppearanceSettingsScreen(
             // Font Family
             item {
                 Column {
-                    SectionHeader("Typography")
+                    SettingsSectionHeader(
+                        title = "Typography",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -215,7 +227,11 @@ fun AppearanceSettingsScreen(
                 )
 
                 Column {
-                    SectionHeader("Accent Color")
+                    SettingsSectionHeader(
+                        title = "Accent Color",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -280,7 +296,11 @@ fun AppearanceSettingsScreen(
             // Text Size
             item {
                 Column {
-                    SectionHeader("Text Size")
+                    SettingsSectionHeader(
+                        title = "Text Size",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -326,7 +346,11 @@ fun AppearanceSettingsScreen(
             // Preview Card
             item {
                 Column {
-                    SectionHeader("Preview")
+                    SettingsSectionHeader(
+                        title = "Preview",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -428,17 +452,6 @@ private fun GroupDivider() {
         modifier = Modifier.padding(start = 56.dp, end = 16.dp),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-    )
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
     )
 }
 
