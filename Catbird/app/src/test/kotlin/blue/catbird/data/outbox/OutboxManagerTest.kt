@@ -13,6 +13,8 @@ import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.network.NetworkMonitor
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.posting.PostingService
 import io.mockk.coEvery
@@ -470,5 +472,44 @@ class OutboxManagerTest {
         assertEquals(1, result.succeeded)
         io.mockk.coVerify(exactly = 1) { postInteractionService.deletePost("at://did:plc:alice/app.bsky.feed.post/345") }
         io.mockk.coVerify(exactly = 0) { postInteractionService.unlike(any()) }
+    }
+
+    @Test
+    fun testDrainQueueReconcilesPostShadowManagerOnSuccessAndTerminalFailure() = runTest(testDispatcher) {
+        val shadowManager = PostShadowManager()
+        val localOutbox = OutboxManagerImpl(
+            outboxDao = outboxDao,
+            networkMonitor = fakeNetworkMonitor,
+            sessionManager = sessionManager,
+            postingService = { postingService },
+            postInteractionService = { postInteractionService },
+            mlsMessageProcessor = { mlsMessageProcessor },
+            blueskyRepository = { mockk() },
+            json = json,
+            ioDispatcher = testDispatcher,
+            applicationScope = appScope,
+            postShadowManager = shadowManager,
+        )
+
+        val postUri1 = "at://did:plc:bob/app.bsky.feed.post/ok1"
+        val postUri2 = "at://did:plc:bob/app.bsky.feed.post/fail2"
+        shadowManager.update(postUri1) { it.copy(likeUri = ShadowUri.Pending) }
+        shadowManager.update(postUri2) { it.copy(likeUri = ShadowUri.Pending) }
+
+        coEvery { postInteractionService.like(postUri1, "cid1") } returns Result.success("at://did:plc:alice/app.bsky.feed.like/l1")
+        coEvery { postInteractionService.like(postUri2, "cid2") } returns Result.failure(Exception("HTTP 400 Bad Request"))
+
+        localOutbox.enqueueLike(postUri1, "cid1", "did:plc:alice")
+        localOutbox.enqueueLike(postUri2, "cid2", "did:plc:alice")
+        advanceUntilIdle()
+
+        fakeNetworkMonitor.setOnline(true)
+        val result = localOutbox.drainQueue("did:plc:alice")
+        advanceUntilIdle()
+
+        assertEquals(1, result.succeeded)
+        assertEquals(1, result.failedTerminal)
+        assertEquals(ShadowUri.Set("at://did:plc:alice/app.bsky.feed.like/l1"), shadowManager.shadow(postUri1)?.likeUri)
+        assertNull(shadowManager.shadow(postUri2)?.likeUri)
     }
 }

@@ -9,6 +9,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.outbox.AlwaysOnlineNetworkMonitor
+import blue.catbird.data.outbox.NoOpOutboxManager
+import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.data.repository.DraftSummary
@@ -37,6 +40,7 @@ import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.isBskyPostUrl
+import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyFeedGetPostsParameters
@@ -131,8 +135,15 @@ data class ComposerUiState(
     val isLoadingTarget: Boolean = false,
     val targetAuthorHandle: String? = null,
     val targetText: String? = null,
+    val targetFetchFailed: Boolean = false,
+    val targetFetchError: String? = null,
+    val hasResolvedReplyTarget: Boolean = false,
+    val hasResolvedQuoteTarget: Boolean = false,
     val isReplying: Boolean = false,
     val isQuoting: Boolean = false,
+    val isOnline: Boolean = true,
+    val canQueueOffline: Boolean = false,
+    val errorIsTransient: Boolean = false,
     val mentionSuggestions: List<TypeaheadProfile> = emptyList(),
     val mentionQueryActive: Boolean = false,
     val myLists: List<ListRef> = emptyList(),
@@ -158,7 +169,9 @@ data class ComposerUiState(
 
     val canPost: Boolean
         get() {
-            if (isPosting || isLoadingTarget) return false
+            if (isPosting || isLoadingTarget || targetFetchFailed) return false
+            if (isReplying && !hasResolvedReplyTarget) return false
+            if (isQuoting && !hasResolvedQuoteTarget) return false
             val activePosts = threadState.posts.filterNot { it.isEmpty }
             if (activePosts.isEmpty()) return false
 
@@ -205,6 +218,8 @@ class PostComposerViewModel @Inject constructor(
         MediaCompressor(context, videoMetadataExtractor, ioDispatcher),
         postingService
     ),
+    private val outboxManager: OutboxManager = NoOpOutboxManager,
+    private val networkMonitor: NetworkMonitor = AlwaysOnlineNetworkMonitor,
 ) : ViewModel() {
 
     private val replyToUri: String? = savedStateHandle["replyToUri"]
@@ -230,6 +245,7 @@ class PostComposerViewModel @Inject constructor(
             isReplying = replyToUri != null,
             isQuoting = quoteUri != null,
             openGalleryOnStart = openGalleryArg,
+            isOnline = networkMonitor.isCurrentlyOnline(),
         )
     )
     val uiState: StateFlow<ComposerUiState> = _uiState.asStateFlow()
@@ -239,6 +255,7 @@ class PostComposerViewModel @Inject constructor(
     private var autosaveJob: Job? = null
     private var activeSaveJob: Job? = null
     private var gifSearchJob: Job? = null
+    private var targetFetchJob: Job? = null
     private var nextCursorNonce: Long = 1L
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -277,6 +294,7 @@ class PostComposerViewModel @Inject constructor(
                     authorDisplayName = restoredQuote.authorDisplayName,
                     text = restoredQuote.text,
                 )
+                _uiState.update { it.copy(hasResolvedQuoteTarget = true) }
             }
             val targetUri = replyToUri ?: quoteUri
             if (targetUri != null && replyRef == null && quoteRef == null) {
@@ -352,7 +370,19 @@ class PostComposerViewModel @Inject constructor(
     }
 
     private fun observePreferences() {
-        _uiState.update { it.copy(requireAltText = settingsRepository.requireAltText) }
+        _uiState.update {
+            it.copy(
+                requireAltText = settingsRepository.requireAltText,
+                isOnline = networkMonitor.isCurrentlyOnline(),
+            )
+        }
+        viewModelScope.launch {
+            networkMonitor.isOnline
+                .distinctUntilChanged()
+                .collect { online ->
+                    _uiState.update { it.copy(isOnline = online) }
+                }
+        }
         viewModelScope.launch {
             settingsRepository.observeRequireAltText()
                 .distinctUntilChanged()
@@ -475,6 +505,16 @@ class PostComposerViewModel @Inject constructor(
                 resolveQuoteMetadata(action.postId, action.url)
             } else if (updatedPost?.linkUrl == action.url) {
                 resolveLinkPreview(action.url)
+            }
+        } else if (action is ComposerAction.RemoveQuote && _uiState.value.isQuoting) {
+            quoteRef = null
+            _uiState.update {
+                it.copy(
+                    isQuoting = false,
+                    hasResolvedQuoteTarget = false,
+                    targetFetchFailed = false,
+                    targetFetchError = null,
+                )
             }
         }
 
@@ -899,8 +939,15 @@ class PostComposerViewModel @Inject constructor(
     }
 
     private fun fetchTargetPost(uri: String) {
-        _uiState.update { it.copy(isLoadingTarget = true) }
-        viewModelScope.launch {
+        _uiState.update {
+            it.copy(
+                isLoadingTarget = true,
+                targetFetchFailed = false,
+                targetFetchError = null,
+            )
+        }
+        targetFetchJob?.cancel()
+        targetFetchJob = viewModelScope.launch {
             try {
                 val resp = atProtoClient.app.bsky.feed.getPosts(
                     AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(uri)))
@@ -956,15 +1003,81 @@ class PostComposerViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingTarget = false,
+                        targetFetchFailed = false,
+                        targetFetchError = null,
+                        hasResolvedReplyTarget = if (it.isReplying) replyRef != null else it.hasResolvedReplyTarget,
+                        hasResolvedQuoteTarget = if (it.isQuoting) quoteRef != null else it.hasResolvedQuoteTarget,
                         targetAuthorHandle = authorHandle,
                         targetText = text,
                     )
                 }
             } catch (e: Exception) {
                 Timber.e(e, "Failed to fetch target post")
-                _uiState.update { it.copy(isLoadingTarget = false) }
+                val ui = _uiState.value
+                _uiState.update {
+                    it.copy(
+                        isLoadingTarget = false,
+                        targetFetchFailed = true,
+                        targetFetchError = ComposerErrorCopy.targetLoadMessage(
+                            error = e,
+                            isReplying = ui.isReplying,
+                            isOnline = networkMonitor.isCurrentlyOnline(),
+                        ),
+                    )
+                }
             }
         }
+    }
+
+    fun retryTargetFetch() {
+        val targetUri = when {
+            _uiState.value.isReplying -> replyToUri
+            _uiState.value.isQuoting -> quoteUri
+            else -> null
+        } ?: return
+        fetchTargetPost(targetUri)
+    }
+
+    fun detachUnavailableTarget() {
+        targetFetchJob?.cancel()
+        targetFetchJob = null
+        val previousQuoteUri = quoteUri
+        replyRef = null
+        quoteRef = null
+        if (previousQuoteUri != null) {
+            val firstPost = _uiState.value.threadState.posts.firstOrNull()
+            if (firstPost != null && firstPost.quoteUri == previousQuoteUri) {
+                dispatch(ComposerAction.RemoveQuote(firstPost.id))
+            }
+        }
+        _uiState.update {
+            it.copy(
+                isReplying = false,
+                isQuoting = false,
+                isLoadingTarget = false,
+                targetFetchFailed = false,
+                targetFetchError = null,
+                hasResolvedReplyTarget = false,
+                hasResolvedQuoteTarget = false,
+                targetAuthorHandle = null,
+                targetText = null,
+            )
+        }
+    }
+
+    fun dismissError() {
+        _uiState.update {
+            it.copy(
+                error = null,
+                canQueueOffline = false,
+                errorIsTransient = false,
+            )
+        }
+    }
+
+    fun saveDraftFromError() {
+        dismissError()
+        saveDraft(closeOnSuccess = false)
     }
 
     fun onTextChanged(postId: String, text: String, cursorPos: Int) {
@@ -1267,6 +1380,24 @@ class PostComposerViewModel @Inject constructor(
         if (!_uiState.value.canPost) return
         autosaveJob?.cancel()
 
+        // If device is offline, immediately surface actionable recovery (Queue Offline or Save Draft)
+        if (!networkMonitor.isCurrentlyOnline()) {
+            val eligibleForOutbox = isEligibleForSinglePostOutbox()
+            _uiState.update {
+                it.copy(
+                    isOnline = false,
+                    error = ComposerErrorCopy.publishErrorMessage(
+                        error = null,
+                        isOnline = false,
+                        canQueueOffline = eligibleForOutbox,
+                    ),
+                    canQueueOffline = eligibleForOutbox,
+                    errorIsTransient = true,
+                )
+            }
+            return
+        }
+
         // Check in-flight video transcoding or uploads
         val hasInFlightVideo = _uiState.value.threadState.posts.any {
             it.video is ComposerVideoState.Transcoding || it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
@@ -1277,6 +1408,94 @@ class PostComposerViewModel @Inject constructor(
         }
 
         executePublish()
+    }
+
+    private fun isEligibleForSinglePostOutbox(): Boolean {
+        if (outboxManager === NoOpOutboxManager) return false
+        val thread = _uiState.value.threadState
+        val nonTrailing = thread.posts.filterNot { it.isEmpty }
+        if (nonTrailing.size != 1) return false
+        val post = nonTrailing.first()
+        if (post.video != null || post.gif != null || post.linkUrl != null) return false
+        if (thread.quotesDisabled) return false
+        if (thread.threadgate.any { it !is ThreadgateSetting.Everybody }) return false
+        return true
+    }
+
+    fun queuePostOffline() {
+        if (!_uiState.value.canPost || !isEligibleForSinglePostOutbox()) return
+        autosaveJob?.cancel()
+        _uiState.update { it.copy(isPosting = true, error = null, canQueueOffline = false) }
+
+        viewModelScope.launch {
+            try {
+                val post = _uiState.value.threadState.posts.firstOrNull { !it.isEmpty } ?: run {
+                    _uiState.update { it.copy(isPosting = false) }
+                    return@launch
+                }
+                val draftPost = buildDraftPost(post).copy(replyTo = replyRef)
+                outboxManager.enqueuePost(draftPost)
+
+                _uiState.value.threadState.draftId?.let { id ->
+                    val localRefs = _uiState.value.threadState.posts
+                        .flatMap { it.images }
+                        .mapNotNull { it.localRefPath }
+                        .toSet()
+                    runCatching { draftRepository.delete(id, localRefs) }
+                }
+                savedStateHandle.remove<String>("composerState")
+                _uiState.update { it.copy(isPosting = false) }
+                _events.emit(ComposerEvent.ShowToast("Post queued — will send when back online"))
+                _events.emit(ComposerEvent.CloseComposer)
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to enqueue post in outbox")
+                _uiState.update {
+                    it.copy(
+                        isPosting = false,
+                        error = "Couldn't queue this post offline. Try saving a draft instead.",
+                        canQueueOffline = false,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun buildDraftPost(post: ComposerPostDraft): DraftPost {
+        val resolvedExternal = post.linkUrl?.let { url ->
+            _uiState.value.resolvedLinks[url]
+                ?: (safeResolveLink(url).getOrNull() as? ResolvedLink.External)
+        }
+        val postImages = post.images.map { img ->
+            PostImage(
+                uri = Uri.parse(img.uri),
+                altText = img.altText,
+                aspectRatio = if (img.width > 0 && img.height > 0) {
+                    blue.catbird.domain.model.AspectRatio(img.width, img.height)
+                } else null,
+            )
+        }
+        val postVideo = (post.video as? ComposerVideoState.Done)?.let { vid ->
+            PostVideo(
+                uri = Uri.parse(vid.uri),
+                durationMs = 0L,
+                width = vid.width,
+                height = vid.height,
+                altText = vid.altText,
+                captions = vid.captions,
+            )
+        }
+        val postQuote = resolveQuoteRefForPublish(post)
+
+        return DraftPost(
+            text = post.text.trim(),
+            images = postImages,
+            video = postVideo,
+            gif = post.gif,
+            externalLink = resolvedExternal,
+            quoteTo = postQuote,
+            labels = post.labels,
+            languages = _uiState.value.threadState.languages,
+        )
     }
 
     private fun checkAndPublishQueued() {
@@ -1290,7 +1509,14 @@ class PostComposerViewModel @Inject constructor(
     }
 
     private fun executePublish() {
-        _uiState.update { it.copy(isPosting = true, error = null) }
+        _uiState.update {
+            it.copy(
+                isPosting = true,
+                error = null,
+                canQueueOffline = false,
+                errorIsTransient = false,
+            )
+        }
 
         viewModelScope.launch {
             try {
@@ -1300,44 +1526,7 @@ class PostComposerViewModel @Inject constructor(
                     return@launch
                 }
 
-                val draftPosts = nonTrailingPosts.map { post ->
-                    val resolvedExternal = post.linkUrl?.let { url ->
-                        _uiState.value.resolvedLinks[url]
-                            ?: (safeResolveLink(url).getOrNull() as? ResolvedLink.External)
-                    }
-                    val postImages = post.images.map { img ->
-                        PostImage(
-                            uri = Uri.parse(img.uri),
-                            altText = img.altText,
-                            aspectRatio = if (img.width > 0 && img.height > 0) {
-                                blue.catbird.domain.model.AspectRatio(img.width, img.height)
-                            } else null,
-                        )
-                    }
-                    val postVideo = (post.video as? ComposerVideoState.Done)?.let { vid ->
-                        PostVideo(
-                            uri = Uri.parse(vid.uri),
-                            durationMs = 0L,
-                            width = vid.width,
-                            height = vid.height,
-                            altText = vid.altText,
-                            captions = vid.captions,
-                        )
-                    }
-
-                    val postQuote = resolveQuoteRefForPublish(post)
-
-                    DraftPost(
-                        text = post.text.trim(),
-                        images = postImages,
-                        video = postVideo,
-                        gif = post.gif,
-                        externalLink = resolvedExternal,
-                        quoteTo = postQuote,
-                        labels = post.labels,
-                        languages = _uiState.value.threadState.languages,
-                    )
-                }
+                val draftPosts = nonTrailingPosts.map { post -> buildDraftPost(post) }
 
                 val request = ThreadPublishRequest(
                     posts = draftPosts,
@@ -1368,15 +1557,41 @@ class PostComposerViewModel @Inject constructor(
                     _uiState.update { it.copy(isPosting = false, postedUri = rootUri) }
                     _events.emit(ComposerEvent.PostSuccess(rootUri))
                 } else {
-                    val err = result.exceptionOrNull()?.message ?: "Post failed to upload. Please check your Internet connection and try again."
-                    _uiState.update { it.copy(isPosting = false, error = err) }
+                    val failure = result.exceptionOrNull()
+                    val online = networkMonitor.isCurrentlyOnline()
+                    val transient = !online || ComposerErrorCopy.isTransientNetworkError(failure)
+                    val eligibleForOutbox = transient && isEligibleForSinglePostOutbox()
+                    val err = ComposerErrorCopy.publishErrorMessage(
+                        error = failure,
+                        isOnline = online,
+                        canQueueOffline = eligibleForOutbox,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            isPosting = false,
+                            isOnline = online,
+                            error = err,
+                            canQueueOffline = eligibleForOutbox,
+                            errorIsTransient = transient,
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 Timber.e(e, "Publish thread failed")
+                val online = networkMonitor.isCurrentlyOnline()
+                val transient = !online || ComposerErrorCopy.isTransientNetworkError(e)
+                val eligibleForOutbox = transient && isEligibleForSinglePostOutbox()
                 _uiState.update {
                     it.copy(
                         isPosting = false,
-                        error = e.message ?: "Post failed to upload. Please check your Internet connection and try again.",
+                        isOnline = online,
+                        error = ComposerErrorCopy.publishErrorMessage(
+                            error = e,
+                            isOnline = online,
+                            canQueueOffline = eligibleForOutbox,
+                        ),
+                        canQueueOffline = eligibleForOutbox,
+                        errorIsTransient = transient,
                     )
                 }
             }

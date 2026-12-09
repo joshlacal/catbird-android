@@ -26,8 +26,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import blue.catbird.services.posting.PostingService
+import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.domain.model.DraftPost
+import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ReplyRef
+import blue.catbird.network.NetworkMonitor
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.feed.ShadowUri
+import io.mockk.coVerify
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import java.io.IOException
+import javax.inject.Provider
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostInteractionServiceTest {
@@ -336,5 +346,73 @@ class PostInteractionServiceTest {
         assertEquals(parentCid, replyTo?.parentCid)
         assertEquals(rootUri, replyTo?.rootUri)
         assertEquals(rootCid, replyTo?.rootCid)
+    }
+
+    @Test
+    fun `toggleLike offline keeps optimistic shadow and enqueues into OutboxManager`() = runTest {
+        val shadowManager = PostShadowManager()
+        val outbox = mockk<OutboxManager>(relaxed = true)
+        val offlineMonitor = object : NetworkMonitor {
+            override val isOnline: Flow<Boolean> = flowOf(false)
+            override fun isCurrentlyOnline(): Boolean = false
+        }
+        val svc = PostInteractionService(
+            recordClient = recordClient,
+            sessionManager = sessionManager,
+            json = json,
+            postingService = postingService,
+            postShadowManager = shadowManager,
+            bookmarkRepository = mockk(relaxed = true),
+            outboxManager = Provider { outbox },
+            networkMonitor = offlineMonitor,
+        )
+        val postUri = "at://did:plc:bob/app.bsky.feed.post/offline1"
+        val postCid = "cidOffline1"
+        val post = mockk<FeedPost>(relaxed = true) {
+            every { uri } returns postUri
+            every { cid } returns postCid
+            every { likeUri } returns null
+        }
+
+        val result = svc.toggleLike(post)
+
+        assertTrue(result.isSuccess)
+        assertEquals(ShadowUri.Pending, shadowManager.shadow(postUri)?.likeUri)
+        coVerify(exactly = 1) { outbox.enqueueLike(postUri, postCid, any()) }
+    }
+
+    @Test
+    fun `toggleLike transient network error keeps shadow and enqueues into OutboxManager`() = runTest {
+        val shadowManager = PostShadowManager()
+        val outbox = mockk<OutboxManager>(relaxed = true)
+        val onlineMonitor = object : NetworkMonitor {
+            override val isOnline: Flow<Boolean> = flowOf(true)
+            override fun isCurrentlyOnline(): Boolean = true
+        }
+        coEvery { recordClient.createRecord(any(), any(), any()) } throws IOException("Network timeout")
+
+        val svc = PostInteractionService(
+            recordClient = recordClient,
+            sessionManager = sessionManager,
+            json = json,
+            postingService = postingService,
+            postShadowManager = shadowManager,
+            bookmarkRepository = mockk(relaxed = true),
+            outboxManager = Provider { outbox },
+            networkMonitor = onlineMonitor,
+        )
+        val postUri = "at://did:plc:bob/app.bsky.feed.post/transient1"
+        val postCid = "cidTransient1"
+        val post = mockk<FeedPost>(relaxed = true) {
+            every { uri } returns postUri
+            every { cid } returns postCid
+            every { likeUri } returns null
+        }
+
+        val result = svc.toggleLike(post)
+
+        assertTrue(result.isSuccess)
+        assertEquals(ShadowUri.Pending, shadowManager.shadow(postUri)?.likeUri)
+        coVerify(exactly = 1) { outbox.enqueueLike(postUri, postCid, any()) }
     }
 }
