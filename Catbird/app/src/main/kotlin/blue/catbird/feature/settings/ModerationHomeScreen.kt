@@ -20,13 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -147,7 +147,7 @@ fun ModerationHomeScreen(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                         NavigationToolRow(
-                            icon = Icons.Default.FormatListBulleted,
+                            icon = Icons.AutoMirrored.Filled.FormatListBulleted,
                             title = "Moderation lists",
                             onClick = onNavigateToModLists
                         )
@@ -157,7 +157,7 @@ fun ModerationHomeScreen(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                         NavigationToolRow(
-                            icon = Icons.Default.VolumeOff,
+                            icon = Icons.AutoMirrored.Filled.VolumeOff,
                             title = "Muted accounts",
                             onClick = onNavigateToMutedAccounts
                         )
@@ -440,7 +440,7 @@ private fun LabelerItemCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Label,
+                        imageVector = Icons.AutoMirrored.Filled.Label,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
