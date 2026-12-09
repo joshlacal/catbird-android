@@ -71,20 +71,25 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.settings.PendingStarterPackContext
+import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalCatbirdMaterials
+import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.components.CatbirdWordmark
+import blue.catbird.ui.components.WordmarkVariant
 
 @Composable
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onOpenAuthUrl: (String) -> Unit = {},
     onCancel: (() -> Unit)? = null,
+    mascotSlot: (@Composable () -> Unit)? = null,
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -99,12 +104,13 @@ fun LoginScreen(
             onOpenAuthUrl(url)
         }
     }
-    val handleCancel = onCancel?.let { cancel ->
-        {
-            viewModel.onCancelAddAccount()
-            cancel()
+    val handleCancel =
+        onCancel?.let { cancel ->
+            {
+                viewModel.onCancelAddAccount()
+                cancel()
+            }
         }
-    }
 
     if (uiState.isAddingAccount && handleCancel != null) {
         BackHandler(onBack = handleCancel)
@@ -121,6 +127,7 @@ fun LoginScreen(
         onCancel = handleCancel,
         onDismissLocalWipeNotice = viewModel::dismissLocalWipeNotice,
         onDismissPendingStarterPack = viewModel::dismissPendingStarterPack,
+        mascotSlot = mascotSlot,
     )
 }
 
@@ -137,6 +144,7 @@ internal fun LoginContent(
     onCustomPdsUrlChange: (String) -> Unit = {},
     onOpenExternalUrl: (String) -> Unit = {},
     onCancel: (() -> Unit)? = null,
+    mascotSlot: (@Composable () -> Unit)? = null,
 ) {
     var handle by rememberSaveable { mutableStateOf("") }
 
@@ -149,51 +157,59 @@ internal fun LoginContent(
             val wide = shortLandscape || (maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.5f)
             val form: @Composable () -> Unit = {
                 when (uiState.mode) {
-                    LoginMode.SIGN_IN -> LoginForm(
-                        handle = handle,
-                        onHandleChange = { handle = it },
-                        uiState = uiState,
-                        onSubmit = onSubmit,
-                        onSwitchToCreateAccount = { onModeChange(LoginMode.CREATE_ACCOUNT) },
-                        onDismissLocalWipeNotice = onDismissLocalWipeNotice,
-                        onDismissPendingStarterPack = onDismissPendingStarterPack,
-                        compact = shortLandscape,
-                    )
-                    LoginMode.CREATE_ACCOUNT -> CreateAccountForm(
-                        uiState = uiState,
-                        onSelectProvider = onSelectProvider,
-                        onCustomPdsUrlChange = onCustomPdsUrlChange,
-                        onSignUp = onSignUp,
-                        onSwitchToSignIn = { onModeChange(LoginMode.SIGN_IN) },
-                        onOpenExternalUrl = onOpenExternalUrl,
-                    )
+                    LoginMode.SIGN_IN ->
+                        LoginForm(
+                            handle = handle,
+                            onHandleChange = { handle = it },
+                            uiState = uiState,
+                            onSubmit = onSubmit,
+                            onSwitchToCreateAccount = { onModeChange(LoginMode.CREATE_ACCOUNT) },
+                            onDismissLocalWipeNotice = onDismissLocalWipeNotice,
+                            onDismissPendingStarterPack = onDismissPendingStarterPack,
+                            compact = shortLandscape,
+                        )
+                    LoginMode.CREATE_ACCOUNT ->
+                        CreateAccountForm(
+                            uiState = uiState,
+                            onSelectProvider = onSelectProvider,
+                            onCustomPdsUrlChange = onCustomPdsUrlChange,
+                            onSignUp = onSignUp,
+                            onSwitchToSignIn = { onModeChange(LoginMode.SIGN_IN) },
+                            onOpenExternalUrl = onOpenExternalUrl,
+                        )
                 }
             }
             if (wide) {
                 Row(
-                    modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            horizontal = if (shortLandscape) 16.dp else 32.dp,
-                            vertical = if (shortLandscape) 8.dp else 32.dp,
-                        ),
+                    modifier =
+                        Modifier
+                            .widthIn(max = 980.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                horizontal = if (shortLandscape) 16.dp else 32.dp,
+                                vertical = if (shortLandscape) 8.dp else 32.dp,
+                            ),
                     horizontalArrangement = Arrangement.spacedBy(if (shortLandscape) 20.dp else 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(if (shortLandscape) 0.48f else 1.12f)) {
-                        WordmarkAndPrint(compact = shortLandscape)
+                        WordmarkAndPrint(compact = shortLandscape, mascotSlot = mascotSlot)
                     }
                     Box(Modifier.weight(1f)) { form() }
                 }
             } else {
                 Column(
-                    modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = if (uiState.isAddingAccount) 16.dp else 24.dp),
+                    modifier =
+                        Modifier
+                            .widthIn(max = 480.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = if (uiState.isAddingAccount) 16.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(if (uiState.isAddingAccount) 20.dp else 32.dp),
                 ) {
                     if (!uiState.isAddingAccount) {
-                        WordmarkAndPrint()
+                        WordmarkAndPrint(mascotSlot = mascotSlot)
                     }
                     form()
                 }
@@ -205,7 +221,12 @@ internal fun LoginContent(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.entry_add_account_title)) },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.entry_add_account_title),
+                            style = topBarInlineTitleStyle(),
+                        )
+                    },
                     navigationIcon = {
                         TextButton(onClick = onCancel) {
                             Text(stringResource(R.string.entry_cancel))
@@ -224,31 +245,45 @@ internal fun LoginContent(
 }
 
 @Composable
-private fun WordmarkAndPrint(compact: Boolean = false) {
+private fun WordmarkAndPrint(
+    compact: Boolean = false,
+    mascotSlot: (@Composable () -> Unit)? = null,
+) {
     Column {
-        val wordmarkSize = when {
-            compact -> 28.sp
-            LocalDensity.current.fontScale > 1.4f -> 40.sp
-            else -> 60.sp
-        }
-        Text(
-            text = stringResource(R.string.entry_wordmark),
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = wordmarkSize,
-                lineHeight = 1.08.em,
-                letterSpacing = (-0.028).em,
-                fontWeight = FontWeight.Black,
-            ),
-            color = MaterialTheme.colorScheme.onBackground,
+        val wordmarkSize =
+            when {
+                compact -> 28.sp
+                LocalDensity.current.fontScale > 1.4f -> 40.sp
+                else -> 56.sp
+            }
+        CatbirdWordmark(
+            variant = WordmarkVariant.SurfaceTinted,
+            fontSize = wordmarkSize,
+            includeClearSpace = false,
         )
         Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
-        Image(
-            painter = painterResource(R.drawable.entry_perched_catbird),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxWidth().aspectRatio(5f / 3f)
-                .clip(RoundedCornerShape(24.dp, 60.dp, 24.dp, 24.dp)),
-        )
+        if (mascotSlot != null) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = if (compact) 4.dp else 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                mascotSlot()
+            }
+        } else {
+            Image(
+                painter = painterResource(R.drawable.entry_perched_catbird),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(5f / 3f)
+                        .clip(RoundedCornerShape(24.dp, 60.dp, 24.dp, 24.dp)),
+            )
+        }
     }
 }
 
@@ -294,13 +329,15 @@ private fun LoginForm(
             placeholder = { Text(stringResource(R.string.entry_identity_hint)) },
             singleLine = true,
             isError = uiState.error != null,
-            supportingText = uiState.error?.let { error ->
-                { Text(error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Go,
-            ),
+            supportingText =
+                uiState.error?.let { error ->
+                    { Text(error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                },
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Go,
+                ),
             keyboardActions = KeyboardActions(onGo = { submit() }),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
@@ -308,6 +345,7 @@ private fun LoginForm(
         Button(
             onClick = submit,
             enabled = canSubmit,
+            shape = CatbirdCornerShapes.pill,
             modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp),
         ) {
             Row(
@@ -338,6 +376,7 @@ private fun LoginForm(
             OutlinedButton(
                 onClick = onSwitchToCreateAccount,
                 enabled = !uiState.isLoading,
+                shape = CatbirdCornerShapes.pill,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.entry_create_account))
@@ -373,19 +412,23 @@ private fun CreateAccountForm(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        val cardMaterial = LocalCatbirdMaterials.current.glassSubtle
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = CatbirdCornerShapes.xl,
+            color = cardMaterial.containerColor,
+            tonalElevation = cardMaterial.tonalElevation,
+            border = if (cardMaterial.isOpaqueFallback) cardMaterial.borderStroke() else null,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column {
                 AccountProvider.entries.forEachIndexed { index, candidate ->
                     val selected = candidate == provider
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !uiState.isLoading) { onSelectProvider(candidate) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !uiState.isLoading) { onSelectProvider(candidate) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -428,18 +471,20 @@ private fun CreateAccountForm(
                 placeholder = { Text(stringResource(R.string.entry_custom_pds_hint)) },
                 singleLine = true,
                 isError = uiState.customPdsError != null,
-                supportingText = uiState.customPdsError?.let {
-                    {
-                        Text(
-                            text = stringResource(R.string.entry_custom_pds_error),
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Go,
-                ),
+                supportingText =
+                    uiState.customPdsError?.let {
+                        {
+                            Text(
+                                text = stringResource(R.string.entry_custom_pds_error),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                    },
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Go,
+                    ),
                 keyboardActions = KeyboardActions(onGo = { if (canContinue) onSignUp() }),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
@@ -458,6 +503,7 @@ private fun CreateAccountForm(
         Button(
             onClick = onSignUp,
             enabled = canContinue,
+            shape = CatbirdCornerShapes.pill,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
             if (uiState.isLoading) {
@@ -491,6 +537,7 @@ private fun CreateAccountForm(
         OutlinedButton(
             onClick = onSwitchToSignIn,
             enabled = !uiState.isLoading,
+            shape = CatbirdCornerShapes.pill,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(stringResource(R.string.entry_sign_in_instead))
@@ -504,22 +551,25 @@ private fun PendingStarterPackBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val title = context.name?.takeIf { it.isNotBlank() }?.let {
-        stringResource(R.string.entry_joining_starter_pack_named, it)
-    } ?: stringResource(R.string.entry_joining_starter_pack)
+    val title =
+        context.name?.takeIf { it.isNotBlank() }?.let {
+            stringResource(R.string.entry_joining_starter_pack_named, it)
+        } ?: stringResource(R.string.entry_joining_starter_pack)
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         tonalElevation = 1.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -557,18 +607,20 @@ private fun IncompleteWipeNoticeCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         tonalElevation = 1.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -576,9 +628,10 @@ private fun IncompleteWipeNoticeCard(
                 imageVector = Icons.Default.Warning,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(20.dp),
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
             )
             Text(
                 text = AuthRepository.LOCAL_WIPE_INCOMPLETE_MESSAGE,

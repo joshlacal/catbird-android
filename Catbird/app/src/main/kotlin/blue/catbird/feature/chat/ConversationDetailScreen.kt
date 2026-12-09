@@ -1,9 +1,11 @@
 package blue.catbird.feature.chat
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,26 +23,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import blue.catbird.ui.adaptive.adaptiveDialogWidth
-import androidx.core.os.bundleOf
-import androidx.lifecycle.DEFAULT_ARGS_KEY
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
-import androidx.lifecycle.SavedStateViewModelFactory
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -47,8 +39,6 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -56,8 +46,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,77 +64,78 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.dp
+import androidx.core.os.bundleOf
+import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
+import androidx.lifecycle.DEFAULT_ARGS_KEY
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateViewModelFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.data.chat.TypingIndicatorState
-import blue.catbird.domain.model.MessageDeliveryStatus
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import blue.catbird.data.local.db.entity.ReactionEntity
+import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
 import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.formatMessageTimestamp
 import blue.catbird.feature.chat.components.senderColorForDid
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import blue.catbird.feature.moderation.ReportSheet
-import blue.catbird.domain.model.ReportSubject
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import blue.catbird.theme.LocalCatbirdSemanticColors
-import blue.catbird.theme.ReceivedBubbleShape
-import blue.catbird.theme.SentBubble
-import blue.catbird.theme.SentBubbleShape
-import blue.catbird.data.local.db.entity.ReactionEntity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.material.icons.filled.Warning
-import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.theme.CatbirdGradients
+import blue.catbird.theme.LocalAccentColor
+import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.theme.SentBubble
+import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import coil3.compose.AsyncImage
-import coil3.request.crossfade
 import coil3.request.ImageRequest
-import androidx.compose.ui.graphics.painter.ColorPainter
+import coil3.request.crossfade
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import kotlin.math.roundToInt
 
@@ -155,31 +146,35 @@ fun ConversationDetailScreen(
     showBackButton: Boolean = true,
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
-    viewModel: ConversationDetailViewModel = run {
-        val owner = checkNotNull(LocalViewModelStoreOwner.current)
-        val context = LocalContext.current
-        val factory = remember(owner) {
-            HiltViewModelFactory(
-                context = context,
-                delegateFactory = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
-                    ?: SavedStateViewModelFactory(),
-            )
-        }
-        val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
-        val extras = remember(conversationId) {
-            MutableCreationExtras(defaultExtras).apply {
-                if (conversationId.isNotBlank()) {
-                    set(DEFAULT_ARGS_KEY, bundleOf("conversationId" to conversationId))
+    viewModel: ConversationDetailViewModel =
+        run {
+            val owner = checkNotNull(LocalViewModelStoreOwner.current)
+            val context = LocalContext.current
+            val factory =
+                remember(owner) {
+                    HiltViewModelFactory(
+                        context = context,
+                        delegateFactory =
+                            (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
+                                ?: SavedStateViewModelFactory(),
+                    )
                 }
-            }
-        }
-        viewModel(
-            viewModelStoreOwner = owner,
-            key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
-            factory = factory,
-            extras = extras,
-        )
-    },
+            val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
+            val extras =
+                remember(conversationId) {
+                    MutableCreationExtras(defaultExtras).apply {
+                        if (conversationId.isNotBlank()) {
+                            set(DEFAULT_ARGS_KEY, bundleOf("conversationId" to conversationId))
+                        }
+                    }
+                }
+            viewModel(
+                viewModelStoreOwner = owner,
+                key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
+                factory = factory,
+                extras = extras,
+            )
+        },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
@@ -207,14 +202,15 @@ fun ConversationDetailScreen(
         }
     }
 
-    val singlePhotoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri ->
-            if (uri != null) {
-                viewModel.sendImageMessage(uri, context.contentResolver, altText = null, caption = "")
-            }
-        }
-    )
+    val singlePhotoPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia(),
+            onResult = { uri ->
+                if (uri != null) {
+                    viewModel.sendImageMessage(uri, context.contentResolver, altText = null, caption = "")
+                }
+            },
+        )
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) onBack()
@@ -251,13 +247,14 @@ fun ConversationDetailScreen(
     val currentInputText by rememberUpdatedState(inputText)
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.resume()
-            } else if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.background(currentInputText)
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    viewModel.resume()
+                } else if (event == Lifecycle.Event.ON_PAUSE) {
+                    viewModel.background(currentInputText)
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -276,26 +273,43 @@ fun ConversationDetailScreen(
 
     Scaffold(
         topBar = {
+            val semanticColors = LocalCatbirdSemanticColors.current
             Column(modifier = Modifier.displayCutoutPadding()) {
                 TopAppBar(
                     title = {
                         Column(
-                            modifier = if (uiState.isGroup) {
-                                Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .semantics {
-                                        role = Role.Button
-                                        contentDescription = "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
-                                    }
-                                    .clickable {
-                                        onGroupDetailClick(uiState.conversationId)
-                                    }
-                            } else Modifier,
+                            modifier =
+                                if (uiState.isGroup) {
+                                    Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .semantics {
+                                            role = Role.Button
+                                            contentDescription =
+                                                "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
+                                        }.clickable {
+                                            onGroupDetailClick(uiState.conversationId)
+                                        }
+                                } else {
+                                    Modifier
+                                },
                         ) {
-                            Text(
-                                text = uiState.conversationName,
-                                style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = "End-to-end encrypted",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = semanticColors.encryptionShield,
+                                )
+                                Text(
+                                    text = uiState.conversationName,
+                                    style = topBarInlineTitleStyle(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             if (uiState.isGroup && uiState.memberCount > 0) {
                                 Text(
                                     text = "${uiState.memberCount} members",
@@ -337,8 +351,11 @@ fun ConversationDetailScreen(
                                     text = { Text(if (isMuted) "Unmute" else "Mute") },
                                     leadingIcon = {
                                         Icon(
-                                            if (isMuted) Icons.Default.Notifications
-                                            else Icons.Default.NotificationsOff,
+                                            if (isMuted) {
+                                                Icons.Default.Notifications
+                                            } else {
+                                                Icons.Default.NotificationsOff
+                                            },
                                             contentDescription = null,
                                         )
                                     },
@@ -354,8 +371,11 @@ fun ConversationDetailScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            if (uiState.isGroup) "Leave group"
-                                            else "Leave conversation",
+                                            if (uiState.isGroup) {
+                                                "Leave group"
+                                            } else {
+                                                "Leave conversation"
+                                            },
                                             color = MaterialTheme.colorScheme.error,
                                         )
                                     },
@@ -400,17 +420,17 @@ fun ConversationDetailScreen(
                     },
                 )
                 // E2E encryption badge
-                val semanticColors = LocalCatbirdSemanticColors.current
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(semanticColors.encryptionShield.copy(alpha = 0.12f))
-                        .padding(horizontal = 16.dp, vertical = 5.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(semanticColors.encryptionShield.copy(alpha = 0.12f))
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        Icons.Default.Lock,
+                        imageVector = Icons.Filled.VerifiedUser,
                         contentDescription = null,
                         modifier = Modifier.size(13.dp),
                         tint = semanticColors.encryptionShield,
@@ -452,7 +472,7 @@ fun ConversationDetailScreen(
         },
         bottomBar = {
             Column(
-                modifier = Modifier.navigationBarsPadding()
+                modifier = Modifier.navigationBarsPadding(),
             ) {
                 if (uiState.isPendingInvitation) {
                     InvitationActionBar(
@@ -481,7 +501,7 @@ fun ConversationDetailScreen(
                         },
                         onAttachClick = {
                             singlePhotoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                             )
                         },
                         isSending = uiState.isSending,
@@ -491,17 +511,17 @@ fun ConversationDetailScreen(
             }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        modifier = Modifier
-            .onGloballyPositioned { coordinates ->
-                // Distance from the bottom of this screen to the bottom of the window —
-                // i.e. the tab bar (plus system nav inset) the outer scaffold has
-                // already padded us above. Constant while this screen is visible.
-                val rootHeight = coordinates.findRootCoordinates().size.height
-                val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
-                consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
-            }
-            .consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
-            .imePadding(),
+        modifier =
+            Modifier
+                .onGloballyPositioned { coordinates ->
+                    // Distance from the bottom of this screen to the bottom of the window —
+                    // i.e. the tab bar (plus system nav inset) the outer scaffold has
+                    // already padded us above. Constant while this screen is visible.
+                    val rootHeight = coordinates.findRootCoordinates().size.height
+                    val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
+                    consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
+                }.consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
+                .imePadding(),
     ) { padding ->
         if (uiState.isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -509,135 +529,149 @@ fun ConversationDetailScreen(
             }
         } else {
             BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
             ) {
                 val maxBubbleWidth = calculateChatBubbleMaxWidth(maxWidth)
                 val messages = remember(uiState.messages) { uiState.messages.asReversed() }
 
-            // Load older messages when the user scrolls near the start of
-            // history. `reverseLayout = true` puts the oldest message at the
-            // largest index, so the tail of visibleItemsInfo is the oldest.
-            LaunchedEffect(listState) {
-                snapshotFlow {
-                    val total = listState.layoutInfo.totalItemsCount
-                    val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                    total > 0 && lastIndex >= total - 5
-                }
-                    .distinctUntilChanged()
-                    .collect { isNearOldest ->
-                        if (isNearOldest) {
-                            viewModel.loadOlderMessages()
-                        }
-                    }
-            }
-
-            val messageMap = remember(messages) { messages.associateBy { it.id } }
-
-            LazyColumn(
-                state = listState,
-                reverseLayout = true,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("chat_message_list")
-                    .padding(horizontal = 12.dp),
-            ) {
-                itemsIndexed(
-                    messages,
-                    key = { _, message -> message.id },
-                    contentType = { _, message -> if (message.isSystem) "system" else "message" },
-                ) { index, message ->
-                    val prevMessage = messages.getOrNull(index + 1) // +1 because reversed
-                    val nextMessage = messages.getOrNull(index - 1)
-
-                    val isSameSenderAsPrev = prevMessage != null &&
-                        MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) &&
-                        !prevMessage.isSystem && !message.isSystem
-
-                    val isSameSenderAsNext = nextMessage != null &&
-                        MlsSdkManager.canonicalDidEquals(nextMessage.senderDid, message.senderDid) &&
-                        !nextMessage.isSystem && !message.isSystem
-
-                    // Show timestamp between message groups (when sender changes or >5min gap)
-                    val showTimestamp = prevMessage == null ||
-                        !MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) ||
-                        (message.timestamp - prevMessage.timestamp) > 300_000
-
-                    if (showTimestamp && !message.isSystem) {
-                        Spacer(Modifier.height(8.dp))
-                        val formattedTimestamp = remember(message.timestamp) {
-                            formatMessageTimestamp(message.timestamp)
-                        }
-                        Text(
-                            text = formattedTimestamp,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-
-                    if (message.isSystem) {
-                        SystemMessage(text = message.text)
-                    } else {
-                        // Resolve the reply parent from the loaded window. Absent
-                        // parent (paged out / deleted) → render "unavailable".
-                        val replyParentId = message.replyTo?.messageId
-                        val replyParent = replyParentId?.let { pid ->
-                            messageMap[pid]
-                        }
-                        val replyParentName = replyParent?.let {
-                            it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)
-                        }
-                        val replyParentPreview = replyParent?.let {
-                            when (val parsed = it.parsedMessage) {
-                                is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
-                                is ParsedMlsMessage.PlainText -> parsed.text
+                // Load older messages when the user scrolls near the start of
+                // history. `reverseLayout = true` puts the oldest message at the
+                // largest index, so the tail of visibleItemsInfo is the oldest.
+                LaunchedEffect(listState) {
+                    snapshotFlow {
+                        val total = listState.layoutInfo.totalItemsCount
+                        val lastIndex =
+                            listState.layoutInfo.visibleItemsInfo
+                                .lastOrNull()
+                                ?.index ?: 0
+                        total > 0 && lastIndex >= total - 5
+                    }.distinctUntilChanged()
+                        .collect { isNearOldest ->
+                            if (isNearOldest) {
+                                viewModel.loadOlderMessages()
                             }
                         }
-                        MessageBubble(
-                            message = message,
-                            maxWidth = maxBubbleWidth,
-                            isGroup = uiState.isGroup,
-                            showSenderName = uiState.isGroup && !message.isOwn && !isSameSenderAsPrev,
-                            tightSpacing = isSameSenderAsPrev,
-                            reactions = uiState.reactions[message.id] ?: emptyList(),
-                            ownDid = viewModel.currentUserDid,
-                            isHighlighted = highlightedMessageId == message.id,
-                            hasReplyRef = replyParentId != null,
-                            replyParentName = replyParentName,
-                            replyParentPreview = replyParentPreview,
-                            onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
-                            onToggleReaction = { emoji ->
-                                viewModel.toggleReaction(message.id, emoji)
-                            },
-                            onReply = { viewModel.setReplyTarget(message.id) },
-                            onQuotedParentClick = onParentClick@{
-                                val pid = replyParentId ?: return@onParentClick
-                                val targetIndex = messages.indexOfFirst { it.id == pid }
-                                if (targetIndex >= 0) {
-                                    highlightedMessageId = pid
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(targetIndex)
+                }
+
+                val messageMap = remember(messages) { messages.associateBy { it.id } }
+
+                LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("chat_message_list")
+                            .padding(horizontal = 12.dp),
+                ) {
+                    itemsIndexed(
+                        messages,
+                        key = { _, message -> message.id },
+                        contentType = { _, message -> if (message.isSystem) "system" else "message" },
+                    ) { index, message ->
+                        val prevMessage = messages.getOrNull(index + 1) // +1 because reversed
+                        val nextMessage = messages.getOrNull(index - 1)
+
+                        val isSameSenderAsPrev =
+                            prevMessage != null &&
+                                MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) &&
+                                !prevMessage.isSystem &&
+                                !message.isSystem
+
+                        val isSameSenderAsNext =
+                            nextMessage != null &&
+                                MlsSdkManager.canonicalDidEquals(nextMessage.senderDid, message.senderDid) &&
+                                !nextMessage.isSystem &&
+                                !message.isSystem
+
+                        // Show timestamp between message groups (when sender changes or >5min gap)
+                        val showTimestamp =
+                            prevMessage == null ||
+                                !MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) ||
+                                (message.timestamp - prevMessage.timestamp) > 300_000
+
+                        if (showTimestamp && !message.isSystem) {
+                            Spacer(Modifier.height(8.dp))
+                            val formattedTimestamp =
+                                remember(message.timestamp) {
+                                    formatMessageTimestamp(message.timestamp)
+                                }
+                            Text(
+                                text = formattedTimestamp,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
+
+                        if (message.isSystem) {
+                            SystemMessage(text = message.text)
+                        } else {
+                            // Resolve the reply parent from the loaded window. Absent
+                            // parent (paged out / deleted) → render "unavailable".
+                            val replyParentId = message.replyTo?.messageId
+                            val replyParent =
+                                replyParentId?.let { pid ->
+                                    messageMap[pid]
+                                }
+                            val replyParentName =
+                                replyParent?.let {
+                                    it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)
+                                }
+                            val replyParentPreview =
+                                replyParent?.let {
+                                    when (val parsed = it.parsedMessage) {
+                                        is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
+                                        is ParsedMlsMessage.PlainText -> parsed.text
                                     }
                                 }
-                            },
-                            onImageClick = { bytes ->
-                                fullScreenImageBytes = bytes
-                            },
-                            loadImageBytes = { embed ->
-                                viewModel.loadImageBytes(embed)
-                            }
-                        )
-                    }
+                            MessageBubble(
+                                message = message,
+                                maxWidth = maxBubbleWidth,
+                                isGroup = uiState.isGroup,
+                                showSenderName = uiState.isGroup && !message.isOwn && !isSameSenderAsPrev,
+                                tightSpacing = isSameSenderAsPrev,
+                                reactions = uiState.reactions[message.id] ?: emptyList(),
+                                ownDid = viewModel.currentUserDid,
+                                isHighlighted = highlightedMessageId == message.id,
+                                hasReplyRef = replyParentId != null,
+                                replyParentName = replyParentName,
+                                replyParentPreview = replyParentPreview,
+                                onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
+                                onToggleReaction = { emoji ->
+                                    viewModel.toggleReaction(message.id, emoji)
+                                },
+                                onReply = { viewModel.setReplyTarget(message.id) },
+                                onQuotedParentClick = onParentClick@{
+                                    val pid = replyParentId ?: return@onParentClick
+                                    val targetIndex = messages.indexOfFirst { it.id == pid }
+                                    if (targetIndex >= 0) {
+                                        highlightedMessageId = pid
+                                        coroutineScope.launch {
+                                            listState.animateScrollToItem(targetIndex)
+                                        }
+                                    }
+                                },
+                                onImageClick = { bytes ->
+                                    fullScreenImageBytes = bytes
+                                },
+                                loadImageBytes = { embed ->
+                                    viewModel.loadImageBytes(embed)
+                                },
+                            )
+                        }
 
-                    Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
+                        Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
+                    }
                 }
-            }
             }
         }
 
@@ -647,13 +681,13 @@ fun ConversationDetailScreen(
                     error,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .background(
-                            MaterialTheme.colorScheme.errorContainer,
-                            RoundedCornerShape(8.dp),
-                        )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .padding(8.dp)
+                            .background(
+                                MaterialTheme.colorScheme.errorContainer,
+                                RoundedCornerShape(8.dp),
+                            ).padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }
@@ -718,9 +752,10 @@ fun ConversationDetailScreen(
             title = { Text("Block sender?") },
             text = {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                 ) {
                     Text("They will not be able to message you, and you will leave all shared conversations.")
                 }
@@ -747,26 +782,27 @@ fun ConversationDetailScreen(
     if (showReportSheet && reportPeerDid != null) {
         ReportSheet(
             subject = ReportSubject.Account(reportPeerDid),
-            onDismiss = { showReportSheet = false }
+            onDismiss = { showReportSheet = false },
         )
     }
 
     if (fullScreenImageBytes != null) {
         androidx.compose.ui.window.Dialog(
-            onDismissRequest = { fullScreenImageBytes = null }
+            onDismissRequest = { fullScreenImageBytes = null },
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(androidx.compose.ui.graphics.Color.Black)
-                    .clickable { fullScreenImageBytes = null },
-                contentAlignment = Alignment.Center
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color.Black)
+                        .clickable { fullScreenImageBytes = null },
+                contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
                     model = fullScreenImageBytes,
                     contentDescription = "Full screen image",
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
@@ -795,31 +831,47 @@ private fun MessageBubble(
 ) {
     val isOwn = message.isOwn
     val isFailed = message.deliveryStatus.isFailed
-    val senderColor = remember(message.senderDid) {
-        senderColorForDid(message.senderDid)
-    }
+    val senderColor =
+        remember(message.senderDid) {
+            senderColorForDid(message.senderDid)
+        }
     var showReactionsPopup by remember { mutableStateOf(false) }
     val highlightColor by animateColorAsState(
-        targetValue = if (isHighlighted) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        } else {
-            androidx.compose.ui.graphics.Color.Transparent
-        },
+        targetValue =
+            if (isHighlighted) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            } else {
+                androidx.compose.ui.graphics.Color.Transparent
+            },
         label = "replyHighlight",
     )
-    val normalBg = when {
-        isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
-        isOwn -> SentBubble
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val grouped = remember(reactions, ownDid) {
-        groupReactionsByEmoji(reactions, ownDid)
-    }
+    val accent = LocalAccentColor.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val sentGradientBrush =
+        remember(accent, isDark) {
+            CatbirdGradients.sentBubbleBrush(accentColor = accent, darkTheme = isDark)
+        }
+    val sentTextColor =
+        remember(accent, isDark) {
+            CatbirdGradients.sentBubbleContentColor(accentColor = accent, darkTheme = isDark)
+        }
+    val normalBg =
+        when {
+            isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+            isOwn -> SentBubble
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    val bubbleBrush = if (isOwn && !isFailed) sentGradientBrush else null
+    val grouped =
+        remember(reactions, ownDid) {
+            groupReactionsByEmoji(reactions, ownDid)
+        }
 
     ChatMessageBubbleShell(
         isOwn = isOwn,
         maxWidth = maxWidth,
         bubbleBackgroundColor = normalBg,
+        bubbleBackgroundBrush = bubbleBrush,
         rowHighlightColor = highlightColor,
         showSenderName = showSenderName,
         senderName = message.senderName ?: message.senderDid.takeLast(12),
@@ -846,18 +898,17 @@ private fun MessageBubble(
                     val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
                     quickEmojis.forEach { emoji ->
                         Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = "React with $emoji"
-                                }
-                                .clickable {
-                                    onToggleReaction(emoji)
-                                    showReactionsPopup = false
-                                }
-                                .padding(8.dp),
+                            modifier =
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = "React with $emoji"
+                                    }.clickable {
+                                        onToggleReaction(emoji)
+                                        showReactionsPopup = false
+                                    }.padding(8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -879,51 +930,58 @@ private fun MessageBubble(
                 )
             }
         },
-        reactions = if (grouped.isNotEmpty()) {
-            {
-                Row(
-                    modifier = Modifier
-                        .padding(top = 4.dp, start = if (isOwn) 0.dp else 8.dp, end = if (isOwn) 8.dp else 0.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    grouped.forEach { group ->
-                        ReactionChip(
-                            emoji = group.emoji,
-                            count = group.count,
-                            hasReacted = group.hasReacted,
-                            onClick = { onToggleReaction(group.emoji) },
-                        )
+        reactions =
+            if (grouped.isNotEmpty()) {
+                {
+                    Row(
+                        modifier =
+                            Modifier
+                                .padding(top = 4.dp, start = if (isOwn) 0.dp else 8.dp, end = if (isOwn) 8.dp else 0.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        grouped.forEach { group ->
+                            ReactionChip(
+                                emoji = group.emoji,
+                                count = group.count,
+                                hasReacted = group.hasReacted,
+                                onClick = { onToggleReaction(group.emoji) },
+                            )
+                        }
                     }
                 }
-            }
-        } else {
-            null
-        },
+            } else {
+                null
+            },
     ) {
+        val bubbleTextColor =
+            when {
+                isFailed -> MaterialTheme.colorScheme.onErrorContainer
+                isOwn -> sentTextColor
+                else -> MaterialTheme.colorScheme.onSurface
+            }
         when (val parsed = message.parsedMessage) {
             is ParsedMlsMessage.ImageMessage -> {
                 DecryptedImageBubble(
                     embed = parsed.embed,
                     caption = parsed.caption,
-                    isOwn = isOwn,
+                    captionColor = bubbleTextColor,
                     onImageClick = onImageClick,
                     loadImageBytes = loadImageBytes,
                 )
             }
             is ParsedMlsMessage.PlainText -> {
-                val displayText = if (isOwn) {
-                    androidx.compose.ui.text.AnnotatedString(parsed.text)
-                } else {
-                    blue.catbird.ui.components.rememberHighlightedPostText(parsed.text)
-                }
+                val displayText =
+                    if (isOwn) {
+                        androidx.compose.ui.text
+                            .AnnotatedString(parsed.text)
+                    } else {
+                        blue.catbird.ui.components
+                            .rememberHighlightedPostText(parsed.text)
+                    }
                 Text(
                     text = displayText,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = when {
-                        isFailed -> MaterialTheme.colorScheme.onErrorContainer
-                        isOwn -> androidx.compose.ui.graphics.Color.White
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
+                    color = bubbleTextColor,
                 )
             }
         }
@@ -935,34 +993,36 @@ internal fun ReactionChip(
     emoji: String,
     count: Int,
     hasReacted: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val containerColor = if (hasReacted) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-    }
-    val contentColor = if (hasReacted) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val containerColor =
+        if (hasReacted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        }
+    val contentColor =
+        if (hasReacted) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
     val stateDescription = if (hasReacted) ", reacted" else ""
     val semanticsDesc = "$emoji reaction, $count ${if (count == 1) "reaction" else "reactions"}$stateDescription"
 
     Row(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(containerColor)
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = semanticsDesc
-            }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(12.dp))
+                .background(containerColor)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = semanticsDesc
+                }.clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(text = emoji, style = MaterialTheme.typography.bodySmall)
         Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
@@ -979,28 +1039,31 @@ private fun MessageInputBar(
     isQuarantined: Boolean = false,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         IconButton(
             onClick = onAttachClick,
             enabled = !isQuarantined,
-            modifier = Modifier
-                .size(48.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
         ) {
             Icon(
                 Icons.Default.AttachFile,
                 contentDescription = "Attach",
-                tint = if (isQuarantined) {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                tint =
+                    if (isQuarantined) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
             )
         }
 
@@ -1014,14 +1077,15 @@ private fun MessageInputBar(
             },
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
-                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                disabledBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-            ),
+            colors =
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    disabledBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
             singleLine = false,
             maxLines = 4,
             enabled = !isQuarantined,
@@ -1040,12 +1104,13 @@ private fun MessageInputBar(
                 enabled = text.isNotBlank() && !isQuarantined,
                 modifier = Modifier.size(48.dp),
                 shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                ),
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    ),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
             }
@@ -1067,10 +1132,11 @@ private fun QuarantineBanner(
     onLearnMore: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.errorContainer)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1087,18 +1153,20 @@ private fun QuarantineBanner(
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
             Text(
-                text = quarantine.description +
-                    " — sends are blocked until you reset the conversation.",
+                text =
+                    quarantine.description +
+                        " — sends are blocked until you reset the conversation.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
             )
         }
     }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.errorContainer)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.End,
     ) {
         TextButton(
@@ -1141,15 +1209,17 @@ internal fun PendingDeviceAccessBanner() {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
         shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .testTag("pending_device_access_banner"),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .testTag("pending_device_access_banner"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1166,7 +1236,9 @@ internal fun PendingDeviceAccessBanner() {
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
                 Text(
-                    text = "Approve this device from an existing signed-in device or enter a 6-digit pairing code in Spaces & Backup settings to unlock encrypted messages.",
+                    text =
+                        "Approve this device from an existing signed-in device or enter a 6-digit pairing " +
+                            "code in Spaces & Backup settings to unlock encrypted messages.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
                 )
@@ -1182,10 +1254,11 @@ private fun InvitationBanner(
     onDecline: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1252,9 +1325,10 @@ private fun InvitationActionBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1373,10 +1447,10 @@ internal fun QuarantineResetConfirmDialog(
 private fun DecryptedImageBubble(
     embed: MLSImageEmbedData,
     caption: String,
-    isOwn: Boolean,
+    captionColor: androidx.compose.ui.graphics.Color,
     onImageClick: (ByteArray) -> Unit,
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     var imageBytes by remember(embed.blobId) { mutableStateOf<ByteArray?>(null) }
     var isLoading by remember(embed.blobId) { mutableStateOf(true) }
@@ -1384,11 +1458,12 @@ private fun DecryptedImageBubble(
     val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
     val errorColor = MaterialTheme.colorScheme.errorContainer
 
-    val aspectRatio = if (embed.width > 0 && embed.height > 0) {
-        (embed.width.toFloat() / embed.height.toFloat()).coerceIn(0.5f, 2.5f)
-    } else {
-        1f
-    }
+    val aspectRatio =
+        if (embed.width > 0 && embed.height > 0) {
+            (embed.width.toFloat() / embed.height.toFloat()).coerceIn(0.5f, 2.5f)
+        } else {
+            1f
+        }
 
     LaunchedEffect(embed.blobId) {
         isLoading = true
@@ -1405,60 +1480,65 @@ private fun DecryptedImageBubble(
 
     Column(modifier = modifier) {
         Box(
-            modifier = Modifier
-                .sizeIn(maxWidth = 260.dp, maxHeight = 360.dp)
-                .aspectRatio(aspectRatio)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(enabled = imageBytes != null) {
-                    imageBytes?.let { onImageClick(it) }
-                },
-            contentAlignment = Alignment.Center
+            modifier =
+                Modifier
+                    .sizeIn(maxWidth = 260.dp, maxHeight = 360.dp)
+                    .aspectRatio(aspectRatio)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable(enabled = imageBytes != null) {
+                        imageBytes?.let { onImageClick(it) }
+                    },
+            contentAlignment = Alignment.Center,
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(24.dp),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
                 )
             } else if (isError) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = "Error loading image",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MaterialTheme.colorScheme.error,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "Failed to load image",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             } else {
                 imageBytes?.let { bytes ->
                     val context = LocalContext.current
-                    val request = remember(bytes, embed.blobId) {
-                        ImageRequest.Builder(context)
-                            .data(bytes)
-                            .memoryCacheKey("mls_blob_${embed.blobId}")
-                            .crossfade(true)
-                            .build()
-                    }
+                    val request =
+                        remember(bytes, embed.blobId) {
+                            ImageRequest
+                                .Builder(context)
+                                .data(bytes)
+                                .memoryCacheKey("mls_blob_${embed.blobId}")
+                                .crossfade(true)
+                                .build()
+                        }
                     AsyncImage(
                         model = request,
                         contentDescription = embed.altText ?: "Image attachment",
-                        placeholder = remember(placeholderColor) {
-                            ColorPainter(placeholderColor)
-                        },
-                        error = remember(errorColor) {
-                            ColorPainter(errorColor)
-                        },
+                        placeholder =
+                            remember(placeholderColor) {
+                                ColorPainter(placeholderColor)
+                            },
+                        error =
+                            remember(errorColor) {
+                                ColorPainter(errorColor)
+                            },
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -1468,8 +1548,8 @@ private fun DecryptedImageBubble(
             Text(
                 text = caption,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isOwn) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                color = captionColor,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
     }

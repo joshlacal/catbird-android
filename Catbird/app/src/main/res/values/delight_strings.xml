@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accessibility: Interface sounds (docs/brand/10-delight.md) -->
+    <string name="accessibility_section_sounds">Sounds</string>
+    <string name="accessibility_interface_sounds_title">Interface sounds</string>
+    <string name="accessibility_interface_sounds_description">Soft bird sounds for likes, posts, messages, and refreshes. Follows your device ringer mode.</string>
+    <string name="accessibility_preview_sounds_on">Interface sounds enabled</string>
+    <string name="accessibility_preview_sounds_off">Interface sounds muted</string>
+
+    <!-- Bird companion loading role description -->
+    <string name="bird_companion_loading_description">Loading</string>
+</resources>

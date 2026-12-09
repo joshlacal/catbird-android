@@ -94,8 +94,14 @@ def emit_brand_constants(out_file: pathlib.Path, tokens_json: pathlib.Path) -> N
         lines.append(f"    val {cap}AccentDark      = Color({long_literal(pal['accentDark'])})")
         lines.append(f"    val {cap}AccentText      = Color({long_literal(pal['accentText'])})")
         lines.append(f"    val {cap}AccentTextDark  = Color({long_literal(pal['accentTextDark'])})")
+        lines.append(f"    val {cap}GradientPartner = Color({long_literal(pal['gradientPartner'])})")
         lines.append(f"    val {cap}OnAccentLight   = Color({long_literal(on_accent_light)})")
         lines.append(f"    val {cap}OnAccentDark    = Color({long_literal(on_accent_dark)})")
+
+    border = tokens["color"]["border"]
+    light = tokens["color"]["light"]
+    dim = tokens["color"]["dim"]
+    true_black = tokens["color"]["trueBlack"]
     lines.extend([
         "",
         "    // Semantic colors — identical across palettes.",
@@ -103,6 +109,34 @@ def emit_brand_constants(out_file: pathlib.Path, tokens_json: pathlib.Path) -> N
         f"    val Warning          = Color({long_literal(tokens['color']['semantic']['warning'])})",
         f"    val Danger           = Color({long_literal(tokens['color']['semantic']['danger'])})",
         f"    val EncryptionShield = Color({long_literal(tokens['color']['semantic']['encryptionShield'])})",
+        "",
+        "    // Mode-indexed border colors (Color.pkl v0.2.1).",
+        f"    val BorderLightSubtle        = Color({long_literal(border['light']['subtle'])})",
+        f"    val BorderLightProminent     = Color({long_literal(border['light']['prominent'])})",
+        f"    val BorderDimSubtle          = Color({long_literal(border['dim']['subtle'])})",
+        f"    val BorderDimProminent       = Color({long_literal(border['dim']['prominent'])})",
+        f"    val BorderTrueBlackSubtle    = Color({long_literal(border['trueBlack']['subtle'])})",
+        f"    val BorderTrueBlackProminent = Color({long_literal(border['trueBlack']['prominent'])})",
+        "",
+        "    // Surface & foreground tokens across Light, Dim, and True Black.",
+        f"    val LightCanvas           = Color({long_literal(light['canvas'])})",
+        f"    val LightCard             = Color({long_literal(light['card'])})",
+        f"    val LightElevated         = Color({long_literal(light['elevated'])})",
+        f"    val LightGrouped          = Color({long_literal(light['grouped'])})",
+        f"    val LightOnSurface        = Color({long_literal(light['onSurface'])})",
+        f"    val LightOnSurfaceVariant = Color({long_literal(light['onSurfaceVariant'])})",
+        f"    val DimBackground           = Color({long_literal(dim['background'])})",
+        f"    val DimSurface              = Color({long_literal(dim['surface'])})",
+        f"    val DimSurfaceContainer     = Color({long_literal(dim['surfaceContainer'])})",
+        f"    val DimSurfaceContainerHigh = Color({long_literal(dim['surfaceContainerHigh'])})",
+        f"    val DimOnSurface            = Color({long_literal(dim['onSurface'])})",
+        f"    val DimOnSurfaceVariant     = Color({long_literal(dim['onSurfaceVariant'])})",
+        f"    val TrueBlackBackground           = Color({long_literal(true_black['background'])})",
+        f"    val TrueBlackSurface              = Color({long_literal(true_black['surface'])})",
+        f"    val TrueBlackSurfaceContainer     = Color({long_literal(true_black['surfaceContainer'])})",
+        f"    val TrueBlackSurfaceContainerHigh = Color({long_literal(true_black['surfaceContainerHigh'])})",
+        f"    val TrueBlackOnSurface            = Color({long_literal(true_black['onSurface'])})",
+        f"    val TrueBlackOnSurfaceVariant     = Color({long_literal(true_black['onSurfaceVariant'])})",
         "}",
     ])
     out_file.parent.mkdir(parents=True, exist_ok=True)
