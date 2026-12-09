@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.contentDescription
@@ -123,6 +124,8 @@ import blue.catbird.services.posting.FacetDetector
 import blue.catbird.services.posting.PublishStage
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
@@ -176,6 +179,8 @@ fun PostComposerScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val view = LocalView.current
+    val feedback = rememberCatbirdFeedback()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showInteractionSettings by rememberSaveable { mutableStateOf(false) }
@@ -228,6 +233,7 @@ fun PostComposerScreen(
                     snackbarHostState.showSnackbar(event.message)
                 }
                 is ComposerEvent.PostSuccess -> {
+                    feedback.play(FeedbackMoment.POST_PUBLISHED, view = view)
                     onPosted(event.rootUri)
                 }
                 is ComposerEvent.CloseComposer -> {

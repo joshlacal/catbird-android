@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -103,6 +104,8 @@ import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.InlinePostTranslation
@@ -819,6 +822,8 @@ private fun RootPostItem(
             )
 
             val semanticColors = LocalCatbirdSemanticColors.current
+            val feedback = rememberCatbirdFeedback()
+            val view = LocalView.current
             var showRepostMenu by rememberSaveable { mutableStateOf(false) }
             val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
             Box {
@@ -849,6 +854,10 @@ private fun RootPostItem(
                         },
                         onClick = {
                             showRepostMenu = false
+                            feedback.play(
+                                if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                view = view,
+                            )
                             onRepostClick()
                         }
                     )
@@ -882,7 +891,13 @@ private fun RootPostItem(
                 tint = likeColor,
                 activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
                 isActive = isLiked,
-                onClick = onLikeClick
+                onClick = {
+                    feedback.play(
+                        if (isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                        view = view,
+                    )
+                    onLikeClick()
+                },
             )
 
             val (bookmarkIcon, bookmarkColor) = if (isBookmarked) {
@@ -1132,6 +1147,8 @@ private fun ThreadRowItem(
                     )
 
                     val semanticColors = LocalCatbirdSemanticColors.current
+                    val feedback = rememberCatbirdFeedback()
+                    val view = LocalView.current
                     var showRepostMenu by rememberSaveable { mutableStateOf(false) }
                     val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
                     Box {
@@ -1162,6 +1179,10 @@ private fun ThreadRowItem(
                                 },
                                 onClick = {
                                     showRepostMenu = false
+                                    feedback.play(
+                                        if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                        view = view,
+                                    )
                                     onRepostClick()
                                 }
                             )
@@ -1195,7 +1216,13 @@ private fun ThreadRowItem(
                         tint = likeColor,
                         activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
                         isActive = isLiked,
-                        onClick = onLikeClick
+                        onClick = {
+                            feedback.play(
+                                if (isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                                view = view,
+                            )
+                            onLikeClick()
+                        },
                     )
 
                     val (bookmarkIcon, bookmarkColor) = if (isBookmarked) {

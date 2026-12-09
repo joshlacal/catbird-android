@@ -92,6 +92,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -131,6 +132,8 @@ import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.SentBubble
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -190,10 +193,39 @@ fun ConversationDetailScreen(
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     val context = LocalContext.current
+    val view = LocalView.current
+    val feedback = rememberCatbirdFeedback()
     val coroutineScope = rememberCoroutineScope()
     var fullScreenImageBytes by remember { mutableStateOf<ByteArray?>(null) }
     // Message whose parent-reply chip was just tapped; briefly highlighted.
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
+
+    val seenMessageIds = remember(conversationId) { mutableSetOf<String>() }
+    var messagesSeeded by remember(conversationId) { mutableStateOf(false) }
+    var latestSeenTimestamp by remember(conversationId) { mutableStateOf(0L) }
+    LaunchedEffect(conversationId, uiState.messages, uiState.isLoading) {
+        if (!messagesSeeded) {
+            if (!uiState.isLoading) {
+                uiState.messages.forEach { seenMessageIds.add(it.id) }
+                latestSeenTimestamp = uiState.messages.maxOfOrNull { it.timestamp } ?: 0L
+                messagesSeeded = true
+            }
+        } else {
+            val newlyArrived = uiState.messages.filter { it.id !in seenMessageIds }
+            newlyArrived.forEach { seenMessageIds.add(it.id) }
+            val hasNewIncoming =
+                newlyArrived.any { msg ->
+                    !msg.isOwn && !msg.isSystem && msg.timestamp >= latestSeenTimestamp
+                }
+            val newestTimestamp = uiState.messages.maxOfOrNull { it.timestamp } ?: latestSeenTimestamp
+            if (newestTimestamp > latestSeenTimestamp) {
+                latestSeenTimestamp = newestTimestamp
+            }
+            if (hasNewIncoming) {
+                feedback.play(FeedbackMoment.MESSAGE_RECEIVED, view = view)
+            }
+        }
+    }
 
     LaunchedEffect(highlightedMessageId) {
         if (highlightedMessageId != null) {
@@ -496,6 +528,9 @@ fun ConversationDetailScreen(
                             viewModel.onComposerTextChanged(it)
                         },
                         onSend = {
+                            if (inputText.isNotBlank()) {
+                                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                            }
                             viewModel.sendMessage(inputText)
                             inputText = ""
                         },

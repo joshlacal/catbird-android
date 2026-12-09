@@ -34,10 +34,16 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.brand.BrandConstants
 import blue.catbird.data.settings.AppFontFamily
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.UiPreferences
+import blue.catbird.ui.delight.BirdSpriteDrawables
+import blue.catbird.ui.delight.LocalBirdSpriteDrawables
+import blue.catbird.ui.delight.LocalCatbirdFeedback
+import blue.catbird.ui.delight.LocalReduceMotionOverride
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -48,6 +54,7 @@ data class AccessibilityPreferences(
     val largeAltBadgeEnabled: Boolean = false,
     val hapticsDisabled: Boolean = false,
     val reduceMotion: Boolean = false,
+    val interfaceSoundsEnabled: Boolean = true,
 )
 
 /**
@@ -437,6 +444,7 @@ fun CatbirdTheme(
             uiPreferences ?: UiPreferences(
                 largeAltBadgeEnabled = accessibilityPreferences?.largeAltBadgeEnabled == true,
                 hapticsDisabled = accessibilityPreferences?.hapticsDisabled == true,
+                interfaceSoundsEnabled = accessibilityPreferences?.interfaceSoundsEnabled ?: true,
             )
         }
 
@@ -446,6 +454,7 @@ fun CatbirdTheme(
             largeAltBadgeEnabled = observedUiPrefs.largeAltBadgeEnabled,
             hapticsDisabled = observedUiPrefs.hapticsDisabled,
             reduceMotion = systemReduceMotion,
+            interfaceSoundsEnabled = observedUiPrefs.interfaceSoundsEnabled,
         )
 
     val isTrueBlack = darkTheme && darkThemeMode == DarkThemeMode.TrueBlack
@@ -506,6 +515,23 @@ fun CatbirdTheme(
     val semanticColors = if (darkTheme) DarkCatbirdSemanticColors else LightCatbirdSemanticColors
     val currentHaptic = LocalHapticFeedback.current
     val effectiveHaptic = if (resolvedAccessibility.hapticsDisabled) NoOpHapticFeedback else currentHaptic
+    val bundledBirdSprites =
+        remember {
+            BirdSpriteDrawables(
+                rest = R.drawable.bird_companion_rest,
+                blink = R.drawable.bird_companion_blink,
+                curious = R.drawable.bird_companion_curious,
+                thinking = R.drawable.bird_companion_thinking,
+                sleepy = R.drawable.bird_companion_sleepy,
+                happy = R.drawable.bird_companion_happy,
+                chirp = R.drawable.bird_companion_chirp,
+            )
+        }
+    val inheritedBirdSprites = LocalBirdSpriteDrawables.current
+    val effectiveBirdSprites =
+        if (inheritedBirdSprites.hasAnySprite()) inheritedBirdSprites else bundledBirdSprites
+    val effectiveReduceMotion = LocalReduceMotionOverride.current ?: resolvedAccessibility.reduceMotion
+    val catbirdFeedback = rememberCatbirdFeedback()
 
     CompositionLocalProvider(
         LocalLinkColor provides linkColor,
@@ -517,6 +543,9 @@ fun CatbirdTheme(
         LocalUiPreferences provides observedUiPrefs,
         LocalAccessibilityPreferences provides resolvedAccessibility,
         LocalHapticFeedback provides effectiveHaptic,
+        LocalBirdSpriteDrawables provides effectiveBirdSprites,
+        LocalReduceMotionOverride provides effectiveReduceMotion,
+        LocalCatbirdFeedback provides catbirdFeedback,
     ) {
         MaterialExpressiveTheme(
             motionScheme = CatbirdExpressiveMotionScheme,

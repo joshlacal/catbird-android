@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -63,6 +64,11 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.CatbirdInlineErrorBanner
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 
 @Composable
 fun OnboardingScreen(
@@ -107,6 +113,8 @@ internal fun OnboardingContent(
 ) {
     val step = state.currentStep
     val isFinalStep = step == OnboardingStep.SUGGESTED_STARTER_PACKS
+    val feedback = rememberCatbirdFeedback()
+    val view = LocalView.current
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
@@ -214,11 +222,17 @@ internal fun OnboardingContent(
                             }
                         } else {
                             items(state.suggestedAccounts, key = { it.did }, contentType = { "account" }) { profile ->
+                                val isFollowed = profile.did in state.followedDids
                                 SuggestedAccount(
                                     profile = profile,
-                                    followed = profile.did in state.followedDids,
+                                    followed = isFollowed,
                                     inFlight = profile.did in state.inFlightFollowDids,
-                                ) { onFollow(profile.did) }
+                                ) {
+                                    if (!isFollowed) {
+                                        feedback.play(FeedbackMoment.FOLLOW, view = view)
+                                    }
+                                    onFollow(profile.did)
+                                }
                             }
                         }
                     }
@@ -234,11 +248,17 @@ internal fun OnboardingContent(
                             }
                         } else {
                             items(state.suggestedStarterPacks, key = { it.uri }, contentType = { "pack" }) { pack ->
+                                val isPackFollowed = pack.uri in state.followedStarterPackUris
                                 SuggestedPack(
                                     pack = pack,
-                                    followed = pack.uri in state.followedStarterPackUris,
+                                    followed = isPackFollowed,
                                     isFollowing = pack.uri in state.followingPackUris,
-                                    onFollow = { onFollowPack(pack.uri) },
+                                    onFollow = {
+                                        if (!isPackFollowed) {
+                                            feedback.play(FeedbackMoment.FOLLOW, view = view)
+                                        }
+                                        onFollowPack(pack.uri)
+                                    },
                                 )
                             }
                         }
@@ -321,6 +341,13 @@ private fun SuggestionsStatus(
         )
         else -> CatbirdEmptyState(
             title = emptyMessage,
+            companionSlot = {
+                CatbirdBirdCompanion(
+                    size = 64.dp,
+                    role = BirdRole.COMPANION,
+                    mood = BirdMood.CURIOUS,
+                )
+            },
         )
     }
 }

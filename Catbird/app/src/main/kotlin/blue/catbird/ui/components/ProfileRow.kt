@@ -20,10 +20,13 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 
 @Composable
 fun ProfileRow(
@@ -33,6 +36,8 @@ fun ProfileRow(
     onToggleFollow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val feedback = rememberCatbirdFeedback()
+    val view = LocalView.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -121,7 +126,10 @@ fun ProfileRow(
                 }
             } else {
                 Button(
-                    onClick = onToggleFollow,
+                    onClick = {
+                        feedback.play(FeedbackMoment.FOLLOW, view = view)
+                        onToggleFollow()
+                    },
                     shape = CircleShape,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()

@@ -77,6 +77,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -108,6 +109,8 @@ import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -180,6 +183,35 @@ fun BskyConversationScreen(
     val selectedMessageForActions = uiState.messages.firstOrNull { it.id == selectedMessageForActionsId }
     val selectedMessageForReactionsDetail = uiState.messages.firstOrNull { it.id == selectedMessageForReactionsDetailId }
     val selectedMessageForReport = uiState.messages.firstOrNull { it.id == selectedMessageForReportId }
+
+    val view = LocalView.current
+    val feedback = rememberCatbirdFeedback()
+    val seenMessageIds = remember(convoId) { mutableSetOf<String>() }
+    var messagesSeeded by remember(convoId) { mutableStateOf(false) }
+    var latestSeenSentAtMs by remember(convoId) { mutableStateOf(0L) }
+    LaunchedEffect(convoId, uiState.messages, uiState.isLoading) {
+        if (!messagesSeeded) {
+            if (!uiState.isLoading) {
+                uiState.messages.forEach { seenMessageIds.add(it.id) }
+                latestSeenSentAtMs = uiState.messages.maxOfOrNull { it.sentAt.time } ?: 0L
+                messagesSeeded = true
+            }
+        } else {
+            val newlyArrived = uiState.messages.filter { it.id !in seenMessageIds }
+            newlyArrived.forEach { seenMessageIds.add(it.id) }
+            val hasNewIncoming =
+                newlyArrived.any { msg ->
+                    !msg.isFromMe && !msg.isDeleted && !msg.isPending && msg.sentAt.time >= latestSeenSentAtMs
+                }
+            val newestMs = uiState.messages.maxOfOrNull { it.sentAt.time } ?: latestSeenSentAtMs
+            if (newestMs > latestSeenSentAtMs) {
+                latestSeenSentAtMs = newestMs
+            }
+            if (hasNewIncoming) {
+                feedback.play(FeedbackMoment.MESSAGE_RECEIVED, view = view)
+            }
+        }
+    }
 
     LaunchedEffect(highlightedMessageId) {
         if (highlightedMessageId != null) {
@@ -429,6 +461,9 @@ fun BskyConversationScreen(
                             viewModel.onComposerTextChanged(it)
                         },
                         onSend = {
+                            if (inputText.isNotBlank() || uiState.stagedEmbed != null) {
+                                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                            }
                             viewModel.sendMessage(inputText)
                             inputText = ""
                         },
