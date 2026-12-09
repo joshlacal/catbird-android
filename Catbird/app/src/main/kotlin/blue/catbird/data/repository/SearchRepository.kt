@@ -1,33 +1,26 @@
 package blue.catbird.data.repository
 
-import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.settings.SettingsRepository
-import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedGenerator
-import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.PostSearchPage
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.SearchResults
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.domain.model.TrendingTopic
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.domain.search.SearchQueryParser
 import blue.catbird.petrel.client.ATProtoClient
-
 import blue.catbird.petrel.core.types.ATIdentifier
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
-import blue.catbird.domain.model.AuthorModerationState
-import blue.catbird.domain.model.LabelValue
-import blue.catbird.domain.model.toDomainModel
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewDetailed
 import blue.catbird.petrel.generated.AppBskyActorGetProfilesParameters
 import blue.catbird.petrel.generated.AppBskyActorSearchActorsParameters
 import blue.catbird.petrel.generated.AppBskyActorSearchActorsTypeaheadParameters
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
-import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyGraphDefsStarterPackView
 import blue.catbird.petrel.generated.AppBskyGraphSearchStarterPacksV2Parameters
 import blue.catbird.petrel.generated.AppBskyUnspeccedDefsTrendView
@@ -53,7 +46,6 @@ import blue.catbird.petrel.generated.searchStarterPacksV2
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -141,7 +133,12 @@ class SearchRepositoryImpl @Inject constructor(
         val response = atProtoClient.app.bsky.feed.searchPostsV2(params)
         val data = response.data ?: error("searchPostsV2 failed (code ${response.responseCode})")
         PostSearchPage(
-            posts = data.posts.mapNotNull { it.toFeedPost() }.distinctBy { it.uri },
+            posts = data.posts.mapNotNull {
+                it.toFeedPost(
+                    includeAuthorModeration = true,
+                    errorMessage = "Failed to map PostView in SearchRepository",
+                )
+            }.distinctBy { it.uri },
             cursor = data.cursor,
             hasMore = data.cursor != null,
             detectedQueryLanguages = data.detectedQueryLanguages.orEmpty(),
@@ -235,40 +232,6 @@ class SearchRepositoryImpl @Inject constructor(
         )
         val data = response.data ?: error("getProfiles failed (code ${response.responseCode})")
         data.profiles.map { it.toProfileView() }
-    }
-
-    private fun AppBskyFeedDefsPostView.toFeedPost(): FeedPost? {
-        return try {
-            FeedPost(
-                uri = uri.value,
-                cid = cid.value,
-                author = FeedAuthor(
-                    did = author.did.toString(),
-                    handle = author.handle.toString(),
-                    displayName = author.displayName,
-                    avatarUrl = author.avatar?.toString(),
-                ),
-                text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: "",
-                indexedAt = indexedAt.value,
-                replyCount = replyCount?.toDisplayCount() ?: 0,
-                repostCount = repostCount?.toDisplayCount() ?: 0,
-                likeCount = likeCount?.toDisplayCount() ?: 0,
-                quoteCount = quoteCount?.toDisplayCount() ?: 0,
-                isLiked = viewer?.like != null,
-                isReposted = viewer?.repost != null,
-                isBookmarked = viewer?.bookmarked == true,
-                likeUri = viewer?.like?.value,
-                repostUri = viewer?.repost?.value,
-                embed = embed?.toDomainModel(),
-                labels = labels?.map { it.toDomainModel() } ?: emptyList(),
-                authorModeration = author.toAuthorModerationState(),
-                reason = null,
-                reply = null,
-            )
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to map PostView in SearchRepository")
-            null
-        }
     }
 
     private fun AppBskyActorDefsProfileView.toProfileView(): ProfileView = ProfileView(

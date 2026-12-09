@@ -1,9 +1,8 @@
 package blue.catbird.data.feed
 
-import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.toDomainModel
-import blue.catbird.domain.model.toDomainModel
+import blue.catbird.data.repository.toFeedPost
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.FeedAuthor
@@ -11,8 +10,6 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATIdentifier
 import blue.catbird.petrel.core.types.ATProtocolURI
-import blue.catbird.petrel.generated.AppBskyFeedDefsFeedViewPost
-import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedGetActorLikesParameters
 import blue.catbird.petrel.generated.AppBskyFeedGetAuthorFeedParameters
 import blue.catbird.petrel.generated.AppBskyFeedGetFeedParameters
@@ -28,9 +25,6 @@ import blue.catbird.petrel.generated.getTimeline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -191,7 +185,7 @@ class PostListFeedSource(
         val data = response.data
             ?: throw IllegalStateException("Failed to load posts (code ${response.responseCode})")
         val posts = withContext(Dispatchers.Default) {
-            data.posts.mapNotNull { it.toFeedPost() }
+            data.posts.mapNotNull { it.toFeedPost(logErrors = false) }
         }
         return FeedFetchResult(posts = posts, cursor = null)
     }
@@ -294,33 +288,5 @@ class FeedSourceFactory @Inject constructor(
             is FeedDescriptor.Likes -> LikesFeedSource(descriptor, client)
             is FeedDescriptor.PostList -> PostListFeedSource(descriptor, client)
         }
-    }
-}
-
-private fun AppBskyFeedDefsPostView.toFeedPost(): FeedPost? {
-    return try {
-        val text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
-        FeedPost(
-            uri = uri.value,
-            cid = cid.value,
-            author = author.toDomainModel(),
-            text = text,
-            indexedAt = indexedAt.value,
-            replyCount = replyCount?.toDisplayCount() ?: 0,
-            repostCount = repostCount?.toDisplayCount() ?: 0,
-            likeCount = likeCount?.toDisplayCount() ?: 0,
-            quoteCount = quoteCount?.toDisplayCount() ?: 0,
-            isLiked = viewer?.like != null,
-            isReposted = viewer?.repost != null,
-            isBookmarked = viewer?.bookmarked == true,
-            likeUri = viewer?.like?.value,
-            repostUri = viewer?.repost?.value,
-            embed = embed?.toDomainModel(),
-            labels = labels?.map { it.toDomainModel() } ?: emptyList(),
-            reason = null,
-            reply = null,
-        )
-    } catch (e: Exception) {
-        null
     }
 }
