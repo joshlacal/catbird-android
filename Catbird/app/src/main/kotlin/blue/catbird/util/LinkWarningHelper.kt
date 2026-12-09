@@ -1,6 +1,7 @@
 package blue.catbird.util
 
 import android.net.Uri
+import java.util.Locale
 
 object LinkWarningHelper {
     private val TRUSTED_HOSTS = listOf(
@@ -11,9 +12,11 @@ object LinkWarningHelper {
         "catbird.blue",
     )
 
+    private val ALLOWED_WEB_SCHEMES = setOf("http", "https")
+
     fun isTrustedHost(host: String?): Boolean {
         if (host.isNullOrBlank()) return false
-        val lower = host.lowercase()
+        val lower = host.lowercase(Locale.ROOT)
         return TRUSTED_HOSTS.any { trusted ->
             lower == trusted || lower.endsWith(".$trusted")
         }
@@ -21,6 +24,7 @@ object LinkWarningHelper {
 
     fun labelToDomain(label: String): String? {
         val clean = label.trim()
+            .lowercase(Locale.ROOT)
             .removePrefix("https://")
             .removePrefix("http://")
             .removePrefix("www.")
@@ -28,16 +32,24 @@ object LinkWarningHelper {
             .substringBefore('?')
             .substringBefore('#')
             .trim()
-            .lowercase()
         return if (clean.contains('.')) clean else null
     }
 
     fun linkRequiresWarning(targetUri: String, label: String = ""): Boolean {
-        if (targetUri.startsWith("#") || targetUri.startsWith("/") || targetUri.startsWith("mailto:") || targetUri.startsWith("tel:")) {
-            return false
+        if (targetUri.isEmpty() || targetUri != targetUri.trim() || targetUri.any { it.isISOControl() }) {
+            return true
         }
         val uri = runCatching { Uri.parse(targetUri) }.getOrNull() ?: return true
-        val host = uri.host?.lowercase() ?: return true
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return true
+
+        if (scheme == "mailto" || scheme == "tel") {
+            return uri.schemeSpecificPart?.trim().isNullOrEmpty()
+        }
+        if (scheme !in ALLOWED_WEB_SCHEMES) {
+            return true
+        }
+
+        val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return true
 
         val isTrusted = isTrustedHost(host)
         val labelDomain = labelToDomain(label)
