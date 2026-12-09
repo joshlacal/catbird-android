@@ -5,6 +5,16 @@
     <string name="entry_identity_hint" translatable="false">name.bsky.social</string>
     <string name="entry_sign_in">Sign in</string>
     <string name="entry_signing_in">Signing in…</string>
+    <string name="entry_add_account_title">Add account</string>
+    <string name="entry_cancel">Cancel</string>
+    <string name="entry_create_account">Create account</string>
+    <string name="entry_sign_in_instead">Sign in instead</string>
+    <string name="entry_choose_provider">Choose your account provider</string>
+    <string name="entry_custom_pds_label">Server address (HTTPS)</string>
+    <string name="entry_custom_pds_hint" translatable="false">https://pds.example.com</string>
+    <string name="entry_custom_pds_error">Enter a valid HTTPS server address (for example, https://pds.example.com).</string>
+    <string name="entry_terms_of_service">Terms of Service</string>
+    <string name="entry_privacy_policy">Privacy Policy</string>
     <string name="entry_dismiss_notice">Dismiss</string>
     <string name="entry_step_progress">Step %1$d of %2$d</string>
     <string name="onboarding_interests">What are your interests?</string>

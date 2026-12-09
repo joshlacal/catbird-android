@@ -255,6 +255,7 @@ fun SettingsAdaptiveScaffold(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
     onNavigateToList: (String) -> Unit = {},
+    onAddAccount: () -> Unit = {},
     onSignedOut: () -> Unit = {},
     initialDestination: SettingsDestination? = null,
     modifier: Modifier = Modifier,
@@ -322,6 +323,8 @@ fun SettingsAdaptiveScaffold(
                             }
                         }
                     },
+                    onAddAccount = onAddAccount,
+                    onSignedOut = onSignedOut,
                     selectedRoute = currentActiveDestination?.route,
                 )
             }
