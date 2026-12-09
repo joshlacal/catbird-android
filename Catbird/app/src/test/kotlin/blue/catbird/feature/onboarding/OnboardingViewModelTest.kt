@@ -16,10 +16,12 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -117,6 +119,40 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertFalse("did:plc:fail" in vm.uiState.value.followedDids)
         assertNotNull(vm.uiState.value.actionError)
+    }
+
+    @Test
+    fun `rapid unfollow while followUser is in flight is ignored until follow settles`() = runTest {
+        val did = "did:plc:race"
+        val deferred = CompletableDeferred<Result<String>>()
+        val followUri = "at://did:plc:me/app.bsky.graph.follow/race1"
+        coEvery { profileRepository.followUser(did) } coAnswers { deferred.await() }
+        coEvery { profileRepository.unfollowUser(followUri) } returns Result.success(Unit)
+
+        val vm = createViewModel()
+        vm.toggleFollowUser(did)
+        runCurrent()
+
+        assertTrue(did in vm.uiState.value.inFlightFollowDids)
+        assertTrue(did in vm.uiState.value.followedDids)
+
+        // Rapid second tap while followUser is still in-flight must be ignored
+        vm.toggleFollowUser(did)
+        runCurrent()
+        assertTrue("Second tap while in-flight must not clear followedDids", did in vm.uiState.value.followedDids)
+
+        // Complete the follow request
+        deferred.complete(Result.success(followUri))
+        advanceUntilIdle()
+        assertFalse(did in vm.uiState.value.inFlightFollowDids)
+        assertTrue(did in vm.uiState.value.followedDids)
+        assertEquals(followUri, vm.uiState.value.followRecordUris[did])
+
+        // Now a subsequent unfollow cleanly calls unfollowUser with the recorded URI
+        vm.toggleFollowUser(did)
+        advanceUntilIdle()
+        assertFalse(did in vm.uiState.value.followedDids)
+        coVerify(exactly = 1) { profileRepository.unfollowUser(followUri) }
     }
 
     @Test

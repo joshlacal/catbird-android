@@ -30,6 +30,14 @@
     <string name="entry_joining_starter_pack">Starter pack ready after sign-in</string>
     <string name="entry_joining_starter_pack_named">Joining “%1$s” after sign-in</string>
     <string name="entry_joining_starter_pack_subtitle">Sign in to open this starter pack and follow its members.</string>
+    <string name="starter_pack_landing_badge">STARTER PACK</string>
+    <string name="starter_pack_landing_title">Starter Pack</string>
+    <string name="starter_pack_landing_by">By @%1$s</string>
+    <string name="starter_pack_landing_join">Join Starter Pack</string>
+    <string name="starter_pack_landing_included_accounts">Included accounts</string>
+    <string name="starter_pack_landing_included_feeds">Included feeds</string>
+    <string name="starter_pack_landing_preview_error">Couldn\'t load a preview of this starter pack right now. You can still sign in to open it.</string>
+    <string name="starter_pack_short_resolve_error">Couldn\'t open that starter pack link.</string>
     <plurals name="onboarding_joined">
         <item quantity="one">%1$d joined</item>
         <item quantity="other">%1$d joined</item>

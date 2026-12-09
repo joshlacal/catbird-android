@@ -91,55 +91,56 @@ class OnboardingViewModel @Inject constructor(
 
     fun toggleFollowUser(did: String) {
         val state = _uiState.value
+        if (did in state.inFlightFollowDids) return
         val currentlyFollowed = state.followedDids.contains(did)
         val existingFollowUri = state.followRecordUris[did]
 
+        _uiState.update {
+            it.copy(
+                inFlightFollowDids = it.inFlightFollowDids + did,
+                followedDids = if (currentlyFollowed) it.followedDids - did else it.followedDids + did,
+                actionError = null,
+            )
+        }
+
         viewModelScope.launch {
-            if (currentlyFollowed) {
-                _uiState.update {
-                    it.copy(
-                        followedDids = it.followedDids - did,
-                        actionError = null,
-                    )
-                }
-                if (existingFollowUri != null) {
-                    profileRepository.unfollowUser(existingFollowUri)
-                        .onSuccess {
-                            _uiState.update { it.copy(followRecordUris = it.followRecordUris - did) }
+            try {
+                if (currentlyFollowed) {
+                    if (existingFollowUri != null) {
+                        profileRepository.unfollowUser(existingFollowUri)
+                            .onSuccess {
+                                _uiState.update { it.copy(followRecordUris = it.followRecordUris - did) }
+                            }
+                            .onFailure { error ->
+                                Timber.w(error, "Failed to unfollow $did in onboarding")
+                                _uiState.update {
+                                    it.copy(
+                                        followedDids = it.followedDids + did,
+                                        actionError = "Couldn't unfollow that account. Please try again.",
+                                    )
+                                }
+                            }
+                    }
+                } else {
+                    profileRepository.followUser(did)
+                        .onSuccess { followUri ->
+                            _uiState.update {
+                                it.copy(followRecordUris = it.followRecordUris + (did to followUri))
+                            }
+                            progressGuideManager.recordFollow()
                         }
                         .onFailure { error ->
-                            Timber.w(error, "Failed to unfollow $did in onboarding")
+                            Timber.w(error, "Failed to follow $did in onboarding")
                             _uiState.update {
                                 it.copy(
-                                    followedDids = it.followedDids + did,
-                                    actionError = "Couldn't unfollow that account. Please try again.",
+                                    followedDids = it.followedDids - did,
+                                    actionError = "Couldn't follow that account. Please try again.",
                                 )
                             }
                         }
                 }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        followedDids = it.followedDids + did,
-                        actionError = null,
-                    )
-                }
-                profileRepository.followUser(did)
-                    .onSuccess { followUri ->
-                        _uiState.update {
-                            it.copy(followRecordUris = it.followRecordUris + (did to followUri))
-                        }
-                        progressGuideManager.recordFollow()
-                    }
-                    .onFailure { error ->
-                        Timber.w(error, "Failed to follow $did in onboarding")
-                        _uiState.update {
-                            it.copy(
-                                followedDids = it.followedDids - did,
-                                actionError = "Couldn't follow that account. Please try again.",
-                            )
-                        }
-                    }
+            } finally {
+                _uiState.update { it.copy(inFlightFollowDids = it.inFlightFollowDids - did) }
             }
         }
     }

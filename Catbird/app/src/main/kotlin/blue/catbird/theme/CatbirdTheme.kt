@@ -234,8 +234,9 @@ fun CatbirdTheme(
             }.getOrNull()
         }
         if (repo != null) {
-            val collected by repo.observeUiPreferences()
-                .collectAsStateWithLifecycle(initialValue = repo.uiPreferences)
+            val uiPrefsFlow = remember(repo) { repo.observeUiPreferences() }
+            val initialUiPrefs = remember(repo) { repo.uiPreferences }
+            val collected by uiPrefsFlow.collectAsStateWithLifecycle(initialValue = initialUiPrefs)
             collected
         } else {
             UiPreferences()

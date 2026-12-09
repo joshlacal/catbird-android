@@ -40,6 +40,7 @@ data class OnboardingUiState(
     val availableInterests: List<InterestCategory> = DEFAULT_INTEREST_CATEGORIES,
     val suggestedAccounts: List<ProfileView> = emptyList(),
     val followedDids: Set<String> = emptySet(),
+    val inFlightFollowDids: Set<String> = emptySet(),
     val followRecordUris: Map<String, String> = emptyMap(),
     val suggestedStarterPacks: List<StarterPackItem> = emptyList(),
     val followedStarterPackUris: Set<String> = emptySet(),

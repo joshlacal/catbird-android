@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.ui.components.AvatarImage
@@ -61,7 +63,7 @@ import javax.inject.Inject
 sealed interface StarterPackLandingUiState {
     data object Loading : StarterPackLandingUiState
     data class Loaded(val preview: PublicStarterPackPreview) : StarterPackLandingUiState
-    data class Error(val message: String) : StarterPackLandingUiState
+    data object Error : StarterPackLandingUiState
 }
 
 @HiltViewModel
@@ -95,9 +97,7 @@ class StarterPackLandingViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     Timber.w(error, "Failed to load logged-out starter pack preview")
-                    _uiState.value = StarterPackLandingUiState.Error(
-                        "Couldn't load a preview of this starter pack right now. You can still sign in to open it."
-                    )
+                    _uiState.value = StarterPackLandingUiState.Error
                 },
             )
         }
@@ -150,7 +150,7 @@ fun StarterPackLandingScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Join Starter Pack",
+                            text = stringResource(R.string.starter_pack_landing_join),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(start = 8.dp),
                         )
@@ -161,7 +161,7 @@ fun StarterPackLandingScreen(
                             onSignIn()
                         },
                     ) {
-                        Text("Sign in")
+                        Text(stringResource(R.string.entry_sign_in))
                     }
                 }
             }
@@ -189,18 +189,18 @@ fun StarterPackLandingScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "Starter Pack",
+                            text = stringResource(R.string.starter_pack_landing_title),
                             style = MaterialTheme.typography.headlineMedium,
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = state.message,
+                            text = stringResource(R.string.starter_pack_landing_preview_error),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
                         OutlinedButton(onClick = viewModel::loadPreview) {
-                            Text("Try again")
+                            Text(stringResource(R.string.onboarding_retry))
                         }
                     }
                 }
@@ -224,7 +224,7 @@ fun StarterPackLandingScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = "STARTER PACK",
+                                        text = stringResource(R.string.starter_pack_landing_badge),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
@@ -245,7 +245,7 @@ fun StarterPackLandingScreen(
                                             size = 24.dp,
                                         )
                                         Text(
-                                            text = "By @${preview.creatorHandle}",
+                                            text = stringResource(R.string.starter_pack_landing_by, preview.creatorHandle),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -264,7 +264,7 @@ fun StarterPackLandingScreen(
                         if (preview.sampleMembers.isNotEmpty()) {
                             item(key = "members_header") {
                                 Text(
-                                    text = "Included accounts",
+                                    text = stringResource(R.string.starter_pack_landing_included_accounts),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
@@ -310,7 +310,7 @@ fun StarterPackLandingScreen(
                             item(key = "feeds_header") {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Included feeds",
+                                    text = stringResource(R.string.starter_pack_landing_included_feeds),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
@@ -364,8 +364,8 @@ class StarterPackShortResolverViewModel @Inject constructor(
     private val _resolvedUri = MutableStateFlow<String?>(null)
     val resolvedUri: StateFlow<String?> = _resolvedUri.asStateFlow()
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
+    private val _hasError = MutableStateFlow(false)
+    val hasError: StateFlow<Boolean> = _hasError.asStateFlow()
 
     init {
         resolve()
@@ -373,12 +373,12 @@ class StarterPackShortResolverViewModel @Inject constructor(
 
     fun resolve() {
         viewModelScope.launch {
-            _error.value = null
+            _hasError.value = false
             publicClient.resolveShortCodeToAtUri(shortCode).fold(
                 onSuccess = { _resolvedUri.value = it },
                 onFailure = { err ->
                     Timber.w(err, "Failed to resolve starter pack short link code=$shortCode")
-                    _error.value = "Couldn't open that starter pack link."
+                    _hasError.value = true
                 },
             )
         }
@@ -392,28 +392,28 @@ fun StarterPackShortResolverScreen(
     viewModel: StarterPackShortResolverViewModel = hiltViewModel(),
 ) {
     val resolvedUri by viewModel.resolvedUri.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
+    val hasError by viewModel.hasError.collectAsStateWithLifecycle()
 
     LaunchedEffect(resolvedUri) {
         resolvedUri?.let(onResolved)
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (error != null) {
+        if (hasError) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(24.dp),
             ) {
                 Text(
-                    text = error.orEmpty(),
+                    text = stringResource(R.string.starter_pack_short_resolve_error),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onBack) { Text("Back") }
-                    Button(onClick = viewModel::resolve) { Text("Try again") }
+                    OutlinedButton(onClick = onBack) { Text(stringResource(R.string.onboarding_back)) }
+                    Button(onClick = viewModel::resolve) { Text(stringResource(R.string.onboarding_retry)) }
                 }
             }
         } else {

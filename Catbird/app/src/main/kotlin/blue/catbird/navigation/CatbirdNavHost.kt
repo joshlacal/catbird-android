@@ -345,7 +345,8 @@ fun CatbirdNavHost(
                 onLoginSuccess = {
                     val target = if (!settingsRepo.onboardingCompleted) Routes.ONBOARDING else Routes.HOME
                     navController.navigate(target) {
-                        popUpTo(Routes.LOGIN) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                     if (target == Routes.HOME) {
                         val pendingPack = settingsRepo.pendingStarterPack
