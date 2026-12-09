@@ -164,6 +164,10 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     private fun runOneShotMigrationLocked(wrappingKey: SecretKey) {
         val spec = legacyMigrator ?: return
         if (backing.getString(MIGRATION_DONE_KEY) == MIGRATION_DONE_VALUE) {
+            if (spec.legacyExists()) {
+                runCatching { spec.deleteLegacyFile() }
+                    .onFailure { Timber.w(it, "Failed to clean up leftover legacy prefs %s", spec.legacyFileName) }
+            }
             return
         }
         if (!spec.legacyExists()) {

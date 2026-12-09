@@ -194,25 +194,51 @@ fun ExternalEmbedPlayer(
 }
 
 internal object EmbedWebViewPolicy {
+    private val STRICT_DNS_HOST_REGEX =
+        Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+
+    private fun extractValidatedHttpsHost(uri: Uri): String? {
+        val rawUrl = uri.toString()
+        if (rawUrl.isEmpty() || rawUrl != rawUrl.trim() || rawUrl.any { it.isISOControl() }) {
+            return null
+        }
+        val rawScheme = uri.scheme?.takeIf { it.isNotEmpty() } ?: return null
+        if (rawScheme.lowercase(Locale.ROOT) != "https") return null
+        if (!rawUrl.startsWith("$rawScheme://")) return null
+        if (!uri.userInfo.isNullOrEmpty()) return null
+        val rawAuthority = rawUrl
+            .substring(rawScheme.length + 3)
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+        val encodedAuthority = uri.encodedAuthority
+        if (rawAuthority.isEmpty() ||
+            encodedAuthority.isNullOrBlank() ||
+            rawAuthority != encodedAuthority ||
+            rawAuthority.contains('%') ||
+            rawAuthority.contains('\\') ||
+            rawAuthority.contains('@')
+        ) {
+            return null
+        }
+        if (uri.port != -1 && uri.port != 443) return null
+        return uri.host?.lowercase(Locale.ROOT)
+            ?.takeIf { it.length <= 253 && STRICT_DNS_HOST_REGEX.matches(it) }
+    }
+
     fun isAllowedPlayerUri(playerUri: String, source: EmbedPlayerSource): Boolean {
         if (playerUri.isEmpty() || playerUri != playerUri.trim() || playerUri.any { it.isISOControl() }) {
             return false
         }
         val uri = runCatching { Uri.parse(playerUri) }.getOrNull() ?: return false
-        if (uri.scheme?.lowercase(Locale.ROOT) != "https") return false
-        if (!uri.userInfo.isNullOrEmpty()) return false
-        if (uri.port != -1 && uri.port != 443) return false
-        val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+        val host = extractValidatedHttpsHost(uri) ?: return false
         return isAllowedHostForSource(host, source)
     }
 
     fun shouldAllowNavigation(requestUri: Uri?, params: EmbedPlayerParams): Boolean {
         if (requestUri == null) return false
         if (!isAllowedPlayerUri(params.playerUri, params.source)) return false
-        if (requestUri.scheme?.lowercase(Locale.ROOT) != "https") return false
-        if (!requestUri.userInfo.isNullOrEmpty()) return false
-        if (requestUri.port != -1 && requestUri.port != 443) return false
-        val host = requestUri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+        val host = extractValidatedHttpsHost(requestUri) ?: return false
 
         if (requestUri.toString() == params.playerUri) {
             return true

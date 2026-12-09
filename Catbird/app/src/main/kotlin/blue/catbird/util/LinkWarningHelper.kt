@@ -40,12 +40,34 @@ object LinkWarningHelper {
             return true
         }
         val uri = runCatching { Uri.parse(targetUri) }.getOrNull() ?: return true
-        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return true
+        val rawScheme = uri.scheme?.takeIf { it.isNotEmpty() } ?: return true
+        val scheme = rawScheme.lowercase(Locale.ROOT)
 
         if (scheme == "mailto" || scheme == "tel") {
             return uri.schemeSpecificPart?.trim().isNullOrEmpty()
         }
         if (scheme !in ALLOWED_WEB_SCHEMES) {
+            return true
+        }
+        if (!targetUri.startsWith("$rawScheme://")) {
+            return true
+        }
+        if (!uri.userInfo.isNullOrEmpty()) {
+            return true
+        }
+        val rawAuthority = targetUri
+            .substring(rawScheme.length + 3)
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+        val encodedAuthority = uri.encodedAuthority
+        if (rawAuthority.isEmpty() ||
+            encodedAuthority.isNullOrBlank() ||
+            rawAuthority != encodedAuthority ||
+            rawAuthority.contains('%') ||
+            rawAuthority.contains('\\') ||
+            rawAuthority.contains('@')
+        ) {
             return true
         }
 

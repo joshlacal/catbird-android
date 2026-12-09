@@ -50,6 +50,8 @@ internal object LegacyEncryptedPrefsMigrator {
         var cur: Throwable? = err
         while (cur != null) {
             if (cur is GeneralSecurityException ||
+                cur is SecurityException ||
+                cur is IllegalArgumentException ||
                 cur.javaClass.simpleName == "InvalidProtocolBufferException"
             ) {
                 return true
