@@ -1,9 +1,12 @@
 package blue.catbird.ui.embed
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -123,6 +126,9 @@ fun ExternalEmbedPlayer(
                         this.settings.mediaPlaybackRequiresUserGesture = false
                         this.settings.setSupportMultipleWindows(false)
                         this.settings.domStorageEnabled = true
+                        this.settings.allowFileAccess = false
+                        this.settings.allowContentAccess = false
+                        this.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         this.keepScreenOn = true
 
                         webViewClient = object : WebViewClient() {
@@ -130,19 +136,18 @@ fun ExternalEmbedPlayer(
                                 view: WebView,
                                 request: WebResourceRequest,
                             ): Boolean {
-                                val url = request.url.toString()
-                                val allowed = url == params.playerUri ||
-                                    (params.source == EmbedPlayerSource.YOUTUBE ||
-                                     params.source == EmbedPlayerSource.YOUTUBE_SHORTS) &&
-                                    request.url.host?.endsWith("youtube.com") == true
-                                return !allowed
+                                return !EmbedWebViewPolicy.shouldAllowNavigation(request.url, params)
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 isPageLoading = false
                             }
                         }
-                        loadUrl(params.playerUri)
+                        if (EmbedWebViewPolicy.isAllowedPlayerUri(params.playerUri, params.source)) {
+                            loadUrl(params.playerUri)
+                        } else {
+                            isPageLoading = false
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -185,5 +190,59 @@ fun ExternalEmbedPlayer(
                 showConsentDialog = false
             },
         )
+    }
+}
+
+internal object EmbedWebViewPolicy {
+    fun isAllowedPlayerUri(playerUri: String, source: EmbedPlayerSource): Boolean {
+        if (playerUri.isEmpty() || playerUri != playerUri.trim() || playerUri.any { it.isISOControl() }) {
+            return false
+        }
+        val uri = runCatching { Uri.parse(playerUri) }.getOrNull() ?: return false
+        if (uri.scheme?.lowercase(Locale.ROOT) != "https") return false
+        if (!uri.userInfo.isNullOrEmpty()) return false
+        if (uri.port != -1 && uri.port != 443) return false
+        val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+        return isAllowedHostForSource(host, source)
+    }
+
+    fun shouldAllowNavigation(requestUri: Uri?, params: EmbedPlayerParams): Boolean {
+        if (requestUri == null) return false
+        if (!isAllowedPlayerUri(params.playerUri, params.source)) return false
+        if (requestUri.scheme?.lowercase(Locale.ROOT) != "https") return false
+        if (!requestUri.userInfo.isNullOrEmpty()) return false
+        if (requestUri.port != -1 && requestUri.port != 443) return false
+        val host = requestUri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+
+        if (requestUri.toString() == params.playerUri) {
+            return true
+        }
+        if (params.source == EmbedPlayerSource.YOUTUBE || params.source == EmbedPlayerSource.YOUTUBE_SHORTS) {
+            return isYoutubeHost(host)
+        }
+        return false
+    }
+
+    internal fun isYoutubeHost(host: String): Boolean {
+        val lower = host.lowercase(Locale.ROOT)
+        return lower == "youtube.com" ||
+            lower.endsWith(".youtube.com") ||
+            lower == "youtube-nocookie.com" ||
+            lower.endsWith(".youtube-nocookie.com")
+    }
+
+    private fun isAllowedHostForSource(host: String, source: EmbedPlayerSource): Boolean = when (source) {
+        EmbedPlayerSource.YOUTUBE,
+        EmbedPlayerSource.YOUTUBE_SHORTS -> host == "bsky.app" || isYoutubeHost(host)
+        EmbedPlayerSource.TWITCH -> host == "player.twitch.tv" || host == "clips.twitch.tv"
+        EmbedPlayerSource.SPOTIFY -> host == "open.spotify.com"
+        EmbedPlayerSource.SOUNDCLOUD -> host == "w.soundcloud.com"
+        EmbedPlayerSource.APPLE_MUSIC -> host == "embed.music.apple.com"
+        EmbedPlayerSource.VIMEO -> host == "player.vimeo.com"
+        EmbedPlayerSource.GIPHY -> host == "i.giphy.com"
+        EmbedPlayerSource.TENOR,
+        EmbedPlayerSource.KLIPY -> host == "t.gifs.bsky.app"
+        EmbedPlayerSource.FLICKR -> host == "embedr.flickr.com"
+        EmbedPlayerSource.BANDCAMP -> host == "bandcamp.com" || host.endsWith(".bandcamp.com")
     }
 }

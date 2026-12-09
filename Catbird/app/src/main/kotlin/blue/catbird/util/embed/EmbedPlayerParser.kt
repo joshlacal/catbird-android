@@ -1,6 +1,7 @@
 package blue.catbird.util.embed
 
 import android.net.Uri
+import java.util.Locale
 
 enum class EmbedPlayerSource(val label: String) {
     YOUTUBE("YouTube"),
@@ -16,7 +17,7 @@ enum class EmbedPlayerSource(val label: String) {
     FLICKR("Flickr"),
     BANDCAMP("Bandcamp");
 
-    val key: String get() = name.lowercase()
+    val key: String get() = name.lowercase(Locale.ROOT)
 }
 
 data class EmbedPlayerParams(
@@ -40,26 +41,43 @@ object EmbedPlayerParser {
     )
 
     fun parse(url: String): EmbedPlayerParams? {
+        if (url.isEmpty() || url != url.trim() || url.any { it.isISOControl() }) {
+            return null
+        }
         val uri = try {
             Uri.parse(url)
         } catch (_: Exception) {
             return null
         }
-        val host = uri.host?.lowercase() ?: return null
+        if (uri.scheme?.lowercase(Locale.ROOT) != "https") {
+            return null
+        }
+        if (!uri.userInfo.isNullOrEmpty()) {
+            return null
+        }
+        if (uri.port != -1 && uri.port != 443) {
+            return null
+        }
+        val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return null
 
         // 1. Tenor GIF fast-path
         if (host == "media.tenor.com") {
-            val path = uri.path ?: ""
             val segments = uri.pathSegments
             if (segments.size >= 2) {
                 val idSegment = segments[0]
                 val filename = segments[1]
-                if (idSegment.contains("AAAAC")) {
+                if (isSafePathSegment(idSegment) && isSafePathSegment(filename) && idSegment.contains("AAAAC")) {
                     val hh = uri.getQueryParameter("hh")?.toIntOrNull()
                     val ww = uri.getQueryParameter("ww")?.toIntOrNull()
                     if (hh != null && ww != null) {
                         val newId = idSegment.replace("AAAAC", "AAAAM")
-                        val playerUri = "https://t.gifs.bsky.app/$newId/$filename"
+                        val playerUri = Uri.Builder()
+                            .scheme("https")
+                            .authority("t.gifs.bsky.app")
+                            .appendPath(newId)
+                            .appendPath(filename)
+                            .build()
+                            .toString()
                         return EmbedPlayerParams(
                             type = "tenor_gif",
                             playerUri = playerUri,
@@ -78,12 +96,15 @@ object EmbedPlayerParser {
         if (host == "static.klipy.com" || host.endsWith(".klipy.com")) {
             val hh = uri.getQueryParameter("hh")?.toIntOrNull()
             val ww = uri.getQueryParameter("ww")?.toIntOrNull()
-            if (hh != null && ww != null) {
-                val path = uri.path?.removePrefix("/") ?: ""
-                val playerUri = "https://t.gifs.bsky.app/$path"
+            val segments = uri.pathSegments
+            if (hh != null && ww != null && segments.isNotEmpty() && segments.all(::isSafePathSegment)) {
+                val builder = Uri.Builder()
+                    .scheme("https")
+                    .authority("t.gifs.bsky.app")
+                segments.forEach { builder.appendPath(it) }
                 return EmbedPlayerParams(
                     type = "klipy_gif",
-                    playerUri = playerUri,
+                    playerUri = builder.build().toString(),
                     source = EmbedPlayerSource.KLIPY,
                     isGif = true,
                     hideDetails = true,
@@ -95,13 +116,12 @@ object EmbedPlayerParser {
 
         // 3. YouTube & YouTube Shorts
         if (host == "youtu.be") {
-            val id = uri.pathSegments.firstOrNull()
-            if (!id.isNullOrBlank()) {
+            val id = uri.pathSegments.firstOrNull()?.takeIf(::isSafePathSegment)
+            if (id != null) {
                 val seek = parseTime(uri.getQueryParameter("t") ?: uri.getQueryParameter("start"))
-                val startParam = if (seek != null) "&start=$seek" else ""
                 return EmbedPlayerParams(
                     type = "youtube_video",
-                    playerUri = "https://bsky.app/iframe/youtube.html?videoId=$id$startParam",
+                    playerUri = buildYoutubePlayerUri(id, seek),
                     source = EmbedPlayerSource.YOUTUBE,
                 )
             }
@@ -110,34 +130,32 @@ object EmbedPlayerParser {
         if (host == "youtube.com" || host.endsWith(".youtube.com")) {
             val path = uri.path ?: ""
             if (path.startsWith("/shorts/")) {
-                val id = uri.pathSegments.getOrNull(1)
-                if (!id.isNullOrBlank()) {
+                val id = uri.pathSegments.getOrNull(1)?.takeIf(::isSafePathSegment)
+                if (id != null) {
                     return EmbedPlayerParams(
                         type = "youtube_short",
-                        playerUri = "https://bsky.app/iframe/youtube.html?videoId=$id",
+                        playerUri = buildYoutubePlayerUri(id, null),
                         source = EmbedPlayerSource.YOUTUBE_SHORTS,
                         hideDetails = true,
                     )
                 }
             } else if (path == "/watch") {
-                val id = uri.getQueryParameter("v")
-                if (!id.isNullOrBlank()) {
+                val id = uri.getQueryParameter("v")?.takeIf { it.isNotBlank() }
+                if (id != null) {
                     val seek = parseTime(uri.getQueryParameter("t") ?: uri.getQueryParameter("start"))
-                    val startParam = if (seek != null) "&start=$seek" else ""
                     return EmbedPlayerParams(
                         type = "youtube_video",
-                        playerUri = "https://bsky.app/iframe/youtube.html?videoId=$id$startParam",
+                        playerUri = buildYoutubePlayerUri(id, seek),
                         source = EmbedPlayerSource.YOUTUBE,
                     )
                 }
             } else if (path.startsWith("/embed/") || path.startsWith("/live/")) {
-                val id = uri.pathSegments.getOrNull(1)
-                if (!id.isNullOrBlank()) {
+                val id = uri.pathSegments.getOrNull(1)?.takeIf(::isSafePathSegment)
+                if (id != null) {
                     val seek = parseTime(uri.getQueryParameter("t") ?: uri.getQueryParameter("start"))
-                    val startParam = if (seek != null) "&start=$seek" else ""
                     return EmbedPlayerParams(
                         type = "youtube_video",
-                        playerUri = "https://bsky.app/iframe/youtube.html?videoId=$id$startParam",
+                        playerUri = buildYoutubePlayerUri(id, seek),
                         source = EmbedPlayerSource.YOUTUBE,
                     )
                 }
@@ -147,35 +165,71 @@ object EmbedPlayerParser {
         // 4. Twitch
         if (host == "twitch.tv" || host.endsWith(".twitch.tv") || host == "clips.twitch.tv") {
             if (host == "clips.twitch.tv") {
-                val clipId = uri.pathSegments.firstOrNull()
-                if (!clipId.isNullOrBlank()) {
+                val clipId = uri.pathSegments.firstOrNull()?.takeIf(::isSafePathSegment)
+                if (clipId != null) {
+                    val playerUri = Uri.Builder()
+                        .scheme("https")
+                        .authority("clips.twitch.tv")
+                        .appendPath("embed")
+                        .appendQueryParameter("clip", clipId)
+                        .appendQueryParameter("parent", "bsky.app")
+                        .appendQueryParameter("autoplay", "true")
+                        .build()
+                        .toString()
                     return EmbedPlayerParams(
                         type = "twitch_clip",
-                        playerUri = "https://clips.twitch.tv/embed?clip=$clipId&parent=bsky.app&autoplay=true",
+                        playerUri = playerUri,
                         source = EmbedPlayerSource.TWITCH,
                     )
                 }
             } else {
                 val segments = uri.pathSegments
-                if (segments.size >= 2 && segments[0] == "videos") {
+                if (segments.size >= 2 && segments[0] == "videos" && isSafePathSegment(segments[1])) {
                     val videoId = segments[1]
+                    val playerUri = Uri.Builder()
+                        .scheme("https")
+                        .authority("player.twitch.tv")
+                        .appendPath("")
+                        .appendQueryParameter("video", videoId)
+                        .appendQueryParameter("parent", "bsky.app")
+                        .appendQueryParameter("autoplay", "true")
+                        .build()
+                        .toString()
                     return EmbedPlayerParams(
                         type = "twitch_video",
-                        playerUri = "https://player.twitch.tv/?video=$videoId&parent=bsky.app&autoplay=true",
+                        playerUri = playerUri,
                         source = EmbedPlayerSource.TWITCH,
                     )
-                } else if (segments.size >= 3 && segments[1] == "clip") {
+                } else if (segments.size >= 3 && segments[1] == "clip" && isSafePathSegment(segments[2])) {
                     val clipId = segments[2]
+                    val playerUri = Uri.Builder()
+                        .scheme("https")
+                        .authority("clips.twitch.tv")
+                        .appendPath("embed")
+                        .appendQueryParameter("clip", clipId)
+                        .appendQueryParameter("parent", "bsky.app")
+                        .appendQueryParameter("autoplay", "true")
+                        .build()
+                        .toString()
                     return EmbedPlayerParams(
                         type = "twitch_clip",
-                        playerUri = "https://clips.twitch.tv/embed?clip=$clipId&parent=bsky.app&autoplay=true",
+                        playerUri = playerUri,
                         source = EmbedPlayerSource.TWITCH,
                     )
-                } else if (segments.isNotEmpty()) {
+                } else if (segments.isNotEmpty() && isSafePathSegment(segments[0])) {
                     val channel = segments[0]
+                    val playerUri = Uri.Builder()
+                        .scheme("https")
+                        .authority("player.twitch.tv")
+                        .appendPath("")
+                        .appendQueryParameter("channel", channel)
+                        .appendQueryParameter("parent", "bsky.app")
+                        .appendQueryParameter("autoplay", "true")
+                        .build()
+                        .toString()
                     return EmbedPlayerParams(
                         type = "twitch_stream",
-                        playerUri = "https://player.twitch.tv/?channel=$channel&parent=bsky.app&autoplay=true",
+                        playerUri = playerUri,
                         source = EmbedPlayerSource.TWITCH,
                     )
                 }
@@ -186,13 +240,21 @@ object EmbedPlayerParser {
         if (host == "open.spotify.com") {
             val segments = uri.pathSegments
             val typeIdx = segments.indexOfFirst { it in listOf("track", "album", "playlist", "episode", "show") }
-            if (typeIdx != -1 && typeIdx + 1 < segments.size) {
+            if (typeIdx != -1 && typeIdx + 1 < segments.size && isSafePathSegment(segments[typeIdx + 1])) {
                 val rawType = segments[typeIdx]
                 val id = segments[typeIdx + 1]
                 val typeStr = if (rawType == "track") "spotify_song" else "spotify_$rawType"
+                val playerUri = Uri.Builder()
+                    .scheme("https")
+                    .authority("open.spotify.com")
+                    .appendPath("embed")
+                    .appendPath(rawType)
+                    .appendPath(id)
+                    .build()
+                    .toString()
                 return EmbedPlayerParams(
                     type = typeStr,
-                    playerUri = "https://open.spotify.com/embed/$rawType/$id",
+                    playerUri = playerUri,
                     source = EmbedPlayerSource.SPOTIFY,
                 )
             }
@@ -200,13 +262,24 @@ object EmbedPlayerParser {
 
         // 6. SoundCloud
         if (host == "soundcloud.com" || host.endsWith(".soundcloud.com")) {
-            val path = uri.path ?: ""
-            if (path.isNotBlank() && path != "/") {
-                val isSet = path.contains("/sets/")
-                val encodedUrl = Uri.encode(url)
+            val segments = uri.pathSegments
+            if (segments.isNotEmpty() && segments.all(::isSafePathSegment)) {
+                val isSet = segments.contains("sets")
+                val canonicalTarget = rebuildCanonicalHttpsUrl(host, uri)
+                val playerUri = Uri.Builder()
+                    .scheme("https")
+                    .authority("w.soundcloud.com")
+                    .appendPath("player")
+                    .appendPath("")
+                    .appendQueryParameter("url", canonicalTarget)
+                    .appendQueryParameter("auto_play", "true")
+                    .appendQueryParameter("visual", "false")
+                    .appendQueryParameter("hide_related", "true")
+                    .build()
+                    .toString()
                 return EmbedPlayerParams(
                     type = if (isSet) "soundcloud_set" else "soundcloud_track",
-                    playerUri = "https://w.soundcloud.com/player/?url=$encodedUrl&auto_play=true&visual=false&hide_related=true",
+                    playerUri = playerUri,
                     source = EmbedPlayerSource.SOUNDCLOUD,
                 )
             }
@@ -215,12 +288,11 @@ object EmbedPlayerParser {
         // 7. Apple Music
         if (host == "music.apple.com") {
             val segments = uri.pathSegments
-            if (segments.size >= 3) {
-                val country = segments[0]
+            if (segments.size >= 3 && segments.all(::isSafePathSegment)) {
                 val rawType = segments[1]
                 if (rawType in listOf("album", "playlist", "song", "post")) {
                     val typeStr = if (rawType == "song") "apple_music_song" else "apple_music_$rawType"
-                    val embedUrl = url.replace("music.apple.com", "embed.music.apple.com")
+                    val embedUrl = rebuildCanonicalHttpsUrl("embed.music.apple.com", uri)
                     return EmbedPlayerParams(
                         type = typeStr,
                         playerUri = embedUrl,
@@ -232,7 +304,7 @@ object EmbedPlayerParser {
 
         // 8. Vimeo
         if (host == "vimeo.com") {
-            val id = uri.pathSegments.firstOrNull { it.all { c -> c.isDigit() } }
+            val id = uri.pathSegments.firstOrNull { it.isNotEmpty() && it.all { c -> c.isDigit() } }
             if (!id.isNullOrBlank()) {
                 return EmbedPlayerParams(
                     type = "vimeo_video",
@@ -256,12 +328,22 @@ object EmbedPlayerParser {
             }
             if (!gifId.isNullOrBlank()) {
                 val cleanId = gifId.substringBefore(".")
-                return EmbedPlayerParams(
-                    type = "giphy_gif",
-                    playerUri = "https://i.giphy.com/media/$cleanId/200.webp",
-                    source = EmbedPlayerSource.GIPHY,
-                    isGif = true,
-                )
+                if (isSafePathSegment(cleanId)) {
+                    val playerUri = Uri.Builder()
+                        .scheme("https")
+                        .authority("i.giphy.com")
+                        .appendPath("media")
+                        .appendPath(cleanId)
+                        .appendPath("200.webp")
+                        .build()
+                        .toString()
+                    return EmbedPlayerParams(
+                        type = "giphy_gif",
+                        playerUri = playerUri,
+                        source = EmbedPlayerSource.GIPHY,
+                        isGif = true,
+                    )
+                }
             }
         }
 
@@ -272,27 +354,79 @@ object EmbedPlayerParser {
             if (photosIdx != -1 && photosIdx + 2 < segments.size) {
                 val user = segments[photosIdx + 1]
                 val id = segments[photosIdx + 2]
-                return EmbedPlayerParams(
-                    type = "flickr_album",
-                    playerUri = "https://embedr.flickr.com/photos/$user/$id",
-                    source = EmbedPlayerSource.FLICKR,
-                )
+                if (isSafePathSegment(user) && isSafePathSegment(id)) {
+                    val playerUri = Uri.Builder()
+                        .scheme("https")
+                        .authority("embedr.flickr.com")
+                        .appendPath("photos")
+                        .appendPath(user)
+                        .appendPath(id)
+                        .build()
+                        .toString()
+                    return EmbedPlayerParams(
+                        type = "flickr_album",
+                        playerUri = playerUri,
+                        source = EmbedPlayerSource.FLICKR,
+                    )
+                }
             }
         }
 
         // 11. Bandcamp
         if (host == "bandcamp.com" || host.endsWith(".bandcamp.com")) {
-            val path = uri.path ?: ""
-            if (path.contains("EmbeddedPlayer")) {
+            val segments = uri.pathSegments
+            if (segments.isNotEmpty() && segments.all(::isSafePathSegment) && segments.any { it == "EmbeddedPlayer" }) {
+                val canonicalUrl = rebuildCanonicalHttpsUrl(host, uri, preserveBandcampEquals = true)
                 return EmbedPlayerParams(
                     type = "bandcamp_album",
-                    playerUri = url,
+                    playerUri = canonicalUrl,
                     source = EmbedPlayerSource.BANDCAMP,
                 )
             }
         }
 
         return null
+    }
+
+    private fun isSafePathSegment(segment: String): Boolean =
+        segment.isNotBlank() && segment != "." && segment != ".." && !segment.contains('/') && !segment.contains('\\')
+
+    private fun buildYoutubePlayerUri(videoId: String, seekSeconds: Int?): String {
+        val builder = Uri.Builder()
+            .scheme("https")
+            .authority("bsky.app")
+            .appendPath("iframe")
+            .appendPath("youtube.html")
+            .appendQueryParameter("videoId", videoId)
+        if (seekSeconds != null) {
+            builder.appendQueryParameter("start", seekSeconds.toString())
+        }
+        return builder.build().toString()
+    }
+
+    private fun rebuildCanonicalHttpsUrl(
+        targetHost: String,
+        sourceUri: Uri,
+        preserveBandcampEquals: Boolean = false,
+    ): String {
+        val builder = Uri.Builder()
+            .scheme("https")
+            .authority(targetHost)
+        for (segment in sourceUri.pathSegments) {
+            if (preserveBandcampEquals) {
+                builder.appendEncodedPath(Uri.encode(segment, "="))
+            } else {
+                builder.appendPath(segment)
+            }
+        }
+        val queryNames = runCatching { sourceUri.queryParameterNames }.getOrDefault(emptySet())
+        for (name in queryNames) {
+            val values = runCatching { sourceUri.getQueryParameters(name) }.getOrDefault(emptyList())
+            for (value in values) {
+                builder.appendQueryParameter(name, value)
+            }
+        }
+        return builder.build().toString()
     }
 
     fun playerSize(type: String, hasThumb: Boolean, screenHeightDp: Int, widthDp: Int): PlayerSize {
@@ -325,7 +459,7 @@ object EmbedPlayerParser {
     private fun parseTime(timeStr: String?): Int? {
         if (timeStr.isNullOrBlank()) return null
         timeStr.toIntOrNull()?.let { return it }
-        val clean = timeStr.trim().lowercase()
+        val clean = timeStr.trim().lowercase(Locale.ROOT)
         var total = 0
         var current = 0
         for (char in clean) {
