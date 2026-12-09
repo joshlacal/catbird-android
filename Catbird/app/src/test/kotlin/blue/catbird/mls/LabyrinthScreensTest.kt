@@ -15,13 +15,21 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.feature.chat.QuarantineState
+import blue.catbird.feature.settings.DeviceManagementDevice
+import blue.catbird.feature.settings.DeviceManagementGateway
+import blue.catbird.feature.settings.DeviceManagementRecoveryMethod
+import blue.catbird.feature.settings.DeviceManagementScreen
+import blue.catbird.feature.settings.DeviceManagementViewModel
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +83,43 @@ class LabyrinthScreensTest {
         return manager
     }
 
+    private class FakeHubDeviceGateway(
+        devices: List<DeviceManagementDevice> = emptyList(),
+        recoveryMethods: List<DeviceManagementRecoveryMethod> = emptyList(),
+    ) : DeviceManagementGateway {
+        private val currentDevices = devices.toMutableList()
+        private val currentMethods = recoveryMethods.toMutableList()
+        val removedDeviceIds = mutableListOf<String>()
+        val removedRecoveryMethodIds = mutableListOf<String>()
+        override val recoveryNoticeFlow = MutableStateFlow<PendingLabyrinthRecoveryNotice?>(null)
+
+        override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
+            Result.success(currentDevices.toList())
+
+        override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> =
+            Result.success(currentMethods.toList())
+
+        override suspend fun approveDevice(deviceId: String): Result<Unit> = Result.success(Unit)
+
+        override suspend fun removeDevice(deviceId: String): Result<PendingLabyrinthRecoveryNotice?> {
+            removedDeviceIds += deviceId
+            currentDevices.removeAll { it.deviceId == deviceId }
+            return Result.success(null)
+        }
+
+        override suspend fun removeRecoveryMethod(vdeviceIdHex: String): Result<PendingLabyrinthRecoveryNotice?> {
+            removedRecoveryMethodIds += vdeviceIdHex
+            currentMethods.removeAll { it.vdeviceIdHex.equals(vdeviceIdHex, ignoreCase = true) }
+            return Result.success(null)
+        }
+
+        override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
+            Result.failure(UnsupportedOperationException())
+
+        override suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice): Result<Unit> =
+            Result.success(Unit)
+    }
+
     @Test
     fun `LabyrinthBackupScreen drives live 2-device OTC ceremony and conversation history re-index`() {
         val mockClient = mockk<CatbirdMlsClient>(relaxed = true)
@@ -98,20 +143,27 @@ class LabyrinthScreensTest {
 
         val manager = createActiveManager(mockClient)
         val viewModel = LabyrinthViewModel(manager, mockk<AuthRepository>(relaxed = true), Dispatchers.Main.immediate)
+        val deviceViewModel = DeviceManagementViewModel(FakeHubDeviceGateway())
 
         composeTestRule.setContent {
             MaterialTheme {
                 LabyrinthBackupScreen(
                     onBack = {},
                     viewModel = viewModel,
+                    deviceViewModel = deviceViewModel,
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        // Advanced & Diagnostics controls are collapsed by default
-        composeTestRule.onNodeWithTag("otc_session_id_input").assertDoesNotExist()
+        // Advanced & Diagnostics controls are collapsed by default on Recovery tab
         composeTestRule.onNodeWithTag("verify_reindex_convo_input").assertDoesNotExist()
+
+        // Switch to Pair Device tab -> Trusted Device role shown by default, New Device inputs hidden
+        composeTestRule.onNodeWithTag("hub_tab_pair").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("otc_code_input").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("otc_session_id_input").assertDoesNotExist()
 
         // 1. Trusted responder generates 6-digit offer
         composeTestRule.onNodeWithTag("start_otc_offer_button")
@@ -123,7 +175,11 @@ class LabyrinthScreensTest {
             .performScrollTo()
             .assertTextEquals("654-321")
 
-        // 2. New/pending initiator enters 6-digit code -> complete button stays disabled until live session starts
+        // 2. Switch to New Device role -> Trusted offer button hidden, New Device controls visible
+        composeTestRule.onNodeWithTag("pair_role_new").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("start_otc_offer_button").assertDoesNotExist()
+
         composeTestRule.onNodeWithTag("otc_code_input")
             .performScrollTo()
             .performTextInput("654321")
@@ -146,8 +202,10 @@ class LabyrinthScreensTest {
             .performScrollTo()
             .assertIsEnabled()
 
-        // 3. Expand Advanced & Diagnostics -> trusted responder enters new device session ID and approves pairing session
-        composeTestRule.onNodeWithTag("advanced_diagnostics_toggle")
+        // 3. Switch back to Trusted Device role -> expand manual fallback -> enter session ID and approve
+        composeTestRule.onNodeWithTag("pair_role_trusted").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("manual_session_id_toggle")
             .performScrollTo()
             .performClick()
         composeTestRule.waitForIdle()
@@ -163,7 +221,9 @@ class LabyrinthScreensTest {
         composeTestRule.waitForIdle()
         verify(exactly = 1) { mockClient.respondOtcPairing("aabbccddeeff0011", "654321") }
 
-        // 4. Initiator completes pairing after responder writes response
+        // 4. Switch to New Device role -> complete pairing
+        composeTestRule.onNodeWithTag("pair_role_new").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("complete_live_otc_button")
             .performScrollTo()
             .performClick()
@@ -173,7 +233,14 @@ class LabyrinthScreensTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        // 5. Conversation history verification & re-index (inside expanded Advanced & Diagnostics)
+        // 5. Switch to Recovery tab -> expand Advanced & Diagnostics -> run history verification & re-index
+        composeTestRule.onNodeWithTag("hub_tab_recovery").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("advanced_diagnostics_toggle")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("verify_reindex_convo_input")
             .performScrollTo()
             .performTextInput("convo-verify-42")
@@ -187,6 +254,84 @@ class LabyrinthScreensTest {
         composeTestRule.onNodeWithText("Verified and reindexed 17 message(s).")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `DeviceManagementScreen guards device removal behind confirmation dialog and renders recovery methods with confirmed removal`() {
+        val mockClient = mockk<CatbirdMlsClient>(relaxed = true)
+        val manager = createActiveManager(mockClient)
+        val labyrinthVm = LabyrinthViewModel(manager, mockk<AuthRepository>(relaxed = true), Dispatchers.Main.immediate)
+
+        val methodHex = "0102030405060708090a0b0c0d0e0f10"
+        val gateway = FakeHubDeviceGateway(
+            devices = listOf(
+                DeviceManagementDevice(
+                    deviceId = "self-phone",
+                    deviceName = "Pixel 9",
+                    mlsDid = "did:plc:alice123#self-phone",
+                    registeredAt = "2026-11-01",
+                    isCurrentDevice = true,
+                ),
+                DeviceManagementDevice(
+                    deviceId = "old-tablet",
+                    deviceName = "Old Tablet",
+                    mlsDid = "did:plc:alice123#old-tablet",
+                    registeredAt = "2026-10-01",
+                    isCurrentDevice = false,
+                ),
+            ),
+            recoveryMethods = listOf(
+                DeviceManagementRecoveryMethod(
+                    vdeviceIdHex = methodHex,
+                    mechanism = "passkey_prf",
+                    createdAtMs = 1_730_000_000_000L,
+                    lastUsedAtMs = 1_731_000_000_000L,
+                    staleNow = true,
+                    revoked = false,
+                ),
+            ),
+        )
+        val deviceVm = DeviceManagementViewModel(gateway)
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                DeviceManagementScreen(
+                    onBack = {},
+                    viewModel = deviceVm,
+                    labyrinthViewModel = labyrinthVm,
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Current device never shows remove button; peer device requires confirmation dialog
+        composeTestRule.onNodeWithTag("remove_device_self-phone").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("remove_device_old-tablet").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        // Dialog must appear before any removal executes
+        composeTestRule.onNodeWithTag("confirm_remove_device_dialog").assertIsDisplayed()
+        assertTrue(gateway.removedDeviceIds.isEmpty())
+
+        // Confirm removal -> gateway called
+        composeTestRule.onNodeWithTag("confirm_remove_device_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf("old-tablet"), gateway.removedDeviceIds)
+
+        // Switch to Recovery tab -> recovery method row displayed with stale badge & confirmed removal
+        composeTestRule.onNodeWithTag("hub_tab_recovery").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("recovery_method_row_$methodHex").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Needs update").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("remove_recovery_method_$methodHex").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("confirm_remove_recovery_dialog").assertIsDisplayed()
+        assertTrue(gateway.removedRecoveryMethodIds.isEmpty())
+
+        composeTestRule.onNodeWithTag("confirm_remove_recovery_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf(methodHex), gateway.removedRecoveryMethodIds)
     }
 
     @Test
@@ -249,16 +394,18 @@ class LabyrinthScreensTest {
     }
 
     @Test
-    fun `LabyrinthBackupScreen default view hides cryptography jargon and QuarantineState avoids sequencer epoch terms`() {
+    fun `LabyrinthBackupScreen default view hides cryptography jargon and PairingPayloadCodec round-trips`() {
         val mockClient = mockk<CatbirdMlsClient>(relaxed = true)
         val manager = createActiveManager(mockClient)
         val viewModel = LabyrinthViewModel(manager, mockk<AuthRepository>(relaxed = true), Dispatchers.Main.immediate)
+        val deviceViewModel = DeviceManagementViewModel(FakeHubDeviceGateway())
 
         composeTestRule.setContent {
             MaterialTheme {
                 LabyrinthBackupScreen(
                     onBack = {},
                     viewModel = viewModel,
+                    deviceViewModel = deviceViewModel,
                 )
             }
         }
@@ -273,6 +420,7 @@ class LabyrinthScreensTest {
             "ATProto Spaces",
             "Epoch",
             "PDS",
+            "sessionIdHex",
         )
         forbiddenTerms.forEach { jargon ->
             assertEquals(
@@ -286,5 +434,16 @@ class LabyrinthScreensTest {
         val quarantineDesc = QuarantineState("equivocation", null, emptyList()).description
         assertFalse(quarantineDesc.contains("sequencer", ignoreCase = true))
         assertFalse(quarantineDesc.contains("epoch", ignoreCase = true))
+
+        val encoded = PairingPayloadCodec.encode("aabbccddeeff0011", "654-321")
+        val decoded = PairingPayloadCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals("aabbccddeeff0011", decoded?.sessionIdHex)
+        assertEquals("654321", decoded?.code)
+
+        val rawDecoded = PairingPayloadCodec.decode("aabbccddeeff0011")
+        assertEquals("aabbccddeeff0011", rawDecoded?.sessionIdHex)
+        assertNull(rawDecoded?.code)
+        assertNull(PairingPayloadCodec.decode("not-a-valid-payload"))
     }
 }
