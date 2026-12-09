@@ -257,22 +257,31 @@ class MlsSdkManager private constructor(
                 is PlatformChangeEvent.ConversationsUpdated,
                 is PlatformChangeEvent.Resumed -> {
                     conversationChanges.update { it + 1 }
-                    refreshStateFromSdk(conversationId = null)
+                    refreshConversations()
+                    refreshRequests()
                 }
 
-                is PlatformChangeEvent.RequestsUpdated -> refreshStateFromSdk(conversationId = null)
+                is PlatformChangeEvent.RequestsUpdated -> refreshRequests()
 
-                is PlatformChangeEvent.MessagesUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
+                is PlatformChangeEvent.MessagesUpdated -> {
+                    refreshConversations()
+                    getMessagesSnapshot(event.conversationId)
+                }
 
-                is PlatformChangeEvent.GroupMetadataUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
+                is PlatformChangeEvent.GroupMetadataUpdated -> {
+                    refreshConversations()
+                    refreshGroupMetadata(event.conversationId)
+                }
 
-                is PlatformChangeEvent.InviteLinksUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
+                is PlatformChangeEvent.InviteLinksUpdated -> {
+                    refreshConversations()
+                    getMembersSnapshot(event.conversationId)
+                }
 
-                is PlatformChangeEvent.JoinRequestsUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
+                is PlatformChangeEvent.JoinRequestsUpdated -> {
+                    refreshConversations()
+                    getMembersSnapshot(event.conversationId)
+                }
 
                 is PlatformChangeEvent.LabyrinthStatusChanged ->
                     refreshLabyrinthStatus()
@@ -489,11 +498,11 @@ class MlsSdkManager private constructor(
             userMessage = message,
         )
 
-    private fun openClientIfEligible(did: String): CatbirdMlsClient? {
+    private fun openClientIfEligible(did: String, refreshState: Boolean = true): CatbirdMlsClient? {
         if (!isMlsChatEnabled()) return null
         if (!_spacesStatusFlow.value.eligible) return null
 
-        synchronized(clientLock) {
+        val opened = synchronized(clientLock) {
             activeClient?.let { return it }
             val canonicalDid = stripDidFragment(did)
             if (normalizeAccountDid(canonicalDid) in tombstonedAccounts ||
@@ -514,7 +523,7 @@ class MlsSdkManager private constructor(
                 homeDsEndpoint = activeHomeDsEndpoint,
                 pdsEndpoint = activePdsEndpoint,
             )
-            return runCatching {
+            runCatching {
                 val client = openClientOverride?.invoke(config, keyStore, transport, changeObserver)
                     ?: CatbirdMlsClient.open(
                         config = config,
@@ -527,15 +536,19 @@ class MlsSdkManager private constructor(
                 activeClientDid = canonicalDid
                 setOutboxDrainSuspended(false)
                 client
-            }.onSuccess {
-                refreshStateFromSdk(conversationId = null)
-                refreshLabyrinthStatus()
-                scheduleBackgroundOutboxDrain()
-                latestFcmToken?.let { token -> registerFcmTokenBestEffort(token) }
             }.onFailure { err ->
                 Timber.w(err, "CatbirdMlsClient.open unavailable or failed for %s", did)
             }.getOrNull()
         }
+        if (opened != null) {
+            if (refreshState) {
+                refreshStateFromSdk(conversationId = null)
+            }
+            refreshLabyrinthStatus()
+            scheduleBackgroundOutboxDrain()
+            latestFcmToken?.let { token -> registerFcmTokenBestEffort(token) }
+        }
+        return opened
     }
 
     fun clientOrNull(): CatbirdMlsClient? = synchronized(clientLock) { activeClient }
@@ -547,21 +560,23 @@ class MlsSdkManager private constructor(
             .onFailure { Timber.w(it, "prepareForBackground failed") }
     }
 
-    fun resumeFromBackground() {
+    fun resumeFromBackground(refreshState: Boolean = true) {
         if (!isMlsChatEnabled()) return
         val client = synchronized(clientLock) { activeClient }
         if (client != null) {
             runCatching { client.resumeFromBackground() }
                 .onSuccess {
                     setOutboxDrainSuspended(false)
-                    refreshStateFromSdk(conversationId = null)
+                    if (refreshState) {
+                        refreshStateFromSdk(conversationId = null)
+                    }
                     scheduleBackgroundOutboxDrain()
                 }
                 .onFailure { Timber.w(it, "resumeFromBackground failed") }
         } else {
             val did = activeDid ?: sessionDidProvider()
             if (!did.isNullOrBlank()) {
-                if (openClientIfEligible(did) != null) {
+                if (openClientIfEligible(did, refreshState = refreshState) != null) {
                     scheduleBackgroundOutboxDrain()
                 }
             }
@@ -997,33 +1012,88 @@ class MlsSdkManager private constructor(
         return _membersByConvoFlow.value[conversationId].orEmpty()
     }
 
-    fun sync(): UInt {
+    fun sync(refreshState: Boolean = true): UInt {
         val client = clientOrNull() ?: return 0u
         val synced = client.sync()
         val fulfilledLeaves = runCatching { client.fulfillPendingGroupLeaves() }.getOrDefault(0u)
-        refreshStateFromSdk(conversationId = null)
+        if (refreshState) {
+            refreshStateFromSdk(conversationId = null)
+        }
         if (synced > 0u || fulfilledLeaves > 0u) {
             scheduleBackgroundOutboxDrain()
         }
         return synced
     }
 
-    fun refreshStateFromSdk(conversationId: String? = null) {
+    internal fun refreshConversations() {
         val client = clientOrNull() ?: return
         val did = activeDid ?: sessionDidProvider() ?: return
         runCatching {
+            val existingById = _conversationsFlow.value.associateBy { it.conversationID }
             val convos = client.listConversations(beforeUpdatedMs = null, limit = 200u).map { row ->
-                val meta = runCatching { client.getGroupMetadata(row.conversationId) }.getOrNull()
-                ConversationEntity.fromSdkRow(row, currentUserDid = did, metadata = meta)
+                val base = ConversationEntity.fromSdkRow(row, currentUserDid = did, metadata = null)
+                val prior = existingById[row.conversationId]
+                if (prior != null) {
+                    base.copy(
+                        description = prior.description,
+                        avatarURL = prior.avatarURL,
+                        mutedUntil = prior.mutedUntil,
+                        isQuarantined = prior.isQuarantined,
+                        quarantineReasonTag = prior.quarantineReasonTag,
+                        quarantineSinceMs = prior.quarantineSinceMs,
+                        quarantineSuspectedDids = prior.quarantineSuspectedDids,
+                    )
+                } else {
+                    base
+                }
             }
             _conversationsFlow.value = convos
+        }.onFailure { err ->
+            Timber.w(err, "refreshConversations failed")
+        }
+    }
+
+    internal fun refreshRequests() {
+        val client = clientOrNull() ?: return
+        runCatching {
             _requestsFlow.value = client.listRequests(consentFilter = "incomingPending")
-            if (conversationId != null) {
-                getMessagesSnapshot(conversationId)
-                getMembersSnapshot(conversationId)
+        }.onFailure { err ->
+            Timber.w(err, "refreshRequests failed")
+        }
+    }
+
+    /**
+     * Loads group metadata (`title`, `description`) on demand for a single conversation
+     * via one native FFI call and merges it into `_conversationsFlow`.
+     */
+    fun refreshGroupMetadata(conversationId: String) {
+        if (conversationId.isBlank()) return
+        val client = clientOrNull() ?: return
+        runCatching {
+            val meta = client.getGroupMetadata(conversationId) ?: return
+            _conversationsFlow.update { current ->
+                current.map { convo ->
+                    if (convo.conversationID == conversationId) {
+                        convo.copy(
+                            title = meta.title ?: convo.title,
+                            description = meta.description,
+                        )
+                    } else {
+                        convo
+                    }
+                }
             }
         }.onFailure { err ->
-            Timber.w(err, "refreshStateFromSdk failed")
+            Timber.w(err, "refreshGroupMetadata failed for %s", conversationId)
+        }
+    }
+
+    fun refreshStateFromSdk(conversationId: String? = null) {
+        refreshConversations()
+        refreshRequests()
+        if (conversationId != null) {
+            getMessagesSnapshot(conversationId)
+            getMembersSnapshot(conversationId)
         }
     }
 
@@ -1087,7 +1157,8 @@ class MlsSdkManager private constructor(
         val msgId = UUID.randomUUID().toString().lowercase()
         val row = client.sendMessage(conversationId, msgId, plaintextJson)
         val entity = MessageEntity.fromSdkRow(row, did)
-        refreshStateFromSdk(conversationId = conversationId)
+        getMessagesSnapshot(conversationId)
+        refreshConversations()
         scheduleBackgroundOutboxDrain()
         return entity
     }
@@ -1162,7 +1233,7 @@ class MlsSdkManager private constructor(
             )
         }
         _membersByConvoFlow.value = _membersByConvoFlow.value + (row.conversationId to seededMembers)
-        refreshStateFromSdk(conversationId = row.conversationId)
+        refreshConversations()
         scheduleBackgroundOutboxDrain()
         return ConversationEntity.fromSdkRow(row, did)
     }
@@ -1194,7 +1265,7 @@ class MlsSdkManager private constructor(
         }
         _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value + (conversationId to events)
         getMembersSnapshot(conversationId)
-        refreshStateFromSdk(conversationId = conversationId)
+        refreshConversations()
     }
 
     fun removeMembers(conversationId: String, dids: List<String>) {
@@ -1226,7 +1297,8 @@ class MlsSdkManager private constructor(
             )
         }
         _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value + (conversationId to events)
-        refreshStateFromSdk(conversationId = conversationId)
+        getMembersSnapshot(conversationId)
+        refreshConversations()
     }
 
     fun leaveConversation(conversationId: String): LeaveConversationOutcome? {
@@ -1252,7 +1324,8 @@ class MlsSdkManager private constructor(
             client.leaveConversation(conversationId)
         }
 
-        refreshStateFromSdk(conversationId = null)
+        refreshConversations()
+        refreshRequests()
         markConversationLeftLocal(conversationId, selfDid)
         scheduleBackgroundOutboxDrain()
         return outcome
@@ -1295,7 +1368,7 @@ class MlsSdkManager private constructor(
         val client = clientOrNull() ?: return 0u
         val fulfilled = client.fulfillPendingGroupLeaves()
         if (fulfilled > 0u) {
-            refreshStateFromSdk(conversationId = null)
+            refreshConversations()
             scheduleBackgroundOutboxDrain()
         }
         return fulfilled
@@ -1313,7 +1386,7 @@ class MlsSdkManager private constructor(
 
     fun declineRequest(requestId: String) {
         clientOrNull()?.declineDirectRequest(requestId)
-        refreshStateFromSdk(conversationId = null)
+        refreshRequests()
     }
 
     fun updateGroupMetadata(conversationId: String, title: String?, description: String?) {
@@ -1326,7 +1399,8 @@ class MlsSdkManager private constructor(
             description = description ?: current?.description ?: "",
             spaceAvatar = null,
         )
-        refreshStateFromSdk(conversationId = conversationId)
+        refreshConversations()
+        refreshGroupMetadata(conversationId)
     }
 
     fun markConversationRead(conversationId: String) {
@@ -1338,7 +1412,7 @@ class MlsSdkManager private constructor(
         if (maxSeq >= 0L) {
             runCatching { clientOrNull()?.advanceReadState(conversationId, maxSeq.toULong()) }
         }
-        refreshStateFromSdk(conversationId = conversationId)
+        refreshConversations()
     }
 
     fun getReadState(conversationId: String): MailboxReadStateRecord? {
@@ -1856,7 +1930,8 @@ class MlsSdkManager private constructor(
             ?: throw IllegalStateException("MLS client must be active before reindexing conversation history")
         val reindexed = client.verifyAndReindexHistory(conversationId)
         if (reindexed > 0u) {
-            refreshStateFromSdk(conversationId = conversationId)
+            getMessagesSnapshot(conversationId)
+            refreshConversations()
         }
         return reindexed
     }
@@ -2003,7 +2078,8 @@ class MlsSdkManager private constructor(
             ?: throw IllegalStateException("MLS client must be active before restoring conversation history")
         val restored = client.restoreConversationFromOwnerMailbox(conversationId)
         if (restored > 0u) {
-            refreshStateFromSdk(conversationId = conversationId)
+            getMessagesSnapshot(conversationId)
+            refreshConversations()
         }
         return restored
     }

@@ -2097,5 +2097,147 @@ class MlsSdkAndPushTest {
         )
         assertEquals(77uL, manager.pendingRecoveryNoticeFlow.value?.generation)
     }
+
+    @Test
+    fun `refreshStateFromSdk executes O(1) FFI queries with zero getGroupMetadata calls across 200 conversations and preserves cached description`() {
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        val did = "did:plc:scale200"
+        val rows = (1..200).map { idx ->
+            ConversationRow(
+                conversationId = "convo-$idx",
+                groupId = byteArrayOf(idx.toByte()),
+                generation = 1L,
+                epoch = 3L,
+                lastSeq = 10L,
+                sequencerDid = "did:web:chat.catbird.blue",
+                spaceUri = "at://$did/com.atproto.space.group/convo-$idx",
+                title = "Group $idx",
+                unreadCount = 0L,
+                updatedAtMs = 1_760_000_000_000L + idx,
+            )
+        }
+        io.mockk.every { client.listConversations(null, 200u) } returns rows
+        io.mockk.every { client.listRequests("incomingPending") } returns emptyList()
+        io.mockk.every { client.getGroupMetadata("convo-42") } returns GroupMetadataRow(
+            conversationId = "convo-42",
+            metadataVersion = 1L,
+            epoch = 3L,
+            title = "Group 42 Updated",
+            description = "On-demand description",
+            avatarSetterDid = null,
+            avatarBlobCid = null,
+            avatarSymKey = null,
+            avatarSha256 = null,
+            avatarMimeType = null,
+            metadataJson = "{}",
+            updatedAtMs = 1_760_000_000_500L,
+        )
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("scale-200-files"),
+            databasesDir = tempFolder.newFolder("scale-200-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer test-token" }),
+            mlsOptInProvider = { true },
+        )
+        manager.setActiveClientForTesting(client, did, eligible = true)
+
+        manager.refreshStateFromSdk(conversationId = null)
+
+        assertEquals(200, manager.conversationsFlow.value.size)
+        io.mockk.verify(exactly = 1) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 1) { client.listRequests("incomingPending") }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // On-demand metadata load updates target conversation
+        manager.refreshGroupMetadata("convo-42")
+        io.mockk.verify(exactly = 1) { client.getGroupMetadata("convo-42") }
+        val loaded42 = manager.getConversationSnapshot("convo-42")
+        assertEquals("Group 42 Updated", loaded42?.title)
+        assertEquals("On-demand description", loaded42?.description)
+
+        // Subsequent list refresh preserves already-loaded description without re-querying getGroupMetadata
+        manager.refreshStateFromSdk(conversationId = null)
+        io.mockk.verify(exactly = 1) { client.getGroupMetadata("convo-42") }
+        assertEquals("On-demand description", manager.getConversationSnapshot("convo-42")?.description)
+    }
+
+    @Test
+    fun `changeObserver and mutations scope FFI queries without N+1 metadata or duplicate listMembers`() {
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        val did = "did:plc:scoped"
+        val row = ConversationRow(
+            conversationId = "convo-1",
+            groupId = byteArrayOf(1),
+            generation = 1L,
+            epoch = 2L,
+            lastSeq = 5L,
+            sequencerDid = "did:web:chat.catbird.blue",
+            spaceUri = null,
+            title = "Team",
+            unreadCount = 1L,
+            updatedAtMs = 1_760_000_000_000L,
+        )
+        val sentMsg = MessageRow(
+            messageId = "msg-1",
+            conversationId = "convo-1",
+            groupId = byteArrayOf(1),
+            epoch = 2L,
+            seq = 6L,
+            senderDid = did,
+            senderDeviceId = "dev-1",
+            plaintextJson = """{"version":1,"messageType":"text","text":"hi"}""",
+            createdAtMs = 1_760_000_001_000L,
+            isOwn = true,
+        )
+        io.mockk.every { client.listConversations(null, 200u) } returns listOf(row)
+        io.mockk.every { client.listRequests("incomingPending") } returns emptyList()
+        io.mockk.every { client.listMessages("convo-1", null, 100u) } returns listOf(sentMsg)
+        io.mockk.every { client.listMembers("convo-1") } returns listOf(did, "did:plc:bob")
+        io.mockk.every { client.sendMessage("convo-1", any(), any()) } returns sentMsg
+        io.mockk.every { client.addGroupMembers("convo-1", any()) } returns row
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("scoped-files"),
+            databasesDir = tempFolder.newFolder("scoped-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer test-token" }),
+            mlsOptInProvider = { true },
+        )
+        manager.setActiveClientForTesting(client, did, eligible = true)
+
+        // MessagesUpdated -> refreshes conversations + messages only
+        manager.changeObserver.onChange(PlatformChangeEvent.MessagesUpdated("convo-1"))
+        io.mockk.verify(exactly = 1) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 1) { client.listMessages("convo-1", null, 100u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+        io.mockk.verify(exactly = 0) { client.listMembers(any()) }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // sendPayloadJson -> refreshes messages + conversations only
+        manager.sendPayloadJson("convo-1", """{"version":1,"messageType":"text","text":"hi"}""")
+        io.mockk.verify(exactly = 2) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 2) { client.listMessages("convo-1", null, 100u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // markConversationRead -> refreshes conversations only
+        manager.markConversationRead("convo-1")
+        io.mockk.verify(exactly = 3) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 2) { client.listMessages("convo-1", null, 100u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // addMembers -> calls listMembers ONCE (no duplicate call)
+        manager.addMembers("convo-1", listOf("did:plc:bob"))
+        io.mockk.verify(exactly = 1) { client.listMembers("convo-1") }
+        io.mockk.verify(exactly = 4) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+
+        // declineRequest -> refreshes requests only
+        manager.declineRequest("req-1")
+        io.mockk.verify(exactly = 1) { client.listRequests("incomingPending") }
+        io.mockk.verify(exactly = 4) { client.listConversations(null, 200u) }
+    }
 }
 

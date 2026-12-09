@@ -81,6 +81,14 @@ class GroupDetailViewModel @Inject constructor(
     init {
         observeConversation()
         observeMembers()
+        refreshGroupMetadata()
+    }
+
+    private fun refreshGroupMetadata() {
+        if (conversationId.isBlank()) return
+        viewModelScope.launch(ioDispatcher) {
+            mlsSdkManager.refreshGroupMetadata(conversationId)
+        }
     }
 
     private fun Member.toGroupMemberItem(userDid: String) = GroupMemberItem(
